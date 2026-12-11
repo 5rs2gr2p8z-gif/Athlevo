@@ -28,7 +28,8 @@
     "build:method": "node scripts/build-method-pages.mjs",
     "test:method": "node tests/method-site.test.mjs",
     "build:virtual-run": "node scripts/build-virtual-run-page.mjs",
-    "test:virtual-run": "node tests/virtual-run-server.test.mjs && node tests/virtual-run-page.test.mjs"
+    "test:virtual-run": "node tests/virtual-run-server.test.mjs && node tests/virtual-run-page.test.mjs",
+    "staging:local": "node scripts/local-staging.mjs"
   },
   "dependencies": {
     "@capacitor/app": "8.1.1",
