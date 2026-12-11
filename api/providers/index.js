@@ -97,6 +97,13 @@ import {
   workoutReplyBody
 } from "../../lib/server/workoutReports.js";
 import {
+  deleteScreenshots,
+  isOwnScreenshotPath,
+  listAthleteScreenshots,
+  screenshotsEnabled,
+  signScreenshots
+} from "../../lib/server/workoutScreenshots.js";
+import {
   INVITE_TTL_MS,
   generateJoinCode,
   normalizeJoinCode,
@@ -3209,6 +3216,7 @@ async function actionCoachingDashboardAthlete(request, response) {
     } catch {
       overview.workout_reports = {};
     }
+    overview.screenshots_enabled = screenshotsEnabled();
     // The builder shows THIS athlete's numbers next to each zone target.
     overview.training_paces = await loadAthletePaces(athleteId);
     try {
@@ -3410,7 +3418,7 @@ async function actionCoachingDashboardReports(request, response) {
       sessions: sessions.filter(row => String(row.user_id) === id),
       executions: executions.filter(row => String(row.user_id) === id)
     }));
-    return sendJson(response, 200, buildReportInbox({ athletes, reviews, now: nowIso }));
+    return sendJson(response, 200, { ...buildReportInbox({ athletes, reviews, now: nowIso }), screenshots_enabled: screenshotsEnabled() });
   } catch {
     return sendJson(response, 500, { error: "Reports are unavailable right now." });
   }
@@ -3516,6 +3524,49 @@ async function actionCoachingDashboardReportRespond(request, response) {
     return sendJson(response, 200, { sent, reviewed });
   } catch {
     return sendJson(response, 500, { error: "The report could not be updated." });
+  }
+}
+
+/*
+ * A coach's view of the screenshots on one workout report (Package E): 10-minute signed links,
+ * only after the usual assignment check, and only for files inside that athlete's folder for that
+ * workout. Coaches have no storage access of their own. Read-only.
+ */
+async function actionCoachingDashboardReportScreenshots(request, response) {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return sendJson(response, 500, { error: "Server is not configured." });
+  response.setHeader("Cache-Control", "private, no-store");
+
+  const tok = bearer(request);
+  if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
+  const user = await getCoachingUser(tok);
+  if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
+  const profile = await loadCoachProfile(user.id);
+  if (!canAccessCoachDashboard(profile)) {
+    return sendJson(response, 403, { error: "Coach access is required.", role: resolveRole(profile) });
+  }
+  const athleteId = request.query && request.query.athlete_id;
+  const sessionId = request.query && request.query.session_id;
+  if (!athleteId || !sessionId) return sendJson(response, 400, { error: "athlete_id and session_id are required." });
+  const assignments = await loadActiveAssignments(user.id);
+  if (!canCoachAccessAthlete(assignments, user.id, athleteId)) {
+    return sendJson(response, 403, { error: "You are not assigned to this athlete." });
+  }
+  if (!screenshotsEnabled()) return sendJson(response, 200, { screenshots: [] });
+
+  try {
+    const rows = await sbCoachRead(
+      `workout_execution_records?user_id=eq.${enc(athleteId)}&training_session_id=eq.${enc(sessionId)}` +
+        `&select=screenshot_paths&limit=1`
+    );
+    if (!rows.ok) return sendJson(response, 200, { screenshots: [], unavailable: true });
+    const paths = (rows.rows[0] && Array.isArray(rows.rows[0].screenshot_paths) ? rows.rows[0].screenshot_paths : [])
+      .filter(path => isOwnScreenshotPath(path, athleteId, sessionId));
+    const screenshots = await signScreenshots(url, key, paths);
+    return sendJson(response, 200, { screenshots, missing: paths.length - screenshots.length });
+  } catch {
+    return sendJson(response, 200, { screenshots: [], unavailable: true });
   }
 }
 
@@ -4040,7 +4091,9 @@ async function actionAthleteCoachingMode(request, response) {
       ambiguous: resolved.ambiguous,
       coach,
       transition,
-      reviewed_workouts: reviewedWorkouts
+      reviewed_workouts: reviewedWorkouts,
+      // Optional private screenshots on workout reports (Package E), for coached athletes only.
+      screenshots_enabled: resolved.mode === "human_coached" && screenshotsEnabled()
     });
   } catch (err) {
     return sendJson(response, 500, { error: "Could not load your coaching status." });
@@ -4421,6 +4474,20 @@ async function actionDeleteAccount(request, response) {
     });
   }
 
+  /* ── Stage 2b: Delete the athlete's private workout screenshots (Package E) ── */
+  // Best effort, before the rows that point at them go. Only this user's own folder.
+  if (screenshotsEnabled()) {
+    try {
+      const files = await listAthleteScreenshots(url, serviceKey, userId);
+      for (let i = 0; i < files.length; i += 100) {
+        const result = await deleteScreenshots(url, serviceKey, files.slice(i, i + 100));
+        if (!result.ok) errors.push({ table: "storage:workout-reports", status: "delete_failed" });
+      }
+    } catch (e) {
+      errors.push({ table: "storage:workout-reports", error: e.message });
+    }
+  }
+
   /* ── Stage 3: Delete user-owned rows from every data table ───────── */
   const userDataTables = [
     "activation_events",
@@ -4629,6 +4696,10 @@ export default async function handler(request, response) {
     if (action === "coaching_dashboard_report_respond") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }
       return actionCoachingDashboardReportRespond(request, response);
+    }
+    if (action === "coaching_dashboard_report_screenshots") {
+      if (request.method !== "GET") { response.setHeader("Allow", "GET"); return response.status(405).json({ error: "Method not allowed." }); }
+      return actionCoachingDashboardReportScreenshots(request, response);
     }
     if (action === "coaching_dashboard_review") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }

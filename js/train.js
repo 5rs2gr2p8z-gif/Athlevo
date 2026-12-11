@@ -1766,6 +1766,11 @@ async function submitWeeklyCheckin() {
 let feedbackDraft = {};
 let feedbackContext = null;
 let feedbackReplacePending = false;
+// Optional private screenshots on this report: [{ path?, preview, blob? }]. `path` = already saved,
+// `blob` = picked now and uploaded only when the athlete saves. null = untouched (server keeps the list).
+let screenshotDraft = null;
+let screenshotSaved = [];
+let screenshotBusy = 0;
 
 function fbNumber(value) {
     const number = Number(value);
@@ -1960,6 +1965,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
             coached ? "Anything you want your coach to know?" : "Anything else worth noting?",
             coached ? "Message to your coach" : "Notes"
         ));
+        if (screenshotsAllowed()) blocks.push(buildScreenshotBlock());
         const detailsOpen = Boolean(record);
         blocks.push(`
             <details class="fb-more"${detailsOpen ? " open" : ""}>
@@ -2069,6 +2075,149 @@ function notesField(record, placeholder, label) {
     );
 }
 
+/* Optional screenshots: coached athletes only, and only once the server has switched them on. */
+function screenshotsAllowed() {
+    try {
+        return isCoachedAthlete() && Boolean(window.AthlevoScreenshots) &&
+            Boolean(window.AthlevoAthleteMode && window.AthlevoAthleteMode.screenshotsEnabled && window.AthlevoAthleteMode.screenshotsEnabled());
+    } catch {
+        return false;
+    }
+}
+
+function buildScreenshotBlock() {
+    const max = window.AthlevoScreenshots.MAX_SCREENSHOTS;
+    return `
+        <div class="ci-row fb-shots" id="fbShots">
+            <div class="ci-label">Screenshots <span class="fb-shots-note">optional · up to ${max} · only you and your coach can see them</span></div>
+            <div class="fb-shot-list" id="fbShotList" aria-live="polite"></div>
+            <input type="file" id="fbShotInput" accept="${escapeHtml(window.AthlevoScreenshots.INPUT_ACCEPT)}" hidden>
+            <p class="fb-shots-hint">Crop out the map if you'd rather not share your route.</p>
+        </div>
+    `;
+}
+
+function renderScreenshotList(modal) {
+    const list = modal.querySelector("#fbShotList");
+    if (!list) return;
+    const items = screenshotDraft || screenshotSaved;
+    const max = window.AthlevoScreenshots.MAX_SCREENSHOTS;
+    const tiles = items.map((item, index) => `
+        <figure class="fb-shot">
+            ${item.preview
+                ? `<img src="${escapeHtml(item.preview)}" alt="Screenshot ${index + 1}" loading="lazy" decoding="async">`
+                : `<span class="fb-shot-missing">Saved</span>`}
+            <figcaption>
+                <button type="button" class="fb-shot-btn" data-shot-replace="${index}" aria-label="Replace screenshot ${index + 1}">Replace</button>
+                <button type="button" class="fb-shot-btn" data-shot-remove="${index}" aria-label="Remove screenshot ${index + 1}">Remove</button>
+            </figcaption>
+        </figure>
+    `);
+    if (items.length < max) {
+        tiles.push(`<button type="button" class="fb-shot-add" id="fbShotAdd"${screenshotBusy ? " disabled" : ""}>${screenshotBusy ? "Preparing…" : "+ Add screenshot"}</button>`);
+    }
+    list.innerHTML = tiles.join("");
+}
+
+function releaseScreenshotPreviews(items) {
+    (items || []).forEach(item => {
+        if (item && item.blob && item.preview && item.preview.startsWith("blob:")) {
+            try { URL.revokeObjectURL(item.preview); } catch {}
+        }
+    });
+}
+
+function wireScreenshots(modal, record) {
+    const box = modal.querySelector("#fbShots");
+    if (!box) return;
+    const input = modal.querySelector("#fbShotInput");
+    let replaceIndex = null;
+
+    screenshotDraft = null;
+    screenshotSaved = (Array.isArray(record?.screenshot_paths) ? record.screenshot_paths : [])
+        .filter(path => typeof path === "string")
+        .map(path => ({ path, preview: null }));
+    renderScreenshotList(modal);
+
+    // Previews of screenshots already on this report: short-lived private links.
+    if (screenshotSaved.length && typeof supabaseClient !== "undefined") {
+        window.AthlevoScreenshots.signedUrls(supabaseClient, screenshotSaved.map(item => item.path)).then(urls => {
+            screenshotSaved.forEach(item => { item.preview = urls[item.path] || null; });
+            if (!screenshotDraft) renderScreenshotList(modal);
+        });
+    }
+
+    const message = text => {
+        const el = modal.querySelector("#fbMsg");
+        if (el) el.textContent = text || "";
+    };
+
+    box.addEventListener("click", event => {
+        const add = event.target.closest("#fbShotAdd");
+        const remove = event.target.closest("[data-shot-remove]");
+        const replace = event.target.closest("[data-shot-replace]");
+        if (add) {
+            replaceIndex = null;
+            input.value = "";
+            input.click();
+        } else if (remove || replace) {
+            if (!screenshotDraft) screenshotDraft = screenshotSaved.slice();
+            const index = Number((remove || replace).dataset[remove ? "shotRemove" : "shotReplace"]);
+            if (remove) {
+                releaseScreenshotPreviews(screenshotDraft.splice(index, 1));
+                renderScreenshotList(modal);
+            } else {
+                replaceIndex = index;
+                input.value = "";
+                input.click();
+            }
+        }
+    });
+
+    input.addEventListener("change", async () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const draft = screenshotDraft || screenshotSaved.slice();
+        const attached = replaceIndex === null ? draft.length : draft.length - 1;
+        const problem = window.AthlevoScreenshots.validateFile(file, attached);
+        if (problem) { message(problem); return; }
+        message("");
+        screenshotBusy += 1;
+        renderScreenshotList(modal);
+        try {
+            const blob = await window.AthlevoScreenshots.shrink(file);
+            if (!screenshotDraft) screenshotDraft = screenshotSaved.slice();
+            const item = { blob, preview: URL.createObjectURL(blob) };
+            if (replaceIndex !== null && replaceIndex < screenshotDraft.length) {
+                releaseScreenshotPreviews(screenshotDraft.splice(replaceIndex, 1, item));
+            } else if (screenshotDraft.length < window.AthlevoScreenshots.MAX_SCREENSHOTS) {
+                screenshotDraft.push(item);
+            }
+        } catch (error) {
+            message(error.message || "That image could not be added.");
+        } finally {
+            screenshotBusy = Math.max(0, screenshotBusy - 1);
+            replaceIndex = null;
+            renderScreenshotList(modal);
+        }
+    });
+}
+
+/*
+ * Upload the screenshots picked in this sheet. Never throws and never blocks the report:
+ * returns the list to save (kept + uploaded), the files uploaded now, and how many failed.
+ */
+async function uploadScreenshotDraft(userId, sessionId) {
+    const result = { paths: [], uploaded: [], failed: 0 };
+    for (const item of screenshotDraft || []) {
+        if (item.path) { result.paths.push(item.path); continue; }
+        const sent = await window.AthlevoScreenshots.upload(supabaseClient, userId, sessionId, item.blob);
+        if (sent.ok) { result.paths.push(sent.path); result.uploaded.push(sent.path); }
+        else result.failed += 1;
+    }
+    return result;
+}
+
 /* True when a coach actively manages this athlete (the server confirmed it). */
 function isCoachedAthlete() {
     try {
@@ -2148,6 +2297,7 @@ function wireFeedbackSheet(modal, record) {
 
     renderPainSeverityScale(modal);
     applyDotSelection(modal);
+    wireScreenshots(modal, record);
 
     // Single-select chips and dots (grouped by data-fb).
     modal.querySelectorAll("[data-fb]").forEach(el => {
@@ -2231,6 +2381,10 @@ function closeFeedbackSheet() {
     feedbackContext = null;
     feedbackDraft = {};
     feedbackReplacePending = false;
+    releaseScreenshotPreviews(screenshotDraft);
+    screenshotDraft = null;
+    screenshotSaved = [];
+    screenshotBusy = 0;
 }
 
 function readValue(id) {
@@ -2358,15 +2512,28 @@ async function submitFeedback() {
         return;
     }
 
+    if (screenshotBusy) {
+        if (message) message.textContent = "One moment, your screenshot is still being prepared.";
+        return;
+    }
+
     if (submit) {
         submit.disabled = true;
         submit.textContent = "Saving...";
     }
 
+    // Screenshots upload first, straight to private storage. A failed upload never stops the report.
+    let shots = null;
+
     try {
         const {
             data: { session: authSession }
         } = await supabaseClient.auth.getSession();
+
+        if (screenshotDraft && screenshotsAllowed() && authSession?.user?.id) {
+            shots = await uploadScreenshotDraft(authSession.user.id, session.id);
+            body.screenshot_paths = shots.paths;
+        }
 
         const res = await fetch("/api/training/get-week", {
             method: "POST",
@@ -2385,6 +2552,13 @@ async function submitFeedback() {
             );
         }
 
+        // Screenshots the server did not keep are removed again, so nothing is left behind.
+        const shotsNotSaved = (shots ? shots.failed : 0) + (data.screenshots_not_saved ? Number(data.screenshots_not_saved) || 0 : 0);
+        if (shots && data.screenshots_not_saved && shots.uploaded.length) {
+            window.AthlevoScreenshots.remove(supabaseClient, shots.uploaded);
+        }
+        shots = null;
+
         closeFeedbackSheet();
 
         if (typeof toast === "function") {
@@ -2399,7 +2573,9 @@ async function submitFeedback() {
                 : isCoachedAthlete()
                 ? "Done. Your coach can see it."
                 : "Workout recorded.";
-            toast(confirmation);
+            toast(shotsNotSaved
+                ? `${confirmation} ${shotsNotSaved === 1 ? "One screenshot" : `${shotsNotSaved} screenshots`} could not be uploaded. You can add ${shotsNotSaved === 1 ? "it" : "them"} again from this workout.`
+                : confirmation);
         }
 
         // Refetch the authoritative week (rerenders the Train card from the
@@ -2409,6 +2585,11 @@ async function submitFeedback() {
 
     } catch (error) {
         console.error("Feedback submit failed:", error);
+
+        // The report did not save: remove the screenshots uploaded for it, keep the picks in the sheet.
+        if (shots && shots.uploaded.length) {
+            window.AthlevoScreenshots.remove(supabaseClient, shots.uploaded);
+        }
 
         // Keep the sheet OPEN with the athlete's entered values intact,
         // show the error, and re-enable the button. No false success.

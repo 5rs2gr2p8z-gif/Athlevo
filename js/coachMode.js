@@ -64,6 +64,7 @@
   var _athleteDetailCache = Object.create(null);
   var _reports = { items: [], total: 0, safety_count: 0 };   // "New reports" inbox
   var _reportsLoaded = false;
+  var _screenshotsEnabled = false; // the server's switch for private workout screenshots (Package E)
   var _athleteDetailRequest = 0;
   var _athletePanelTransition = 0;
   var _athletePanelTimer = null;
@@ -430,7 +431,7 @@
       "@media(max-width:380px){.cm-command-head{gap:10px}.cm-command-head h1{font-size:24px}.cm-head-actions{gap:7px}.cm-invite-trigger{padding-inline:9px}.cm-invite-row{align-items:flex-start;display:grid;grid-template-columns:minmax(0,1fr) auto}.cm-row-status{max-width:78px}.cm-review{padding:8px 9px}.cm-athlete-page{padding-inline:14px}.cm-athlete-tabs{gap:17px}.cm-status-row{grid-template-columns:80px minmax(0,1fr)}.cm-day-row{grid-template-columns:42px minmax(0,1fr) auto;gap:8px}.cm-subjective-row{grid-template-columns:62px minmax(0,1fr)}.cm-checkin-timeline li{grid-template-columns:60px minmax(0,1fr)}.cm-note-item-head{display:grid;gap:3px}.cm-note-body{font-size:14px}.cm-athlete-head{grid-template-columns:40px minmax(0,1fr) auto}.cm-athlete-head .cm-avatar{width:40px;height:40px;flex-basis:40px}.cm-athlete-head-actions{gap:5px}.cm-msg-thread-head,.cm-msg-log,.cm-msg-composer{padding-inline:12px}}",
       ".cm-athlete-page--ready{animation:none}.cm-athlete-tabs{-webkit-overflow-scrolling:touch}",
       "@media(hover:hover) and (pointer:fine){.cm-refresh:hover{color:var(--ink1,var(--ink,#141416))}.cm-open-row:hover .cm-row-name{color:var(--red,#C0272D)}.cm-review:hover{border-color:var(--ink2,#6d7075)}.cm-note-action:hover,.cm-athlete-message:hover{color:var(--ink1,#141416);border-bottom-color:currentColor}}",
-      ".cm-report-inbox .cm-list{border-top:1px solid var(--line,#ebebe8)}.cm-report-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:13px 0;border:0;border-bottom:1px solid var(--line,#ebebe8);background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}.cm-report-row:focus-visible{outline:2px solid var(--red,#C0272D);outline-offset:2px}.cm-report-row.is-safety{box-shadow:inset 3px 0 0 var(--bad,#c0272d);padding-left:12px}.cm-report-row-copy{display:grid;gap:3px;min-width:0}.cm-report-row-name{font-size:14px;font-weight:750}.cm-report-row-title{font-size:12px;font-weight:650}.cm-report-row-meta{color:var(--ink2,#6d7075);font-size:12px;line-height:1.4}.cm-report-row-pain{color:var(--bad,#c0272d);font-size:12px;font-weight:700}.cm-report-row-note{color:var(--ink2,#6d7075);font-size:12px;font-style:italic;line-height:1.4;overflow-wrap:anywhere}.cm-report-empty,.cm-report-more{margin:8px 0 0;color:var(--ink3,#9a9da3);font-size:12px;line-height:1.5}.cm-report-flag{display:inline-block;margin-left:6px;padding:3px 7px;border-radius:999px;background:var(--surface-2,#f3f3f1);color:var(--ink1,#141416);font-size:10px;font-weight:750;white-space:nowrap}.cm-report-flag--pain{background:var(--bad,#c0272d);color:#fff}.cm-report-flag--done{background:transparent;color:var(--ink3,#9a9da3);padding-inline:0}.cm-report-dialog h2{font-size:20px;margin-top:3px}.cm-report{display:grid;gap:12px;margin-bottom:16px}.cm-report-status{margin:0;font-size:13px;font-weight:750}.cm-report-status.skipped{color:var(--bad,#c0272d)}.cm-report-status.modified{color:var(--warn,#c98a1e)}.cm-report-pain{margin:0;padding:10px 12px;border-radius:10px;background:rgba(192,39,45,.08);color:var(--bad,#c0272d);font-size:13px;font-weight:750}.cm-report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--line,#ebebe8);border:1px solid var(--line,#ebebe8)}.cm-report-metric{background:var(--surface-base,#fff);padding:11px}.cm-report-metric-value{display:block;margin-top:5px;font-size:15px;font-weight:750}.cm-report-line{margin:0;display:grid;gap:4px;font-size:13px;line-height:1.45}.cm-report-ask{font-weight:700}.cm-report-note{margin:0;padding:10px 12px;border-left:3px solid var(--line,#ebebe8);font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}.cm-report-actions{display:grid;gap:12px;border-top:1px solid var(--line,#ebebe8);padding-top:14px}.cm-report-acks{display:flex;flex-wrap:wrap;gap:8px}.cm-report-acks .cm-week-btn,.cm-report-actions .cm-week-btn{min-height:40px}",
+      ".cm-report-inbox .cm-list{border-top:1px solid var(--line,#ebebe8)}.cm-report-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:13px 0;border:0;border-bottom:1px solid var(--line,#ebebe8);background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}.cm-report-row:focus-visible{outline:2px solid var(--red,#C0272D);outline-offset:2px}.cm-report-row.is-safety{box-shadow:inset 3px 0 0 var(--bad,#c0272d);padding-left:12px}.cm-report-row-copy{display:grid;gap:3px;min-width:0}.cm-report-row-name{font-size:14px;font-weight:750}.cm-report-row-title{font-size:12px;font-weight:650}.cm-report-row-meta{color:var(--ink2,#6d7075);font-size:12px;line-height:1.4}.cm-report-row-pain{color:var(--bad,#c0272d);font-size:12px;font-weight:700}.cm-report-row-note{color:var(--ink2,#6d7075);font-size:12px;font-style:italic;line-height:1.4;overflow-wrap:anywhere}.cm-report-empty,.cm-report-more{margin:8px 0 0;color:var(--ink3,#9a9da3);font-size:12px;line-height:1.5}.cm-report-flag{display:inline-block;margin-left:6px;padding:3px 7px;border-radius:999px;background:var(--surface-2,#f3f3f1);color:var(--ink1,#141416);font-size:10px;font-weight:750;white-space:nowrap}.cm-report-flag--pain{background:var(--bad,#c0272d);color:#fff}.cm-report-flag--done{background:transparent;color:var(--ink3,#9a9da3);padding-inline:0}.cm-report-dialog h2{font-size:20px;margin-top:3px}.cm-report{display:grid;gap:12px;margin-bottom:16px}.cm-report-status{margin:0;font-size:13px;font-weight:750}.cm-report-status.skipped{color:var(--bad,#c0272d)}.cm-report-status.modified{color:var(--warn,#c98a1e)}.cm-report-pain{margin:0;padding:10px 12px;border-radius:10px;background:rgba(192,39,45,.08);color:var(--bad,#c0272d);font-size:13px;font-weight:750}.cm-report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--line,#ebebe8);border:1px solid var(--line,#ebebe8)}.cm-report-metric{background:var(--surface-base,#fff);padding:11px}.cm-report-metric-value{display:block;margin-top:5px;font-size:15px;font-weight:750}.cm-report-line{margin:0;display:grid;gap:4px;font-size:13px;line-height:1.45}.cm-report-ask{font-weight:700}.cm-report-note{margin:0;padding:10px 12px;border-left:3px solid var(--line,#ebebe8);font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}.cm-report-actions{display:grid;gap:12px;border-top:1px solid var(--line,#ebebe8);padding-top:14px}.cm-report-acks{display:flex;flex-wrap:wrap;gap:8px}.cm-report-acks .cm-week-btn,.cm-report-actions .cm-week-btn{min-height:40px}.cm-report-shots{display:grid;gap:8px;margin-bottom:16px}.cm-report-shot-row{display:flex;gap:8px;overflow-x:auto}.cm-report-shot{flex:0 0 auto;display:block;width:96px;height:128px;border-radius:10px;overflow:hidden;border:1px solid var(--line,#ebebe8);background:var(--surface-2,#f3f3f1)}.cm-report-shot:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}.cm-report-shot img{width:100%;height:100%;object-fit:cover;display:block}",
       "@media(prefers-reduced-motion:reduce){.cm-command--ready,.cm-athlete-page--ready,.cm-msg-thread,.cm-msg-bubble,.cm-workout-overlay,.cm-note-confirm,.cm-workout-dialog,.cm-note-confirm-dialog{animation:none}.cm-row-name,.cm-athlete-panel-content,.cm-athlete-tab-indicator,.cm-msg-log,.cm-note-compose textarea{transition:none;scroll-behavior:auto}.cm-athlete-panel-content{transform:none!important}}"
     ].join("");
     document.head.appendChild(style);
@@ -669,6 +670,7 @@
     _rosterError = null;
     _reports = { items: [], total: 0, safety_count: 0 };
     _reportsLoaded = false;
+    _screenshotsEnabled = false;
     _invites = [];
     _invitesLoaded = false;
     _inviteMutationId = null;
@@ -1547,6 +1549,7 @@
       return;
     }
     _athleteDetail = res.body.athlete;
+    if (typeof _athleteDetail.screenshots_enabled === "boolean") _screenshotsEnabled = _athleteDetail.screenshots_enabled;
     _athleteWeekStart = _athleteDetail.training_week && _athleteDetail.training_week.week_start;
     _athleteDetailCache[athleteDetailCacheKey(athleteId, _athleteWeekStart)] = _athleteDetail;
     _athleteDetailCache[cacheKey] = _athleteDetail;
@@ -3209,6 +3212,7 @@
     if (res.ok && res.body && Array.isArray(res.body.items)) {
       _reports = { items: res.body.items, total: Number(res.body.total) || res.body.items.length, safety_count: Number(res.body.safety_count) || 0 };
       _reportsLoaded = true;
+      _screenshotsEnabled = res.body.screenshots_enabled === true;
     } else {
       // Keep the roster usable; an unavailable inbox simply does not show.
       _reportsLoaded = false;
@@ -3324,8 +3328,11 @@
         '</div></div></div>';
     overlay.innerHTML = '<div class="cm-workout-dialog cm-report-dialog" role="dialog" aria-modal="true" aria-labelledby="cmReportTitle">' +
       '<div class="cm-workout-dialog-head"><div><span class="cm-detail-label">' + esc(opts.athleteName || "Athlete") + (report.reviewed ? ' · Reviewed' : '') + '</span><h2 id="cmReportTitle">' + esc((report.date_label ? report.date_label + " · " : "") + report.title) + '</h2></div><button type="button" class="cm-dialog-close" aria-label="Close">×</button></div>' +
-      renderReportBody(report) + actions + '</div>';
+      renderReportBody(report) +
+      (_screenshotsEnabled && opts.athleteId ? '<div class="cm-report-shots" id="cmReportShots" aria-live="polite" hidden></div>' : '') +
+      actions + '</div>';
     document.body.appendChild(overlay);
+    loadReportScreenshots(overlay, opts.athleteId, report.session_id);
 
     var previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -3385,6 +3392,31 @@
     });
     var focusTarget = overlay.querySelector("#cmReportReply") || overlay.querySelector(".cm-dialog-close");
     if (focusTarget) focusTarget.focus();
+  }
+
+  // Private screenshots on a report: 10-minute links signed by the server after its assignment check.
+  // Shown as small lazy thumbnails; tapping opens the full image. Never cached, never shared.
+  async function loadReportScreenshots(overlay, athleteId, sessionId) {
+    var box = overlay.querySelector("#cmReportShots");
+    if (!box || !athleteId || !sessionId) return;
+    var res = await api("report_screenshots", { query: { athlete_id: athleteId, session_id: sessionId } });
+    if (!document.contains(box)) return;
+    var shots = res.ok && res.body && Array.isArray(res.body.screenshots) ? res.body.screenshots : [];
+    if (!shots.length) {
+      if (res.body && (res.body.missing || res.body.unavailable)) {
+        box.hidden = false;
+        box.innerHTML = '<p class="cm-detail-sub">Screenshots couldn’t be loaded right now.</p>';
+      }
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = '<span class="cm-detail-label">Screenshots · private to you and the athlete</span><div class="cm-report-shot-row">' +
+      shots.map(function (shot, index) {
+        var src = String(shot.url || "");
+        if (!/^https:\/\//.test(src)) return "";
+        return '<a class="cm-report-shot" href="' + esc(src) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">' +
+          '<img src="' + esc(src) + '" alt="Workout screenshot ' + (index + 1) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>';
+      }).join("") + '</div>';
   }
 
   // Keep the inbox, the athlete page and the message thread in step after a response.

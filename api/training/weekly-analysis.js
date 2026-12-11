@@ -1,3 +1,4 @@
+import { withoutScreenshots } from "../../lib/server/workoutScreenshots.js";
 import { checkAiRateLimit, rateLimitResponse } from "../../lib/server/rateLimit.js";
 import { handleCors } from "../../lib/server/cors.js";
 import {
@@ -298,7 +299,7 @@ export default async function handler(request, response) {
                 .map(id => encodeURIComponent(id))
                 .join(",")})` +
               "&select=*"
-          ).then(rows => (Array.isArray(rows) ? rows : []))
+          ).then(rows => (Array.isArray(rows) ? withoutScreenshots(rows) : []))
         : [];
 
     const executionMap = indexRecordsBySession(executionRecords);
