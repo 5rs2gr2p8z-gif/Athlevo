@@ -302,7 +302,7 @@
       body.appendChild(ol);
     }
     var cfg = page.signUp;
-    if (cfg && cfg.open === true) {
+    if (cfg && cfg.open === true && cfg.retired !== true) {
       var wrap = el("div", "prg-signup");
       var button = el("button", "prg-btn prg-btn-red prg-btn-lg", cfg.label || "Sign Up");
       button.type = "button";
@@ -409,6 +409,7 @@
     var offers = el("section", "prg-section");
     var unavailable = [];
     cat.products.forEach(function (product) {
+      if (product.retired) return; // retired offers (VIP Coaching) are not shown or sold
       if (product.page) offers.appendChild(offerCard(product));
       else unavailable.push(product);
     });

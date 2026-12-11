@@ -726,7 +726,7 @@ reset();
     type: "checkout_session.payment.paid", livemode: false, created_at: 1760000000,
     data: { id: "cs_s1", type: "checkout_session", attributes: {
       reference_number: storeRef, metadata: { athlevo_product: "ATHLEVO_PLAN_MONTHLY", athlevo_source: "store" },
-      payments: [{ id: "pay_s1", type: "payment", attributes: { status: "paid", amount: 299700, currency: "PHP", paid_at: 1760000000, source: { type: "qrph" }, billing: { name: "Store Buyer", email: "store@example.com" } } }]
+      payments: [{ id: "pay_s1", type: "payment", attributes: { status: "paid", amount: 199800, currency: "PHP", paid_at: 1760000000, source: { type: "qrph" }, billing: { name: "Store Buyer", email: "store@example.com" } } }]
     } } } } };
   const r = await deliver(storeEvent);
   t("a store payment is still recorded in plan_signups", r.statusCode === 200 && db.plan_signups.length === 1 && db.virtual_run_registrations.length === 0);
