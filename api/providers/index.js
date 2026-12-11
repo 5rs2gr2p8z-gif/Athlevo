@@ -85,6 +85,18 @@ import {
 } from "../../lib/server/coachNotes.js";
 import { buildCoachThread, validateCoachMessage } from "../../lib/server/coachMessaging.js";
 import {
+  REPORT_EXECUTION_COLUMNS,
+  REPORT_INBOX_DAYS,
+  WORKOUT_REVIEW_PREFIX,
+  acknowledgmentText,
+  buildReportInbox,
+  buildWorkoutReport,
+  isReportReviewed,
+  reportAlertKey,
+  reviewedWorkoutsForAthlete,
+  workoutReplyBody
+} from "../../lib/server/workoutReports.js";
+import {
   INVITE_TTL_MS,
   generateJoinCode,
   normalizeJoinCode,
@@ -2064,7 +2076,7 @@ async function loadAthleteBundle(athleteId, nowIso, options = {}) {
     ? (await Promise.all(executionChunks.map(ids => sbSelect(
         `workout_execution_records?user_id=eq.${idf}` +
         `&training_session_id=in.(${ids.map(enc).join(",")})` +
-        `&select=training_session_id,status,completed_at,actual_duration_minutes,actual_distance_km,actual_rpe,modification_reason,skip_reason`
+        `&select=${REPORT_EXECUTION_COLUMNS.join(",")}`
       )))).flat()
     : [];
   return {
@@ -3076,7 +3088,7 @@ async function actionCoachingDashboardRoster(request, response) {
       return sendJson(response, 200, { role: resolveRole(profile), athletes: [], roster_size: 0 });
     }
     const reviews = await sbSelect(
-      `coach_attention_reviews?coach_id=eq.${enc(user.id)}&select=athlete_id,alert_key,reviewed_at`
+      `coach_attention_reviews?coach_id=eq.${enc(user.id)}&alert_key=not.like.${enc(WORKOUT_REVIEW_PREFIX + "*")}&select=athlete_id,alert_key,reviewed_at`
     );
     const athletes = [];
     for (const athleteId of ids) {
@@ -3175,6 +3187,28 @@ async function actionCoachingDashboardAthlete(request, response) {
       today: todayKey
     });
     overview.coach_check_ins = buildCoachCheckIns(bundle.readinessHistory);
+    // The athlete's full report on each workout this week, with whether THIS coach has reviewed
+    // it since it last changed. Read-only; a failed review lookup just shows "not reviewed".
+    try {
+      const weekSessions = (trainingWeek.sessions || []).map(row => String(row.id));
+      const reviewRows = weekSessions.length
+        ? await sbSelect(
+            `coach_attention_reviews?coach_id=eq.${enc(user.id)}&athlete_id=eq.${enc(athleteId)}` +
+              `&alert_key=in.(${weekSessions.map(id => enc(`"${reportAlertKey(id)}"`)).join(",")})` +
+              `&select=alert_key,reviewed_at`
+          )
+        : [];
+      const bySession = new Map(bundle.trainingSessions.map(row => [String(row.id), row]));
+      overview.workout_reports = {};
+      for (const execution of bundle.executions) {
+        const id = String(execution.training_session_id);
+        if (!weekSessions.includes(id)) continue;
+        const report = buildWorkoutReport(bySession.get(id), execution);
+        if (report) overview.workout_reports[id] = { ...report, reviewed: isReportReviewed(report, reviewRows) };
+      }
+    } catch {
+      overview.workout_reports = {};
+    }
     // The builder shows THIS athlete's numbers next to each zone target.
     overview.training_paces = await loadAthletePaces(athleteId);
     try {
@@ -3322,6 +3356,166 @@ async function actionCoachingDashboardMessages(request, response) {
     return sendJson(response, 200, { thread });
   } catch {
     return sendJson(response, 500, { error: "Messages are unavailable right now." });
+  }
+}
+
+/*
+ * New workout reports across the coach's athletes (Dec 11 reporting, W1). Reads only:
+ * recent execution records of actively assigned athletes and this coach's own review rows.
+ */
+async function actionCoachingDashboardReports(request, response) {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return sendJson(response, 500, { error: "Server is not configured." });
+
+  const tok = bearer(request);
+  if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
+  const user = await getCoachingUser(tok);
+  if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
+  const profile = await loadCoachProfile(user.id);
+  if (!canAccessCoachDashboard(profile)) {
+    return sendJson(response, 403, { error: "Coach access is required.", role: resolveRole(profile) });
+  }
+  const assignments = await loadActiveAssignments(user.id);
+  const athleteIds = [...new Set(assignments
+    .filter(row => String(row.coach_id) === String(user.id) && row.status === "active")
+    .map(row => String(row.athlete_id)))];
+  const nowIso = new Date().toISOString();
+  if (!athleteIds.length) return sendJson(response, 200, { items: [], total: 0, safety_count: 0 });
+
+  try {
+    const since = new Date(Date.parse(nowIso) - REPORT_INBOX_DAYS * 86400000).toISOString();
+    const ids = athleteIds.map(enc).join(",");
+    const executionResult = await sbCoachRead(
+      `workout_execution_records?user_id=in.(${ids})&updated_at=gte.${enc(since)}` +
+        `&select=user_id,${REPORT_EXECUTION_COLUMNS.join(",")}&order=updated_at.desc&limit=500`
+    );
+    if (!executionResult.ok) return sendJson(response, 503, { error: "Reports are unavailable right now." });
+    const executions = executionResult.rows;
+    const sessionIds = [...new Set(executions.map(row => row.training_session_id).filter(Boolean).map(String))];
+    const [sessions, names, reviews] = await Promise.all([
+      sessionIds.length
+        ? sbSelect(`training_sessions?id=in.(${sessionIds.map(enc).join(",")})&user_id=in.(${ids})` +
+            `&select=id,user_id,session_date,title,session_type,duration_minutes,distance_km,target_rpe`)
+        : Promise.resolve([]),
+      sbSelect(`profiles?id=in.(${ids})&select=id,full_name`),
+      sbSelect(`coach_attention_reviews?coach_id=eq.${enc(user.id)}&athlete_id=in.(${ids})` +
+        `&alert_key=like.${enc(WORKOUT_REVIEW_PREFIX + "*")}&select=athlete_id,alert_key,reviewed_at`)
+    ]);
+    const nameOf = new Map(names.map(row => [String(row.id), row.full_name]));
+    const athletes = athleteIds.map(id => ({
+      id,
+      name: nameOf.get(id),
+      // A session only counts for the athlete who owns it.
+      sessions: sessions.filter(row => String(row.user_id) === id),
+      executions: executions.filter(row => String(row.user_id) === id)
+    }));
+    return sendJson(response, 200, buildReportInbox({ athletes, reviews, now: nowIso }));
+  } catch {
+    return sendJson(response, 500, { error: "Reports are unavailable right now." });
+  }
+}
+
+/*
+ * Respond to one workout report (W2): an optional reply or one-tap acknowledgment, posted to
+ * the existing message thread with the workout quoted, and the report marked reviewed.
+ * Body: { athlete_id, session_id, reply?, ack?, mark_reviewed? (default true) }.
+ */
+async function actionCoachingDashboardReportRespond(request, response) {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return sendJson(response, 500, { error: "Server is not configured." });
+
+  const tok = bearer(request);
+  if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
+  const user = await getCoachingUser(tok);
+  if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
+  const profile = await loadCoachProfile(user.id);
+  if (!canAccessCoachDashboard(profile)) {
+    return sendJson(response, 403, { error: "Coach access is required.", role: resolveRole(profile) });
+  }
+
+  const body = request.body || {};
+  const athleteId = body.athlete_id;
+  const sessionId = body.session_id;
+  if (!athleteId || !sessionId) return sendJson(response, 400, { error: "athlete_id and session_id are required." });
+  const assignments = await loadActiveAssignments(user.id);
+  if (!canCoachAccessAthlete(assignments, user.id, athleteId)) {
+    return sendJson(response, 403, { error: "You are not assigned to this athlete." });
+  }
+
+  let message = null;
+  if (body.ack != null && body.ack !== "") {
+    message = acknowledgmentText(String(body.ack));
+    if (!message) return sendJson(response, 400, { error: "Unknown acknowledgment." });
+  } else if (typeof body.reply === "string" && body.reply.trim()) {
+    message = body.reply;
+  }
+  const markReviewed = body.mark_reviewed !== false;
+  if (!message && !markReviewed) return sendJson(response, 400, { error: "Nothing to send." });
+  if (message && !canCoachManageAthlete(assignments, user.id, athleteId)) {
+    return sendJson(response, 403, { error: "This assignment is view-only." });
+  }
+
+  try {
+    // The workout must belong to this athlete; never trust the pairing from the client.
+    const sessionRows = await sbSelect(
+      `training_sessions?id=eq.${enc(sessionId)}&user_id=eq.${enc(athleteId)}` +
+        `&select=id,session_date,title,session_type&limit=1`
+    );
+    const session = sessionRows[0];
+    if (!session) return sendJson(response, 404, { error: "That workout was not found for this athlete." });
+
+    let sent = false;
+    if (message) {
+      const composed = workoutReplyBody(session, message);
+      if (!composed.ok) return sendJson(response, 400, { error: composed.error });
+      const validated = validateCoachMessage({ body: composed.body });
+      if (!validated.ok) return sendJson(response, 400, { error: validated.error });
+      const saved = await sbCoachWrite("coach_messages", "POST", {
+        coach_id: user.id,
+        athlete_id: athleteId,
+        sender_user_id: user.id,
+        sender_role: "coach",
+        body: validated.value.body
+      });
+      if (!saved.ok || !saved.rows[0]) return sendJson(response, 500, { error: "The reply could not be sent." });
+      sent = true;
+    }
+
+    let reviewed = false;
+    if (markReviewed) {
+      const r = await fetch(
+        `${url}/rest/v1/coach_attention_reviews?on_conflict=coach_id,athlete_id,alert_key`,
+        {
+          method: "POST",
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=minimal"
+          },
+          body: JSON.stringify({
+            coach_id: user.id,
+            athlete_id: athleteId,
+            alert_key: reportAlertKey(session.id),
+            reviewed_at: new Date().toISOString()
+          })
+        }
+      );
+      // A sent reply is not undone if only the review mark failed; say exactly what happened.
+      if (!r.ok) {
+        return sendJson(response, sent ? 207 : 500, {
+          sent,
+          reviewed: false,
+          error: sent ? "Reply sent, but the report could not be marked reviewed." : "Could not mark the report reviewed."
+        });
+      }
+      reviewed = true;
+    }
+    return sendJson(response, 200, { sent, reviewed });
+  } catch {
+    return sendJson(response, 500, { error: "The report could not be updated." });
   }
 }
 
@@ -3829,12 +4023,24 @@ async function actionAthleteCoachingMode(request, response) {
       );
       transition = tr[0] || null;
     }
+    // "Coach reviewed" on the athlete's own workouts: review rows by any coach, newest 200.
+    // Only session ids and times leave the server, never the coach's identity per review.
+    let reviewedWorkouts = [];
+    if (resolved.mode === "human_coached") {
+      const reviewRows = await sbSelect(
+        `coach_attention_reviews?athlete_id=eq.${enc(user.id)}` +
+          `&alert_key=like.${enc(WORKOUT_REVIEW_PREFIX + "*")}` +
+          `&select=alert_key,reviewed_at&order=reviewed_at.desc&limit=200`
+      );
+      reviewedWorkouts = reviewedWorkoutsForAthlete(reviewRows);
+    }
     return sendJson(response, 200, {
       coaching_mode: resolved.mode,
       assignment_status: resolved.assignment ? resolved.assignment.status : "none",
       ambiguous: resolved.ambiguous,
       coach,
-      transition
+      transition,
+      reviewed_workouts: reviewedWorkouts
     });
   } catch (err) {
     return sendJson(response, 500, { error: "Could not load your coaching status." });
@@ -4415,6 +4621,14 @@ export default async function handler(request, response) {
     if (action === "coaching_dashboard_athlete") {
       if (request.method !== "GET") { response.setHeader("Allow", "GET"); return response.status(405).json({ error: "Method not allowed." }); }
       return actionCoachingDashboardAthlete(request, response);
+    }
+    if (action === "coaching_dashboard_reports") {
+      if (request.method !== "GET") { response.setHeader("Allow", "GET"); return response.status(405).json({ error: "Method not allowed." }); }
+      return actionCoachingDashboardReports(request, response);
+    }
+    if (action === "coaching_dashboard_report_respond") {
+      if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }
+      return actionCoachingDashboardReportRespond(request, response);
     }
     if (action === "coaching_dashboard_review") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }

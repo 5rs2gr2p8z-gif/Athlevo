@@ -799,6 +799,7 @@ function buildSessionActions(session, rest, record) {
                             ? `<p class="sc-recorded-metrics">${escapeHtml(metrics)}</p>`
                             : ""
                     }
+                    ${coachReviewedLine(session, record)}
                     <button class="sc-act-edit-btn" type="button" data-action="edit">Edit feedback</button>
                 </div>
             </div>
@@ -822,6 +823,27 @@ function buildSessionActions(session, rest, record) {
             <div class="sc-act-row">${buttons.join("")}</div>
         </div>
     `;
+}
+
+/* "Coach reviewed" once a coach has reviewed this report since it was last saved. */
+function coachReviewedLine(session, record) {
+    const mode = window.AthlevoAthleteMode;
+    const reviewedAt =
+        mode && typeof mode.reviewedAt === "function" && session
+            ? mode.reviewedAt(session.id)
+            : null;
+
+    if (!reviewedAt) {
+        return "";
+    }
+
+    const savedAt = Date.parse(record?.updated_at || record?.completed_at || "");
+
+    if (Number.isFinite(savedAt) && Date.parse(reviewedAt) < savedAt) {
+        return "";
+    }
+
+    return `<p class="sc-coach-reviewed">✓ Coach reviewed</p>`;
 }
 
 /* "logged Jul 13, 2:40 PM" from the record's submission time. */
@@ -1875,7 +1897,7 @@ function buildDurationDistance(record, matched) {
 function feedbackSheetTitle(mode) {
     switch (mode) {
         case "complete":
-            return { eyebrow: "Log workout", title: "How did it go?" };
+            return { eyebrow: "Workout done", title: "How did it go?" };
         case "modify":
             return { eyebrow: "Modify workout", title: "What did you change?" };
         case "skip":
@@ -1924,6 +1946,25 @@ function openFeedbackSheet(session, mode, existingRecord) {
     const blocks = [];
 
     if (mode === "complete") {
+        // One tap to finish: nothing here is required. Synced numbers fill themselves in, effort
+        // is the one prompted question, pain is always visible, and the manual detail sits
+        // behind "Add details" so the athlete only types what the watch didn't record.
+        const coached = isCoachedAthlete();
+        blocks.push(`<p class="fb-optional">Everything below is optional.</p>`);
+        blocks.push(buildSyncedSummary(record, matched));
+        blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
+        blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
+        blocks.push(buildPainBlock(record));
+        blocks.push(notesField(
+            record,
+            coached ? "Anything you want your coach to know?" : "Anything else worth noting?",
+            coached ? "Message to your coach" : "Notes"
+        ));
+        const detailsOpen = Boolean(record);
+        blocks.push(`
+            <details class="fb-more"${detailsOpen ? " open" : ""}>
+                <summary>${matched ? "Edit details" : "Add details"} (distance, time, pace)</summary>
+        `);
         blocks.push(`
             <div class="ci-row">
                 <div class="ci-label">Did you complete it as prescribed?</div>
@@ -1938,10 +1979,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
             </div>
         `);
         blocks.push(buildDurationDistance(record, matched));
-        blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
-        blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
-        blocks.push(buildPainBlock(record));
-        blocks.push(notesField(record, "Anything else worth noting?"));
+        blocks.push(`</details>`);
     } else if (mode === "modify") {
         blocks.push(textField("fbWhatChanged", "What changed?", cleanText(record?.athlete_notes), "e.g. cut the intervals short, ran easy instead"));
         blocks.push(textField("fbWhy", "Why was it modified?", cleanText(record?.modification_reason), "e.g. legs felt heavy"));
@@ -1996,7 +2034,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
             <p class="ci-msg" id="fbMsg"></p>
 
             <button class="lesson-done" type="button" id="fbSubmit">
-                ${existingRecord ? "Replace saved feedback" : "Save feedback"}
+                ${existingRecord ? "Replace saved feedback" : mode === "complete" ? "Mark as done" : "Save feedback"}
             </button>
         </div>
     `;
@@ -2022,13 +2060,49 @@ function openFeedbackSheet(session, mode, existingRecord) {
     }
 }
 
-function notesField(record, placeholder) {
+function notesField(record, placeholder, label) {
     return textField(
         "fbNotes",
-        "Notes",
+        label || "Notes",
         cleanText(record?.athlete_notes),
         placeholder
     );
+}
+
+/* True when a coach actively manages this athlete (the server confirmed it). */
+function isCoachedAthlete() {
+    try {
+        return Boolean(window.AthlevoAthleteMode && window.AthlevoAthleteMode.isManaged && window.AthlevoAthleteMode.isManaged());
+    } catch {
+        return false;
+    }
+}
+
+/* The synced numbers, read-only at a glance, so finishing a workout needs no typing. */
+function buildSyncedSummary(record, matched) {
+    if (!matched || record) {
+        return "";
+    }
+
+    const parts = [];
+    const distance = fbNumber(matched.actual_distance_km);
+    const duration = fbNumber(matched.actual_duration_minutes);
+
+    if (distance) parts.push(`${distance} km`);
+    if (duration) parts.push(`${duration} min`);
+    if (cleanText(matched.average_pace)) parts.push(cleanText(matched.average_pace));
+    if (fbNumber(matched.average_heartrate)) parts.push(`${fbNumber(matched.average_heartrate)} bpm`);
+
+    if (!parts.length) {
+        return "";
+    }
+
+    return `
+        <div class="ci-row fb-synced">
+            <div class="ci-label">From your watch</div>
+            <p class="fb-synced-line">${escapeHtml(parts.join(" · "))}</p>
+        </div>
+    `;
 }
 
 function textField(id, label, value, placeholder) {
@@ -2062,6 +2136,9 @@ function renderPainSeverityScale(modal) {
 }
 
 function applyDotSelection(modal) {
+    modal.querySelectorAll(".ci-dot[data-fb], .ob-chip[data-fb]").forEach(el => {
+        el.setAttribute("aria-pressed", el.hasAttribute("data-sel") ? "true" : "false");
+    });
     modal.querySelectorAll(".ci-dot[data-sel], .ob-chip[data-sel]").forEach(el => {
         el.classList.add("sel");
     });
@@ -2102,9 +2179,10 @@ function wireFeedbackSheet(modal, record) {
             // Update selection styling within the same group.
             modal
                 .querySelectorAll(`[data-fb="${key}"]`)
-                .forEach(other =>
-                    other.classList.toggle("sel", other === el)
-                );
+                .forEach(other => {
+                    other.classList.toggle("sel", other === el);
+                    other.setAttribute("aria-pressed", other === el ? "true" : "false");
+                });
         });
     });
 
@@ -2318,6 +2396,8 @@ async function submitFeedback() {
                 ? "Workout skipped."
                 : body.status === "modified"
                 ? "Workout updated."
+                : isCoachedAthlete()
+                ? "Done. Your coach can see it."
                 : "Workout recorded.";
             toast(confirmation);
         }
