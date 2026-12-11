@@ -62,6 +62,8 @@
   var _messageThreadCache = Object.create(null);
   var _messageRequest = 0;
   var _athleteDetailCache = Object.create(null);
+  var _reports = { items: [], total: 0, safety_count: 0 };   // "New reports" inbox
+  var _reportsLoaded = false;
   var _athleteDetailRequest = 0;
   var _athletePanelTransition = 0;
   var _athletePanelTimer = null;
@@ -431,6 +433,7 @@
       ".cm-day-done{display:block;margin-top:4px;font-size:13px;line-height:1.35;color:var(--green,#2f9e6a)}",
       ".cm-day-done b{font-weight:600}",
       ".cm-day-row.cm-day-logged{cursor:default}",
+      ".cm-report-inbox .cm-list{border-top:1px solid var(--line,#ebebe8)}.cm-report-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:13px 0;border:0;border-bottom:1px solid var(--line,#ebebe8);background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}.cm-report-row:focus-visible{outline:2px solid var(--red,#C0272D);outline-offset:2px}.cm-report-row.is-safety{box-shadow:inset 3px 0 0 var(--bad,#c0272d);padding-left:12px}.cm-report-row-copy{display:grid;gap:3px;min-width:0}.cm-report-row-name{font-size:14px;font-weight:750}.cm-report-row-title{font-size:12px;font-weight:650}.cm-report-row-meta{color:var(--ink2,#6d7075);font-size:12px;line-height:1.4}.cm-report-row-pain{color:var(--bad,#c0272d);font-size:12px;font-weight:700}.cm-report-row-note{color:var(--ink2,#6d7075);font-size:12px;font-style:italic;line-height:1.4;overflow-wrap:anywhere}.cm-report-empty,.cm-report-more{margin:8px 0 0;color:var(--ink3,#9a9da3);font-size:12px;line-height:1.5}.cm-report-flag{display:inline-block;margin-left:6px;padding:3px 7px;border-radius:999px;background:var(--surface-2,#f3f3f1);color:var(--ink1,#141416);font-size:10px;font-weight:750;white-space:nowrap}.cm-report-flag--pain{background:var(--bad,#c0272d);color:#fff}.cm-report-flag--done{background:transparent;color:var(--ink3,#9a9da3);padding-inline:0}.cm-report-dialog h2{font-size:20px;margin-top:3px}.cm-report{display:grid;gap:12px;margin-bottom:16px}.cm-report-status{margin:0;font-size:13px;font-weight:750}.cm-report-status.skipped{color:var(--bad,#c0272d)}.cm-report-status.modified{color:var(--warn,#c98a1e)}.cm-report-pain{margin:0;padding:10px 12px;border-radius:10px;background:rgba(192,39,45,.08);color:var(--bad,#c0272d);font-size:13px;font-weight:750}.cm-report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--line,#ebebe8);border:1px solid var(--line,#ebebe8)}.cm-report-metric{background:var(--surface-base,#fff);padding:11px}.cm-report-metric-value{display:block;margin-top:5px;font-size:15px;font-weight:750}.cm-report-line{margin:0;display:grid;gap:4px;font-size:13px;line-height:1.45}.cm-report-ask{font-weight:700}.cm-report-note{margin:0;padding:10px 12px;border-left:3px solid var(--line,#ebebe8);font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}.cm-report-actions{display:grid;gap:12px;border-top:1px solid var(--line,#ebebe8);padding-top:14px}.cm-report-acks{display:flex;flex-wrap:wrap;gap:8px}.cm-report-acks .cm-week-btn,.cm-report-actions .cm-week-btn{min-height:40px}",
       "@media(prefers-reduced-motion:reduce){.cm-command--ready,.cm-athlete-page--ready,.cm-msg-thread,.cm-msg-bubble,.cm-workout-overlay,.cm-note-confirm,.cm-workout-dialog,.cm-note-confirm-dialog{animation:none}.cm-row-name,.cm-athlete-panel-content,.cm-athlete-tab-indicator,.cm-msg-log,.cm-note-compose textarea{transition:none;scroll-behavior:auto}.cm-athlete-panel-content{transform:none!important}}"
     ].join("");
     document.head.appendChild(style);
@@ -667,6 +670,8 @@
     _roster = [];
     _rosterLoading = false;
     _rosterError = null;
+    _reports = { items: [], total: 0, safety_count: 0 };
+    _reportsLoaded = false;
     _invites = [];
     _invitesLoaded = false;
     _inviteMutationId = null;
@@ -1020,7 +1025,7 @@
       return;
     }
 
-    content += renderRosterTable(sorted) + renderPendingInvitations() + '</div>';
+    content += renderReportInbox() + renderRosterTable(sorted) + renderPendingInvitations() + '</div>';
 
     el.innerHTML = content;
     bindCoachTodayEvents(el);
@@ -1478,6 +1483,12 @@
     });
 
     bindRosterRows(container);
+    container.querySelectorAll("[data-report-index]").forEach(function (row) {
+      row.addEventListener("click", function () {
+        var item = _reports.items[Number(row.getAttribute("data-report-index"))];
+        if (item) openReportSheet(item, { athleteId: item.athlete_id, athleteName: item.athlete_name, canReply: rosterCanReply(item.athlete_id) });
+      });
+    });
     // Roster search
     var searchInput = document.getElementById("cmRosterSearch");
     if (searchInput) {
@@ -1925,7 +1936,7 @@
         }
         continue;
       }
-      rows.push('<button type="button" class="cm-day-row' + (session.date === ath.today_key ? ' is-today' : '') + '" data-workout-id="' + esc(session.id) + '"><span class="cm-day-date">' + esc(dateLabel) + '<b>' + esc(dayNumber) + '</b></span><span class="cm-day-copy"><span class="cm-day-title">' + esc(session.title) + '</span><span class="cm-day-meta">' + esc(workoutMeta(session) || "Prescription details unavailable") + '</span>' + doneHtml + '</span><span class="cm-day-right">' + (session.published === false ? '<span class="cm-day-draft">Draft</span>' : '') + '<span class="cm-day-status ' + esc(session.execution_status) + '">' + esc(sessionStatusLabel(session.execution_status)) + '</span>' + (canWrite && session.can_reschedule ? '<span class="cm-day-grip" aria-hidden="true" title="Drag to another day">\u22ee\u22ee</span>' : '') + '</span></button>');
+      rows.push('<button type="button" class="cm-day-row' + (session.date === ath.today_key ? ' is-today' : '') + '" data-workout-id="' + esc(session.id) + '"><span class="cm-day-date">' + esc(dateLabel) + '<b>' + esc(dayNumber) + '</b></span><span class="cm-day-copy"><span class="cm-day-title">' + esc(session.title) + '</span><span class="cm-day-meta">' + esc(workoutMeta(session) || "Prescription details unavailable") + '</span>' + doneHtml + '</span><span class="cm-day-right">' + (session.published === false ? '<span class="cm-day-draft">Draft</span>' : '') + '<span class="cm-day-status ' + esc(session.execution_status) + '">' + esc(sessionStatusLabel(session.execution_status)) + '</span>' + reportMarker((ath.workout_reports || {})[session.id]) + (canWrite && session.can_reschedule ? '<span class="cm-day-grip" aria-hidden="true" title="Drag to another day">\u22ee\u22ee</span>' : '') + '</span></button>');
     }
     var draftCount = sessions.filter(function (s) { return s.published === false; }).length;
     var publishBanner = canWrite && draftCount ? '<div class="cm-publish-bar"><div class="cm-publish-copy"><strong>' + draftCount + (draftCount === 1 ? ' workout' : ' workouts') + ' not published</strong><span>Your athlete can\u2019t see ' + (draftCount === 1 ? 'it' : 'them') + ' until you publish.</span></div><div class="cm-publish-actions"><button type="button" class="cm-week-btn cm-publish-discard" data-publish-week="discard">Discard drafts</button><button type="button" class="cm-week-btn cm-week-btn--primary" data-publish-week="publish">Publish week</button></div></div>' : '';
@@ -2290,7 +2301,16 @@
     }); });
     el.querySelectorAll("[data-workout-id]").forEach(function (row) { row.addEventListener("click", function () {
       var session = ((ath.training_week || {}).sessions || []).find(function (item) { return String(item.id) === String(row.getAttribute("data-workout-id")); });
-      if (session) openWorkoutEditor(session);
+      if (!session) return;
+      // A workout the athlete reported on opens on their report; the prescription is one tap away.
+      var report = (ath.workout_reports || {})[session.id];
+      if (report) openReportSheet(report, {
+        athleteId: _athleteDetailId,
+        athleteName: ath.athlete_name || ath.name || ath.full_name,
+        canReply: ath.assignment_permission === "read_write",
+        onEdit: function () { openWorkoutEditor(session); }
+      });
+      else openWorkoutEditor(session);
     }); });
   }
 
@@ -3209,6 +3229,222 @@
     }
   }
 
+  /* ═══════════════════════ WORKOUT REPORTS ═════════════════════════ */
+  // The athlete's report on a workout (what they did, how it felt, pain, notes), a "New reports"
+  // inbox on Today, and a reply / one-tap acknowledgment / mark-reviewed that the athlete sees.
+
+  var REPORT_ACKS = [
+    { key: "great_work", label: "Great work" },
+    { key: "well_paced", label: "Well paced" },
+    { key: "thanks_report", label: "Thanks, noted" },
+    { key: "smart_call", label: "Smart call" }
+  ];
+
+  async function loadReports(context) {
+    var res = await api("reports", { expectedUserId: context && context.userId });
+    if (context && !isCurrentAuthContext(context, _modeRequest)) return;
+    if (res.ok && res.body && Array.isArray(res.body.items)) {
+      _reports = { items: res.body.items, total: Number(res.body.total) || res.body.items.length, safety_count: Number(res.body.safety_count) || 0 };
+      _reportsLoaded = true;
+    } else {
+      // Keep the roster usable; an unavailable inbox simply does not show.
+      _reportsLoaded = false;
+    }
+  }
+
+  function rosterCanReply(athleteId) {
+    var entry = _roster.find(function (a) { return String(a.athlete_id || a.id) === String(athleteId); });
+    // Unknown permission: let the server decide (it refuses a reply on a view-only assignment).
+    return !entry || !entry.assignment_permission || entry.assignment_permission === "read_write";
+  }
+
+  function reportNumber(value, unit) {
+    var n = Number(value);
+    if (value == null || !Number.isFinite(n) || n <= 0) return "";
+    return (Math.round(n * 10) / 10) + (unit ? " " + unit : "");
+  }
+
+  function reportSummary(report) {
+    if (!report) return "";
+    if (report.status === "skipped") return "Skipped · " + (report.skip_label || "No reason given");
+    var parts = [report.status === "modified" ? "Modified" : report.as_prescribed === false ? "Done, not quite as planned" : "Done"];
+    var a = report.actual || {};
+    if (reportNumber(a.distance_km)) parts.push(reportNumber(a.distance_km, "km"));
+    if (reportNumber(a.duration_minutes)) parts.push(reportNumber(a.duration_minutes, "min"));
+    if (report.rpe) parts.push("RPE " + report.rpe);
+    if (report.feeling_label) parts.push(report.feeling_label);
+    return parts.join(" · ");
+  }
+
+  function reportPainText(report) {
+    var pain = report && report.pain;
+    if (!pain || !pain.present) return report && report.safety ? "Skipped because of pain" : "";
+    return "Pain reported" + (pain.location ? ": " + pain.location : "") + (pain.severity ? " · " + pain.severity + "/10" : "");
+  }
+
+  function reportMarker(report) {
+    if (!report) return "";
+    if (report.safety && !report.reviewed) return '<span class="cm-report-flag cm-report-flag--pain">Pain</span>';
+    if (!report.reviewed) return '<span class="cm-report-flag">New report</span>';
+    return '<span class="cm-report-flag cm-report-flag--done">Reviewed</span>';
+  }
+
+  function renderReportInbox() {
+    if (!_reportsLoaded) return "";
+    var items = _reports.items || [];
+    if (!items.length) {
+      return '<section class="cm-section cm-report-inbox">' + sectionHeader("New Reports", 0) + '<p class="cm-report-empty">You’re caught up. New workout reports from your athletes will appear here.</p></section>';
+    }
+    var shown = items.slice(0, 8);
+    return '<section class="cm-section cm-report-inbox" aria-label="New workout reports">' + sectionHeader("New Reports", _reports.total) +
+      '<div class="cm-list">' + shown.map(function (item, index) {
+        var pain = reportPainText(item);
+        return '<button type="button" class="cm-report-row' + (item.safety ? ' is-safety' : '') + '" data-report-index="' + index + '">' +
+          '<span class="cm-report-row-copy"><span class="cm-report-row-name">' + esc(item.athlete_name) + '</span>' +
+          '<span class="cm-report-row-title">' + esc((item.date_label ? item.date_label + " · " : "") + item.title) + '</span>' +
+          '<span class="cm-report-row-meta">' + esc(reportSummary(item)) + '</span>' +
+          (pain ? '<span class="cm-report-row-pain">' + esc(pain) + '</span>' : '') +
+          (item.notes ? '<span class="cm-report-row-note">“' + esc(item.notes.length > 110 ? item.notes.slice(0, 107) + "…" : item.notes) + '”</span>' : '') +
+          '</span><span class="cm-chevron" aria-hidden="true">›</span></button>';
+      }).join("") + '</div>' +
+      (_reports.total > shown.length ? '<p class="cm-report-more">' + esc(_reports.total - shown.length) + ' more. Review these to see the rest.</p>' : '') +
+      '</section>';
+  }
+
+  function renderReportBody(report) {
+    var a = report.actual || {};
+    var p = report.planned || {};
+    var cell = function (label, actual, planned) {
+      if (!actual && !planned) return "";
+      return '<div class="cm-report-metric"><span class="cm-detail-label">' + esc(label) + '</span><span class="cm-report-metric-value">' + esc(actual || "—") + '</span>' +
+        (planned ? '<span class="cm-detail-sub">Planned ' + esc(planned) + '</span>' : '') + '</div>';
+    };
+    var metrics = report.status === "skipped" ? "" :
+      cell("Distance", reportNumber(a.distance_km, "km"), reportNumber(p.distance_km, "km")) +
+      cell("Time", reportNumber(a.duration_minutes, "min"), reportNumber(p.duration_minutes, "min")) +
+      cell("Avg pace", a.pace || "", "") +
+      cell("Avg HR", reportNumber(a.average_hr, "bpm"), "") +
+      cell("RPE", report.rpe ? String(report.rpe) + "/10" : "", p.target_rpe || "");
+    var pain = reportPainText(report);
+    var status = report.status === "skipped" ? "Skipped · " + (report.skip_label || "No reason given")
+      : report.status === "modified" ? "Modified"
+      : report.as_prescribed === false ? "Completed, not quite as prescribed" : "Completed as prescribed";
+    return '<div class="cm-report">' +
+      '<p class="cm-report-status ' + esc(report.status) + '">' + esc(status) + '</p>' +
+      (pain ? '<p class="cm-report-pain" role="note">' + esc(pain) + '</p>' : '') +
+      (metrics ? '<div class="cm-report-grid">' + metrics + '</div>' : '') +
+      (report.feeling_label ? '<p class="cm-report-line"><span class="cm-detail-label">How it felt</span>' + esc(report.feeling_label) + '</p>' : '') +
+      (report.modification_reason ? '<p class="cm-report-line"><span class="cm-detail-label">Why it changed</span>' + esc(report.modification_reason) + '</p>' : '') +
+      (report.notes ? '<blockquote class="cm-report-note">' + esc(report.notes) + '</blockquote>' : '') +
+      (report.adjust_requested ? '<p class="cm-report-line cm-report-ask">Asked you to adjust the rest of the week.</p>' : '') +
+      '</div>';
+  }
+
+  function openReportSheet(report, opts) {
+    opts = opts || {};
+    var returnFocus = document.activeElement;
+    var overlay = document.createElement("div");
+    overlay.className = "cm-workout-overlay";
+    var firstName = String(opts.athleteName || "").split(" ")[0] || "Athlete";
+    var actions = '<div class="cm-report-actions">' +
+      (opts.canReply
+        ? '<div class="cm-report-acks" role="group" aria-label="Quick acknowledgment">' + REPORT_ACKS.map(function (ack) {
+            return '<button type="button" class="cm-week-btn" data-report-ack="' + ack.key + '">' + esc(ack.label) + '</button>';
+          }).join("") + '</div>' +
+          '<div class="cm-field cm-field--full"><label for="cmReportReply">Reply to ' + esc(firstName) + ' about this workout</label><textarea id="cmReportReply" rows="3" maxlength="3800" placeholder="Shows in your messages with this workout quoted."></textarea></div>'
+        : '<p class="cm-readonly-note">View-only assignment. You can mark this reviewed, but replies are disabled.</p>') +
+      '<p class="cm-form-error" id="cmReportError" aria-live="polite"></p>' +
+      '<div class="cm-form-actions">' + (opts.onEdit ? '<button type="button" class="cm-week-btn" id="cmReportEdit">Workout details</button>' : '<span></span>') +
+        '<div class="cm-form-actions-right">' +
+          (report.reviewed ? '' : '<button type="button" class="cm-week-btn" id="cmReportReviewed">Mark reviewed</button>') +
+          (opts.canReply ? '<button type="button" class="cm-week-btn cm-week-btn--primary" id="cmReportSend">Send reply</button>' : '') +
+        '</div></div></div>';
+    overlay.innerHTML = '<div class="cm-workout-dialog cm-report-dialog" role="dialog" aria-modal="true" aria-labelledby="cmReportTitle">' +
+      '<div class="cm-workout-dialog-head"><div><span class="cm-detail-label">' + esc(opts.athleteName || "Athlete") + (report.reviewed ? ' · Reviewed' : '') + '</span><h2 id="cmReportTitle">' + esc((report.date_label ? report.date_label + " · " : "") + report.title) + '</h2></div><button type="button" class="cm-dialog-close" aria-label="Close">×</button></div>' +
+      renderReportBody(report) + actions + '</div>';
+    document.body.appendChild(overlay);
+
+    var previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    var onKey = function (event) { if (event.key === "Escape") close(); };
+    var close = function (keepFocus) {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+      overlay.remove();
+      if (!keepFocus && returnFocus && typeof returnFocus.focus === "function" && document.contains(returnFocus)) returnFocus.focus();
+    };
+    var dialog = overlay.querySelector(".cm-workout-dialog");
+    dialog.addEventListener("keydown", function (event) {
+      if (event.key !== "Tab") return;
+      var items = Array.from(dialog.querySelectorAll('button:not([disabled]), textarea:not([disabled])'));
+      if (!items.length) return;
+      if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items[items.length - 1].focus(); }
+      else if (!event.shiftKey && document.activeElement === items[items.length - 1]) { event.preventDefault(); items[0].focus(); }
+    });
+    document.addEventListener("keydown", onKey);
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+    overlay.querySelector(".cm-dialog-close").addEventListener("click", function () { close(); });
+    var edit = overlay.querySelector("#cmReportEdit");
+    if (edit) edit.addEventListener("click", function () { close(true); opts.onEdit(); });
+
+    var errorEl = overlay.querySelector("#cmReportError");
+    var buttons = function () { return Array.from(overlay.querySelectorAll(".cm-report-actions button")); };
+    async function respond(payload, busyButton) {
+      errorEl.textContent = "";
+      buttons().forEach(function (b) { b.disabled = true; });
+      var label = busyButton ? busyButton.textContent : "";
+      if (busyButton) busyButton.textContent = "Sending…";
+      var res = await api("report_respond", {
+        method: "POST",
+        body: Object.assign({ athlete_id: opts.athleteId, session_id: report.session_id }, payload)
+      });
+      var body = res.body || {};
+      if (body.sent || body.reviewed) afterReportResponse(opts.athleteId, report.session_id, body);
+      if (res.ok && res.status !== 207) {
+        trackCoach("coach_report_responded", { replied: Boolean(body.sent), acknowledgment: payload.ack || null, safety: Boolean(report.safety) });
+        close();
+        return;
+      }
+      buttons().forEach(function (b) { b.disabled = false; });
+      if (busyButton) busyButton.textContent = label;
+      errorEl.textContent = body.error || "That didn’t go through. Please try again.";
+    }
+    overlay.querySelectorAll("[data-report-ack]").forEach(function (btn) {
+      btn.addEventListener("click", function () { respond({ ack: btn.getAttribute("data-report-ack") }, btn); });
+    });
+    var reviewed = overlay.querySelector("#cmReportReviewed");
+    if (reviewed) reviewed.addEventListener("click", function () { respond({}, reviewed); });
+    var send = overlay.querySelector("#cmReportSend");
+    if (send) send.addEventListener("click", function () {
+      var text = (overlay.querySelector("#cmReportReply") || {}).value || "";
+      if (!text.trim()) { errorEl.textContent = "Write a reply, or pick a quick acknowledgment."; return; }
+      respond({ reply: text }, send);
+    });
+    var focusTarget = overlay.querySelector("#cmReportReply") || overlay.querySelector(".cm-dialog-close");
+    if (focusTarget) focusTarget.focus();
+  }
+
+  // Keep the inbox, the athlete page and the message thread in step after a response.
+  function afterReportResponse(athleteId, sessionId, result) {
+    if (result.reviewed) {
+      var before = _reports.items.length;
+      _reports.items = _reports.items.filter(function (item) {
+        return !(String(item.athlete_id) === String(athleteId) && String(item.session_id) === String(sessionId));
+      });
+      var removed = before - _reports.items.length;
+      _reports.total = Math.max(0, _reports.total - removed);
+      _reports.safety_count = _reports.items.filter(function (item) { return item.safety; }).length;
+      Object.keys(_athleteDetailCache).forEach(function (key) {
+        var detail = _athleteDetailCache[key];
+        var report = detail && String(key).split("|")[0] === String(athleteId) && (detail.workout_reports || {})[sessionId];
+        if (report) report.reviewed = true;
+      });
+    }
+    if (result.sent) delete _messageThreadCache[String(athleteId)];
+    if (!_athleteDetailId) renderCoachToday();
+    else if (String(_athleteDetailId) === String(athleteId) && _athleteDetail) renderAthletePage();
+  }
+
   /* ═══════════════════════ REFRESH ═════════════════════════════════ */
 
   async function refreshRoster() {
@@ -3228,7 +3464,7 @@
     }
     _roster = (res.body && res.body.athletes) || [];
     _role = (res.body && res.body.role) || _role;
-    await loadInvites(false);
+    await Promise.all([loadInvites(false), loadReports(context)]);
     if (!isCurrentAuthContext(context, requestId)) return;
     renderCoachToday();
   }
