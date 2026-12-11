@@ -550,6 +550,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .offer-supporting { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
 
+/* "or <price>/quarter (90 days)" under the monthly price. */
+.offer-price-alt { margin: -8px 0 16px; font-size: 15px; font-weight: 600; color: var(--muted); }
+
 /* The FAQ and Related programs headings that close every program page. */
 .pdp-more-title {
   font-family: var(--display);
@@ -958,6 +961,37 @@ img[data-img="loading"] { opacity: 0; }
 }
 
 .signup-status:empty { display: none; }
+
+/* Monthly / Quarterly choice above Sign Up: two plain, large, readable options. */
+.signup-billing {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+  max-width: 46ch;
+}
+
+.signup-billing-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.signup-billing-option.is-selected { border-color: var(--ink); }
+.signup-billing-option:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+.signup-billing-label { font-weight: 700; font-size: 15px; }
+.signup-billing-price { font-size: 14px; color: var(--muted); }
+.signup-code[hidden] { display: none; }
 
 /* Discount code: a quiet link until it is wanted, then a box and an Apply button. */
 .signup-code {

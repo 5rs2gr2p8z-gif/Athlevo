@@ -27,7 +27,7 @@ const section = (title) => console.log(`\n── ${title}`);
 const db = { plan_signups: [], partner_codes: [], rates: new Map() };
 const log = { paymongo: [], tables: [], urls: [], emails: [] };
 let resendMode = "ok"; // "ok" | "reject" | "throw" | "hang"
-const paymentAmounts = new Map(); // payment id -> amount PayMongo reports (default ₱2,997)
+const paymentAmounts = new Map(); // payment id -> amount PayMongo reports (default ₱1,998)
 let paymongoDown = false;
 let planTableMissing = false;
 let partnerTableMissing = false;
@@ -50,7 +50,7 @@ globalThis.fetch = async (input, init = {}) => {
     }
     if (url.pathname.startsWith("/v1/payments/")) {
       const paymentId = url.pathname.split("/").pop();
-      return json({ data: { attributes: { amount: paymentAmounts.get(paymentId) || 299700, refunds: [] } } });
+      return json({ data: { attributes: { amount: paymentAmounts.get(paymentId) || 199800, refunds: [] } } });
     }
     return json({}, 404);
   }
@@ -98,7 +98,12 @@ globalThis.fetch = async (input, init = {}) => {
     }
     let rows = db.plan_signups;
     log.urls.push(url.toString());
-    if (q.get("product_id")) rows = rows.filter(r => r.product_id === strip(q.get("product_id")));
+    if (q.get("product_id")) {
+      const want = q.get("product_id");
+      const list = /^in\.\((.*)\)$/.exec(want);
+      rows = list ? rows.filter(r => list[1].split(",").includes(r.product_id))
+        : rows.filter(r => r.product_id === strip(want));
+    }
     if (q.get("reference_number")) rows = rows.filter(r => r.reference_number === strip(q.get("reference_number")));
     if (q.get("provider_payment_id")) rows = rows.filter(r => r.provider_payment_id === strip(q.get("provider_payment_id")));
     if (q.get("id")) rows = rows.filter(r => r.id === strip(q.get("id")));
@@ -167,7 +172,7 @@ const closedVIP = () => env({
 });
 const post = (body, ip = "203.0.113.5") => ({ method: "POST", headers: { "x-forwarded-for": ip }, body });
 
-function paidEvent({ reference, productId = ATHLEVO_GUIDED_PRODUCT.id, amount = 299700, livemode = false,
+function paidEvent({ reference, productId = ATHLEVO_GUIDED_PRODUCT.id, amount = 199800, livemode = false,
   paymentId = "pay_1", checkoutId = "cs_1", id = "evt_1", billing, partnerCode, discountPercent, paidAt = 1760000000 } = {}) {
   return { data: { id, type: "event", attributes: {
     type: "checkout_session.payment.paid", livemode, created_at: 1760000000,
@@ -184,7 +189,7 @@ function paidEvent({ reference, productId = ATHLEVO_GUIDED_PRODUCT.id, amount = 
     } }
   } } };
 }
-function refundEvent({ paymentId = "pay_1", amount = 299700, id = "evt_r1", type = "payment.refunded" } = {}) {
+function refundEvent({ paymentId = "pay_1", amount = 199800, id = "evt_r1", type = "payment.refunded" } = {}) {
   return { data: { id, type: "event", attributes: {
     type, livemode: false, created_at: 1760000100,
     data: { id: paymentId, type: "payment", attributes: { amount, status: "succeeded" } }
@@ -257,8 +262,8 @@ let reference;
     r.body.checkout_url === "https://checkout.paymongo.com/cs_1");
   const a = log.paymongo[0].attributes;
   reference = a.reference_number;
-  t("amount is the server-owned ₱2,997 whatever the browser sends",
-    a.line_items.length === 1 && a.line_items[0].amount === 299700 && a.line_items[0].currency === "PHP" && a.line_items[0].quantity === 1);
+  t("amount is the server-owned ₱1,998 whatever the browser sends",
+    a.line_items.length === 1 && a.line_items[0].amount === 199800 && a.line_items[0].currency === "PHP" && a.line_items[0].quantity === 1);
   t("the Guided price matches the price shown on the page",
     (() => {
       const sandbox = {}; sandbox.window = sandbox; sandbox.globalThis = sandbox;
@@ -325,7 +330,7 @@ log.tables.length = 0;
   t("a signed payment is accepted", r.statusCode === 200 && r.body.result.applied === true, JSON.stringify(r.body));
   const row = db.plan_signups[0];
   t("one sign-up row exists with the verified amount and ids",
-    db.plan_signups.length === 1 && row.reference_number === reference && row.amount_cents === 299700 &&
+    db.plan_signups.length === 1 && row.reference_number === reference && row.amount_cents === 199800 &&
     row.currency === "PHP" && row.provider_payment_id === "pay_1" && row.provider_checkout_id === "cs_1" && row.status === "paid");
   t("contact details come from PayMongo, email normalised",
     row.customer_name === "Maria Santos" && row.customer_email === "maria@example.com" && row.customer_phone === "+639171234567");
@@ -492,7 +497,7 @@ section("9. Athlevo Coaching (₱4,998)");
     t("returns only a checkout URL", r.statusCode === 200 && JSON.stringify(Object.keys(r.body)) === '["checkout_url"]');
     t("amount is the server-owned ₱4,998 whatever the browser sends",
       a.line_items.length === 1 && a.line_items[0].amount === 499800 && a.line_items[0].currency === "PHP" &&
-      a.line_items[0].quantity === 1 && a.line_items[0].name === "Athlevo Coaching");
+      a.line_items[0].quantity === 1 && a.line_items[0].name === "Athlevo Performance");
     t("the Coaching price matches the price shown on the page",
       (() => {
         const sandbox = {}; sandbox.window = sandbox; sandbox.globalThis = sandbox;
@@ -595,7 +600,7 @@ section("9. Athlevo Coaching (₱4,998)");
       r.body.questionnaire_url === COACHING_QUESTIONNAIRE && r.body.schedule_url === COACHING_SCHEDULE);
     db.plan_signups.pop();
     const urls = log.urls.filter(u => u.includes(encodeURIComponent(coRef))).slice(-1)[0] || "";
-    t("the status lookup is scoped to the Coaching product", urls.includes("product_id=eq.ATHLEVO_COACHING_MONTHLY"), urls);
+    t("the status lookup is scoped to the Coaching product", urls.includes("product_id=in.(ATHLEVO_COACHING_MONTHLY,ATHLEVO_PERFORMANCE_QUARTERLY)"), urls);
     const odd = CO_REF("9");
     db.plan_signups.push({ id: "row_odd", reference_number: odd, product_id: "ATHLEVO_PLAN_MONTHLY", status: "paid" });
     const oddStatus = res(); await coachingStatus(post({ ref: odd }), oddStatus);
@@ -606,7 +611,7 @@ section("9. Athlevo Coaching (₱4,998)");
   // rejected payments
   {
     const before = db.plan_signups.length;
-    const planPrice = await deliver(coachingPaid({ reference: CO_REF("B"), amount: 299700, paymentId: "pay_co2", id: "evt_co2" }));
+    const planPrice = await deliver(coachingPaid({ reference: CO_REF("B"), amount: 199800, paymentId: "pay_co2", id: "evt_co2" }));
     t("the Guided's price on a Coaching payment is rejected and not recorded", planPrice.statusCode === 400 && db.plan_signups.length === before);
     const coachingPriceOnPlan = await deliver(paidEvent({ reference: "ATH-PL-1234567890A-" + "B".repeat(24), amount: 499800, paymentId: "pay_co3", id: "evt_co3" }));
     t("the Coaching price on a Guided payment is rejected too", coachingPriceOnPlan.statusCode === 400 && db.plan_signups.length === before);
@@ -680,92 +685,27 @@ section("9b. Athlevo VIP Coaching (₱7,998)");
     const c = res(); await coachingCheckout(post({}, "203.0.113.42"), c);
     t("opening VIP does not open the Guided or Coaching", p.statusCode === 503 && c.statusCode === 503);
   }
-  env({ VIP_QUESTIONNAIRE_URL: undefined, VIP_SCHEDULE_URL: undefined });
-  {
-    const r = res(); await vipCheckout(post({}, "203.0.113.43"), r);
-    t("enabled with no questionnaire link anywhere: still closed", r.statusCode === 503);
-  }
+  // Retired for new purchases (owner, 2026-12-11): even fully configured and switched on, the VIP
+  // checkout opens nothing. Status, the webhook and refunds keep working for earlier VIP payments.
   env({ PLAN_QUESTIONNAIRE_URL: QUESTIONNAIRE });
   {
+    const before = log.paymongo.length;
     const r = res(); await vipCheckout(post({}, "203.0.113.44"), r);
-    t("with no VIP link it uses the shared PLAN_ questionnaire (same questionnaire)", r.statusCode === 200);
-    const paidRef = log.paymongo[log.paymongo.length - 1].attributes.reference_number;
-    db.plan_signups.push({ id: "row_elfb", reference_number: paidRef, product_id: ATHLEVO_VIP_PRODUCT.id, status: "paid" });
-    const s2 = res(); await vipStatus(post({ ref: paidRef }, "203.0.113.44"), s2);
-    t("and shows that questionnaire after payment, with no schedule link when none is set",
-      s2.body.status === "paid" && s2.body.questionnaire_url === QUESTIONNAIRE && s2.body.schedule_url === null);
-    db.plan_signups.pop();
-  }
-  env({ VIP_QUESTIONNAIRE_URL: "http://forms.example.com/insecure" });
-  {
-    const r = res(); await vipCheckout(post({}, "203.0.113.45"), r);
-    t("a non-https VIP link keeps it closed and does not fall back to the shared one", r.statusCode === 503);
-  }
-  env({ VIP_QUESTIONNAIRE_URL: "   " });
-  {
-    const r = res(); await vipCheckout(post({}, "203.0.113.46"), r);
-    t("a blank VIP link counts as not set and uses the shared one", r.statusCode === 200);
+    t("VIP is retired: switched on and configured, its checkout still opens nothing",
+      r.statusCode === 503 && log.paymongo.length === before);
+    const q = res(); await vipCheckout(post({ billing: "quarterly" }, "203.0.113.45"), q);
+    t("asking for a quarterly VIP checkout opens nothing either", q.statusCode === 503 && log.paymongo.length === before);
+    const c = res(); await vipCheckout(post({ code: "KQ7MX4RT", check: true }, "203.0.113.46"), c);
+    t("a VIP code check opens nothing", c.statusCode === 503 && log.paymongo.length === before);
+    t("vipSignupEnabled() is false whatever the settings say", planMod.vipSignupEnabled(process.env) === false);
   }
   closed(); openVIP();
   {
     const r = res(); await vipCheckout({ method: "GET", headers: {} }, r);
     t("VIP checkout is POST-only", r.statusCode === 405 && r.headers.Allow === "POST");
   }
-
-  // the checkout
-  let elRef;
-  {
-    const r = res();
-    await vipCheckout(post({ amount: 1, currency: "USD", product: "ATHLEVO_PLAN_MONTHLY", success_url: "https://evil.example" }, "203.0.113.50"), r);
-    const a = log.paymongo[log.paymongo.length - 1].attributes;
-    elRef = a.reference_number;
-    t("returns only a checkout URL", r.statusCode === 200 && JSON.stringify(Object.keys(r.body)) === '["checkout_url"]');
-    t("amount is the server-owned ₱7,998 whatever the browser sends",
-      a.line_items.length === 1 && a.line_items[0].amount === 799800 && a.line_items[0].currency === "PHP" &&
-      a.line_items[0].quantity === 1 && a.line_items[0].name === "Athlevo VIP Coaching");
-    t("the VIP price matches the price shown on the page",
-      (() => {
-        const sandbox = {}; sandbox.window = sandbox; sandbox.globalThis = sandbox;
-        vm.runInNewContext(readFileSync("js/storeCatalog.js", "utf8"), sandbox);
-        const shown = sandbox.AthlevoStoreCatalog.getProduct("athlevo-vip-coaching").page.price;
-        return shown.amount === "₱" + (ATHLEVO_VIP_PRODUCT.priceCents / 100).toLocaleString("en-US") && /month/i.test(shown.period);
-      })());
-    t("same payment methods as the other offers; GCash is not offered",
-      JSON.stringify(a.payment_method_types) === '["qrph","grab_pay","paymaya"]');
-    t("reference number has the VIP format, never the Guided's or Coaching's", /^ATH-EL-[0-9A-F]{8,16}-[0-9A-F]{24}$/.test(elRef), elRef);
-    t("tagged as the VIP product, with no Athlevo user",
-      a.metadata.athlevo_product === "ATHLEVO_ELITE_MONTHLY" && !("athlevo_user_id" in a.metadata));
-    t("an ordinary VIP checkout carries no discount fields",
-      !("partner_code" in a.metadata) && !("discount_percent" in a.metadata) && !/discount/i.test(a.description + a.line_items[0].description));
-    t("returns to the VIP page with the reference, or back on cancel",
-      a.success_url === `https://programs.athlevo.org/athlevo-vip-coaching?payment=success&ref=${encodeURIComponent(elRef)}` &&
-      a.cancel_url === "https://programs.athlevo.org/athlevo-vip-coaching?payment=cancelled");
-  }
-  env({ VERCEL_ENV: "preview", VERCEL_URL: "athlevo-git-store-x.vercel.app" });
-  {
-    const r = res(); await vipCheckout(post({}, "203.0.113.51"), r);
-    const a = log.paymongo[log.paymongo.length - 1].attributes;
-    t("a Vercel preview returns to itself", a.success_url.startsWith("https://athlevo-git-store-x.vercel.app/athlevo-vip-coaching?payment=success"));
-  }
-  env({ VERCEL_ENV: undefined, VERCEL_URL: undefined });
-  {
-    let last;
-    for (let i = 0; i < 12; i++) { last = res(); await vipCheckout(post({}, "198.51.100.97"), last); }
-    t("VIP checkout creation is rate limited per visitor", last.statusCode === 429 && last.body.code === "RATE_LIMITED");
-    open(); openCoaching();
-    const pl = res(); await checkout(post({}, "198.51.100.97"), pl);
-    const co = res(); await coachingCheckout(post({}, "198.51.100.97"), co);
-    t("VIP is rate limited separately from the Guided and Coaching", pl.statusCode === 200 && co.statusCode === 200);
-    closed(); closedCoaching(); openVIP();
-  }
-
-  // a discount code can't be used on VIP unless a code names it, and a bad code never opens a checkout
-  {
-    const before = log.paymongo.length;
-    const r = res(); await vipCheckout(post({ code: "KQ7MX4RT" }, "203.0.113.52"), r);
-    t("with no valid code row, a VIP checkout with a code is refused, not silently charged full price",
-      r.statusCode === 400 && r.body.error === "invalid_code" && log.paymongo.length === before);
-  }
+  // A VIP reference made before retirement: status and the webhook still recognise it.
+  const elRef = EL_REF("E");
 
   // status before payment, and the offers cannot read each other
   {
@@ -831,7 +771,7 @@ section("9b. Athlevo VIP Coaching (₱7,998)");
       r.statusCode === 200 && r.body.status === "paid" && r.body.questionnaire_url === VIP_QUESTIONNAIRE &&
       r.body.schedule_url === VIP_SCHEDULE && !JSON.stringify(r.body).match(/maria|santos|@|\+63/i));
     const urls = log.urls.filter(u => u.includes(encodeURIComponent(elRef))).slice(-1)[0] || "";
-    t("the status lookup is scoped to the VIP product", urls.includes("product_id=eq.ATHLEVO_ELITE_MONTHLY"), urls);
+    t("the status lookup is scoped to the VIP product", urls.includes("product_id=in.(ATHLEVO_ELITE_MONTHLY)"), urls);
     const odd = EL_REF("9");
     db.plan_signups.push({ id: "row_elodd", reference_number: odd, product_id: "ATHLEVO_PLAN_MONTHLY", status: "paid" });
     const oddStatus = res(); await vipStatus(post({ ref: odd }), oddStatus);
@@ -842,7 +782,7 @@ section("9b. Athlevo VIP Coaching (₱7,998)");
   // rejected payments
   {
     const before = db.plan_signups.length;
-    const planPrice = await deliver(vipPaid({ reference: EL_REF("B"), amount: 299700, paymentId: "pay_el2", id: "evt_el2" }));
+    const planPrice = await deliver(vipPaid({ reference: EL_REF("B"), amount: 199800, paymentId: "pay_el2", id: "evt_el2" }));
     t("the Guided's price on a VIP payment is rejected and not recorded", planPrice.statusCode === 400 && db.plan_signups.length === before);
     const coachingPrice = await deliver(vipPaid({ reference: EL_REF("C"), amount: 499800, paymentId: "pay_el3", id: "evt_el3" }));
     t("the Coaching price on a VIP payment is rejected too", coachingPrice.statusCode === 400 && db.plan_signups.length === before);
@@ -926,8 +866,11 @@ section("9c. Test keys never open a checkout on the production site");
     const before = log.paymongo.length;
     const results = [];
     for (const [name, handler] of handlers) { const r = res(); await handler(post({}, "203.0.113.93"), r); results.push([name, r]); }
-    t("production + live key: every offer opens its checkout",
-      results.every(([, r]) => r.statusCode === 200 && r.body.checkout_url) && log.paymongo.length === before + 4);
+    const open = results.filter(([name]) => name !== "VIP");
+    const vip = results.find(([name]) => name === "VIP")[1];
+    t("production + live key: every offer still sold opens its checkout, and retired VIP opens nothing",
+      open.every(([, r]) => r.statusCode === 200 && r.body.checkout_url) && vip.statusCode === 503 && log.paymongo.length === before + 3,
+      JSON.stringify(results.map(([n, r]) => [n, r.statusCode])));
   }
   env({ VERCEL_ENV: "preview", VERCEL_URL: "athlevo-git-store-x.vercel.app", PAYMONGO_SECRET_KEY: "sk_test_secret" });
   {
@@ -1045,19 +988,19 @@ section("9d. Athlevo Plan (₱999/month, a 4-week plan, no call) and the setting
       r.body.agreement_url === "https://docs.example.com/plan-agreement" && r.body.schedule_url === null &&
       !JSON.stringify(r.body).match(/maria|santos|@|\+63/i));
     const urls = log.urls.filter(u => u.includes(encodeURIComponent(tpRef))).slice(-1)[0] || "";
-    t("the status lookup is scoped to the Plan product", urls.includes("product_id=eq.ATHLEVO_TRAINING_PLAN"), urls);
+    t("the status lookup is scoped to the Plan product", urls.includes("product_id=in.(ATHLEVO_TRAINING_PLAN,ATHLEVO_TRAINING_PLAN_QUARTERLY)"), urls);
     env({ PLAN_SCHEDULE_URL: undefined, PLAN_AGREEMENT_URL: undefined });
   }
 
   // rejected payments
   {
     const before = db.plan_signups.length;
-    const guidedPrice = await deliver(planPaid({ reference: TP_REF("B"), amount: 299700, paymentId: "pay_tp2", id: "evt_tp2" }));
+    const guidedPrice = await deliver(planPaid({ reference: TP_REF("B"), amount: 199800, paymentId: "pay_tp2", id: "evt_tp2" }));
     t("Guided's price on a Plan payment is rejected and not recorded", guidedPrice.statusCode === 400 && db.plan_signups.length === before);
     const planPriceOnGuided = await deliver(paidEvent({ reference: "ATH-PL-1234567890A-" + "B".repeat(24), amount: 99900, paymentId: "pay_tp3", id: "evt_tp3" }));
     t("the Plan's price on a Guided payment is rejected too", planPriceOnGuided.statusCode === 400 && db.plan_signups.length === before);
-    const oldPrice = await deliver(paidEvent({ reference: "ATH-PL-1234567890A-" + "C".repeat(24), amount: 199800, paymentId: "pay_tp4", id: "evt_tp4" }));
-    t("a Guided checkout opened at the old ₱1,998 price is rejected, so it can never be recorded at the wrong price",
+    const oldPrice = await deliver(paidEvent({ reference: "ATH-PL-1234567890A-" + "C".repeat(24), amount: 299700, paymentId: "pay_tp4", id: "evt_tp4" }));
+    t("a Guided checkout opened at the old ₱2,997 price is rejected, so it can never be recorded at the wrong price",
       oldPrice.statusCode === 400 && db.plan_signups.length === before);
     const guidedRefOnPlan = await deliver(planPaid({ reference: "ATH-PL-1234567890A-" + "D".repeat(24), paymentId: "pay_tp5", id: "evt_tp5" }));
     t("a Guided reference on a Plan payment is rejected", guidedRefOnPlan.statusCode === 400 && db.plan_signups.length === before);
@@ -1148,7 +1091,7 @@ section("9d. Athlevo Plan (₱999/month, a 4-week plan, no call) and the setting
     const gBuyer = log.emails.find(e => e.body.to.join(",").includes("maria@example.com"));
     const gOwner = log.emails.find(e => e.body.to.join(",").includes("dean@athlevo.example"));
     t("Guided's buyer email still has the call step and the one-month wording",
-      gBuyer && gBuyer.body.subject === "Welcome to Athlevo Guided: your next steps" && gBuyer.body.text.includes("₱2,997") &&
+      gBuyer && gBuyer.body.subject === "Welcome to Athlevo Guided: your next steps" && gBuyer.body.text.includes("₱1,998") &&
       gBuyer.body.text.includes("2. Schedule your call.") && gBuyer.body.text.includes("Your payment covers one month and does not renew automatically.") &&
       !/one-time/i.test(gBuyer.body.text), gBuyer && gBuyer.body.text);
     t("Guided's owner alert shows the month and the paid-through date",
@@ -1231,7 +1174,7 @@ section("11. Sign-up emails (buyer next steps + owner alert)");
       buyer.headers["Idempotency-Key"] === `signup-buyer-${ref2}` && owner.headers["Idempotency-Key"] === `signup-owner-${ref2}`);
     t("the buyer's email carries the price, reference, questionnaire and scheduling links",
       [buyer.body.html, buyer.body.text].every(x =>
-        x.includes("₱2,997") && x.includes(ref2) && x.includes(QUESTIONNAIRE) && x.includes(SCHEDULE)) &&
+        x.includes("₱1,998") && x.includes(ref2) && x.includes(QUESTIONNAIRE) && x.includes(SCHEDULE)) &&
       buyer.body.text.startsWith("Hi Maria,"));
     t("it links back to the confirmation page for that reference",
       buyer.body.text.includes(`https://programs.athlevo.org/athlevo-guided?payment=success&ref=${ref2}`) &&
@@ -1244,7 +1187,7 @@ section("11. Sign-up emails (buyer next steps + owner alert)");
     t("the owner's alert goes to every configured recipient in one message",
       owner.body.to.join(",") === "dean@athlevo.example,ops@athlevo.example");
     t("the alert is marked TEST for a test-mode payment and names offer, amount and buyer",
-      owner.body.subject === "[TEST] New Athlevo Guided sign-up: ₱2,997 — Maria Santos" &&
+      owner.body.subject === "[TEST] New Athlevo Guided sign-up: ₱1,998 — Maria Santos" &&
       /TEST payment/.test(owner.body.html) && /TEST payment/.test(owner.body.text));
     t("the alert lists contact details, reference, payment method and dates",
       [owner.body.html, owner.body.text].every(x =>
@@ -1272,16 +1215,16 @@ section("11. Sign-up emails (buyer next steps + owner alert)");
     const buyer = byTo("maria@example.com")[0];
     const owner = byTo("dean@athlevo.example")[0];
     const all = buyer.body.html + buyer.body.text;
-    t("a Coaching payment emails the Coaching subject, price and links",
-      buyer.body.subject === "Welcome to Athlevo Coaching: your next steps" && all.includes("₱4,998") &&
+    t("a Performance (was Coaching) payment emails the Performance subject, price and links",
+      buyer.body.subject === "Welcome to Athlevo Performance: your next steps" && all.includes("₱4,998") &&
       all.includes(COACHING_QUESTIONNAIRE) && all.includes(COACHING_SCHEDULE) && all.includes(ref3) &&
       all.includes("https://programs.athlevo.org/athlevo-coaching?payment=success"));
     t("it never shows the Guided's questionnaire, scheduling or agreement link",
       !all.includes(QUESTIONNAIRE + "\"") && !all.includes(SCHEDULE) && !all.includes("plan-agreement"));
     t("it shows the Coaching agreement link when one is set",
       all.includes("https://docs.example.com/coaching-agreement") && /Read the Athlevo agreement/.test(buyer.body.html));
-    t("the alert names Athlevo Coaching and its price",
-      owner.body.subject === "[TEST] New Athlevo Coaching sign-up: ₱4,998 — Maria Santos");
+    t("the alert names Athlevo Performance and its price",
+      owner.body.subject === "[TEST] New Athlevo Performance sign-up: ₱4,998 — Maria Santos");
   }
   log.emails.length = 0;
 
@@ -1470,17 +1413,19 @@ section("11b. A payment the server refuses is loud, not silent");
   const before = db.plan_signups.length;
   log.emails.length = 0;
 
-  // A buyer who opened a ₱1,998 Plan checkout before the change and pays after it.
+  // A buyer who opened a ₱2,997 Guided checkout before the Dec 11 price change and pays after it.
+  // Refused and alerted loudly (never silently recorded at a price the server no longer sells);
+  // the owner settles it by hand from the PayMongo dashboard.
   const oldRef = "ATH-PL-FEEDFACE05-" + "B".repeat(24);
-  const oldPrice = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 199800, paymentId: "pay_old1", checkoutId: "cs_old1", id: "evt_old1" })));
-  t("a payment at the old ₱1,998 price is still refused with 400 and nothing is recorded",
+  const oldPrice = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, paymentId: "pay_old1", checkoutId: "cs_old1", id: "evt_old1" })));
+  t("a payment at the old ₱2,997 price is still refused with 400 and nothing is recorded",
     oldPrice.statusCode === 400 && oldPrice.body.error === "Payment validation failed." && db.plan_signups.length === before);
   t("the refusal is written to the server log with the reason, reference, payment id and amount",
-    logged.some(l => /payment NOT recorded \(wrong_amount\)/.test(l) && l.includes(oldRef) && l.includes("pay_old1") && l.includes("amount_cents=199800")));
+    logged.some(l => /payment NOT recorded \(wrong_amount\)/.test(l) && l.includes(oldRef) && l.includes("pay_old1") && l.includes("amount_cents=299700")));
   t("the log line carries no buyer name, email or phone", logged.every(l => !/Maria|Example\.com|\+63917/i.test(l)));
   const alerts = ownerAlerts();
   t("the owner is emailed once that a payment was received but not recorded, and the buyer is not emailed",
-    alerts.length === 1 && log.emails.length === 1 && /Payment received but NOT recorded/.test(alerts[0].subject) && alerts[0].subject.includes("₱1,998") &&
+    alerts.length === 1 && log.emails.length === 1 && /Payment received but NOT recorded/.test(alerts[0].subject) && alerts[0].subject.includes("₱2,997") &&
     /wrong_amount/.test(alerts[0].text) && alerts[0].text.includes(oldRef) && alerts[0].text.includes("pay_old1") && alerts[0].text.includes("cs_old1") &&
     /PayMongo dashboard/.test(alerts[0].text) && !log.emails.some(e => e.body.to.includes("maria@example.com")));
   t("the alert's idempotency key is the payment id, so PayMongo's retries cannot send a dozen emails",
@@ -1490,18 +1435,18 @@ section("11b. A payment the server refuses is loud, not silent");
 
   // The alert never stops the answer, and a mail outage changes nothing.
   resendMode = "throw"; log.emails.length = 0;
-  const outage = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 199800, paymentId: "pay_old2", checkoutId: "cs_old2", id: "evt_old2" })));
+  const outage = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, paymentId: "pay_old2", checkoutId: "cs_old2", id: "evt_old2" })));
   t("with the mail service down the answer is the same 400 and nothing is recorded", outage.statusCode === 400 && db.plan_signups.length === before);
   resendMode = "ok";
   env({ RESEND_API_KEY: undefined, SIGNUP_ALERT_EMAIL: undefined }); log.emails.length = 0;
-  const unconfigured = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 199800, paymentId: "pay_old3", checkoutId: "cs_old3", id: "evt_old3" })));
+  const unconfigured = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, paymentId: "pay_old3", checkoutId: "cs_old3", id: "evt_old3" })));
   t("with no mail configured the answer is the same 400, nothing is sent, and the log line is still written",
     unconfigured.statusCode === 400 && log.emails.length === 0 && logged.some(l => l.includes("pay_old3")));
   env(MAIL);
 
   // A payment that is fine is untouched by all of this.
   log.emails.length = 0; logged.length = 0;
-  const good = await quietly(() => deliver(paidEvent({ reference: "ATH-PL-FEEDFACE05-" + "C".repeat(24), productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, paymentId: "pay_ok1", checkoutId: "cs_ok1", id: "evt_ok1" })));
+  const good = await quietly(() => deliver(paidEvent({ reference: "ATH-PL-FEEDFACE05-" + "C".repeat(24), productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 199800, paymentId: "pay_ok1", checkoutId: "cs_ok1", id: "evt_ok1" })));
   t("a payment at the current price is recorded as before, with no refusal logged and no 'not recorded' email",
     good.statusCode === 200 && good.body.result.applied === true && logged.length === 0 &&
     !log.emails.some(e => /NOT recorded/.test(e.body.subject)));
@@ -1538,14 +1483,14 @@ section("11c. Closed offers explain themselves; no payment is checked against a 
   t("a checkout on a closed offer still answers 'not open yet' and opens nothing", g.statusCode === 503 && v.statusCode === 503 && g.body.error === "Sign-up is not open yet.");
   t("the server log names the offer and the switch that is off",
     warnings.some(w => w.includes("Athlevo Guided is closed") && w.includes("GUIDED_SIGNUP_ENABLED=true")) &&
-    warnings.some(w => w.includes("Athlevo VIP Coaching is closed") && w.includes("VIP_SIGNUP_ENABLED=true")));
+    warnings.some(w => w.includes("Athlevo VIP Coaching is retired for new purchases") && w.includes("VIP_SIGNUP_ENABLED is ignored")));
   t("and when an old ELITE_* setting is still present it says those were renamed VIP_* and are ignored",
     warnings.some(w => w.includes("Athlevo VIP Coaching") && /ELITE_\* settings are still present/.test(w)) &&
     !warnings.some(w => w.includes("Athlevo Guided") && /ELITE_/.test(w)));
   t("an old ELITE_* switch does not open VIP Coaching", planMod.vipSignupEnabled() === false);
   env({ ELITE_SIGNUP_ENABLED: undefined, ELITE_SCHEDULE_URL: undefined });
 
-  const good = { productId: ATHLEVO_GUIDED_PRODUCT.id, amountCents: 299700, currency: "PHP", checkoutId: "cs_d", paymentId: "pay_d",
+  const good = { productId: ATHLEVO_GUIDED_PRODUCT.id, amountCents: 199800, currency: "PHP", checkoutId: "cs_d", paymentId: "pay_d",
     referenceNumber: "ATH-PL-FEEDFACE06-" + "D".repeat(24), partnerCode: null, discountPercent: null };
   t("validating a payment without naming the offer refuses it instead of assuming the new Plan",
     planMod.validateSignupPayment(good) === "wrong_product" && planMod.validateSignupPayment(good, null) === "wrong_product" &&
@@ -1599,7 +1544,7 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
     const r = res(); await checkout(post({ code: " kq7m-x4rt ", check: true }, "198.51.100.10"), r);
     t("checking a Guided code answers the discounted price and opens no checkout",
       r.statusCode === 200 && r.body.valid === true && r.body.percent_off === 10 &&
-      r.body.price_cents === 269730 && r.body.list_price_cents === 299700 && sessions() === before);
+      r.body.price_cents === 179820 && r.body.list_price_cents === 199800 && sessions() === before);
     t("the answer never names the partner or the batch",
       !JSON.stringify(r.body).toLowerCase().includes("acme") && !JSON.stringify(r.body).includes(BATCH));
     const c = res(); await coachingCheckout(post({ code: ALL, check: true }, "198.51.100.11"), c);
@@ -1607,7 +1552,7 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
       c.statusCode === 200 && c.body.price_cents === 449820 && c.body.list_price_cents === 499800);
     const w = res(); await checkout(post({ code: TWENTY, check: true }, "198.51.100.12"), w);
     t("the percentage comes from the code's row: a 20% code takes 20% off",
-      w.body.percent_off === 20 && w.body.price_cents === 239760);
+      w.body.percent_off === 20 && w.body.price_cents === 159840);
   }
   {
     const bodies = [];
@@ -1637,25 +1582,23 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
   {
     const before = sessions();
     const refused = [];
-    for (const code of [ALL, COACH_ONLY, TWENTY]) {
+    for (const code of [ALL, COACH_ONLY, TWENTY, VIP_ONLY, ALL_THREE]) {
       const r = res(); await vipCheckout(post({ code, check: true }, "198.51.100.61"), r); refused.push(r);
     }
-    t("a code with no product list (or an empty one), or one for another offer, is not valid on VIP",
-      refused.every(r => r.statusCode === 400 && r.body.error === "invalid_code" && r.body.message === "That code isn't valid.") && sessions() === before);
+    t("VIP is retired: no code, even one that names VIP, opens or prices a VIP checkout",
+      refused.every(r => r.statusCode === 503) && sessions() === before);
     const plan = res(); await checkout(post({ code: VIP_ONLY, check: true }, "198.51.100.62"), plan);
     const coaching = res(); await coachingCheckout(post({ code: VIP_ONLY, check: true }, "198.51.100.62"), coaching);
-    t("a code that names only VIP is not valid on the Guided or Coaching",
+    t("a code that names only VIP is not valid on the Guided or Performance",
       plan.statusCode === 400 && coaching.statusCode === 400 && plan.body.error === "invalid_code");
-    const ok = res(); await vipCheckout(post({ code: " xm6d-4ghk ", check: true }, "198.51.100.63"), ok);
-    t("a code that names VIP checks out at ₱7,198.20 off ₱7,998, with no checkout opened",
-      ok.statusCode === 200 && ok.body.valid === true && ok.body.percent_off === 10 &&
-      ok.body.price_cents === 719820 && ok.body.list_price_cents === 799800 && sessions() === before &&
-      !JSON.stringify(ok.body).toLowerCase().includes("acme"));
     const prices = [];
-    for (const [handler, ip] of [[checkout, "198.51.100.64"], [coachingCheckout, "198.51.100.65"], [vipCheckout, "198.51.100.66"]]) {
+    for (const [handler, ip] of [[checkout, "198.51.100.64"], [coachingCheckout, "198.51.100.65"]]) {
       const r = res(); await handler(post({ code: ALL_THREE, check: true }, ip), r); prices.push(r.body.price_cents);
     }
-    t("a code that lists all three offers works on each, at that offer's own price", JSON.stringify(prices) === "[269730,449820,719820]", JSON.stringify(prices));
+    t("a code that lists several offers works on each open one, at that offer's own price", JSON.stringify(prices) === "[179820,449820]", JSON.stringify(prices));
+    const quarterly = res(); await checkout(post({ code: ALL_THREE, check: true, billing: "quarterly" }, "198.51.100.66"), quarterly);
+    t("discount codes do not apply to a quarterly payment unless a code names the quarterly product",
+      quarterly.statusCode === 400 && quarterly.body.error === "invalid_code" && sessions() === before);
   }
   // The ₱999 Athlevo Plan: a code with no product list never reaches it either. Only a code that names it does.
   // And a code made before the rename that names ATHLEVO_PLAN_MONTHLY still works, on Guided (the offer that used to be the Plan).
@@ -1680,7 +1623,7 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
     t("a code that names only the Plan is not valid on Guided", wrongWay.statusCode === 400 && wrongWay.body.error === "invalid_code");
     const guided = res(); await checkout(post({ code: OLD_PLAN_LIST, check: true }, "198.51.100.70"), guided);
     t("a code made for 'the Plan' before the rename (it names ATHLEVO_PLAN_MONTHLY) works on Guided, at Guided's price",
-      guided.statusCode === 200 && guided.body.price_cents === 269730 && guided.body.list_price_cents === 299700);
+      guided.statusCode === 200 && guided.body.price_cents === 179820 && guided.body.list_price_cents === 199800);
     const paid = res(); await planCheckout(post({ code: PLAN_ONLY }, "198.51.100.71"), paid);
     const a = log.paymongo[log.paymongo.length - 1].attributes;
     t("a coded Plan checkout is priced by the server and says it covers one month",
@@ -1693,23 +1636,8 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
   }
   env({ PLAN_SIGNUP_ENABLED: undefined, PLAN_QUESTIONNAIRE_URL: undefined });
 
-  let vipCodedRef;
-  {
-    const before = sessions();
-    const bad = res(); await vipCheckout(post({ code: ALL }, "198.51.100.67"), bad);
-    t("a VIP checkout with a code that does not cover VIP opens nothing (never silently full price)",
-      bad.statusCode === 400 && bad.body.error === "invalid_code" && sessions() === before);
-    const r = res(); await vipCheckout(post({ code: VIP_ONLY, percent: 90, amount: 1, price_cents: 1 }, "198.51.100.68"), r);
-    const a = log.paymongo[log.paymongo.length - 1].attributes;
-    vipCodedRef = a.reference_number;
-    t("a coded VIP checkout is priced by the server: ₱7,198.20, whatever the browser claims",
-      r.statusCode === 200 && sessions() === before + 1 && JSON.stringify(Object.keys(r.body)) === '["checkout_url"]' &&
-      a.line_items.length === 1 && a.line_items[0].amount === 719820 && a.line_items[0].name === "Athlevo VIP Coaching");
-    t("the VIP session records the code, the percentage and the list price for the webhook to check",
-      a.metadata.partner_code === VIP_ONLY && a.metadata.discount_percent === "10" && a.metadata.list_price_cents === "799800" &&
-      a.metadata.athlevo_product === "ATHLEVO_ELITE_MONTHLY" && /^ATH-EL-/.test(vipCodedRef) &&
-      /10% discount applied/.test(a.description) && !JSON.stringify(a).toLowerCase().includes("acme"));
-  }
+  // A coded VIP payment made before VIP was retired is still checked and recorded correctly.
+  const vipCodedRef = ref("EL", 39);
   {
     log.emails.length = 0;
     const r = await deliver(paidEvent({ reference: vipCodedRef, productId: ATHLEVO_VIP_PRODUCT.id, amount: 719820,
@@ -1743,11 +1671,11 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
     await checkout(post({ code: ALL, percent: 90, amount: 1, price_cents: 1, discount: 99 }, "198.51.100.20"), r);
     const a = log.paymongo[log.paymongo.length - 1].attributes;
     discountedRef = a.reference_number;
-    t("a coded checkout is priced by the server: ₱2,697.30, whatever the browser claims",
+    t("a coded checkout is priced by the server: ₱1,798.20, whatever the browser claims",
       r.statusCode === 200 && sessions() === before + 1 && JSON.stringify(Object.keys(r.body)) === '["checkout_url"]' &&
-      a.line_items[0].amount === 269730 && a.line_items.length === 1 && a.line_items[0].quantity === 1);
+      a.line_items[0].amount === 179820 && a.line_items.length === 1 && a.line_items[0].quantity === 1);
     t("the session records the code, the percentage and the list price for the webhook to check",
-      a.metadata.partner_code === ALL && a.metadata.discount_percent === "10" && a.metadata.list_price_cents === "299700" &&
+      a.metadata.partner_code === ALL && a.metadata.discount_percent === "10" && a.metadata.list_price_cents === "199800" &&
       a.metadata.athlevo_product === "ATHLEVO_PLAN_MONTHLY");
     t("PayMongo shows that a discount was applied, and the line item name is unchanged",
       /10% discount applied/.test(a.description) && /10% discount applied/.test(a.line_items[0].description) && a.line_items[0].name === "Athlevo Guided");
@@ -1764,10 +1692,10 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
       bad.statusCode === 400 && bad.body.error === "invalid_code" && sessions() === before);
     const numeric = res(); await checkout(post({ code: 12345678 }, "198.51.100.23"), numeric);
     const na = log.paymongo[log.paymongo.length - 1].attributes;
-    t("a code that is not text is ignored: the normal full-price checkout", numeric.statusCode === 200 && na.line_items[0].amount === 299700 && !("partner_code" in na.metadata));
+    t("a code that is not text is ignored: the normal full-price checkout", numeric.statusCode === 200 && na.line_items[0].amount === 199800 && !("partner_code" in na.metadata));
     const none = res(); await checkout(post({}, "198.51.100.24"), none);
     const noneAttrs = log.paymongo[log.paymongo.length - 1].attributes;
-    t("with no code the checkout is exactly as before", none.statusCode === 200 && noneAttrs.line_items[0].amount === 299700 &&
+    t("with no code the checkout is exactly as before", none.statusCode === 200 && noneAttrs.line_items[0].amount === 199800 &&
       JSON.stringify(Object.keys(noneAttrs.metadata)) === '["athlevo_product","athlevo_source"]' && noneAttrs.description === "Athlevo Guided, 1 month");
   }
   {
@@ -1795,31 +1723,31 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
   const msgs = () => log.emails.map(e => e.body);
   log.emails.length = 0;
   {
-    const r = await deliver(paidEvent({ reference: discountedRef, amount: 269730, partnerCode: ALL, discountPercent: 10, paymentId: "pay_d1", id: "evt_d1" }));
+    const r = await deliver(paidEvent({ reference: discountedRef, amount: 179820, partnerCode: ALL, discountPercent: 10, paymentId: "pay_d1", id: "evt_d1" }));
     const row = rowFor("pay_d1");
     t("a payment of exactly the discounted price is recorded, with the code and the partner label",
-      r.statusCode === 200 && r.body.result.applied === true && row && row.amount_cents === 269730 &&
-      row.partner_code === ALL && row.partner === BATCH && row.list_price_cents === 299700 && row.discount_percent === 10);
+      r.statusCode === 200 && r.body.result.applied === true && row && row.amount_cents === 179820 &&
+      row.partner_code === ALL && row.partner === BATCH && row.list_price_cents === 199800 && row.discount_percent === 10);
     t("the sign-up row's metadata also carries the code, and shows no sharing flag the first time",
       row.metadata.partner_code === ALL && row.metadata.discount_percent === 10 && !("code_email_mismatch" in row.metadata), JSON.stringify(row.metadata));
     const owner = msgs().find(m => m.to.includes("dean@athlevo.example"));
     const buyer = msgs().find(m => m.to.includes("maria@example.com"));
     t("the owner's alert shows what was paid, the discount, the code and the partner batch",
-      owner && owner.subject.includes("₱2,697.30") && owner.subject.endsWith(` · ${BATCH}`) &&
-      owner.text.includes("Discount: 10% off the ₱2,997 price") && owner.text.includes("Discount code: KQ7M-X4RT") &&
-      owner.text.includes(`Partner batch: ${BATCH}`) && owner.text.includes("Amount: ₱2,697.30") && !/may have been shared/.test(owner.text));
+      owner && owner.subject.includes("₱1,798.20") && owner.subject.endsWith(` · ${BATCH}`) &&
+      owner.text.includes("Discount: 10% off the ₱1,998 price") && owner.text.includes("Discount code: KQ7M-X4RT") &&
+      owner.text.includes(`Partner batch: ${BATCH}`) && owner.text.includes("Amount: ₱1,798.20") && !/may have been shared/.test(owner.text));
     t("the buyer's email shows the amount paid and the discount, and never names the partner",
-      buyer && buyer.text.includes("Your payment of ₱2,697.30 is confirmed.") && buyer.text.includes("Your discount code took 10% off. Use the same code (KQ7M-X4RT) again when you renew to keep the discount.") &&
-      buyer.html.includes("₱2,697.30") && !(buyer.subject + buyer.text + buyer.html).toLowerCase().includes("acme") &&
+      buyer && buyer.text.includes("Your payment of ₱1,798.20 is confirmed.") && buyer.text.includes("Your discount code took 10% off. Use the same code (KQ7M-X4RT) again when you renew to keep the discount.") &&
+      buyer.html.includes("₱1,798.20") && !(buyer.subject + buyer.text + buyer.html).toLowerCase().includes("acme") &&
       !(buyer.subject + buyer.text + buyer.html).includes(BATCH));
-    const dup = await deliver(paidEvent({ reference: discountedRef, amount: 269730, partnerCode: ALL, discountPercent: 10, paymentId: "pay_d1", id: "evt_d1" }));
+    const dup = await deliver(paidEvent({ reference: discountedRef, amount: 179820, partnerCode: ALL, discountPercent: 10, paymentId: "pay_d1", id: "evt_d1" }));
     t("a redelivered discounted event is a duplicate: nothing new is recorded or sent",
       dup.statusCode === 200 && dup.body.result.duplicate === true && db.plan_signups.filter(x => x.provider_payment_id === "pay_d1").length === 1 && msgs().length === 2);
   }
   {
     // Month two: the same runner pays again with the same code. The discount applies again.
     log.emails.length = 0;
-    const r = await deliver(paidEvent({ reference: ref("PL", 2), amount: 269730, partnerCode: ALL, discountPercent: 10,
+    const r = await deliver(paidEvent({ reference: ref("PL", 2), amount: 179820, partnerCode: ALL, discountPercent: 10,
       paymentId: "pay_d2", id: "evt_d2", paidAt: 1762600000 }));
     const row = rowFor("pay_d2");
     const owner = msgs().find(m => m.to.includes("dean@athlevo.example"));
@@ -1828,7 +1756,7 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
       owner && !/may have been shared/.test(owner.text) && r.body.result.partner.mismatch === false);
     // A different person pays with the same code: still accepted (they already paid), but flagged.
     log.emails.length = 0;
-    const s2 = await deliver(paidEvent({ reference: ref("PL", 3), amount: 269730, partnerCode: ALL, discountPercent: 10,
+    const s2 = await deliver(paidEvent({ reference: ref("PL", 3), amount: 179820, partnerCode: ALL, discountPercent: 10,
       paymentId: "pay_d3", id: "evt_d3", paidAt: 1762700000, billing: { name: "Someone Else", email: "other@example.com", phone: "+639170000000" } }));
     const shared = rowFor("pay_d3");
     const ownerShared = msgs().find(m => m.to.includes("dean@athlevo.example"));
@@ -1839,26 +1767,26 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
   {
     const before = db.plan_signups.length;
     const wrong = {};
-    wrong.fullPriceWithCode = await deliver(paidEvent({ reference: ref("PL", 4), amount: 299700, partnerCode: ALL, discountPercent: 10, paymentId: "pay_w1", id: "evt_w1" }));
-    wrong.discountWithoutCode = await deliver(paidEvent({ reference: ref("PL", 5), amount: 269730, paymentId: "pay_w2", id: "evt_w2" }));
-    wrong.codeWithoutPercent = await deliver(paidEvent({ reference: ref("PL", 6), amount: 269730, partnerCode: ALL, paymentId: "pay_w3", id: "evt_w3" }));
-    wrong.percentWithoutCode = await deliver(paidEvent({ reference: ref("PL", 7), amount: 269730, discountPercent: 10, paymentId: "pay_w4", id: "evt_w4" }));
+    wrong.fullPriceWithCode = await deliver(paidEvent({ reference: ref("PL", 4), amount: 199800, partnerCode: ALL, discountPercent: 10, paymentId: "pay_w1", id: "evt_w1" }));
+    wrong.discountWithoutCode = await deliver(paidEvent({ reference: ref("PL", 5), amount: 179820, paymentId: "pay_w2", id: "evt_w2" }));
+    wrong.codeWithoutPercent = await deliver(paidEvent({ reference: ref("PL", 6), amount: 179820, partnerCode: ALL, paymentId: "pay_w3", id: "evt_w3" }));
+    wrong.percentWithoutCode = await deliver(paidEvent({ reference: ref("PL", 7), amount: 179820, discountPercent: 10, paymentId: "pay_w4", id: "evt_w4" }));
     wrong.over50 = await deliver(paidEvent({ reference: ref("PL", 8), amount: 99900, partnerCode: ALL, discountPercent: 51, paymentId: "pay_w5", id: "evt_w5" }));
-    wrong.notANumber = await deliver(paidEvent({ reference: ref("PL", 9), amount: 269730, partnerCode: ALL, discountPercent: "abc", paymentId: "pay_w6", id: "evt_w6" }));
-    wrong.badCode = await deliver(paidEvent({ reference: ref("PL", 10), amount: 269730, partnerCode: "KQ7MX4R0", discountPercent: 10, paymentId: "pay_w7", id: "evt_w7" }));
-    wrong.mismatchedPercent = await deliver(paidEvent({ reference: ref("PL", 11), amount: 269730, partnerCode: ALL, discountPercent: 20, paymentId: "pay_w8", id: "evt_w8" }));
-    wrong.coachingAtPlanDiscount = await deliver(paidEvent({ reference: ref("CO", 12), productId: ATHLEVO_COACHING_PRODUCT.id, amount: 269730, partnerCode: ALL, discountPercent: 10, paymentId: "pay_w9", id: "evt_w9" }));
+    wrong.notANumber = await deliver(paidEvent({ reference: ref("PL", 9), amount: 179820, partnerCode: ALL, discountPercent: "abc", paymentId: "pay_w6", id: "evt_w6" }));
+    wrong.badCode = await deliver(paidEvent({ reference: ref("PL", 10), amount: 179820, partnerCode: "KQ7MX4R0", discountPercent: 10, paymentId: "pay_w7", id: "evt_w7" }));
+    wrong.mismatchedPercent = await deliver(paidEvent({ reference: ref("PL", 11), amount: 179820, partnerCode: ALL, discountPercent: 20, paymentId: "pay_w8", id: "evt_w8" }));
+    wrong.coachingAtPlanDiscount = await deliver(paidEvent({ reference: ref("CO", 12), productId: ATHLEVO_COACHING_PRODUCT.id, amount: 179820, partnerCode: ALL, discountPercent: 10, paymentId: "pay_w9", id: "evt_w9" }));
     t("every other amount or half-filled discount is refused with a 400 and nothing is recorded",
       Object.values(wrong).every(r => r.statusCode === 400 && r.body.error === "Payment validation failed.") && db.plan_signups.length === before,
       JSON.stringify(Object.entries(wrong).map(([k, v]) => [k, v.statusCode, v.body && v.body.error])));
     const u = (details, product) => planMod.validateSignupPayment(details, product);
-    const base = { amountCents: 269730, currency: "PHP", productId: ATHLEVO_GUIDED_PRODUCT.id, checkoutId: "cs", paymentId: "p",
+    const base = { amountCents: 179820, currency: "PHP", productId: ATHLEVO_GUIDED_PRODUCT.id, checkoutId: "cs", paymentId: "p",
       referenceNumber: ref("PL", 13), partnerCode: ALL, discountPercent: 10 };
     t("validation names the reason: ok, bad_discount, wrong_amount",
       u(base, ATHLEVO_GUIDED_PRODUCT) === null && u({ ...base, partnerCode: null }, ATHLEVO_GUIDED_PRODUCT) === "bad_discount" &&
-      u({ ...base, amountCents: 299700 }, ATHLEVO_GUIDED_PRODUCT) === "wrong_amount" &&
+      u({ ...base, amountCents: 199800 }, ATHLEVO_GUIDED_PRODUCT) === "wrong_amount" &&
       u({ ...base, partnerCode: undefined, discountPercent: undefined }, ATHLEVO_GUIDED_PRODUCT) === "wrong_amount",
-      JSON.stringify([u(base, ATHLEVO_GUIDED_PRODUCT), u({ ...base, partnerCode: null }, ATHLEVO_GUIDED_PRODUCT), u({ ...base, amountCents: 299700 }, ATHLEVO_GUIDED_PRODUCT), u({ ...base, partnerCode: undefined, discountPercent: undefined }, ATHLEVO_GUIDED_PRODUCT)]));
+      JSON.stringify([u(base, ATHLEVO_GUIDED_PRODUCT), u({ ...base, partnerCode: null }, ATHLEVO_GUIDED_PRODUCT), u({ ...base, amountCents: 199800 }, ATHLEVO_GUIDED_PRODUCT), u({ ...base, partnerCode: undefined, discountPercent: undefined }, ATHLEVO_GUIDED_PRODUCT)]));
   }
   {
     // Coaching renewal and refund of a discounted payment.
@@ -1868,24 +1796,24 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
     const row = rowFor("pay_c1");
     t("a discounted Coaching payment (₱4,498.20) is recorded under the Coaching product",
       r.statusCode === 200 && row.product_id === ATHLEVO_COACHING_PRODUCT.id && row.amount_cents === 449820 && row.list_price_cents === 499800 && row.partner === BATCH, JSON.stringify([r.statusCode, r.body, row]));
-    paymentAmounts.set("pay_d1", 269730);
-    const refund = await deliver(refundEvent({ paymentId: "pay_d1", amount: 269730, id: "evt_rd1" }));
+    paymentAmounts.set("pay_d1", 179820);
+    const refund = await deliver(refundEvent({ paymentId: "pay_d1", amount: 179820, id: "evt_rd1" }));
     t("a full refund of a discounted payment is recognised against the amount actually paid",
       refund.statusCode === 200 && rowFor("pay_d1").status === "refunded");
   }
   {
     // Before the migration adds the columns, a coded payment is still kept (in metadata).
     extraColumnsMissing = true;
-    const r = await deliver(paidEvent({ reference: ref("PL", 15), amount: 269730, partnerCode: ALL, discountPercent: 10, paymentId: "pay_x1", id: "evt_x1" }));
+    const r = await deliver(paidEvent({ reference: ref("PL", 15), amount: 179820, partnerCode: ALL, discountPercent: 10, paymentId: "pay_x1", id: "evt_x1" }));
     extraColumnsMissing = false;
     const row = rowFor("pay_x1");
     t("if the new columns are missing, the payment is still recorded with the code in metadata",
-      r.statusCode === 200 && r.body.result.applied === true && row && !("partner_code" in row) && row.metadata.partner_code === ALL && row.amount_cents === 269730, JSON.stringify([r.statusCode, r.body, row]));
+      r.statusCode === 200 && r.body.result.applied === true && row && !("partner_code" in row) && row.metadata.partner_code === ALL && row.amount_cents === 179820, JSON.stringify([r.statusCode, r.body, row]));
   }
   t("an ordinary payment's row has no partner columns at all",
     !("partner_code" in rowFor("pay_e2")) && !("partner" in rowFor("pay_e2")) && !("discount_percent" in rowFor("pay_e2")));
   t("the owner's alert for an ordinary payment is unchanged (no discount rows)",
-    !/Discount/.test(ownerAlertEmail({ product: ATHLEVO_GUIDED_PRODUCT, details: { amountCents: 299700, contact: {}, referenceNumber: "R" }, recipients: ["a@b.com"] }).text));
+    !/Discount/.test(ownerAlertEmail({ product: ATHLEVO_GUIDED_PRODUCT, details: { amountCents: 199800, contact: {}, referenceNumber: "R" }, recipients: ["a@b.com"] }).text));
 
   // The code generator.
   {
@@ -1949,6 +1877,196 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
     t("the code check reuses the checkout endpoint (no new function under api/)",
       !readFileSync("vercel.json", "utf8").includes("partner") && !readFileSync("vercel.json", "utf8").includes("discount"));
   }
+}
+
+// ---- 13. quarterly memberships, legacy customers, membership vs coach ------------------
+section("13. Six price and billing combinations, retired VIP, wrong amounts, duplicates, history, and the membership/coach boundary");
+{
+  const DAY = 86400000;
+  env({ PAYMONGO_SECRET_KEY: "sk_test_secret", VERCEL_ENV: undefined, VERCEL_URL: undefined, RESEND_API_KEY: undefined, SIGNUP_ALERT_EMAIL: undefined });
+  open(); openPlan(); openCoaching();
+  paymongoDown = false; planTableMissing = false; partnerTableMissing = false; extraColumnsMissing = false;
+  const {
+    ATHLEVO_PLAN_QUARTERLY_PRODUCT: PLAN_Q, ATHLEVO_GUIDED_QUARTERLY_PRODUCT: GUIDED_Q, ATHLEVO_PERFORMANCE_QUARTERLY_PRODUCT: PERF_Q
+  } = planMod;
+  // [label, checkout, status, refCode, product, expected cents, days]
+  const COMBOS = [
+    ["Plan monthly ₱999", planCheckout, planStatus, "TP", ATHLEVO_PLAN_PRODUCT, 99900, 30, "monthly"],
+    ["Plan quarterly ₱2,500", planCheckout, planStatus, "TP", PLAN_Q, 250000, 90, "quarterly"],
+    ["Guided monthly ₱1,998", checkout, status, "PL", ATHLEVO_GUIDED_PRODUCT, 199800, 30, "monthly"],
+    ["Guided quarterly ₱5,000", checkout, status, "PL", GUIDED_Q, 500000, 90, "quarterly"],
+    ["Performance monthly ₱4,998", coachingCheckout, coachingStatus, "CO", ATHLEVO_COACHING_PRODUCT, 499800, 30, "monthly"],
+    ["Performance quarterly ₱12,000", coachingCheckout, coachingStatus, "CO", PERF_Q, 1200000, 90, "quarterly"]
+  ];
+  const tablesBefore = log.tables.length;
+  let ip = 10;
+  const made = [];
+  for (const [label, handler, statusHandler, code, product, cents, days, billing] of COMBOS) {
+    const before = log.paymongo.length;
+    const r = res(); await handler(post(billing === "quarterly" ? { billing } : {}, `192.0.2.${ip++}`), r);
+    const a = log.paymongo[log.paymongo.length - 1] && log.paymongo[log.paymongo.length - 1].attributes;
+    t(`${label}: checkout opens at exactly the server price, tagged with its own product`,
+      r.statusCode === 200 && log.paymongo.length === before + 1 && a.line_items.length === 1 &&
+      a.line_items[0].amount === cents && a.metadata.athlevo_product === product.id &&
+      new RegExp(`^ATH-${code}-`).test(a.reference_number),
+      JSON.stringify([r.statusCode, a && a.line_items[0].amount, a && a.metadata.athlevo_product]));
+    t(`${label}: the PayMongo description names the period (${days === 90 ? "90 days" : "1 month"}), never 'three months'`,
+      a.line_items[0].description === `${product.name}, ${days === 90 ? "90 days" : "1 month"}` && !/three months|3 months/i.test(JSON.stringify(a)));
+    const payId = `pay_q${ip}`;
+    const paid = await deliver(paidEvent({ reference: a.reference_number, productId: product.id, amount: cents, paymentId: payId, checkoutId: `cs_q${ip}`, id: `evt_q${ip}` }));
+    const row = db.plan_signups.find(x => x.provider_payment_id === payId);
+    t(`${label}: the signed webhook records it with ${days} days of entitlement, paid-through exactly ${days} days after payment`,
+      paid.statusCode === 200 && paid.body.result.applied === true && row && row.product_id === product.id &&
+      row.amount_cents === cents && row.entitlement_days === days && Date.parse(row.paid_through) - Date.parse(row.paid_at) === days * DAY,
+      JSON.stringify(paid.body));
+    const st = res(); await statusHandler(post({ ref: a.reference_number }, `192.0.2.${ip++}`), st);
+    t(`${label}: the buyer's confirmation finds the payment`, st.statusCode === 200 && st.body.status === "paid");
+    made.push({ label, ref: a.reference_number, product, cents, payId, row });
+  }
+  t("the six combinations are six distinct products (three monthly, three quarterly), with six distinct prices",
+    new Set(COMBOS.map(c => c[4].id)).size === 6 && new Set(COMBOS.map(c => c[5])).size === 6);
+
+  // Billing is a word the server reads, never a price.
+  {
+    const before = log.paymongo.length;
+    const r = res(); await checkout(post({ billing: "annual", amount: 1, price_cents: 1 }, "192.0.2.90"), r);
+    const a = log.paymongo[log.paymongo.length - 1].attributes;
+    t("anything but 'quarterly' (an unknown period, an amount, a price) gets the monthly checkout at the server price",
+      r.statusCode === 200 && log.paymongo.length === before + 1 && a.line_items[0].amount === 199800 && a.metadata.athlevo_product === ATHLEVO_GUIDED_PRODUCT.id);
+  }
+
+  // Duplicate webhooks for a quarterly payment.
+  {
+    const q = made.find(m => m.product === GUIDED_Q);
+    const count = db.plan_signups.length;
+    const again = await deliver(paidEvent({ reference: q.ref, productId: GUIDED_Q.id, amount: 500000, paymentId: q.payId, checkoutId: "cs_dup", id: "evt_dup1" }));
+    const again2 = await deliver(paidEvent({ reference: q.ref, productId: GUIDED_Q.id, amount: 500000, paymentId: q.payId, checkoutId: "cs_dup", id: "evt_dup2" }));
+    t("a quarterly payment delivered again (same or new event id) is recorded once and its paid-through date does not move",
+      again.statusCode === 200 && again2.statusCode === 200 && db.plan_signups.length === count &&
+      db.plan_signups.find(x => x.provider_payment_id === q.payId).paid_through === q.row.paid_through);
+  }
+
+  // Wrong amounts and mixed-up products.
+  {
+    const count = db.plan_signups.length;
+    const ref = (c, ch) => `ATH-${c}-FEEDFACE13-` + ch.repeat(24);
+    const cases = [
+      ["a quarterly Guided payment at the monthly price", { reference: ref("PL", "1"), productId: GUIDED_Q.id, amount: 199800 }],
+      ["a monthly Guided payment at the quarterly price", { reference: ref("PL", "2"), productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 500000 }],
+      ["a quarterly Plan payment at three times the monthly price", { reference: ref("TP", "3"), productId: PLAN_Q.id, amount: 299700 }],
+      ["a quarterly Performance payment one centavo short", { reference: ref("CO", "4"), productId: PERF_Q.id, amount: 1199999 }],
+      ["a quarterly Guided product with a Plan reference", { reference: ref("TP", "5"), productId: GUIDED_Q.id, amount: 500000 }],
+      ["a quarterly Performance payment carrying a code but no discount percentage", { reference: ref("CO", "6"), productId: PERF_Q.id, amount: 1080000, partnerCode: "KQ7MX4RT" }]
+    ];
+    const results = [];
+    const realError = console.error; console.error = () => {};
+    try {
+      let n = 0;
+      for (const [, ev] of cases) results.push(await deliver(paidEvent({ ...ev, paymentId: `pay_bad${n}`, checkoutId: `cs_bad${n}`, id: `evt_bad${n++}` })));
+    } finally { console.error = realError; }
+    cases.forEach(([label], i) => t(`refused and not recorded: ${label}`, results[i].statusCode === 400));
+    t("none of the refused payments wrote a row", db.plan_signups.length === count);
+  }
+
+  // Retired VIP: no new purchase of any kind, earlier payments untouched.
+  {
+    openVIP();
+    const before = log.paymongo.length;
+    const m = res(); await vipCheckout(post({}, "192.0.2.91"), m);
+    const q = res(); await vipCheckout(post({ billing: "quarterly" }, "192.0.2.92"), q);
+    t("retired VIP: monthly and quarterly checkouts are refused even with its switch on, and nothing reaches PayMongo",
+      m.statusCode === 503 && q.statusCode === 503 && log.paymongo.length === before);
+    const vipRef = "ATH-EL-FEEDFACE14-" + "A".repeat(24);
+    const paid = await deliver(paidEvent({ reference: vipRef, productId: ATHLEVO_VIP_PRODUCT.id, amount: 799800, paymentId: "pay_vip_old", checkoutId: "cs_vip_old", id: "evt_vip_old" }));
+    const row = db.plan_signups.find(x => x.provider_payment_id === "pay_vip_old");
+    t("a VIP payment opened before retirement is still recorded at ₱7,998 for 30 days",
+      paid.statusCode === 200 && row && row.amount_cents === 799800 && row.entitlement_days === 30 && row.product_id === "ATHLEVO_ELITE_MONTHLY");
+    const st = res(); await vipStatus(post({ ref: vipRef }, "192.0.2.93"), st);
+    t("its buyer can still open their confirmation", st.statusCode === 200 && st.body.status === "paid");
+    const refund = await deliver(refundEvent({ paymentId: "pay_vip_old", amount: 799800, id: "evt_vip_old_r" }));
+    t("and it can still be refunded in full", refund.statusCode === 200 && refund.body.result.applied === true &&
+      db.plan_signups.find(x => x.provider_payment_id === "pay_vip_old").status === "refunded");
+    closedVIP();
+  }
+
+  // Historical transactions recorded before the Dec 11 changes.
+  {
+    const legacy = [
+      { id: "row_legacy_g", reference_number: "ATH-PL-FEEDFACE15-" + "A".repeat(24), product_id: "ATHLEVO_PLAN_MONTHLY", amount_cents: 299700,
+        provider_payment_id: "pay_legacy_g", provider_checkout_id: "cs_legacy_g", currency: "PHP", entitlement_days: 30, status: "paid",
+        paid_at: "2026-11-20T00:00:00.000Z", paid_through: "2026-12-20T00:00:00.000Z", livemode: true, metadata: {} },
+      { id: "row_legacy_g2", reference_number: "ATH-PL-FEEDFACE15-" + "B".repeat(24), product_id: "ATHLEVO_PLAN_MONTHLY", amount_cents: 199800,
+        provider_payment_id: "pay_legacy_g2", provider_checkout_id: "cs_legacy_g2", currency: "PHP", entitlement_days: 30, status: "paid",
+        paid_at: "2026-10-16T00:00:00.000Z", paid_through: "2026-11-15T00:00:00.000Z", livemode: true, metadata: {} },
+      { id: "row_legacy_c", reference_number: "ATH-CO-FEEDFACE15-" + "C".repeat(24), product_id: "ATHLEVO_COACHING_MONTHLY", amount_cents: 449820,
+        provider_payment_id: "pay_legacy_c", provider_checkout_id: "cs_legacy_c", currency: "PHP", entitlement_days: 30, status: "paid",
+        paid_at: "2026-11-25T00:00:00.000Z", paid_through: "2026-12-25T00:00:00.000Z", livemode: true,
+        partner_code: "KQ7MX4RT", list_price_cents: 499800, discount_percent: 10, metadata: { partner_code: "KQ7MX4RT", discount_percent: 10 } }
+    ];
+    db.plan_signups.push(...legacy.map(r => ({ ...r })));
+    const snapshot = JSON.stringify(legacy);
+    const g = res(); await status(post({ ref: legacy[0].reference_number }, "192.0.2.94"), g);
+    const g2 = res(); await status(post({ ref: legacy[1].reference_number }, "192.0.2.95"), g2);
+    const c = res(); await coachingStatus(post({ ref: legacy[2].reference_number }, "192.0.2.96"), c);
+    t("legacy Guided payments at ₱2,997 and at the earlier ₱1,998, and a coded Coaching payment, still show as paid",
+      g.body.status === "paid" && g2.body.status === "paid" && c.body.status === "paid");
+    t("the server still knows every legacy product id (nothing historical became unknown)",
+      ["ATHLEVO_PLAN_MONTHLY", "ATHLEVO_COACHING_MONTHLY", "ATHLEVO_ELITE_MONTHLY", "ATHLEVO_TRAINING_PLAN"].every(id => planMod.signupProductFor(id)));
+    const r1 = await deliver(refundEvent({ paymentId: "pay_legacy_g", amount: 299700, id: "evt_legacy_r1" }));
+    const r2 = await deliver(refundEvent({ paymentId: "pay_legacy_c", amount: 449820, id: "evt_legacy_r2" }));
+    t("a legacy ₱2,997 payment and a legacy discounted payment are refunded in full against their own recorded amount",
+      r1.body.result.applied === true && r2.body.result.applied === true &&
+      db.plan_signups.find(x => x.id === "row_legacy_g").status === "refunded" && db.plan_signups.find(x => x.id === "row_legacy_c").status === "refunded");
+    const partial = await deliver(refundEvent({ paymentId: "pay_legacy_g2", amount: 99900, id: "evt_legacy_r3", type: "payment.refund.updated" }));
+    t("a partial refund of a legacy payment is still ignored",
+      partial.body.result.ignored === true && db.plan_signups.find(x => x.id === "row_legacy_g2").status === "paid");
+    t("nothing in this branch rewrote a legacy row's price, product, dates or discount",
+      legacy.every((r, i) => {
+        const now = db.plan_signups.find(x => x.id === r.id);
+        return ["product_id", "amount_cents", "entitlement_days", "paid_at", "paid_through", "partner_code", "list_price_cents", "discount_percent"]
+          .every(k => JSON.stringify(now[k]) === JSON.stringify(JSON.parse(snapshot)[i][k]));
+      }));
+  }
+
+  // 90 days, everywhere it is said.
+  {
+    const { buyerConfirmationEmail, ownerAlertEmail } = await import("../lib/server/signupNotifications.js");
+    const details = { amountCents: 500000, contact: { name: "Maria Santos", email: "maria@example.com" }, referenceNumber: "ATH-PL-FEEDFACE16-" + "A".repeat(24), livemode: false };
+    const steps = { questionnaireUrl: QUESTIONNAIRE, scheduleUrl: SCHEDULE, call: true };
+    const qMail = buyerConfirmationEmail({ product: GUIDED_Q, details, steps, confirmationUrl: "https://programs.athlevo.org/athlevo-guided?payment=success" });
+    const mMail = buyerConfirmationEmail({ product: ATHLEVO_GUIDED_PRODUCT, details: { ...details, amountCents: 199800 }, steps, confirmationUrl: "https://programs.athlevo.org/athlevo-guided?payment=success" });
+    const alert = ownerAlertEmail({ product: GUIDED_Q, details, paidThrough: "2027-03-11T00:00:00.000Z", recipients: ["dean@athlevo.example"] });
+    t("the quarterly buyer email says the payment covers 90 days; the monthly one says one month; neither says 'three months'",
+      /covers 90 days and does not renew automatically/.test(qMail.text) && /covers one month and does not renew automatically/.test(mMail.text) &&
+      !/three months|3 months/i.test(qMail.text + qMail.html + mMail.text));
+    t("the owner alert names the offer with '(90 days)'", /Athlevo Guided \(90 days\)/.test(alert.text));
+    t("every quarterly product is 90 days in entitlement, label and PayMongo description",
+      [PLAN_Q, GUIDED_Q, PERF_Q].every(p => p.entitlementDays === 90 && p.billing === "quarterly" && p.periodLabel === "90 days" && p.description.endsWith(", 90 days")));
+    const sandbox = {}; sandbox.window = sandbox; sandbox.globalThis = sandbox;
+    vm.runInNewContext(readFileSync("js/storeCatalog.js", "utf8"), sandbox);
+    const cat = sandbox.AthlevoStoreCatalog;
+    const peso = (c) => "₱" + (c / 100).toLocaleString("en-US");
+    t("the store page and the server agree on all six prices, and the page says '90 days' for every quarterly price",
+      [["athlevo-plan", ATHLEVO_PLAN_PRODUCT, PLAN_Q], ["athlevo-guided", ATHLEVO_GUIDED_PRODUCT, GUIDED_Q], ["athlevo-coaching", ATHLEVO_COACHING_PRODUCT, PERF_Q]]
+        .every(([slug, m, q]) => { const pr = cat.getProduct(slug).page.price;
+          return pr.amount === peso(m.priceCents) && pr.quarterly.amount === peso(q.priceCents) && pr.quarterly.covers === q.periodLabel &&
+            cat.getProduct(slug).name === m.name && m.name === q.name; }));
+  }
+
+  // Membership is not coach assignment.
+  {
+    const rows = made.map(m => db.plan_signups.find(x => x.provider_payment_id === m.payId));
+    t("a recorded membership names no coach: no coach column is written on any of the six payments",
+      rows.every(r => r && !Object.keys(r).some(k => /coach/i.test(k))));
+    const touched = log.tables.slice(tablesBefore).map(x => x.split(" ")[1]);
+    t("checkout, payment, status and refund touch only the sign-up, code and rate-limit tables (never a coach or assignment table)",
+      touched.every(tb => ["plan_signups", "partner_codes", "ai_anon_rate_limits"].includes(tb) || /^rpc\//.test(tb) || /payment_transactions/.test(tb)) &&
+      !touched.some(tb => /coach|assign|athlete/i.test(tb)), [...new Set(touched)].join(","));
+    const source = readFileSync("lib/server/planSignup.js", "utf8");
+    t("the store checkout code reads and writes no coach assignment",
+      !/coach_athlete|coach_assign|assigned_coach|athlevo_is_active_coach_of|coach_id/.test(source));
+  }
+  closed(); closedCoaching(); env({ PLAN_SIGNUP_ENABLED: undefined });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

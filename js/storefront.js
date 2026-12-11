@@ -267,7 +267,8 @@
     var pWrap = $("div", "wrap");
     pWrap.appendChild($("h2", "section-title", "Programs")).id = "programs-heading";
     var cards = $("div", "program-grid");
-    catalog.products.forEach(function (product) {
+    // Retired offers (VIP Coaching) are not listed; their pages stay for earlier buyers' links.
+    (catalog.listedProducts ? catalog.listedProducts() : catalog.products).forEach(function (product) {
       cards.appendChild(renderProgramCard(product));
     });
     pWrap.appendChild(cards);
@@ -435,7 +436,13 @@
   }
 
   function signUpOpen(data) {
-    return !!(data && data.signUp && data.signUp.open === true);
+    // A retired offer (VIP Coaching) never shows Sign Up, whatever its switch says.
+    return !!(data && data.signUp && data.signUp.open === true && data.signUp.retired !== true);
+  }
+
+  // "or <quarterly price>/quarter (90 days)" under the monthly price. The amounts come from the catalog.
+  function quarterlyPriceLine(q) {
+    return $("p", "offer-price-alt", "or " + q.amount + q.period + (q.covers ? " (" + q.covers + ")" : ""));
   }
 
   function offerSignUp(data) {
@@ -475,6 +482,7 @@
     price.appendChild($("span", "offer-price-amount", data.price.amount));
     if (data.price.period) price.appendChild($("span", "offer-price-period", data.price.period));
     copy.appendChild(price);
+    if (data.price.quarterly) copy.appendChild(quarterlyPriceLine(data.price.quarterly));
     // Optional: what the monthly price buys (under the price) and what happens after Sign Up (under the button).
     if (data.cadence) copy.appendChild($("p", "offer-cadence", data.cadence));
     copy.appendChild(offerSignUp(data));
@@ -519,6 +527,7 @@
     cardPrice.appendChild($("span", "offer-price-amount", data.price.amount));
     if (data.price.period) cardPrice.appendChild($("span", "offer-price-period", data.price.period));
     card.appendChild(cardPrice);
+    if (data.price.quarterly) card.appendChild(quarterlyPriceLine(data.price.quarterly));
     card.appendChild(offerList(data.pricing.includes));
     card.appendChild($("p", "offer-terms", data.pricing.terms));
     if (signUpOpen(data)) {
@@ -591,6 +600,64 @@
   function resetDiscount() {
     discount = { typed: "", code: "", message: "", tone: "", busy: false };
     codeViews = [];
+    billing = "monthly";
+    billingViews = [];
+  }
+
+  // ---- Billing (monthly or quarterly) ----
+  // One choice per Sign Up button, all showing the same state. The browser sends only the word
+  // "quarterly" (or nothing, for monthly); the server owns both prices and the 90 days a quarter
+  // covers. Discount codes cover monthly payments only, so the code box is hidden for quarterly.
+  var billing = "monthly";
+  var billingViews = [];
+
+  function renderBilling() {
+    billingViews.forEach(function (view) {
+      view.options.forEach(function (option) {
+        var on = option.value === billing;
+        option.button.setAttribute("aria-checked", on ? "true" : "false");
+        option.button.className = "signup-billing-option" + (on ? " is-selected" : "");
+        option.button.tabIndex = on ? 0 : -1;
+      });
+      if (view.codeBox) {
+        if (billing === "quarterly") view.codeBox.setAttribute("hidden", "");
+        else view.codeBox.removeAttribute("hidden");
+      }
+    });
+  }
+
+  function billingControl(data) {
+    var q = data.price.quarterly;
+    var group = $("div", "signup-billing");
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", "Billing");
+    var view = { options: [], codeBox: null };
+    [
+      { value: "monthly", label: "Monthly", price: data.price.amount + data.price.period },
+      { value: "quarterly", label: "Quarterly", price: q.amount + q.period + (q.covers ? " \u00B7 " + q.covers : "") }
+    ].forEach(function (item) {
+      var button = $("button", "signup-billing-option");
+      button.type = "button";
+      button.setAttribute("role", "radio");
+      button.setAttribute("data-billing", item.value);
+      button.appendChild($("span", "signup-billing-label", item.label));
+      button.appendChild($("span", "signup-billing-price", item.price));
+      button.addEventListener("click", function () {
+        billing = item.value;
+        renderBilling();
+      });
+      button.addEventListener("keydown", function (event) {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].indexOf(event.key) === -1) return;
+        event.preventDefault();
+        billing = billing === "monthly" ? "quarterly" : "monthly";
+        renderBilling();
+        view.options.forEach(function (option) { if (option.value === billing) option.button.focus(); });
+      });
+      view.options.push({ value: item.value, button: button });
+      group.appendChild(button);
+    });
+    billingViews.push(view);
+    return { group: group, view: view };
   }
 
   function formatPeso(cents) {
@@ -752,10 +819,18 @@
     button.addEventListener("click", function () {
       startCheckout(button, status, cfg);
     });
+    // Offers with a quarterly price show the Monthly / Quarterly choice above the button.
+    var choice = data.price && data.price.quarterly ? billingControl(data) : null;
+    if (choice) wrap.appendChild(choice.group);
     wrap.appendChild(button);
-    // An offer that takes no codes (Athlevo VIP Coaching) shows no code box.
-    if (cfg.takesCodes !== false) wrap.appendChild(codeControl(cfg));
+    // An offer that takes no codes (Athlevo Plan) shows no code box.
+    if (cfg.takesCodes !== false) {
+      var codeBox = codeControl(cfg);
+      if (choice) choice.view.codeBox = codeBox;
+      wrap.appendChild(codeBox);
+    }
     wrap.appendChild(status);
+    if (choice) renderBilling();
     return wrap;
   }
 
@@ -772,9 +847,13 @@
     button.setAttribute("aria-busy", "true");
     button.textContent = "Starting checkout\u2026";
     status.textContent = "";
-    codeForCheckout(cfg).then(function (chosen) {
+    var quarterly = billing === "quarterly";
+    // A quarterly checkout never carries a code (codes cover monthly payments only).
+    (quarterly ? Promise.resolve({ ok: true, code: "" }) : codeForCheckout(cfg)).then(function (chosen) {
       if (!chosen.ok) { reset(chosen.message); return null; }
-      return postJson(cfg.checkoutEndpoint, chosen.code ? { code: chosen.code } : {}).then(function (res) {
+      var body = chosen.code ? { code: chosen.code } : {};
+      if (quarterly) body.billing = "quarterly";
+      return postJson(cfg.checkoutEndpoint, body).then(function (res) {
         var target = res.body && res.body.checkout_url;
         if (res.ok && typeof target === "string" && /^https:\/\//i.test(target)) {
           status.textContent = "Taking you to secure checkout\u2026";

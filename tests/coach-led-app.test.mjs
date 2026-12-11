@@ -181,17 +181,17 @@ t.P.openWelcome("u1", () => {});
 const root = t.byId.programsRoot;
 const allText = root.textContent;
 test("welcome mode shows the screen and the post-signup heading", t.shown.includes("screen-programs") && /Pick how you want to train/.test(allText));
-test("all four priced programs render with their prices", ["Athlevo Plan", "Athlevo Guided", "Athlevo Coaching", "Athlevo VIP Coaching", "₱999", "₱2,997", "₱4,998", "₱7,998"].every(x => allText.includes(x)));
-test("the retired offers are gone: no Elite, no Hybrid Programming, no ₱1,998, nothing 'not available yet'",
-  !/Elite/.test(allText) && !/Hybrid Programming/.test(allText) && !/1,998/.test(allText) && !/Not available yet/.test(allText));
+test("the three programs on sale render with their monthly prices (offers confirmed 2026-12-11)", ["Athlevo Plan", "Athlevo Guided", "Athlevo Performance", "₱999", "₱1,998", "₱4,998"].every(x => allText.includes(x)));
+test("the retired offers are gone: no VIP Coaching (retired 2026-12-11), no Elite, no Hybrid Programming, no old ₱2,997 or ₱7,998, nothing 'not available yet'",
+  !/VIP|Elite/.test(allText) && !/Hybrid Programming/.test(allText) && !/2,997|7,998/.test(allText) && !/Not available yet/.test(allText));
 test("athlete feedback, the three coaches and the FAQs are on the screen",
   /From Athlevo athletes/.test(allText) && ["Dean Vincent Castro", "Christian Francia", "Louie Agawa"].every(x => allText.includes(x)) && /Can I buy a program today\?/.test(allText) && /Do you coach runners outside Pampanga\?/.test(allText));
 test("payment, renewal and non-refundable terms are shown with each Sign Up", (allText.match(/non-refundable/g) || []).length === 3);
 test("no internal coach-support terms leak onto the screen", !/Support terms for this offer are not decided/.test(allText));
 const buttons = root.all(n => n.tag === "button" && n.textContent === "Sign Up");
-test("three Sign Up buttons (Plan, Guided, Coaching); VIP Coaching is locked for now and says it is not open; codes only on Guided and Coaching",
+test("three Sign Up buttons (Plan, Guided, Performance); retired VIP is not shown at all; codes only on Guided and Performance",
   buttons.length === 3 && root.all(n => n.className === "prg-code").length === 2 &&
-  root.all(n => n.className === "prg-soon").length === 1 && /Not open for sign-up yet\./.test(allText));
+  root.all(n => n.className === "prg-soon").length === 0);
 await buttons[0].listeners.click[0]();
 await new Promise(r => setTimeout(r, 10));
 test("Sign Up posts to the same checkout endpoint as the website and opens the hosted checkout externally",
