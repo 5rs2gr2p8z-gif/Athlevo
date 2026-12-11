@@ -1,3 +1,4 @@
+import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
 import { checkAiRateLimit, rateLimitResponse } from "../../lib/server/rateLimit.js";
 import { handleCors } from "../../lib/server/cors.js";
 import { requireAiConsent, sendAiConsentRequired } from "../../lib/server/aiConsent.js";

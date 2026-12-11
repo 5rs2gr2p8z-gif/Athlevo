@@ -1,4 +1,8 @@
 {
+  "js/appEnvironment.js": {
+    "v": 1,
+    "sha256": "fa3e091366db14964abaf82bf2d57cd27b5bd74f65e2159ec9aecb05261c817c"
+  },
   "js/runtimeEnvironment.js": {
     "v": 76,
     "sha256": "2f9071cc69dff4eb6c6cae68dad0d8f9484d0056ce178f8aaa8b336bc708e615"
@@ -104,12 +108,12 @@
     "sha256": "c2568d6018867cab1a6f8ef65227967d1cd38eb880594764be858b5b4875960a"
   },
   "js/metaPixel.js": {
-    "v": 69,
-    "sha256": "6fe763216fc80a64d8339cc489afaa4fa8543bc57f2d905fddeb255dd87bbc44"
+    "v": 70,
+    "sha256": "de74ee5d4daf86b953dbab2bdc13ef60a795877f86e1116a870711d3d238734a"
   },
   "js/analytics.js": {
-    "v": 76,
-    "sha256": "246bf473de5a06d0bd32403fcea46a00878a8d1d83b8f5ddb28762216c82b30e"
+    "v": 77,
+    "sha256": "6a5bf49b47705490e3485a9aaa2bb0d0981cba124afce40f59225436fbe54492"
   },
   "js/aiConsent.js": {
     "v": 3,
@@ -264,8 +268,8 @@
     "sha256": "5044e6078f1a79b30b9f3260b7b7e058ec64e2ba591cb46409680d9c85a517fd"
   },
   "js/programsScreen.js": {
-    "v": 2,
-    "sha256": "e2292dbbd9d6344f756d6ebc0c949f1af8d51d3548bb023e3fd34dd156886911"
+    "v": 3,
+    "sha256": "177ff3c83973af17f1a335ef8888dabbbb0a0696d56b6434452e57295826d3b6"
   },
   "js/planSetup.js": {
     "v": 70,

@@ -682,6 +682,7 @@ export function buildAdminPage() {
     "      </section>\n" +
     "    </div>\n" +
     "  </main>\n" +
+    '  <script src="' + versioned("/js/appEnvironment.js") + '" defer></script>\n' +
     '  <script src="' + versioned("/js/virtualRunAdmin.js") + '" defer></script>\n' +
     "</body>\n</html>\n"
   );
