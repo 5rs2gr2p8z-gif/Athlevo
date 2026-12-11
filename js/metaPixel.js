@@ -48,6 +48,8 @@
 
   function resolvePixelId() {
     try {
+      // Staging and local hosts never fire the Pixel (js/appEnvironment.js).
+      if (root.ATHLEVO_ANALYTICS_DISABLED) return null;
       // 1) Window global (set by Vercel env injection or inline script).
       if (root.META_PIXEL_ID) return String(root.META_PIXEL_ID);
       // 2) <meta name="meta-pixel-id" content="...">

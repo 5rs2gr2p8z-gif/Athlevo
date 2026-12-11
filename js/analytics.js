@@ -460,6 +460,8 @@
   function initPostHog() {
     if (_initDone) return;
     _initDone = true;
+    // Staging and local hosts never send analytics (js/appEnvironment.js).
+    try { if (root.ATHLEVO_ANALYTICS_DISABLED) return; } catch (e) { /* silent */ }
 
     var key = resolveKey();
     if (!key) return;

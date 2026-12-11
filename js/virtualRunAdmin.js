@@ -56,6 +56,15 @@
   var SUPABASE_URL = body.getAttribute("data-supabase-url") || "";
   var SUPABASE_KEY = body.getAttribute("data-supabase-key") || "";
   var APP_STORAGE_KEY = body.getAttribute("data-storage-key") || "";
+  // Staging and local hosts sign in against the staging project
+  // (js/appEnvironment.js); a misconfigured environment does not start.
+  var DEPLOY = global.AthlevoDeploy;
+  if (DEPLOY && !DEPLOY.ok) return;
+  if (DEPLOY && !DEPLOY.isProduction) {
+    SUPABASE_URL = DEPLOY.supabaseUrl;
+    SUPABASE_KEY = DEPLOY.supabaseAnonKey;
+    APP_STORAGE_KEY = "sb-" + DEPLOY.supabaseRef + "-auth-token";
+  }
   var API = body.getAttribute("data-api") || "/api/virtual-run/admin";
   var OWN_KEY = "athlevo.vra.session";
 

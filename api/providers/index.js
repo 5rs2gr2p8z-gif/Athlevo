@@ -1,3 +1,5 @@
+import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
+import { environmentStatus } from "../../lib/server/environmentGuard.js";
 import { handleCors } from "../../lib/server/cors.js";
 
 /*
@@ -4345,6 +4347,13 @@ export default async function handler(request, response) {
   const action = String((request.query && request.query.action) || "").toLowerCase();
 
   try {
+    // Which environment this deployment is, and whether its configuration is
+    // consistent. No secrets: names and test/live mode only.
+    if (action === "environment_status") {
+      response.setHeader("Cache-Control", "no-store");
+      return response.status(200).json(environmentStatus());
+    }
+
     // Provider-independent routes (folded in to save serverless slots).
     if (action === "paymongo_checkout") {
       return paymongoCheckoutHandler(request, response);

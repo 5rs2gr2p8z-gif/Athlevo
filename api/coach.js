@@ -1,3 +1,4 @@
+import "../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
 import { randomUUID } from "node:crypto";
 import { coachLed } from "../lib/server/appMode.js";
 import { handleCors } from "../lib/server/cors.js";
