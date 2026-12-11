@@ -266,7 +266,7 @@ section("7. The staff page");
 {
   t("the staff page is not indexed and sends no referrer", /<meta name="robots" content="noindex, nofollow, noarchive">/.test(adminHtml) && /<meta name="referrer" content="no-referrer">/.test(adminHtml));
   t("it holds no registration data and no secret: only the public sign-in values the app already ships",
-    /data-supabase-key="sb_publishable_/.test(adminHtml) && !/service_role|SERVICE_ROLE|sk_(live|test)|whsec_/.test(adminHtml + adminScript) && readFileSync("index.html", "utf8").includes("sb_publishable_KxbACTdnsHG_uFNAV01bfA_NGkW-PCt"));
+    /data-supabase-key="sb_publishable_/.test(adminHtml) && !/service_role|SERVICE_ROLE|sk_(live|test)|whsec_/.test(adminHtml + adminScript) && (readFileSync("index.html", "utf8") + readFileSync("js/appEnvironment.js", "utf8")).includes("sb_publishable_KxbACTdnsHG_uFNAV01bfA_NGkW-PCt"));  // the app's values moved to js/appEnvironment.js (Dec 12)
   t("the sign-in values are the ones the app uses (same project and storage key)", /hqwdehqsllyvrcnlcytj\.supabase\.co/.test(adminHtml) && /sb-hqwdehqsllyvrcnlcytj-auth-token/.test(adminHtml));
   t("filters cover package, payment status, search and 'to ship'", ["vra-package", "vra-state", "vra-search", "vra-fulfillment"].every((id) => ids(adminHtml).has(id)));
   t("package options come from the config", c.PACKAGES.every((p) => adminHtml.includes('<option value="' + p.id + '">' + p.name + "</option>")));

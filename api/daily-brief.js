@@ -1,3 +1,4 @@
+import "../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
 import { withoutScreenshots } from "../lib/server/workoutScreenshots.js";
 import { buildAthlevoMethodPrompt } from "../lib/server/athlevoMethod.js";
 import { checkAiRateLimit } from "../lib/server/rateLimit.js";

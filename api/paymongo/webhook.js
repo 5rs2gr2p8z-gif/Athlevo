@@ -1,3 +1,4 @@
+import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
 import paymongoWebhookHandler from "../../lib/server/paymongoWebhookEndpoint.js";
 import { handleCors } from "../../lib/server/cors.js";
 
