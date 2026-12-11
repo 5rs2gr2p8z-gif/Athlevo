@@ -224,7 +224,9 @@ section("Athlete: one-tap Done and Coach reviewed");
   test("synced numbers shown at a glance", /From your watch/.test(train));
   test("chips announce their state to screen readers", /aria-pressed/.test(train));
   test("Coach reviewed shows only when the review is newer than the saved report", /Coach reviewed/.test(train) && /Date\.parse\(reviewedAt\) < savedAt/.test(train));
-  test("script versions bumped", /js\/train\.js\?v=85/.test(html) && /js\/athleteMode\.js\?v=85/.test(html) && /js\/coachMode\.js\?v=37/.test(html));
+  // At least the versions this change shipped with (later changes may raise them further).
+  const v = name => Number((html.match(new RegExp(`js/${name}\\.js\\?v=(\\d+)`)) || [])[1] || 0);
+  test("script versions bumped", v("train") >= 85 && v("athleteMode") >= 85 && v("coachMode") >= 37);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

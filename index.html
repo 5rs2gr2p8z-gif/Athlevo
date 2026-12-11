@@ -3233,6 +3233,16 @@ body.layout-tablet .am-human-coach-composer,body.layout-desktop .am-human-coach-
 .fb-more{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .fb-more>summary{cursor:pointer;font-size:var(--fs-body-sm);font-weight:650;color:var(--ink2);min-height:44px;display:flex;align-items:center}
 .fb-more>summary:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.fb-shots-note{display:block;margin-top:2px;font-size:var(--fs-caption);font-weight:500;color:var(--ink3)}
+.fb-shot-list{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.fb-shot{margin:0;width:96px;display:grid;gap:6px}
+.fb-shot img,.fb-shot-missing{width:96px;height:128px;border-radius:10px;border:1px solid var(--line);object-fit:cover;display:grid;place-items:center;background:var(--surface-2);color:var(--ink3);font-size:var(--fs-caption)}
+.fb-shot figcaption{display:flex;justify-content:space-between;gap:4px}
+.fb-shot-btn{border:0;background:transparent;color:var(--ink2);font:inherit;font-size:var(--fs-caption);font-weight:650;min-height:32px;padding:0;cursor:pointer}
+.fb-shot-add{width:96px;height:128px;border:1px dashed var(--line);border-radius:10px;background:transparent;color:var(--ink2);font:inherit;font-size:var(--fs-caption);font-weight:650;cursor:pointer}
+.fb-shot-btn:focus-visible,.fb-shot-add:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.fb-shot-add:disabled{opacity:.6;cursor:default}
+.fb-shots-hint{margin:8px 0 0;font-size:var(--fs-caption);color:var(--ink3)}
 .sc-act-edit-btn{
   align-self:flex-start;font-family:var(--sans);font-size:var(--fs-body-sm);font-weight:700;
   padding:9px 18px;border-radius:var(--r-pill);border:1px solid var(--line);
@@ -13735,14 +13745,15 @@ html[data-theme="dark"]{--prb-lift:2%}
 <script src="js/coach.js?v=84"></script>
 <script src="js/anonymousCoach.js?v=2"></script>
 <script src="js/features.js?v=70"></script>
-<script src="js/train.js?v=85"></script>
+<script src="js/screenshotUpload.js?v=1"></script>
+<script src="js/train.js?v=86"></script>
 <script src="js/buildWeekPlan.js?v=1"></script>
 <script src="js/coachTimeline.js?v=67"></script>
 <script src="js/workoutStructure.js?v=67"></script>
 <script src="js/activityStreams.js?v=5"></script>
 <script src="js/trainCalendar.js?v=108"></script>
 <script src="js/coachInvites.js?v=2"></script>
-<script src="js/athleteMode.js?v=85"></script>
+<script src="js/athleteMode.js?v=86"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/coachWorkoutBuilder.js?v=2"></script>

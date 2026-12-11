@@ -1,3 +1,4 @@
+import { withoutScreenshots } from "../../lib/server/workoutScreenshots.js";
 import { randomUUID } from "node:crypto";
 import { handleCors } from "../../lib/server/cors.js";
 import { requireAiConsent, sendAiConsentRequired } from "../../lib/server/aiConsent.js";
@@ -366,8 +367,9 @@ async function loadAdaptationContext(userId, weekStart) {
           "&select=*"
       );
 
+      // Screenshots never reach plan generation.
       previousExecution = Array.isArray(executionRows)
-        ? executionRows
+        ? withoutScreenshots(executionRows)
         : [];
     }
   }
