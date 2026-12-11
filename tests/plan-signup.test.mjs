@@ -173,15 +173,18 @@ const closedVIP = () => env({
 const post = (body, ip = "203.0.113.5") => ({ method: "POST", headers: { "x-forwarded-for": ip }, body });
 
 function paidEvent({ reference, productId = ATHLEVO_GUIDED_PRODUCT.id, amount = 199800, livemode = false,
-  paymentId = "pay_1", checkoutId = "cs_1", id = "evt_1", billing, partnerCode, discountPercent, paidAt = 1760000000 } = {}) {
+  paymentId = "pay_1", checkoutId = "cs_1", id = "evt_1", billing, partnerCode, discountPercent, paidAt = 1760000000,
+  authorized, lineItems } = {}) {
   return { data: { id, type: "event", attributes: {
     type: "checkout_session.payment.paid", livemode, created_at: 1760000000,
     data: { id: checkoutId, type: "checkout_session", attributes: {
       reference_number: reference, metadata: {
         athlevo_product: productId,
         ...(partnerCode !== undefined ? { partner_code: partnerCode } : {}),
-        ...(discountPercent !== undefined ? { discount_percent: String(discountPercent) } : {})
+        ...(discountPercent !== undefined ? { discount_percent: String(discountPercent) } : {}),
+        ...(authorized !== undefined ? { authorized_amount_cents: String(authorized) } : {})
       },
+      ...(lineItems !== undefined ? { line_items: lineItems } : {}),
       payments: [{ id: paymentId, type: "payment", attributes: {
         status: "paid", amount, currency: "PHP", paid_at: paidAt, source: { type: "qrph" },
         billing: billing === undefined ? { name: "Maria Santos", email: "Maria@Example.com", phone: "+639171234567" } : billing
@@ -999,8 +1002,8 @@ section("9d. Athlevo Plan (₱999/month, a 4-week plan, no call) and the setting
     t("Guided's price on a Plan payment is rejected and not recorded", guidedPrice.statusCode === 400 && db.plan_signups.length === before);
     const planPriceOnGuided = await deliver(paidEvent({ reference: "ATH-PL-1234567890A-" + "B".repeat(24), amount: 99900, paymentId: "pay_tp3", id: "evt_tp3" }));
     t("the Plan's price on a Guided payment is rejected too", planPriceOnGuided.statusCode === 400 && db.plan_signups.length === before);
-    const oldPrice = await deliver(paidEvent({ reference: "ATH-PL-1234567890A-" + "C".repeat(24), amount: 299700, paymentId: "pay_tp4", id: "evt_tp4" }));
-    t("a Guided checkout opened at the old ₱2,997 price is rejected, so it can never be recorded at the wrong price",
+    const oldPrice = await deliver(paidEvent({ reference: "ATH-PL-1234567890A-" + "C".repeat(24), amount: 299700, authorized: 199800, paymentId: "pay_tp4", id: "evt_tp4" }));
+    t("₱2,997 paid on a checkout this server authorized at ₱1,998 is rejected",
       oldPrice.statusCode === 400 && db.plan_signups.length === before);
     const guidedRefOnPlan = await deliver(planPaid({ reference: "ATH-PL-1234567890A-" + "D".repeat(24), paymentId: "pay_tp5", id: "evt_tp5" }));
     t("a Guided reference on a Plan payment is rejected", guidedRefOnPlan.statusCode === 400 && db.plan_signups.length === before);
@@ -1413,12 +1416,14 @@ section("11b. A payment the server refuses is loud, not silent");
   const before = db.plan_signups.length;
   log.emails.length = 0;
 
-  // A buyer who opened a ₱2,997 Guided checkout before the Dec 11 price change and pays after it.
-  // Refused and alerted loudly (never silently recorded at a price the server no longer sells);
-  // the owner settles it by hand from the PayMongo dashboard.
+  // A payment that does not match what this server authorized for the checkout (here ₱2,997 paid
+  // on a checkout authorized at ₱1,998) is refused and alerted loudly; the owner settles it by
+  // hand from the PayMongo dashboard. (A checkout OPENED at ₱2,997 before the price change is a
+  // valid payment: see "Checkouts opened before a price change" below.)
   const oldRef = "ATH-PL-FEEDFACE05-" + "B".repeat(24);
-  const oldPrice = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, paymentId: "pay_old1", checkoutId: "cs_old1", id: "evt_old1" })));
-  t("a payment at the old ₱2,997 price is still refused with 400 and nothing is recorded",
+  const mismatch = { authorized: 199800 };
+  const oldPrice = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, ...mismatch, paymentId: "pay_old1", checkoutId: "cs_old1", id: "evt_old1" })));
+  t("a payment that differs from the authorized amount is refused with 400 and nothing is recorded",
     oldPrice.statusCode === 400 && oldPrice.body.error === "Payment validation failed." && db.plan_signups.length === before);
   t("the refusal is written to the server log with the reason, reference, payment id and amount",
     logged.some(l => /payment NOT recorded \(wrong_amount\)/.test(l) && l.includes(oldRef) && l.includes("pay_old1") && l.includes("amount_cents=299700")));
@@ -1435,11 +1440,11 @@ section("11b. A payment the server refuses is loud, not silent");
 
   // The alert never stops the answer, and a mail outage changes nothing.
   resendMode = "throw"; log.emails.length = 0;
-  const outage = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, paymentId: "pay_old2", checkoutId: "cs_old2", id: "evt_old2" })));
+  const outage = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, ...mismatch, paymentId: "pay_old2", checkoutId: "cs_old2", id: "evt_old2" })));
   t("with the mail service down the answer is the same 400 and nothing is recorded", outage.statusCode === 400 && db.plan_signups.length === before);
   resendMode = "ok";
   env({ RESEND_API_KEY: undefined, SIGNUP_ALERT_EMAIL: undefined }); log.emails.length = 0;
-  const unconfigured = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, paymentId: "pay_old3", checkoutId: "cs_old3", id: "evt_old3" })));
+  const unconfigured = await quietly(() => deliver(paidEvent({ reference: oldRef, productId: ATHLEVO_GUIDED_PRODUCT.id, amount: 299700, ...mismatch, paymentId: "pay_old3", checkoutId: "cs_old3", id: "evt_old3" })));
   t("with no mail configured the answer is the same 400, nothing is sent, and the log line is still written",
     unconfigured.statusCode === 400 && log.emails.length === 0 && logged.some(l => l.includes("pay_old3")));
   env(MAIL);
@@ -1695,8 +1700,9 @@ section("12. Partner discount codes (unique per runner, 10% off every payment)")
     t("a code that is not text is ignored: the normal full-price checkout", numeric.statusCode === 200 && na.line_items[0].amount === 199800 && !("partner_code" in na.metadata));
     const none = res(); await checkout(post({}, "198.51.100.24"), none);
     const noneAttrs = log.paymongo[log.paymongo.length - 1].attributes;
-    t("with no code the checkout is exactly as before", none.statusCode === 200 && noneAttrs.line_items[0].amount === 199800 &&
-      JSON.stringify(Object.keys(noneAttrs.metadata)) === '["athlevo_product","athlevo_source"]' && noneAttrs.description === "Athlevo Guided, 1 month");
+    t("with no code the checkout carries only the product, source and the authorized amount", none.statusCode === 200 && noneAttrs.line_items[0].amount === 199800 &&
+      JSON.stringify(Object.keys(noneAttrs.metadata)) === '["athlevo_product","athlevo_source","authorized_amount_cents"]' &&
+      noneAttrs.metadata.authorized_amount_cents === "199800" && noneAttrs.description === "Athlevo Guided, 1 month");
   }
   {
     partnerTableMissing = true;
@@ -2067,6 +2073,90 @@ section("13. Six price and billing combinations, retired VIP, wrong amounts, dup
       !/coach_athlete|coach_assign|assigned_coach|athlevo_is_active_coach_of|coach_id/.test(source));
   }
   closed(); closedCoaching(); env({ PLAN_SIGNUP_ENABLED: undefined });
+}
+
+section("14. Checkouts opened before a price change are paid at the price they were opened at");
+{
+  const { authorizedListPrice } = planMod;
+  const { ownerAlertEmail } = await import("../lib/server/signupNotifications.js");
+  const MAIL = {
+    RESEND_API_KEY: "re_test_key", SIGNUP_ALERT_EMAIL: "dean@athlevo.example",
+    SIGNUP_FROM_EMAIL: undefined, ATHLEVO_INVITE_FROM_EMAIL: undefined, SIGNUP_REPLY_TO_EMAIL: undefined
+  };
+  env(MAIL); resendMode = "ok";
+  paymongoDown = false; planTableMissing = false; partnerTableMissing = false; extraColumnsMissing = false;
+  const ref = ch => "ATH-PL-FEEDFACE14-" + ch.repeat(24);
+  const G = ATHLEVO_GUIDED_PRODUCT;
+  const logged = [];
+  const realError = console.error;
+  const quietly = async fn => { console.error = (...a) => { logged.push(a.join(" ")); }; try { return await fn(); } finally { console.error = realError; } };
+
+  // Pure rule
+  const legacy = { amountCents: 299700, authorizedAmountCents: null, lineItemCents: null, partnerCode: null, discountPercent: null };
+  t("an old checkout (no authorized amount) paid at Guided's earlier ₱2,997 resolves to that price", authorizedListPrice(legacy, G) === 299700);
+  t("the current price still resolves to the current price", authorizedListPrice({ ...legacy, amountCents: 199800 }, G) === 199800);
+  t("an amount Guided was never sold at resolves to nothing", authorizedListPrice({ ...legacy, amountCents: 250000 }, G) === null);
+  t("₱2,997 is not a price the Plan was ever sold at", authorizedListPrice(legacy, ATHLEVO_PLAN_PRODUCT) === null);
+  t("a new checkout must be paid at exactly its authorized amount",
+    authorizedListPrice({ ...legacy, amountCents: 199800, authorizedAmountCents: 199800 }, G) === 199800 &&
+    authorizedListPrice({ ...legacy, amountCents: 299700, authorizedAmountCents: 199800 }, G) === null);
+  t("an authorized amount outside the product's own price history is still refused",
+    authorizedListPrice({ ...legacy, amountCents: 100, authorizedAmountCents: 100 }, G) === null);
+  t("the line items PayMongo reports must agree with the payment",
+    authorizedListPrice({ ...legacy, lineItemCents: 299700 }, G) === 299700 && authorizedListPrice({ ...legacy, lineItemCents: 199800 }, G) === null);
+  t("a coded old checkout resolves to the earlier list price with the code's percentage off",
+    authorizedListPrice({ ...legacy, amountCents: 269730, partnerCode: "ABCD-EFGH", discountPercent: 10 }, G) === 299700);
+  t("every product's earlier prices are only ever higher-history entries, never the current price",
+    [G].every(p => !(p.earlierPriceCents || []).includes(p.priceCents)) && Object.isFrozen(G.earlierPriceCents));
+
+  // Through the real webhook
+  const before = db.plan_signups.length;
+  log.emails.length = 0;
+  const r1 = await quietly(() => deliver(paidEvent({ reference: ref("A"), amount: 299700, paymentId: "pay_leg1", checkoutId: "cs_leg1", id: "evt_leg1",
+    lineItems: [{ name: "Athlevo Plan", amount: 299700, quantity: 1, currency: "PHP" }] })));
+  const row = db.plan_signups.find(x => x.provider_payment_id === "pay_leg1");
+  t("a Guided checkout opened at ₱2,997 before the change and paid after it is recorded, not refused",
+    r1.statusCode === 200 && r1.body.result.applied === true && db.plan_signups.length === before + 1);
+  t("it is recorded at the amount actually paid, for one month, as Guided monthly",
+    row && row.amount_cents === 299700 && row.entitlement_days === 30 && row.product_id === G.id &&
+    Date.parse(row.paid_through) - Date.parse(row.paid_at) === 30 * 86400000);
+  t("the row says it was paid at the earlier price, so nobody has to reconcile it by hand",
+    row.metadata.earlier_price === true && row.metadata.list_price_cents === 299700);
+  t("no refusal is logged and no 'NOT recorded' alert is sent", !logged.some(l => /NOT recorded/.test(l)) && !log.emails.some(e => /NOT recorded/.test(e.body.subject)));
+  const ownerMail = log.emails.find(e => e.body.to.includes("dean@athlevo.example"));
+  t("the owner's alert shows the price the checkout was opened at and today's price",
+    ownerMail && /₱2,997, the price when this checkout was opened \(now ₱1,998\)/.test(ownerMail.body.text));
+  const again = await quietly(() => deliver(paidEvent({ reference: ref("A"), amount: 299700, paymentId: "pay_leg1", checkoutId: "cs_leg1", id: "evt_leg1b" })));
+  t("PayMongo delivering it twice records it once", again.statusCode === 200 && db.plan_signups.filter(x => x.provider_payment_id === "pay_leg1").length === 1);
+
+  const coded = await quietly(() => deliver(paidEvent({ reference: ref("B"), amount: 269730, partnerCode: "KQ7M-X4RT", discountPercent: 10, paymentId: "pay_leg2", checkoutId: "cs_leg2", id: "evt_leg2" })));
+  const codedRow = db.plan_signups.find(x => x.provider_payment_id === "pay_leg2");
+  t("an old coded checkout (10% off ₱2,997) is recorded with the earlier list price",
+    coded.statusCode === 200 && codedRow && codedRow.amount_cents === 269730 && (codedRow.list_price_cents === 299700 || codedRow.metadata.list_price_cents === 299700));
+
+  const n = db.plan_signups.length;
+  const wrongItems = await quietly(() => deliver(paidEvent({ reference: ref("C"), amount: 299700, paymentId: "pay_leg3", checkoutId: "cs_leg3", id: "evt_leg3",
+    lineItems: [{ amount: 199800, quantity: 1 }] })));
+  t("a payment that disagrees with its own checkout's line items is refused", wrongItems.statusCode === 400 && db.plan_signups.length === n);
+  const planOld = await quietly(() => deliver(paidEvent({ reference: "ATH-TP-FEEDFACE14-" + "D".repeat(24), productId: ATHLEVO_PLAN_PRODUCT.id, amount: 299700, paymentId: "pay_leg4", checkoutId: "cs_leg4", id: "evt_leg4" })));
+  t("₱2,997 on a Plan checkout is refused (not a price the Plan ever had)", planOld.statusCode === 400 && db.plan_signups.length === n);
+  const odd = await quietly(() => deliver(paidEvent({ reference: ref("E"), amount: 249900, paymentId: "pay_leg5", checkoutId: "cs_leg5", id: "evt_leg5" })));
+  t("any other amount is refused", odd.statusCode === 400 && db.plan_signups.length === n);
+  const newWrong = await quietly(() => deliver(paidEvent({ reference: ref("F"), amount: 299700, authorized: 199800, paymentId: "pay_leg6", checkoutId: "cs_leg6", id: "evt_leg6" })));
+  t("₱2,997 on a checkout opened after the change (authorized at ₱1,998) is refused", newWrong.statusCode === 400 && db.plan_signups.length === n);
+  const newRight = await quietly(() => deliver(paidEvent({ reference: ref("1"), amount: 199800, authorized: 199800, paymentId: "pay_leg7", checkoutId: "cs_leg7", id: "evt_leg7",
+    lineItems: [{ amount: 199800, quantity: 1 }] })));
+  const newRow = db.plan_signups.find(x => x.provider_payment_id === "pay_leg7");
+  t("a new checkout at today's price is recorded with no earlier-price marker",
+    newRight.statusCode === 200 && newRow && !("earlier_price" in newRow.metadata));
+
+  // Refunds of an earlier-price payment use the row's own amount.
+  const refund = await quietly(() => deliver(refundEvent({ paymentId: "pay_leg1", amount: 299700, id: "evt_leg_r1" })));
+  t("an earlier-price payment refunds in full against its own ₱2,997",
+    refund.statusCode === 200 && db.plan_signups.find(x => x.provider_payment_id === "pay_leg1").status === "refunded");
+
+  const built = ownerAlertEmail({ product: G, details: { amountCents: 199800, contact: {}, livemode: false }, paidThrough: new Date().toISOString(), recipients: ["d@x.example"] });
+  t("a payment at today's price shows no earlier-price line", built && !/the price when this checkout was opened/.test(built.text));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
