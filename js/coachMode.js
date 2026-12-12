@@ -436,6 +436,29 @@
       ".cm-day-done b{font-weight:600}",
       ".cm-day-row.cm-day-logged{cursor:default}",
       ".cm-report-inbox .cm-list{border-top:1px solid var(--line,#ebebe8)}.cm-report-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:13px 0;border:0;border-bottom:1px solid var(--line,#ebebe8);background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}.cm-report-row:focus-visible{outline:2px solid var(--red,#C0272D);outline-offset:2px}.cm-report-row.is-safety{box-shadow:inset 3px 0 0 var(--bad,#c0272d);padding-left:12px}.cm-report-row-copy{display:grid;gap:3px;min-width:0}.cm-report-row-name{font-size:14px;font-weight:750}.cm-report-row-title{font-size:12px;font-weight:650}.cm-report-row-meta{color:var(--ink2,#6d7075);font-size:12px;line-height:1.4}.cm-report-row-pain{color:var(--bad,#c0272d);font-size:12px;font-weight:700}.cm-report-row-note{color:var(--ink2,#6d7075);font-size:12px;font-style:italic;line-height:1.4;overflow-wrap:anywhere}.cm-report-empty,.cm-report-more{margin:8px 0 0;color:var(--ink3,#9a9da3);font-size:12px;line-height:1.5}.cm-report-flag{display:inline-block;margin-left:6px;padding:3px 7px;border-radius:999px;background:var(--surface-2,#f3f3f1);color:var(--ink1,#141416);font-size:10px;font-weight:750;white-space:nowrap}.cm-report-flag--pain{background:var(--bad,#c0272d);color:#fff}.cm-report-flag--done{background:transparent;color:var(--ink3,#9a9da3);padding-inline:0}.cm-report-dialog h2{font-size:20px;margin-top:3px}.cm-report{display:grid;gap:12px;margin-bottom:16px}.cm-report-status{margin:0;font-size:13px;font-weight:750}.cm-report-status.skipped{color:var(--bad,#c0272d)}.cm-report-status.modified{color:var(--warn,#c98a1e)}.cm-report-pain{margin:0;padding:10px 12px;border-radius:10px;background:rgba(192,39,45,.08);color:var(--bad,#c0272d);font-size:13px;font-weight:750}.cm-report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--line,#ebebe8);border:1px solid var(--line,#ebebe8)}.cm-report-metric{background:var(--surface-base,#fff);padding:11px}.cm-report-metric-value{display:block;margin-top:5px;font-size:15px;font-weight:750}.cm-report-line{margin:0;display:grid;gap:4px;font-size:13px;line-height:1.45}.cm-report-ask{font-weight:700}.cm-report-note{margin:0;padding:10px 12px;border-left:3px solid var(--line,#ebebe8);font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}.cm-report-actions{display:grid;gap:12px;border-top:1px solid var(--line,#ebebe8);padding-top:14px}.cm-report-acks{display:flex;flex-wrap:wrap;gap:8px}.cm-report-acks .cm-week-btn,.cm-report-actions .cm-week-btn{min-height:40px}.cm-report-shots{display:grid;gap:8px;margin-bottom:16px}.cm-report-shot-row{display:flex;gap:8px;overflow-x:auto}.cm-report-shot{flex:0 0 auto;display:block;width:96px;height:128px;border-radius:10px;overflow:hidden;border:1px solid var(--line,#ebebe8);background:var(--surface-2,#f3f3f1)}.cm-report-shot:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}.cm-report-shot img{width:100%;height:100%;object-fit:cover;display:block}",
+      /* ── Coach workspace, Apple-style foundation + TrainingPeaks-style layout ───────────
+         System font, large titles, soft grouped surfaces, hairlines, segmented controls.
+         Layout: athlete library on the left, Monday–Sunday week grid in the middle. */
+      ".cm-command,.cm-athlete-page,.cm-msg-directory,.cm-msg-thread,.cm-global-directory,.cm-tp-library{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display','Inter','Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.011em}",
+      ".cm-command-head h1,.cm-athlete-name{font-family:inherit;font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:1.08}",
+      ".cm-command-summary,.cm-athlete-goal{font-size:15px;line-height:1.4;color:var(--ink2,#6d7075)}",
+      ".cm-section-title{font-family:inherit;font-size:22px;font-weight:700;letter-spacing:-.02em;text-transform:none}.cm-section-head{border-bottom:0;padding-bottom:6px}",
+      ".cm-overview-kicker,.cm-detail-label,.cm-analytics-kicker,.cm-note-group-title{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ink3,#8a8d93)}",
+      ".cm-search{box-sizing:border-box;width:100%;min-height:38px;border:0;border-radius:10px;background:var(--card2,#f2f2f0);padding:0 14px;font-family:inherit;font-size:15px;line-height:1.2;color:inherit}.cm-search:focus-visible{outline:2px solid var(--focus-ring,#C0272D);outline-offset:2px}",
+      ".cm-filter-row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.cm-filter{border:0;border-radius:999px;background:var(--card2,#f2f2f0);color:var(--ink2,#6d7075);padding:8px 14px;font-family:inherit;font-weight:600;font-size:13px;line-height:1;cursor:pointer}.cm-filter.is-active{background:var(--ink1,var(--ink,#141416));color:var(--paper,#fff)}",
+      ".cm-table-wrap{border-radius:16px;box-shadow:0 0 0 .5px var(--line,#e3e3e0);background:var(--surface-raised,var(--paper,#fff))}",
+      ".cm-roster-table th{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ink3,#8a8d93);border-bottom:.5px solid var(--line,#e3e3e0)}.cm-roster-table td{border-bottom:.5px solid var(--line,#e3e3e0)}.cm-roster-table tbody tr:last-child td{border-bottom:0}",
+      ".cm-avatar{background:var(--card2,#f2f2f0);color:var(--ink2,#555);font-weight:600}",
+      ".cm-review{border:0;background:var(--card2,#f2f2f0);font-family:inherit;font-weight:600;font-size:13px;line-height:1;padding:9px 14px}",
+      ".cm-quiet-state{border-radius:14px;background:var(--card2,#f2f2f0)}.cm-quiet-state::before{display:none}",
+      ".cm-athlete-tabs{display:inline-flex;gap:2px;padding:3px;border:0;border-radius:11px;background:var(--card2,#f2f2f0);max-width:100%}.cm-athlete-tab{border:0;border-radius:8px;background:transparent;padding:0 16px;min-height:34px;font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(--ink2,#6d7075);white-space:nowrap}.cm-athlete-tab.is-active{background:var(--surface-raised,var(--paper,#fff));color:var(--ink1,#141416);box-shadow:0 1px 3px rgba(0,0,0,.14)}.cm-athlete-tab-indicator{display:none}",
+      ".cm-week-range{font-size:17px;font-weight:600;letter-spacing:-.01em;text-transform:none}.cm-week-volume{font-size:13px;margin-top:3px}",
+      ".cm-day-list{border-top:0;border-radius:16px;box-shadow:0 0 0 .5px var(--line,#e3e3e0);background:var(--surface-raised,var(--paper,#fff));overflow:hidden}.cm-day-row{border-bottom:.5px solid var(--line,#e3e3e0);padding-inline:14px}.cm-day-row:last-child{border-bottom:0}",
+      ".cm-day-date{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none}.cm-day-date b{font-size:17px;font-weight:600}.cm-day-title{font-size:15px;font-weight:600}.cm-day-meta{font-size:13px}.cm-day-status{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;max-width:90px}",
+      ".cm-day-row.is-today{box-shadow:none;padding-left:14px;background:color-mix(in srgb,var(--red,#C0272D) 6%,transparent)}",
+      ".cm-tp-library{display:none}",
+      "@media(min-width:1100px){.cm-tp-shell{display:grid;grid-template-columns:264px minmax(0,1fr);align-items:start;max-width:1560px;margin:0 auto}.cm-tp-shell .cm-athlete-page{max-width:none;margin:0;padding-inline:32px}.cm-tp-library{display:block;position:sticky;top:0;max-height:100dvh;overflow-y:auto;box-sizing:border-box;padding:22px 12px 24px;border-right:.5px solid var(--line,#e3e3e0)}.cm-tp-lib-title{margin:0 0 12px 8px;font-size:20px;font-weight:700;letter-spacing:-.02em}.cm-tp-lib-search{margin-bottom:10px}.cm-tp-lib-item{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:10px;background:transparent;padding:8px 10px;text-align:left;color:inherit;font:inherit;cursor:pointer}.cm-tp-lib-item:hover{background:var(--card2,#f2f2f0)}.cm-tp-lib-item.is-active{background:var(--card2,#f2f2f0);font-weight:600}.cm-tp-lib-item .cm-avatar{width:30px;height:30px;flex:0 0 30px;font-size:11px}.cm-tp-lib-name{flex:1;min-width:0;font-size:14px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-tp-dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:var(--good,#1f9d5b)}.cm-tp-dot.attention{background:var(--bad,#c0272d)}.cm-tp-dot.monitor{background:var(--warn,#c98a1e)}.cm-tp-dot.none{background:var(--line,#d8d8d4)}}",
+      "@media(min-width:1024px){.cm-training-week .cm-day-list{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;border-radius:0;box-shadow:none;background:transparent;overflow:visible}.cm-training-week .cm-day-row{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;align-content:start;gap:8px;min-height:150px;padding:10px 12px 12px;border:0;border-top:3px solid var(--line,#d8d8d4);border-radius:12px;background:var(--surface-raised,var(--paper,#fff));box-shadow:0 0 0 .5px var(--line,#e3e3e0)}.cm-training-week .cm-day-row:last-child{border-bottom:0}.cm-training-week .cm-day-date{display:flex;align-items:baseline;gap:6px}.cm-training-week .cm-day-date b{display:inline;margin:0}.cm-training-week .cm-day-status{max-width:none;text-align:left}.cm-training-week .cm-day-row:has(.cm-day-status.completed){border-top-color:var(--good,#1f9d5b)}.cm-training-week .cm-day-row:has(.cm-day-status.modified){border-top-color:var(--warn,#c98a1e)}.cm-training-week .cm-day-row:has(.cm-day-status.skipped){border-top-color:var(--bad,#c0272d)}.cm-training-week .cm-day-rest{min-height:150px;border-top-color:transparent;background:var(--card2,#f6f6f4);box-shadow:none}.cm-training-week .cm-day-row.is-today{box-shadow:0 0 0 1.5px var(--red,#C0272D)}.cm-training-week .cm-week-nav{max-width:520px;margin:0 auto}}",
       "@media(prefers-reduced-motion:reduce){.cm-command--ready,.cm-athlete-page--ready,.cm-msg-thread,.cm-msg-bubble,.cm-workout-overlay,.cm-note-confirm,.cm-workout-dialog,.cm-note-confirm-dialog{animation:none}.cm-row-name,.cm-athlete-panel-content,.cm-athlete-tab-indicator,.cm-msg-log,.cm-note-compose textarea{transition:none;scroll-behavior:auto}.cm-athlete-panel-content{transform:none!important}}"
     ].join("");
     document.head.appendChild(style);
@@ -1791,6 +1814,41 @@
     else setTimeout(begin, 0);
   }
 
+  /* Athlete library (left column on wide screens, hidden on phones): every athlete one tap away,
+     like TrainingPeaks. Clicking one opens that athlete on the same tab. */
+  function renderAthleteLibrary() {
+    var list = _roster || [];
+    if (!list.length) return "";
+    var sorted = list.slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); });
+    return '<aside class="cm-tp-library" aria-label="Athlete library"><h2 class="cm-tp-lib-title">Athletes</h2>' +
+      '<input class="cm-search cm-tp-lib-search" type="search" placeholder="Search athletes" aria-label="Search athletes" data-lib-search />' +
+      '<div class="cm-tp-lib-list">' + sorted.map(function (a) {
+        var dot = a.attention_status === "needs_attention" ? "attention" : a.attention_status === "monitor" ? "monitor" : a.attention_status === "on_track" ? "" : "none";
+        var active = String(a.athlete_id) === String(_athleteDetailId);
+        return '<button type="button" class="cm-tp-lib-item' + (active ? ' is-active' : '') + '" data-lib-athlete="' + esc(a.athlete_id) + '" data-lib-name="' + esc(String(a.name || "").toLowerCase()) + '"' + (active ? ' aria-current="true"' : '') + '>' +
+          '<span class="cm-avatar" aria-hidden="true">' + esc(a.initials || "A") + '</span><span class="cm-tp-lib-name">' + esc(a.name || "Athlete") + '</span><span class="cm-tp-dot ' + dot + '" aria-hidden="true"></span></button>';
+      }).join("") + '</div></aside>';
+  }
+
+  function bindAthleteLibrary(el) {
+    var lib = el.querySelector(".cm-tp-library");
+    if (!lib) return;
+    var search = lib.querySelector("[data-lib-search]");
+    if (search) search.addEventListener("input", function () {
+      var q = search.value.toLowerCase().trim();
+      lib.querySelectorAll("[data-lib-athlete]").forEach(function (item) {
+        item.style.display = !q || (item.getAttribute("data-lib-name") || "").indexOf(q) !== -1 ? "" : "none";
+      });
+    });
+    lib.querySelectorAll("[data-lib-athlete]").forEach(function (item) {
+      item.addEventListener("click", function () {
+        var id = item.getAttribute("data-lib-athlete");
+        if (String(id) === String(_athleteDetailId)) return;
+        openCoachAthletePage(id, _athleteDetailTab || "training");
+      });
+    });
+  }
+
   function renderAthletePage() {
     var el = document.getElementById("screen-today");
     var ath = _athleteDetail;
@@ -1801,11 +1859,12 @@
     var tabs = ["overview", "training", "analytics", "check-ins", "notes", "assessment"];
     var labels = { overview: "Overview", training: "Training", analytics: "Analytics", "check-ins": "Check-ins", notes: "Notes", assessment: "Assessment" };
     var headerStatus = ath.readiness && ath.readiness.status && ath.readiness.status !== "No recent data" ? ath.readiness.status + " readiness" : "";
-    el.innerHTML = '<div class="cm-athlete-page cm-athlete-page--ready">' +
+    el.innerHTML = '<div class="cm-tp-shell">' + renderAthleteLibrary() + '<div class="cm-athlete-page cm-athlete-page--ready">' +
       '<button class="cm-athlete-back" type="button">← My Athletes</button>' +
       '<header class="cm-athlete-head"><span class="cm-avatar" aria-hidden="true">' + esc(ath.initials || "A") + '</span><div class="cm-athlete-head-copy"><h1 class="cm-athlete-name">' + esc(ath.name || "Athlete") + '</h1><p class="cm-athlete-goal">' + esc(ath.goal || SPORT_LABEL[ath.primary_sport] || "Athlete") + '</p>' + (athleteRaceContext(ath) ? '<p class="cm-athlete-race">' + esc(athleteRaceContext(ath)) + '</p>' : '') + '</div><div class="cm-athlete-head-actions">' + (headerStatus ? '<span class="cm-athlete-head-status">' + esc(headerStatus) + '</span>' : '') + '<button type="button" class="cm-athlete-message" id="cmMessageAthlete">Message</button></div></header>' +
       '<nav class="cm-athlete-tabs" role="tablist" aria-label="Athlete workspace">' + tabs.map(function (tab) { var selected = _athleteDetailTab === tab; return '<button type="button" role="tab" class="cm-athlete-tab' + (selected ? ' is-active' : '') + '" id="cmAthleteTab-' + tab + '" aria-controls="cmAthletePanel" aria-selected="' + (selected ? 'true' : 'false') + '" tabindex="' + (selected ? '0' : '-1') + '" data-athlete-tab="' + tab + '">' + labels[tab] + '</button>'; }).join("") + '<span class="cm-athlete-tab-indicator" aria-hidden="true"></span></nav>' +
-      '<div class="cm-athlete-panel" id="cmAthletePanel" role="tabpanel" aria-labelledby="cmAthleteTab-' + esc(_athleteDetailTab) + '"><div class="cm-athlete-panel-content">' + athletePanelContent(ath) + '</div></div></div>';
+      '<div class="cm-athlete-panel" id="cmAthletePanel" role="tabpanel" aria-labelledby="cmAthleteTab-' + esc(_athleteDetailTab) + '"><div class="cm-athlete-panel-content">' + athletePanelContent(ath) + '</div></div></div></div>';
+    bindAthleteLibrary(el);
     animateAthleteDrillIn(el.querySelector(".cm-athlete-page"));
     el.querySelector(".cm-athlete-back").addEventListener("click", requestCloseAthletePage);
     var tabButtons = Array.from(el.querySelectorAll("[data-athlete-tab]"));
