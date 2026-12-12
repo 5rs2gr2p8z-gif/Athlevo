@@ -3198,7 +3198,7 @@
     el.innerHTML = html;
 
     // Sync the theme segmented control to match current theme
-    var currentTheme = localStorage.getItem("athlevo_theme") || "system";
+    var currentTheme = localStorage.getItem("athlevo_theme") || "light";
     var coachThemeSeg = document.getElementById("coachThemeSeg");
     if (coachThemeSeg) {
       coachThemeSeg.querySelectorAll(".seg-btn").forEach(function (btn) {
