@@ -51,6 +51,7 @@
   var _search = "";
   var _rosterFilter = "all";
   var _athleteDetailId = null;
+  var _athleteHistoryPushed = false; // browser Back closes the athlete page instead of leaving the app
   var _athleteDetail = null;
   var _athleteDetailTab = "overview";
   var _athleteWeekStart = null;
@@ -1522,6 +1523,10 @@
     if (changedAthlete && !_athleteDetailId && todayScreen) {
       _coachDashboardScrollTop = todayScreen.scrollTop || 0;
       _athleteDrillPending = true;
+      try {
+        history.pushState({ athlevoNav: "coach-athlete" }, "");
+        _athleteHistoryPushed = true;
+      } catch (e) { _athleteHistoryPushed = false; }
     }
     activateCoachScreen("screen-today");
     if (changedAthlete) _athleteAnalyticsRange = 4;
@@ -1599,9 +1604,30 @@
     var el = document.getElementById("screen-today");
     if (!el) return;
     el.innerHTML = '<div class="cm-athlete-page"><button class="cm-athlete-back" type="button">← My Athletes</button><div class="cm-error">' + esc(message) + '<br><button type="button" class="cm-review" id="cmAthleteRetry">Try again</button></div></div>';
-    el.querySelector(".cm-athlete-back").addEventListener("click", closeAthletePage);
+    el.querySelector(".cm-athlete-back").addEventListener("click", requestCloseAthletePage);
     el.querySelector("#cmAthleteRetry").addEventListener("click", function () { openCoachAthletePage(_athleteDetailId, _athleteDetailTab, _athleteWeekStart); });
   }
+
+  /* The "My Athletes" button and browser Back do the same thing: when the athlete
+     page added a history entry, step back through history (the popstate listener
+     below closes the page); otherwise close it directly. */
+  function requestCloseAthletePage() {
+    var st = null;
+    try { st = history.state; } catch (e) {}
+    if (_athleteHistoryPushed && st && st.athlevoNav === "coach-athlete") {
+      try { history.back(); return; } catch (e) {}
+    }
+    _athleteHistoryPushed = false;
+    closeAthletePage();
+  }
+
+  window.addEventListener("popstate", function (event) {
+    var st = event && event.state;
+    if (_athleteDetailId && !(st && st.athlevoNav === "coach-athlete")) {
+      _athleteHistoryPushed = false;
+      closeAthletePage();
+    }
+  });
 
   function closeAthletePage() {
     var el = document.getElementById("screen-today");
@@ -1781,7 +1807,7 @@
       '<nav class="cm-athlete-tabs" role="tablist" aria-label="Athlete workspace">' + tabs.map(function (tab) { var selected = _athleteDetailTab === tab; return '<button type="button" role="tab" class="cm-athlete-tab' + (selected ? ' is-active' : '') + '" id="cmAthleteTab-' + tab + '" aria-controls="cmAthletePanel" aria-selected="' + (selected ? 'true' : 'false') + '" tabindex="' + (selected ? '0' : '-1') + '" data-athlete-tab="' + tab + '">' + labels[tab] + '</button>'; }).join("") + '<span class="cm-athlete-tab-indicator" aria-hidden="true"></span></nav>' +
       '<div class="cm-athlete-panel" id="cmAthletePanel" role="tabpanel" aria-labelledby="cmAthleteTab-' + esc(_athleteDetailTab) + '"><div class="cm-athlete-panel-content">' + athletePanelContent(ath) + '</div></div></div>';
     animateAthleteDrillIn(el.querySelector(".cm-athlete-page"));
-    el.querySelector(".cm-athlete-back").addEventListener("click", closeAthletePage);
+    el.querySelector(".cm-athlete-back").addEventListener("click", requestCloseAthletePage);
     var tabButtons = Array.from(el.querySelectorAll("[data-athlete-tab]"));
     tabButtons.forEach(function (btn, index) {
       btn.addEventListener("click", function () { switchAthleteTab(btn.getAttribute("data-athlete-tab")); });
