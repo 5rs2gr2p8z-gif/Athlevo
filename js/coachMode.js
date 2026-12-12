@@ -151,12 +151,25 @@
     }
   }
 
+  function libraryFacade(wantStrength) {
+    return {
+      list: function () {
+        return libraryApi("list").then(function (r) {
+          if (!r.ok) return { items: [], unavailable: true, message: "Your workout library could not be loaded." };
+          var items = (r.body.items || []).filter(function (item) { return Boolean(item && item.strength) === wantStrength; });
+          return Object.assign({}, r.body, { items: items });
+        });
+      },
+      save: function (item) {
+        return libraryApi("save", { method: "POST", body: { item: item } }).then(function (r) {
+          return r.ok ? { ok: true, item: r.body.item } : { ok: false, error: r.body && r.body.error };
+        });
+      }
+    };
+  }
+  var strengthLibrary = libraryFacade(true);
   var workoutLibrary = {
-    list: function () {
-      return libraryApi("list").then(function (r) {
-        return r.ok ? r.body : { items: [], unavailable: true, message: "Your workout library could not be loaded." };
-      });
-    },
+    list: libraryFacade(false).list,
     save: function (item) {
       return libraryApi("save", { method: "POST", body: { item: item } }).then(function (r) {
         return r.ok ? { ok: true, item: r.body.item } : { ok: false, error: r.body && r.body.error };
@@ -376,6 +389,7 @@
       ".cm-field-label{font-size:10px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3,#9a9da3)}.cm-target{display:grid;gap:6px}.cm-target-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}.cm-seg{display:inline-flex;padding:3px;gap:2px;border:1px solid var(--border-default,var(--line,#ebebe8));border-radius:var(--r-pill);background:var(--surface-raised,#fff)}.cm-seg-btn{min-height:36px;padding:0 14px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--ink2,#5b5e65);font:700 13px/1 var(--sans,sans-serif);cursor:pointer}.cm-seg-btn[aria-pressed=true]{background:var(--ink1,#141416);color:var(--surface-base,#fff)}.cm-seg-btn:focus-visible{outline:2px solid var(--focus-ring,#C0272D);outline-offset:2px}.cm-seg-btn:disabled{opacity:.6;cursor:default}.cm-target-input{position:relative}.cm-target-input input{padding-right:44px;appearance:textfield;-moz-appearance:textfield}.cm-target-input input::-webkit-outer-spin-button,.cm-target-input input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.cm-target-unit{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--ink3,#9a9da3);font-size:13px;pointer-events:none}",
       ".cm-day-draft{display:inline-flex;align-items:center;padding:2px 8px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--athlevo-red,#C0272D) 12%,transparent);color:var(--athlevo-red,#C0272D);font:750 9px/1 var(--sans,sans-serif);letter-spacing:.04em;text-transform:uppercase}",
       ".cm-publish-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--athlevo-red,#C0272D) 7%,var(--surface-raised,#fff));border:1px solid color-mix(in srgb,var(--athlevo-red,#C0272D) 22%,transparent)}.cm-publish-copy{display:grid;gap:2px}.cm-publish-copy strong{font:750 13px/1.2 var(--sans,sans-serif);color:var(--ink1,#141416)}.cm-publish-copy span{font-size:12px;color:var(--ink2,#5b5e65)}.cm-publish-actions{display:flex;gap:8px;flex-wrap:wrap}.cm-publish-discard{color:var(--ink2,#5b5e65)}",
+      ".cm-day-row--sub{margin-top:-6px;border-top-left-radius:6px;border-top-right-radius:6px}.cm-day-date--sub{visibility:hidden}.cm-day-more{background:transparent;border-style:dashed;min-height:44px}.cm-day-more-label{color:var(--muted,#6b7280);font-weight:600;font-size:14px}.cm-week-tools{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.cm-week-tools .cm-week-btn{min-height:40px}",
       ".cm-add-steps{justify-self:start;border:0;background:transparent;padding:4px 0;color:var(--red,#C0272D);font:700 12px/1.3 var(--sans,sans-serif);cursor:pointer}.cm-add-steps:focus-visible{outline:2px solid var(--focus-ring,#C0272D);outline-offset:2px}",
       ".cm-add-menu textarea{width:100%;box-sizing:border-box;border:1px solid var(--line,#ebebe8);border-radius:var(--ui-radius-control,10px);background:var(--surface-raised,#fff);color:inherit;padding:10px;font:14px/1.4 var(--sans,sans-serif);resize:vertical}.cm-add-save{justify-self:end;min-height:44px;padding-inline:22px}.cm-add-menu .cm-field{margin-top:4px}",
       ".cm-day-right{display:flex;align-items:center;gap:8px}.cm-day-grip{color:var(--ink3,#9a9da3);font-size:14px;letter-spacing:-3px;line-height:1;padding:8px 4px;touch-action:none;cursor:grab;user-select:none}",
@@ -1956,6 +1970,11 @@
   }
 
   function workoutMeta(session) {
+    if (session && session.strength && session.strength.exercises) {
+      var ex = session.strength.exercises;
+      var sets = ex.reduce(function (sum, e) { return sum + (Number(e.sets) || 0); }, 0);
+      return [ex.length + (ex.length === 1 ? " exercise" : " exercises"), sets + " sets", Number(session.duration_minutes) > 0 ? session.duration_minutes + " min" : null].filter(Boolean).join(" \u00b7 ");
+    }
     return [Number(session.duration_minutes) > 0 ? session.duration_minutes + " min" : null, Number(session.distance_km) > 0 ? session.distance_km + " km" : null, session.target_rpe ? "RPE " + session.target_rpe : session.intensity, session.pace_guidance].filter(Boolean).join(" · ");
   }
 
@@ -1999,15 +2018,17 @@
     }
     var sessions = week.sessions || [];
     var byDate = Object.create(null);
-    sessions.forEach(function (session) { if (session.date) byDate[session.date] = session; });
+    sessions.forEach(function (session) { if (session.date) (byDate[session.date] = byDate[session.date] || []).push(session); });
     var actByDate = Object.create(null);
     weekActivities.forEach(function (act) { if (act.date) (actByDate[act.date] = actByDate[act.date] || []).push(act); });
+    var multiOn = Boolean(ath.multi_workout_enabled);
     var rows = [];
     var start = week.week_start ? new Date(week.week_start + "T00:00:00Z") : null;
     for (var i = 0; i < 7; i += 1) {
       var date = start ? new Date(start.getTime() + i * 86400000) : null;
       var key = date ? date.toISOString().slice(0, 10) : null;
-      var session = key && byDate[key];
+      var daySessions = key && byDate[key] || [];
+      var session = daySessions[0];
       var dateLabel = date ? date.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" }) : "Day";
       var dayNumber = date ? date.getUTCDate() : "";
       var doneHtml = actByDate[key] ? completedActivityLines(actByDate[key]) : "";
@@ -2024,7 +2045,13 @@
         }
         continue;
       }
-      rows.push('<button type="button" class="cm-day-row' + (session.date === ath.today_key ? ' is-today' : '') + '" data-workout-id="' + esc(session.id) + '"><span class="cm-day-date">' + esc(dateLabel) + '<b>' + esc(dayNumber) + '</b></span><span class="cm-day-copy"><span class="cm-day-title">' + esc(session.title) + '</span><span class="cm-day-meta">' + esc(workoutMeta(session) || "Prescription details unavailable") + '</span>' + doneHtml + '</span><span class="cm-day-right">' + (session.published === false ? '<span class="cm-day-draft">Draft</span>' : '') + '<span class="cm-day-status ' + esc(session.execution_status) + '">' + esc(sessionStatusLabel(session.execution_status)) + '</span>' + reportMarker((ath.workout_reports || {})[session.id]) + (canWrite && session.can_reschedule ? '<span class="cm-day-grip" aria-hidden="true" title="Drag to another day">\u22ee\u22ee</span>' : '') + '</span></button>');
+      var rowFor = function (session, isFirst) {
+        return '<button type="button" class="cm-day-row' + (isFirst ? '' : ' cm-day-row--sub') + (session.date === ath.today_key ? ' is-today' : '') + '" data-workout-id="' + esc(session.id) + '"><span class="cm-day-date">' + esc(dateLabel) + '<b>' + esc(dayNumber) + '</b></span><span class="cm-day-copy"><span class="cm-day-title">' + esc(session.title) + '</span><span class="cm-day-meta">' + esc(workoutMeta(session) || "Prescription details unavailable") + '</span>' + (isFirst ? doneHtml : '') + '</span><span class="cm-day-right">' + (session.published === false ? '<span class="cm-day-draft">Draft</span>' : '') + '<span class="cm-day-status ' + esc(session.execution_status) + '">' + esc(sessionStatusLabel(session.execution_status)) + '</span>' + reportMarker((ath.workout_reports || {})[session.id]) + (canWrite && session.can_reschedule ? '<span class="cm-day-grip" aria-hidden="true" title="Drag to another day">\u22ee\u22ee</span>' : '') + '</span></button>';
+      };
+      daySessions.forEach(function (one, n) { rows.push(rowFor(one, n === 0)); });
+      if (canWrite && multiOn && key && key >= (ath.today_key || new Date().toISOString().slice(0, 10)) && daySessions.length < 10) {
+        rows.push('<button type="button" class="cm-day-row cm-day-row--sub cm-day-more" data-add-day="' + esc(key) + '" aria-label="Add another workout on ' + esc(dateLabel + " " + dayNumber) + '"><span class="cm-day-date cm-day-date--sub" aria-hidden="true"></span><span class="cm-day-copy"><span class="cm-day-title cm-day-more-label">+ Add another workout</span></span></button>');
+      }
     }
     var draftCount = sessions.filter(function (s) { return s.published === false; }).length;
     var publishBanner = canWrite && draftCount ? '<div class="cm-publish-bar"><div class="cm-publish-copy"><strong>' + draftCount + (draftCount === 1 ? ' workout' : ' workouts') + ' not published</strong><span>Your athlete can\u2019t see ' + (draftCount === 1 ? 'it' : 'them') + ' until you publish.</span></div><div class="cm-publish-actions"><button type="button" class="cm-week-btn cm-publish-discard" data-publish-week="discard">Discard drafts</button><button type="button" class="cm-week-btn cm-week-btn--primary" data-publish-week="publish">Publish week</button></div></div>' : '';
@@ -2037,6 +2064,7 @@
     var plannedSummary = sessions.length || !doneLabel ? completed + " / " + sessions.length + " sessions complete" + (plannedLabel ? " \u00b7 " + plannedLabel : "") : "";
     var weekSummary = plannedSummary + (plannedSummary && doneLabel ? " \u00b7 " : "") + doneLabel;
     return '<div class="cm-training-week"><div class="cm-week-nav"><button type="button" data-week-shift="-7" aria-label="Previous week">‹</button><div><div class="cm-week-range">' + esc(formatWeekRange(week.week_start, week.week_end)) + '</div><div class="cm-week-volume">' + esc(weekSummary) + '</div></div><button type="button" data-week-shift="7" aria-label="Next week">›</button></div>' +
+      (canWrite && sessions.length ? '<div class="cm-week-tools"><button type="button" class="cm-week-btn" data-copy-week>Copy week</button></div>' : '') +
       (!canWrite ? '<div class="cm-readonly-note">View-only assignment. Workout details are available, but plan changes are disabled.</div>' : '') +
       (canWrite && !hasPlan && !weekActivities.length ? '<div class="cm-readonly-note">No workouts yet. Tap a day to add the first one.</div>' : '') +
       (canWrite && !sessions.length && weekActivities.length ? '<div class="cm-readonly-note">Nothing planned this week. What the athlete has already done is shown below.</div>' : '') +
@@ -2383,6 +2411,15 @@
     el.querySelectorAll("[data-publish-week]").forEach(function (btn) { btn.addEventListener("click", function () {
       publishWeek(ath, btn.getAttribute("data-publish-week") === "discard", btn);
     }); });
+    el.querySelectorAll("[data-copy-week]").forEach(function (btn) { btn.addEventListener("click", function () {
+      var week = ath.training_week || {};
+      if (!window.AthlevoCoachPlanTools) return;
+      window.AthlevoCoachPlanTools.openCopyWeek({
+        api: api, athleteId: _athleteDetailId, weekStart: week.week_start || _athleteWeekStart,
+        weekLabel: formatWeekRange(week.week_start, week.week_end), today: ath.today_key,
+        athletes: otherEditableAthletes(), onDone: function () { refreshTrainingWeek(); }
+      });
+    }); });
     bindWorkoutDrag(el, ath);
     el.querySelectorAll("[data-add-day]").forEach(function (row) { row.addEventListener("click", function () {
       openAddDayMenu(row.getAttribute("data-add-day"), row);
@@ -2405,6 +2442,8 @@
   /* What each "Add Activity" choice pre-fills (same four choices V.O2 offers). */
   var ACTIVITY_KINDS = [
     { id: "easy", label: "Easy Run", hint: "Steady, comfortable running", type: "Easy run", sport: "run", template: null, paceZone: "easy" },
+    { id: "long", label: "Long Run", hint: "The longest run of the week", type: "Long run", sport: "run", template: null, paceZone: "long" },
+    { id: "strength", label: "Strength", hint: "Exercises, sets, reps, load and rest", type: "Strength", sport: "strength", template: null, paceZone: null, strength: true },
     { id: "quality", label: "Quality Session", hint: "Warm-up, hard efforts, cool-down", type: "Quality session", sport: "run", template: "tempo", paceZone: "threshold" },
     { id: "race", label: "Race", hint: "Race day", type: "Race", sport: "run", template: null, paceZone: null },
     { id: "cross", label: "Cross Training", hint: "Bike, swim, strength or other", type: "Cross training", sport: "cross_training", template: null, paceZone: null }
@@ -2465,6 +2504,14 @@
     refreshTrainingWeek();
   }
 
+  /* Other athletes this coach can edit, for "copy to" choices. */
+  function otherEditableAthletes() {
+    return (_roster || []).filter(function (a) {
+      return a && a.athlete_id && String(a.athlete_id) !== String(_athleteDetailId) && (!a.assignment_permission || a.assignment_permission === "read_write");
+    }).map(function (a) { return { id: a.athlete_id, name: a.name }; })
+      .sort(function (x, y) { return String(x.name || "").localeCompare(String(y.name || "")); });
+  }
+
   function refreshTrainingWeek() {
     Object.keys(_athleteDetailCache).forEach(function (key) { if (key.indexOf(String(_athleteDetailId) + "|") === 0) delete _athleteDetailCache[key]; });
     return openCoachAthletePage(_athleteDetailId, "training", _athleteWeekStart, true);
@@ -2479,6 +2526,7 @@
       description: session.description, notes: session.notes
     };
     if (session.structure) workout.structure = session.structure;
+    if (session.strength) workout.strength = session.strength;
     var res = await api("workout", { method: "PATCH", body: { athlete_id: _athleteDetailId, session_id: session.id, workout: workout } });
     if (!res.ok) {
       if (typeof window.toast === "function") window.toast(res.body && res.body.error || "The workout could not be moved.");
@@ -2577,7 +2625,7 @@
     overlay.id = "cmAddDayOverlay";
     var heading = esc(dayHeading(dateKey));
     function stepOne() {
-      return '<button type="button" class="cm-add-choice" data-add-step="activity"><span><b>Add Activity</b><small>Easy run, quality session, race or cross training</small></span><i aria-hidden="true">›</i></button>' +
+      return '<button type="button" class="cm-add-choice" data-add-step="activity"><span><b>Add Activity</b><small>Run, strength, race or cross training</small></span><i aria-hidden="true">›</i></button>' +
         '<button type="button" class="cm-add-choice" data-add-step="rest"><span><b>Add Rest Day</b><small>Tell the athlete to take the day off</small></span></button>' +
         '<button type="button" class="cm-add-choice" data-add-step="note"><span><b>Add Note</b><small>A message the athlete sees on this day</small></span><i aria-hidden="true">\u203a</i></button>';
     }
@@ -2587,7 +2635,7 @@
         '<button type="button" class="cm-week-btn cm-week-btn--primary cm-add-save" data-add-step="save-note">Save note</button>';
     }
     function stepTwo() {
-      return '<button type="button" class="cm-add-back" data-add-step="back">‹ Back</button>' + ACTIVITY_KINDS.map(function (kind) {
+      return '<button type="button" class="cm-add-back" data-add-step="back">‹ Back</button>' + ACTIVITY_KINDS.filter(function (kind) { return !kind.strength || (_athleteDetail && _athleteDetail.multi_workout_enabled); }).map(function (kind) {
         return '<button type="button" class="cm-add-choice" data-add-kind="' + kind.id + '"><span><b>' + esc(kind.label) + '</b><small>' + esc(kind.hint) + '</small></span><i aria-hidden="true">›</i></button>';
       }).join("");
     }
@@ -2670,7 +2718,8 @@
     var heading = session ? "Workout details" : dayHeading(seed ? seed.date : "") + (seed && seed.type ? " \u00b7 " + seed.type : "");
     var athleteFirstName = String(ath.athlete_name || ath.name || ath.full_name || "").split(" ")[0];
     var paceAuto = seed ? autoPaceText(ath, seed.paceZone) : "";
-    var showBuilder = Boolean(session && session.structure || seed && seed.structure);
+    var isStrength = Boolean(session && session.strength || seed && seed.kind === "strength");
+    var showBuilder = !isStrength && Boolean(session && session.structure || seed && seed.structure);
     var targetKind = targetKindFor(session);
     var targetValue = session ? (targetKind === "distance" ? session.distance_km : session.duration_minutes) : "";
     if (targetValue == null || Number(targetValue) <= 0) targetValue = "";
@@ -2703,6 +2752,35 @@
       '<div class="cm-field cm-field--full"><label for="cmWorkoutNotes">Workout notes</label><textarea id="cmWorkoutNotes" name="notes" rows="3" placeholder="Add workout notes, suggestions or tips\u2026" ' + off + '>' + value("notes") + '</textarea></div>' +
       '<div class="cm-form-error" id="cmWorkoutError" aria-live="polite"></div><div class="cm-form-actions">' + (session && session.can_remove && canWrite ? '<button type="button" class="cm-week-btn cm-danger" id="cmRemoveWorkout">Remove from plan</button>' : '<span></span>') + '<div class="cm-form-actions-right">' + footerButtons + '</div></div></form></div>';
     document.body.appendChild(overlay);
+
+    // Strength workouts have no distance, pace or run steps: the exercise list replaces them.
+    if (isStrength) {
+      ["cmTargetField", "cmWorkoutRpe", "cmWorkoutPace"].forEach(function (id) {
+        var node = overlay.querySelector("#" + id);
+        node = node && (node.closest(".cm-field") || node);
+        if (node) node.remove();
+      });
+      ["cmBuilderMount", "cmAddSteps"].forEach(function (id) { var node = overlay.querySelector("#" + id); if (node) node.remove(); });
+      var strengthHost = document.createElement("div");
+      strengthHost.className = "cm-field cm-field--full";
+      strengthHost.id = "cmStrengthMount";
+      var descField = overlay.querySelector("#cmWorkoutDescription");
+      descField = descField && descField.closest(".cm-field");
+      if (descField && descField.parentNode) descField.parentNode.insertBefore(strengthHost, descField);
+      if (window.AthlevoCoachStrengthBuilder) {
+        overlay._strength = window.AthlevoCoachStrengthBuilder.mount(strengthHost, {
+          strength: session && session.strength || null,
+          readOnly: !editable,
+          library: editable ? strengthLibrary : null,
+          onLoadLibraryItem: function (item) {
+            var title = overlay.querySelector("#cmWorkoutTitle");
+            if (title && (!title.value || title.value === "Strength")) title.value = item.name;
+          }
+        });
+      } else {
+        strengthHost.textContent = "The strength editor could not be loaded. Refresh the page.";
+      }
+    }
 
     // Structured builder: shows the athlete's own paces, previews the shape,
     // and saves to / loads from the coach's library. Falls back to the simple
@@ -2798,6 +2876,24 @@
     overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
     overlay.querySelectorAll(".cm-dialog-close").forEach(function (btn) { btn.addEventListener("click", close); });
     var form = overlay.querySelector("#cmWorkoutForm");
+    if (session && canWrite && window.AthlevoCoachPlanTools && session.type !== "Note" && session.sport !== "rest") {
+      var actionsRow = overlay.querySelector(".cm-form-actions");
+      if (actionsRow) {
+        var dup = document.createElement("button");
+        dup.type = "button";
+        dup.className = "cm-week-btn";
+        dup.id = "cmDuplicateWorkout";
+        dup.textContent = "Duplicate";
+        actionsRow.insertBefore(dup, actionsRow.firstChild);
+        dup.addEventListener("click", function () {
+          close();
+          window.AthlevoCoachPlanTools.openDuplicate({
+            api: api, athleteId: _athleteDetailId, session: session, today: ath.today_key,
+            athletes: otherEditableAthletes(), onDone: function () { refreshTrainingWeek(); }
+          });
+        });
+      }
+    }
     if (form) form.addEventListener("submit", function (e) { e.preventDefault(); saveWorkoutForm(form, session, overlay, { publish: false, button: overlay.querySelector("#cmSaveWorkout") }); });
     var publishBtn = overlay.querySelector("#cmPublishWorkout");
     if (publishBtn) publishBtn.addEventListener("click", function () { saveWorkoutForm(form, session, overlay, { publish: true, button: publishBtn }); });
@@ -2831,6 +2927,13 @@
       // Only the chosen target is saved; the other one is cleared.
       workout.distance_km = target.kind === "distance" ? target.value : "";
       workout.duration_minutes = target.kind === "time" ? target.value : "";
+    }
+    if (overlay._strength) {
+      var strengthChecked = overlay._strength.validate();
+      if (!strengthChecked.ok) { if (error) error.textContent = strengthChecked.error; return; }
+      workout.strength = strengthChecked.value;
+      delete workout.distance_km;
+      delete workout.duration_minutes;
     }
     var builder = overlay._builder;
     if (builder && builder.hasSteps()) {

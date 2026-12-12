@@ -2580,8 +2580,11 @@ async function submitFeedback() {
 
         // Refetch the authoritative week (rerenders the Train card from the
         // saved record) and re-run workout recognition, which depends on
-        // this record. loadWeeklyPlan() triggers both.
+        // this record. loadWeeklyPlan() triggers both. The calendar stays on the day and week
+        // the athlete was looking at.
+        window.__athlevoKeepCalendarView = true;
         await loadWeeklyPlan();
+        try { window.dispatchEvent(new CustomEvent("athlevo:workout-reported")); } catch (e) {}
 
     } catch (error) {
         console.error("Feedback submit failed:", error);

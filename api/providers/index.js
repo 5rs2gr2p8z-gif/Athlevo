@@ -3212,6 +3212,8 @@ async function actionCoachingDashboardAthlete(request, response) {
       lastSyncAt: snapshot.lastSyncAt,
       lastActiveAt: snapshot.lastActiveAt
     });
+    // Tells the screen whether to offer several workouts per day and strength programmes.
+    overview.multi_workout_enabled = await multiWorkoutSchemaReady();
     overview.coaching_analytics = buildCoachAnalytics({
       activities: bundle.analyticsActivities,
       sessions: bundle.trainingSessions,
@@ -3795,7 +3797,7 @@ async function actionCoachingDashboardWorkout(request, response) {
       const dayLookup = await sbCoachRead(
         `training_sessions?${userFilter}&session_date=eq.${enc(validated.value.session_date)}&select=id${multi ? ",slot" : ""}&limit=${MAX_WORKOUTS_PER_DAY + 1}`
       );
-      if (!dayLookup.ok) return sendJson(response, 503, { error: "The athlete's plan could not be verified. Please try again." });
+      if (!dayLookup.ok) { _multiSchema = { at: 0, ready: false }; return sendJson(response, 503, { error: "The athlete's plan could not be verified. Please try again." }); }
       let slot = 0;
       if (dayLookup.rows.length) {
         if (!multi) return sendJson(response, 409, { error: "A workout is already scheduled on that date." });
@@ -4096,11 +4098,9 @@ async function actionCoachingDashboardCopy(request, response) {
           updated_at: nowIso
         };
         if (multi) row.slot = slot;
-        let saved = await sbCoachWrite("training_sessions", "POST", row);
-        if (!saved.ok && saved.status === 400) {
-          // No draft/publish or structure columns in this database yet: save the readable workout.
-          saved = await sbCoachWrite("training_sessions", "POST", withoutPublishColumns(withoutStructureColumn(row)));
-        }
+        // Copies are drafts. Without the draft columns they would show to the athlete at once,
+        // so a database that lacks them refuses the copy instead of publishing it.
+        const saved = await sbCoachWrite("training_sessions", "POST", row);
         if (!saved.ok || !saved.rows[0]) { failed += 1; continue; }
         slotsUsed.push(slot);
         taken.set(dayKey, slotsUsed);
