@@ -237,6 +237,15 @@ async function requestVisibleSessions(baseParts) {
   }
 }
 
+// Several workouts can share a day. Sorted here (not in the URL) so databases without the
+// slot column keep working.
+function sortDayThenSlot(rows) {
+  return (Array.isArray(rows) ? rows : []).slice().sort((a, b) =>
+    String(a?.session_date || "").localeCompare(String(b?.session_date || "")) ||
+    (Number(a?.slot) || 0) - (Number(b?.slot) || 0)
+  );
+}
+
 async function loadPlanSessions(
   userId,
   trainingPlanId
@@ -249,9 +258,7 @@ async function loadPlanSessions(
     "&order=session_date.asc"
   ]);
 
-  return Array.isArray(rows)
-    ? rows
-    : [];
+  return sortDayThenSlot(rows);
 }
 
 async function loadPlanSessionsForPlans(userId, trainingPlanIds) {
@@ -268,7 +275,7 @@ async function loadPlanSessionsForPlans(userId, trainingPlanIds) {
     "&order=session_date.asc",
     "&limit=500"
   ]);
-  return Array.isArray(rows) ? rows : [];
+  return sortDayThenSlot(rows);
 }
 
 async function loadExecutionRecords(userId, sessionIds) {

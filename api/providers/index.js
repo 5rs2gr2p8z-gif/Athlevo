@@ -128,6 +128,11 @@ import { stripClientAuthorityFields, stampOwnership } from "../../lib/server/pla
 import {
   addDateDays,
   buildCoachTrainingWeek,
+  MAX_WORKOUTS_PER_DAY,
+  nextFreeSlot,
+  planWeekCopy,
+  workoutInputFromRow,
+  weekStartFor,
   canSafelyMutateCoachSession,
   dateKey,
   executionForSession,
@@ -3782,12 +3787,20 @@ async function actionCoachingDashboardWorkout(request, response) {
         return sendJson(response, 409, { error: "Create workouts for today or a future date." });
       }
 
-      const collisionLookup = await sbCoachRead(
-        `training_sessions?${userFilter}&session_date=eq.${enc(validated.value.session_date)}&select=id&limit=1`
+      // Several workouts can share a day once the multiple-workouts update is in the database.
+      const multi = await multiWorkoutSchemaReady();
+      if (validated.value.strength && !multi) {
+        return sendJson(response, 409, { error: "Strength workouts need the database update first. Ask for Package F to be applied." });
+      }
+      const dayLookup = await sbCoachRead(
+        `training_sessions?${userFilter}&session_date=eq.${enc(validated.value.session_date)}&select=id${multi ? ",slot" : ""}&limit=${MAX_WORKOUTS_PER_DAY + 1}`
       );
-      if (!collisionLookup.ok) return sendJson(response, 503, { error: "The athlete's plan could not be verified. Please try again." });
-      if (collisionLookup.rows.length) {
-        return sendJson(response, 409, { error: "A workout is already scheduled on that date." });
+      if (!dayLookup.ok) return sendJson(response, 503, { error: "The athlete's plan could not be verified. Please try again." });
+      let slot = 0;
+      if (dayLookup.rows.length) {
+        if (!multi) return sendJson(response, 409, { error: "A workout is already scheduled on that date." });
+        slot = nextFreeSlot(dayLookup.rows.map(r => r.slot));
+        if (slot == null) return sendJson(response, 409, { error: "That day already has the maximum of " + MAX_WORKOUTS_PER_DAY + " workouts." });
       }
       const planForWeek = await resolveCoachPlanForWeek(athleteId, validated.value.plan_week_start, nowIso);
       if (!planForWeek.ok) {
@@ -3810,7 +3823,16 @@ async function actionCoachingDashboardWorkout(request, response) {
         created_by: user.id,
         updated_at: nowIso
       };
+      if (multi) row.slot = slot;
       let saved = await sbCoachWrite("training_sessions", "POST", row);
+      if (!saved.ok && saved.status === 409 && multi) {
+        // Someone took that slot a moment ago: take the next free one once.
+        const again = await sbCoachRead(
+          `training_sessions?${userFilter}&session_date=eq.${enc(validated.value.session_date)}&select=slot&limit=${MAX_WORKOUTS_PER_DAY + 1}`
+        );
+        const nextSlot = again.ok ? nextFreeSlot(again.rows.map(r => r.slot)) : null;
+        if (nextSlot != null) { row.slot = nextSlot; saved = await sbCoachWrite("training_sessions", "POST", row); }
+      }
       let structureSaved = Boolean(row.structure);
       let publishTracked = true;
       if (!saved.ok && saved.status === 400) {
@@ -3871,18 +3893,28 @@ async function actionCoachingDashboardWorkout(request, response) {
       if (validated.value.session_date < todayKey) {
         return sendJson(response, 409, { error: "Move workouts to today or a future date." });
       }
+      const multi = await multiWorkoutSchemaReady();
+      if (validated.value.strength && !multi) {
+        return sendJson(response, 409, { error: "Strength workouts need the database update first. Ask for Package F to be applied." });
+      }
+      let movedSlot = null;
       if (validated.value.session_date !== dateKey(session.session_date)) {
         const collisionLookup = await sbCoachRead(
-          `training_sessions?${userFilter}&session_date=eq.${enc(validated.value.session_date)}&id=neq.${enc(sessionId)}&select=id&limit=1`
+          `training_sessions?${userFilter}&session_date=eq.${enc(validated.value.session_date)}&id=neq.${enc(sessionId)}&select=id${multi ? ",slot" : ""}&limit=${MAX_WORKOUTS_PER_DAY + 1}`
         );
         if (!collisionLookup.ok) return sendJson(response, 503, { error: "The athlete's plan could not be verified. Please try again." });
         if (collisionLookup.rows.length) {
-          return sendJson(response, 409, { error: "A workout is already scheduled on that date." });
+          if (!multi) return sendJson(response, 409, { error: "A workout is already scheduled on that date." });
+          movedSlot = nextFreeSlot(collisionLookup.rows.map(r => r.slot));
+          if (movedSlot == null) return sendJson(response, 409, { error: "That day already has the maximum of " + MAX_WORKOUTS_PER_DAY + " workouts." });
+        } else if (multi) {
+          movedSlot = 0;
         }
       }
       // Editing leaves the draft/published state as it was; only an explicit Publish releases it.
       const publishNow = body.publish === true;
       const patch = { ...validated.value, ...ownership, updated_at: nowIso };
+      if (movedSlot != null) patch.slot = movedSlot;
       if (publishNow) { patch.coach_draft = false; patch.published_at = session.published_at || nowIso; }
       const writePatch = part => sbCoachWrite(`training_sessions?${userFilter}&id=eq.${enc(sessionId)}`, "PATCH", part);
       let saved = await writePatch(patch);
@@ -3909,6 +3941,178 @@ async function actionCoachingDashboardWorkout(request, response) {
   }
 }
 
+
+
+// True once the multiple-workouts update (slot + strength columns) is in this database. Checked
+// lazily and remembered briefly, so the app keeps working before and after the update is applied.
+let _multiSchema = { at: 0, ready: false };
+async function multiWorkoutSchemaReady() {
+  const now = Date.now();
+  if (now - _multiSchema.at < 60000) return _multiSchema.ready;
+  let ready = false;
+  try {
+    const probe = await sbCoachRead("training_sessions?select=slot,strength&limit=1");
+    ready = Boolean(probe && probe.ok);
+  } catch { ready = false; }
+  _multiSchema = { at: now, ready };
+  return ready;
+}
+
+/*
+ * Duplicate a workout, or copy a whole week, onto other dates and/or other athletes. Copies are
+ * always DRAFTS (the coach reviews, then publishes). Run structures are re-resolved against the
+ * TARGET athlete's own paces. Workouts that would land in the past are skipped and counted.
+ */
+async function actionCoachingDashboardCopy(request, response) {
+  const user = await authenticateCoach(request, response);
+  if (!user) return;
+  const profile = await loadCoachProfile(user.id);
+  if (!canAccessCoachDashboard(profile)) {
+    return sendJson(response, 403, { error: "Coach access is required.", role: resolveRole(profile) });
+  }
+  const body = stripClientAuthorityFields(request.body || {});
+  const sourceAthleteId = body.athlete_id;
+  if (!sourceAthleteId) return sendJson(response, 400, { error: "athlete_id is required." });
+  if (request.method !== "POST") return sendJson(response, 405, { error: "Method not allowed." });
+
+  const assignments = await loadActiveAssignments(user.id);
+  if (!canCoachAccessAthlete(assignments, user.id, sourceAthleteId)) {
+    return sendJson(response, 403, { error: "You are not assigned to this athlete." });
+  }
+  const targetIds = Array.from(new Set((Array.isArray(body.target_athlete_ids) && body.target_athlete_ids.length
+    ? body.target_athlete_ids : [sourceAthleteId]).map(String))).slice(0, 25);
+  for (const id of targetIds) {
+    if (!canCoachAccessAthlete(assignments, user.id, id)) return sendJson(response, 403, { error: "You are not assigned to one of the athletes." });
+    if (!canCoachManageAthlete(assignments, user.id, id)) return sendJson(response, 403, { error: "One athlete's assignment does not allow plan changes." });
+  }
+
+  const nowIso = new Date().toISOString();
+  const todayKey = nowIso.slice(0, 10);
+  const ownership = stampOwnership({ mode: "human_coached", actorRole: resolveRole(profile), actorId: user.id });
+  const multi = await multiWorkoutSchemaReady();
+
+  try {
+    // 1. Work out what to create: [{ date, input }]
+    let plan;
+    if (body.mode === "workout") {
+      const dates = Array.from(new Set((Array.isArray(body.target_dates) ? body.target_dates : []).map(dateKey).filter(Boolean))).slice(0, 14);
+      if (!body.session_id || !dates.length) return sendJson(response, 400, { error: "Choose a workout and at least one date." });
+      const found = await sbCoachRead(`training_sessions?user_id=eq.${enc(sourceAthleteId)}&id=eq.${enc(body.session_id)}&select=*&limit=1`);
+      if (!found.ok) return sendJson(response, 503, { error: "The workout could not be read. Please try again." });
+      if (!found.rows[0]) return sendJson(response, 404, { error: "Workout not found." });
+      const items = [];
+      let skippedPast = 0;
+      dates.forEach(date => {
+        if (date < todayKey) { skippedPast += 1; return; }
+        items.push({ date, input: workoutInputFromRow(found.rows[0], date) });
+      });
+      plan = { items, skipped_past: skippedPast };
+    } else if (body.mode === "week") {
+      const sourceWeek = weekStartFor(body.source_week_start);
+      const targetWeeks = Array.from(new Set((Array.isArray(body.target_week_starts) ? body.target_week_starts : []).map(weekStartFor).filter(Boolean))).slice(0, 12);
+      if (!sourceWeek || !targetWeeks.length) return sendJson(response, 400, { error: "Choose the week to copy and where to put it." });
+      const found = await sbCoachRead(
+        `training_sessions?user_id=eq.${enc(sourceAthleteId)}&session_date=gte.${enc(sourceWeek)}&session_date=lte.${enc(addDateDays(sourceWeek, 6))}&select=*&order=session_date.asc&limit=200`
+      );
+      if (!found.ok) return sendJson(response, 503, { error: "The week could not be read. Please try again." });
+      const items = [];
+      let skippedPast = 0;
+      for (const target of targetWeeks) {
+        const one = planWeekCopy({ sessions: found.rows, sourceWeekStart: sourceWeek, targetWeekStart: target, todayValue: todayKey });
+        if (!one.ok) return sendJson(response, 400, { error: one.error });
+        items.push(...one.items);
+        skippedPast += one.skipped_past;
+      }
+      if (!found.rows.length) return sendJson(response, 409, { error: "That week has no workouts to copy." });
+      plan = { items, skipped_past: skippedPast };
+    } else {
+      return sendJson(response, 400, { error: "mode must be workout or week." });
+    }
+    if (plan.items.length * targetIds.length > 300) {
+      return sendJson(response, 400, { error: "That would create more than 300 workouts at once. Copy fewer weeks or athletes." });
+    }
+    if (!plan.items.length) return sendJson(response, 200, { created: 0, skipped_past: plan.skipped_past, skipped_full: 0, failed: 0, by_athlete: {} });
+    if (!multi && plan.items.some(i => i.input.strength)) {
+      return sendJson(response, 409, { error: "Strength workouts need the database update first. Ask for Package F to be applied." });
+    }
+
+    // 2. Existing workouts on the target dates (so we append into free slots and can warn first).
+    const allDates = plan.items.map(i => i.date).sort();
+    const from = allDates[0], to = allDates[allDates.length - 1];
+    const taken = new Map();   // athleteId|date -> [slots]
+    let existingCount = 0;
+    for (const id of targetIds) {
+      const existing = await sbCoachRead(
+        `training_sessions?user_id=eq.${enc(id)}&session_date=gte.${enc(from)}&session_date=lte.${enc(to)}&select=session_date${multi ? ",slot" : ""}&limit=500`
+      );
+      if (!existing.ok) return sendJson(response, 503, { error: "The target plan could not be checked. Please try again." });
+      existing.rows.forEach(r => {
+        const k = id + "|" + dateKey(r.session_date);
+        if (!taken.has(k)) taken.set(k, []);
+        taken.get(k).push(multi ? r.slot : 0);
+        if (plan.items.some(i => i.date === dateKey(r.session_date))) existingCount += 1;
+      });
+    }
+    if (existingCount && body.confirm_append !== true) {
+      return sendJson(response, 409, {
+        needs_confirm: true,
+        existing_count: existingCount,
+        error: "The target days already have " + existingCount + " workout" + (existingCount === 1 ? "" : "s") + ". The copies would be added alongside them."
+      });
+    }
+
+    // 3. Create the drafts.
+    const planCache = new Map();
+    let created = 0, skippedFull = 0, failed = 0;
+    const byAthlete = {};
+    for (const id of targetIds) {
+      byAthlete[id] = 0;
+      const hasStructure = plan.items.some(i => i.input.structure);
+      const paces = hasStructure ? await loadAthletePaces(id) : null;
+      const pacesByZone = paces && paces.zones ? paces.zones : null;
+      for (const item of plan.items) {
+        const validated = sanitizeCoachWorkoutInput(item.input, { paces: pacesByZone });
+        if (!validated.ok) { failed += 1; continue; }
+        const dayKey = id + "|" + item.date;
+        const slotsUsed = taken.get(dayKey) || [];
+        let slot = 0;
+        if (slotsUsed.length) {
+          if (!multi) { skippedFull += 1; continue; }
+          slot = nextFreeSlot(slotsUsed);
+          if (slot == null) { skippedFull += 1; continue; }
+        }
+        const weekKey = id + "|" + validated.value.plan_week_start;
+        if (!planCache.has(weekKey)) planCache.set(weekKey, await resolveCoachPlanForWeek(id, validated.value.plan_week_start, nowIso));
+        const planForWeek = planCache.get(weekKey);
+        if (!planForWeek || !planForWeek.ok) { failed += 1; continue; }
+        const row = {
+          ...validated.value,
+          user_id: id,
+          training_plan_id: planForWeek.id,
+          coach_draft: true,
+          published_at: null,
+          ...ownership,
+          created_by: user.id,
+          updated_at: nowIso
+        };
+        if (multi) row.slot = slot;
+        let saved = await sbCoachWrite("training_sessions", "POST", row);
+        if (!saved.ok && saved.status === 400) {
+          // No draft/publish or structure columns in this database yet: save the readable workout.
+          saved = await sbCoachWrite("training_sessions", "POST", withoutPublishColumns(withoutStructureColumn(row)));
+        }
+        if (!saved.ok || !saved.rows[0]) { failed += 1; continue; }
+        slotsUsed.push(slot);
+        taken.set(dayKey, slotsUsed);
+        created += 1;
+        byAthlete[id] += 1;
+      }
+    }
+    return sendJson(response, 200, { created, skipped_past: plan.skipped_past, skipped_full: skippedFull, failed, by_athlete: byAthlete });
+  } catch {
+    return sendJson(response, 500, { error: "The copy could not be completed." });
+  }
+}
 
 /*
  * Publish coach-drafted workouts to the athlete. A workout the coach builds stays a draft
@@ -4018,9 +4222,15 @@ const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the st
 async function actionCoachingLibraryList(request, response) {
   const user = await authenticateCoach(request, response);
   if (!user) return;
-  const found = await sbCoachRead(
-    `coach_workout_library?coach_id=eq.${enc(user.id)}&select=id,name,folder,structure,summary,notes,updated_at&order=updated_at.desc&limit=300`
+  let found = await sbCoachRead(
+    `coach_workout_library?coach_id=eq.${enc(user.id)}&select=id,name,folder,sport,structure,strength,summary,notes,updated_at&order=updated_at.desc&limit=300`
   );
+  // Before the strength update is applied the new columns do not exist: list the run workouts.
+  if (!found.ok) {
+    found = await sbCoachRead(
+      `coach_workout_library?coach_id=eq.${enc(user.id)}&select=id,name,folder,structure,summary,notes,updated_at&order=updated_at.desc&limit=300`
+    );
+  }
   // A missing table is reported honestly, never shown as an empty library.
   if (!found.ok) return sendJson(response, 200, { items: [], unavailable: true, message: LIBRARY_SETUP_MESSAGE });
   return sendJson(response, 200, { items: found.rows.map(shapeLibraryRow).filter(Boolean) });
@@ -4760,6 +4970,8 @@ export default async function handler(request, response) {
     }
     if (ASSESSMENT_ACTIONS.includes(action)) {
       return handleAssessmentAction(action, request, response);
+    if (action === "coaching_dashboard_copy") {
+      return actionCoachingDashboardCopy(request, response);
     }
     if (action === "coaching_dashboard_publish") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }

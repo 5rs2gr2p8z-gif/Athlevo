@@ -235,6 +235,10 @@
     "v": 2,
     "sha256": "49aef169f67b13b008f7ea745c7fdaf14f2d22cfebb41a24ce3edbf450b8b0f3"
   },
+  "js/strengthWorkout.js": {
+    "v": 1,
+    "sha256": "17ebf4039c633ab9a494860192bbe0e244c8dd3214b415f89165c8bd54f9623d"
+  },
   "js/coachWorkoutBuilder.js": {
     "v": 2,
     "sha256": "f0465ddefb32ad503c56562993cd53481d5e550cfbedb15e0bbe3d9f3bc740db"
