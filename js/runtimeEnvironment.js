@@ -674,7 +674,7 @@
     const theme = root.document && root.document.documentElement &&
       root.document.documentElement.getAttribute
       ? root.document.documentElement.getAttribute("data-theme")
-      : "system";
+      : "light";
     const dark = theme === "dark" || (
       theme !== "light" &&
       root.matchMedia &&

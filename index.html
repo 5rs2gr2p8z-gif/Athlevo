@@ -215,12 +215,12 @@
   }
 })();
 </script>
-<script src="js/runtimeEnvironment.js?v=76"></script>
+<script src="js/runtimeEnvironment.js?v=77"></script>
 <script src="js/appMode.js?v=4"></script>
 <script>
 (function(){
   try{
-    var pref = localStorage.getItem('athlevo_theme') || 'system';
+    var pref = localStorage.getItem('athlevo_theme') || 'light';
     var root = document.documentElement;
     root.setAttribute('data-theme', pref);
     function isDark(p){
@@ -242,7 +242,7 @@
       if (typeof window.syncThemeControl === 'function') window.syncThemeControl(p);
     };
     window.getAthlevoTheme = function(){
-      try { return localStorage.getItem('athlevo_theme') || 'system'; } catch(e){ return 'system'; }
+      try { return localStorage.getItem('athlevo_theme') || 'light'; } catch(e){ return 'light'; }
     };
     // Keep theme-color in sync when the OS theme changes in "System" mode.
     if (window.matchMedia){
@@ -13764,7 +13764,7 @@ html[data-theme="dark"]{--prb-lift:2%}
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/coachWorkoutBuilder.js?v=2"></script>
 <script src="js/coachDashboard.js?v=79"></script>
-<script src="js/coachMode.js?v=38"></script>
+<script src="js/coachMode.js?v=39"></script>
 <script src="js/adaptivePlan.js?v=79"></script>
 <script src="js/accessGuard.js?v=80"></script>
 <script src="js/programsScreen.js?v=3"></script>
@@ -14669,7 +14669,7 @@ html[data-theme="dark"]{--prb-lift:2%}
 
   // Reflect the active theme choice in the You/Settings segmented control.
   window.syncThemeControl = function(pref){
-    pref = pref || (typeof window.getAthlevoTheme === "function" ? window.getAthlevoTheme() : "system");
+    pref = pref || (typeof window.getAthlevoTheme === "function" ? window.getAthlevoTheme() : "light");
     document.querySelectorAll('#themeSeg .seg-btn').forEach(function(b){
       b.classList.toggle('on', b.getAttribute('data-theme-choice') === pref);
       b.setAttribute('aria-pressed', b.getAttribute('data-theme-choice') === pref ? 'true' : 'false');

@@ -1,5 +1,5 @@
 /*
- * Athlevo — system-default theme + dark-compatible logo.
+ * Athlevo — light-default theme + dark-compatible logo.
  *
  * Guards two invariants against index.html directly (same static-analysis
  * style as tests/design-tokens.test.mjs — no DOM execution needed since the
@@ -35,15 +35,16 @@ section("No-saved-preference now defaults to System, everywhere the default is r
 {
   // The inline pre-render head initializer — the no-FOWT script that runs
   // before first paint and stamps data-theme on <html>.
-  t("head initializer: no saved pref -> 'system' (was 'dark')",
-    /var pref = localStorage\.getItem\('athlevo_theme'\) \|\| 'system';/.test(html));
+  t("head initializer: no saved pref -> 'light' (the default is Light; System and Dark stay in Settings)",
+    /var pref = localStorage\.getItem\('athlevo_theme'\) \|\| 'light';/.test(html));
   t("head initializer no longer falls back to 'dark'",
-    !/var pref = localStorage\.getItem\('athlevo_theme'\) \|\| 'dark';/.test(html));
+    !/var pref = localStorage\.getItem\('athlevo_theme'\) \|\| 'dark';/.test(html) &&
+    !/var pref = localStorage\.getItem\('athlevo_theme'\) \|\| 'system';/.test(html));
 
   // The public runtime accessor used elsewhere in the app (Settings sync,
   // system-change listener, etc.) — must agree with the head initializer.
-  t("getAthlevoTheme(): no saved pref -> 'system' (both the localStorage read and the catch path)",
-    /getAthlevoTheme = function\(\)\{\s*try \{ return localStorage\.getItem\('athlevo_theme'\) \|\| 'system'; \} catch\(e\)\{ return 'system'; \}/.test(html));
+  t("getAthlevoTheme(): no saved pref -> 'light' (both the localStorage read and the catch path)",
+    /getAthlevoTheme = function\(\)\{\s*try \{ return localStorage\.getItem\('athlevo_theme'\) \|\| 'light'; \} catch\(e\)\{ return 'light'; \}/.test(html));
   t("getAthlevoTheme() no longer falls back to 'dark' anywhere",
     !/localStorage\.getItem\('athlevo_theme'\) \|\| 'dark'/.test(html) &&
     !/catch\(e\)\{ return 'dark'; \}/.test(html));
