@@ -239,9 +239,21 @@
     "v": 79,
     "sha256": "f62999d9fc9eac62cbcd7b5f435014eda665d53a5338e02d726ac8625b71e1ee"
   },
+  "js/assessmentView.js": {
+    "v": 1,
+    "sha256": "c5a50f2bde783151d3764f483647d6e439cba6b494c0a85f499e7514e9e1b4a5"
+  },
+  "js/athleteAssessment.js": {
+    "v": 1,
+    "sha256": "20538f412ae0afaceda789b80c8ed4cb11da75dbdcab412f54caee980b22ee31"
+  },
+  "js/coachAssessment.js": {
+    "v": 1,
+    "sha256": "8ff7aff82562eea88bded857cdab2d474bb5b74db0f1b3578126cfd4528c0d35"
+  },
   "js/coachMode.js": {
-    "v": 36,
-    "sha256": "a0611401b60102846bb34dd09e290000de68f6c1e653eaf582c5bfc0f0e73a8c"
+    "v": 37,
+    "sha256": "b0a48654c9428faa79f174f2de79ddd1521bdeca017866f57b26e33614f4cda3"
   },
   "js/adaptivePlan.js": {
     "v": 79,

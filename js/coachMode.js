@@ -999,6 +999,7 @@
           '<div><h1>My Athletes</h1><p class="cm-command-summary" aria-live="polite">' + esc(liveSummary) + '</p></div>' +
           '<div class="cm-head-actions">' +
             (_role === "admin" ? '<button type="button" class="cm-invite-trigger" id="cmAddCoach">Add Coach</button>' : '') +
+            (_role === "admin" ? '<button type="button" class="cm-invite-trigger" id="cmMyAssessment">My Assessment</button>' : '') +
             '<button type="button" class="cm-invite-trigger" id="cmInviteAthlete">Invite Athlete</button></div>' +
         '</header>';
 
@@ -1458,6 +1459,12 @@
     if (retry) retry.addEventListener("click", refreshRoster);
     var addCoach = container.querySelector("#cmAddCoach");
     if (addCoach) addCoach.addEventListener("click", openAddCoachDialog);
+    var myAssessment = container.querySelector("#cmMyAssessment");
+    if (myAssessment) myAssessment.addEventListener("click", async function () {
+      var session = await authSession();
+      var uid = session && session.user && session.user.id;
+      if (uid && window.AthlevoCoachAssessment) window.AthlevoCoachAssessment.openSheet(uid);
+    });
     var invite = container.querySelector("#cmInviteAthlete");
     if (invite) invite.addEventListener("click", openInviteDialog);
     container.querySelectorAll("[data-resend-invite]").forEach(function (button) {
@@ -1659,6 +1666,7 @@
     if (_athleteDetailTab === "analytics") return renderAthleteAnalytics(ath);
     if (_athleteDetailTab === "check-ins") return renderAthleteCheckIns(ath);
     if (_athleteDetailTab === "notes") return renderAthleteNotes(ath);
+    if (_athleteDetailTab === "assessment") return '<div class="cm-assessment-host" data-assessment-host data-athlete="' + esc(ath.athlete_id) + '"></div>';
     return renderAthleteOverview(ath);
   }
 
@@ -1677,7 +1685,7 @@
 
   function switchAthleteTab(tab) {
     if (!_athleteDetail || tab === _athleteDetailTab) return;
-    var tabs = ["overview", "training", "analytics", "check-ins", "notes"];
+    var tabs = ["overview", "training", "analytics", "check-ins", "notes", "assessment"];
     var previousIndex = tabs.indexOf(_athleteDetailTab);
     var targetIndex = tabs.indexOf(tab);
     var direction = previousIndex < 0 || targetIndex < 0 || previousIndex === targetIndex
@@ -1747,8 +1755,8 @@
     if (_athletePanelTimer !== null) clearTimeout(_athletePanelTimer);
     _athletePanelTimer = null;
     _athletePanelTransition += 1;
-    var tabs = ["overview", "training", "analytics", "check-ins", "notes"];
-    var labels = { overview: "Overview", training: "Training", analytics: "Analytics", "check-ins": "Check-ins", notes: "Notes" };
+    var tabs = ["overview", "training", "analytics", "check-ins", "notes", "assessment"];
+    var labels = { overview: "Overview", training: "Training", analytics: "Analytics", "check-ins": "Check-ins", notes: "Notes", assessment: "Assessment" };
     var headerStatus = ath.readiness && ath.readiness.status && ath.readiness.status !== "No recent data" ? ath.readiness.status + " readiness" : "";
     el.innerHTML = '<div class="cm-athlete-page cm-athlete-page--ready">' +
       '<button class="cm-athlete-back" type="button">← My Athletes</button>' +
@@ -2176,6 +2184,8 @@
   }
 
   function bindAthletePageActions(el, ath) {
+    var assessmentHost = el.querySelector("[data-assessment-host]");
+    if (assessmentHost && window.AthlevoCoachAssessment) window.AthlevoCoachAssessment.mount(assessmentHost, ath.athlete_id);
     var review = el.querySelector("#cmDetailReview");
     if (review) review.addEventListener("click", function () { markAthleteReviewed(ath.athlete_id, review); });
     var messageAthlete = el.querySelector("#cmMessageAthlete");
