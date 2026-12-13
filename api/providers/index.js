@@ -116,6 +116,8 @@ import {
   withoutPublishColumns
 } from "../../lib/server/coachTraining.js";
 import { resolveAthletePaces } from "../../lib/server/coachPaces.js";
+import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
+import { requireAiConsent as requireAssessmentAiConsent } from "../../lib/server/aiConsent.js";
 import { sanitizeLibraryItem, shapeLibraryRow } from "../../lib/server/coachWorkoutLibrary.js";
 import { mapIntervals, normalizeIntervalLaps, toActivityRow, buildRecognitionFromRow, RECOGNITION_VERSION, isCurrentRecognitionVersion } from "../../lib/server/wearable/normalizer.js";
 import { resolveDuplicates, mapProviderError, isIntervalsEnabled } from "../../lib/server/wearable/providers.js";
@@ -3732,6 +3734,22 @@ async function authenticateCoach(request, response) {
   return user;
 }
 
+/* Athlete Assessment Report (lib/server/assessmentEndpoint.js). Mounted here to stay inside the 12-function limit. */
+const handleAssessmentAction = makeAssessmentHandler({
+  sbRead: sbCoachRead,
+  sbWrite: sbCoachWrite,
+  sendJson,
+  bearer,
+  getUser: getCoachingUser,
+  loadProfile: loadCoachProfile,
+  loadAssignments: loadActiveAssignments,
+  canAccess: canCoachAccessAthlete,
+  canManage: canCoachManageAthlete,
+  isAdminProfile: profile => resolveRole(profile) === "admin",
+  canUseCoachWorkspace: canAccessCoachDashboard,
+  requireAiConsent: requireAssessmentAiConsent
+});
+
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";
 
 async function actionCoachingLibraryList(request, response) {
@@ -4190,6 +4208,9 @@ async function actionDeleteAccount(request, response) {
 
   // coaching_transitions: athlete_id, coach_id
   await deleteFrom("coaching_transitions", "athlete_id", userId);
+  // Athlete Assessment Report (Package G): keyed by athlete_id; coach-authored rows about this athlete go with them.
+  await deleteFrom("athlete_assessments", "athlete_id", userId);
+  await deleteFrom("athlete_consultations", "athlete_id", userId);
   await deleteFrom("coaching_transitions", "coach_id", userId);
 
   // managed_plan_change_requests: athlete_id, coach_id, created_by, reviewed_by
@@ -4426,6 +4447,9 @@ export default async function handler(request, response) {
         return response.status(405).json({ error: "Method not allowed." });
       }
       return actionCoachingDashboardWorkout(request, response);
+    }
+    if (ASSESSMENT_ACTIONS.includes(action)) {
+      return handleAssessmentAction(action, request, response);
     }
     if (action === "coaching_dashboard_publish") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }

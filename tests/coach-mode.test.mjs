@@ -664,7 +664,7 @@ describe("Coach Mode — coaching command center UI", () => {
     assert.ok(source.includes('openCoachAthletePage(row.getAttribute("data-open-athlete"), "training")'));
     assert.ok(source.includes("data-athlete-calendar"));
     assert.ok(source.includes("data-athlete-message"));
-    assert.ok(source.includes('var tabs = ["overview", "training", "analytics", "check-ins", "notes"]'));
+    assert.ok(source.includes('var tabs = ["overview", "training", "analytics", "check-ins", "notes", "assessment"]'));
     assert.ok(!source.includes("openCoachAthleteDrawer"));
     assert.ok(dashboardSource.includes("switchToCoachWorkspace"));
   });
@@ -750,7 +750,7 @@ describe("Coach Mode — coaching command center UI", () => {
 
   it("keeps one athlete context across all five workspace tabs", () => {
     assert.ok(source.includes('var _athleteDetailId = null'));
-    assert.ok(source.includes('var tabs = ["overview", "training", "analytics", "check-ins", "notes"]'));
+    assert.ok(source.includes('var tabs = ["overview", "training", "analytics", "check-ins", "notes", "assessment"]'));
     const switchStart = source.indexOf("function switchAthleteTab");
     const switchEnd = source.indexOf("function renderAthletePage", switchStart);
     const switchTab = source.slice(switchStart, switchEnd);
@@ -768,7 +768,7 @@ describe("Coach Mode — coaching command center UI", () => {
     const switchStart = source.indexOf("function switchAthleteTab");
     const switchEnd = source.indexOf("function renderAthletePage", switchStart);
     const switchTab = source.slice(switchStart, switchEnd);
-    assert.ok(render.includes('var tabs = ["overview", "training", "analytics", "check-ins", "notes"]'));
+    assert.ok(render.includes('var tabs = ["overview", "training", "analytics", "check-ins", "notes", "assessment"]'));
     assert.ok(render.includes('<button type="button" role="tab" class="cm-athlete-tab'));
     assert.ok(render.includes('btn.addEventListener("click"'));
     assert.ok(!render.includes("disabled"));
