@@ -428,6 +428,9 @@
       "@media(max-width:380px){.cm-command-head{gap:10px}.cm-command-head h1{font-size:24px}.cm-head-actions{gap:7px}.cm-invite-trigger{padding-inline:9px}.cm-invite-row{align-items:flex-start;display:grid;grid-template-columns:minmax(0,1fr) auto}.cm-row-status{max-width:78px}.cm-review{padding:8px 9px}.cm-athlete-page{padding-inline:14px}.cm-athlete-tabs{gap:17px}.cm-status-row{grid-template-columns:80px minmax(0,1fr)}.cm-day-row{grid-template-columns:42px minmax(0,1fr) auto;gap:8px}.cm-subjective-row{grid-template-columns:62px minmax(0,1fr)}.cm-checkin-timeline li{grid-template-columns:60px minmax(0,1fr)}.cm-note-item-head{display:grid;gap:3px}.cm-note-body{font-size:14px}.cm-athlete-head{grid-template-columns:40px minmax(0,1fr) auto}.cm-athlete-head .cm-avatar{width:40px;height:40px;flex-basis:40px}.cm-athlete-head-actions{gap:5px}.cm-msg-thread-head,.cm-msg-log,.cm-msg-composer{padding-inline:12px}}",
       ".cm-athlete-page--ready{animation:none}.cm-athlete-tabs{-webkit-overflow-scrolling:touch}",
       "@media(hover:hover) and (pointer:fine){.cm-refresh:hover{color:var(--ink1,var(--ink,#141416))}.cm-open-row:hover .cm-row-name{color:var(--red,#C0272D)}.cm-review:hover{border-color:var(--ink2,#6d7075)}.cm-note-action:hover,.cm-athlete-message:hover{color:var(--ink1,#141416);border-bottom-color:currentColor}}",
+      ".cm-day-done{display:block;margin-top:4px;font-size:13px;line-height:1.35;color:var(--green,#2f9e6a)}",
+      ".cm-day-done b{font-weight:600}",
+      ".cm-day-row.cm-day-logged{cursor:default}",
       "@media(prefers-reduced-motion:reduce){.cm-command--ready,.cm-athlete-page--ready,.cm-msg-thread,.cm-msg-bubble,.cm-workout-overlay,.cm-note-confirm,.cm-workout-dialog,.cm-note-confirm-dialog{animation:none}.cm-row-name,.cm-athlete-panel-content,.cm-athlete-tab-indicator,.cm-msg-log,.cm-note-compose textarea{transition:none;scroll-behavior:auto}.cm-athlete-panel-content{transform:none!important}}"
     ].join("");
     document.head.appendChild(style);
@@ -1873,19 +1876,33 @@
     return map[status] || "Planned";
   }
 
+  function completedActivityLines(list) {
+    return (list || []).map(function (a) {
+      var bits = [];
+      if (a.distance_km != null) bits.push(a.distance_km + " km");
+      if (a.duration_minutes != null) bits.push(a.duration_minutes + " min");
+      if (a.pace_sec_per_km != null) bits.push(formatPace(a.pace_sec_per_km));
+      if (a.avg_heart_rate != null) bits.push(a.avg_heart_rate + " bpm");
+      return '<span class="cm-day-done"><b>' + esc(a.title || "Activity") + '</b>' + (bits.length ? ' \u00b7 ' + esc(bits.join(" \u00b7 ")) : '') + '</span>';
+    }).join("");
+  }
+
   function renderAthleteTraining(ath) {
     var week = ath.training_week || { sessions: [] };
     var canWrite = ath.assignment_permission === "read_write";
     // A coach who can edit needs no existing plan: the server opens the week plan when the first
     // workout is added. Someone who can only view has nothing to add, so say there is no plan.
     var sessionsInWeek = week.sessions || [];
+    var weekActivities = week.activities || [];
     var hasPlan = Boolean(ath.has_active_plan) || sessionsInWeek.length > 0;
-    if (!hasPlan && !canWrite) {
+    if (!hasPlan && !canWrite && !weekActivities.length) {
       return '<div class="cm-no-plan"><strong>No active training plan.</strong><p>This athlete has no workouts scheduled.</p></div><div class="cm-readonly-note">This assignment is view-only.</div>';
     }
     var sessions = week.sessions || [];
     var byDate = Object.create(null);
     sessions.forEach(function (session) { if (session.date) byDate[session.date] = session; });
+    var actByDate = Object.create(null);
+    weekActivities.forEach(function (act) { if (act.date) (actByDate[act.date] = actByDate[act.date] || []).push(act); });
     var rows = [];
     var start = week.week_start ? new Date(week.week_start + "T00:00:00Z") : null;
     for (var i = 0; i < 7; i += 1) {
@@ -1894,6 +1911,11 @@
       var session = key && byDate[key];
       var dateLabel = date ? date.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" }) : "Day";
       var dayNumber = date ? date.getUTCDate() : "";
+      var doneHtml = actByDate[key] ? completedActivityLines(actByDate[key]) : "";
+      if (!session && doneHtml) {
+        rows.push('<div class="cm-day-row cm-day-logged' + (key === ath.today_key ? ' is-today' : '') + '"><span class="cm-day-date">' + esc(dateLabel) + '<b>' + esc(dayNumber) + '</b></span><span class="cm-day-copy">' + doneHtml + '</span><span class="cm-day-status completed">Done</span></div>');
+        continue;
+      }
       if (!session) {
         var todayKey = ath.today_key || new Date().toISOString().slice(0, 10);
         if (canWrite && key && key >= todayKey) {
@@ -1903,7 +1925,7 @@
         }
         continue;
       }
-      rows.push('<button type="button" class="cm-day-row' + (session.date === ath.today_key ? ' is-today' : '') + '" data-workout-id="' + esc(session.id) + '"><span class="cm-day-date">' + esc(dateLabel) + '<b>' + esc(dayNumber) + '</b></span><span class="cm-day-copy"><span class="cm-day-title">' + esc(session.title) + '</span><span class="cm-day-meta">' + esc(workoutMeta(session) || "Prescription details unavailable") + '</span></span><span class="cm-day-right">' + (session.published === false ? '<span class="cm-day-draft">Draft</span>' : '') + '<span class="cm-day-status ' + esc(session.execution_status) + '">' + esc(sessionStatusLabel(session.execution_status)) + '</span>' + (canWrite && session.can_reschedule ? '<span class="cm-day-grip" aria-hidden="true" title="Drag to another day">\u22ee\u22ee</span>' : '') + '</span></button>');
+      rows.push('<button type="button" class="cm-day-row' + (session.date === ath.today_key ? ' is-today' : '') + '" data-workout-id="' + esc(session.id) + '"><span class="cm-day-date">' + esc(dateLabel) + '<b>' + esc(dayNumber) + '</b></span><span class="cm-day-copy"><span class="cm-day-title">' + esc(session.title) + '</span><span class="cm-day-meta">' + esc(workoutMeta(session) || "Prescription details unavailable") + '</span>' + doneHtml + '</span><span class="cm-day-right">' + (session.published === false ? '<span class="cm-day-draft">Draft</span>' : '') + '<span class="cm-day-status ' + esc(session.execution_status) + '">' + esc(sessionStatusLabel(session.execution_status)) + '</span>' + (canWrite && session.can_reschedule ? '<span class="cm-day-grip" aria-hidden="true" title="Drag to another day">\u22ee\u22ee</span>' : '') + '</span></button>');
     }
     var draftCount = sessions.filter(function (s) { return s.published === false; }).length;
     var publishBanner = canWrite && draftCount ? '<div class="cm-publish-bar"><div class="cm-publish-copy"><strong>' + draftCount + (draftCount === 1 ? ' workout' : ' workouts') + ' not published</strong><span>Your athlete can\u2019t see ' + (draftCount === 1 ? 'it' : 'them') + ' until you publish.</span></div><div class="cm-publish-actions"><button type="button" class="cm-week-btn cm-publish-discard" data-publish-week="discard">Discard drafts</button><button type="button" class="cm-week-btn cm-week-btn--primary" data-publish-week="publish">Publish week</button></div></div>' : '';
@@ -1911,9 +1933,14 @@
     var plannedDistance = sessions.reduce(function (sum, s) { return sum + (Number(s.distance_km) || 0); }, 0);
     var plannedMinutes = sessions.reduce(function (sum, s) { return sum + (Number(s.duration_minutes) || 0); }, 0);
     var plannedLabel = plannedDistance ? Math.round(plannedDistance * 10) / 10 + " km planned" : plannedMinutes ? plannedMinutes + " min planned" : "";
-    return '<div class="cm-training-week"><div class="cm-week-nav"><button type="button" data-week-shift="-7" aria-label="Previous week">‹</button><div><div class="cm-week-range">' + esc(formatWeekRange(week.week_start, week.week_end)) + '</div><div class="cm-week-volume">' + esc(completed + " / " + sessions.length + " sessions complete" + (plannedLabel ? " · " + plannedLabel : "")) + '</div></div><button type="button" data-week-shift="7" aria-label="Next week">›</button></div>' +
+    var doneKm = weekActivities.reduce(function (sum, a) { return sum + (Number(a.distance_km) || 0); }, 0);
+    var doneLabel = weekActivities.length ? weekActivities.length + (weekActivities.length === 1 ? " activity" : " activities") + " logged" + (doneKm ? " \u00b7 " + Math.round(doneKm * 10) / 10 + " km" : "") : "";
+    var plannedSummary = sessions.length || !doneLabel ? completed + " / " + sessions.length + " sessions complete" + (plannedLabel ? " \u00b7 " + plannedLabel : "") : "";
+    var weekSummary = plannedSummary + (plannedSummary && doneLabel ? " \u00b7 " : "") + doneLabel;
+    return '<div class="cm-training-week"><div class="cm-week-nav"><button type="button" data-week-shift="-7" aria-label="Previous week">‹</button><div><div class="cm-week-range">' + esc(formatWeekRange(week.week_start, week.week_end)) + '</div><div class="cm-week-volume">' + esc(weekSummary) + '</div></div><button type="button" data-week-shift="7" aria-label="Next week">›</button></div>' +
       (!canWrite ? '<div class="cm-readonly-note">View-only assignment. Workout details are available, but plan changes are disabled.</div>' : '') +
-      (canWrite && !hasPlan ? '<div class="cm-readonly-note">No workouts yet. Tap a day to add the first one.</div>' : '') +
+      (canWrite && !hasPlan && !weekActivities.length ? '<div class="cm-readonly-note">No workouts yet. Tap a day to add the first one.</div>' : '') +
+      (canWrite && !sessions.length && weekActivities.length ? '<div class="cm-readonly-note">Nothing planned this week. What the athlete has already done is shown below.</div>' : '') +
       publishBanner +
       '<div class="cm-day-list">' + rows.join("") + '</div>' +
       '</div>';

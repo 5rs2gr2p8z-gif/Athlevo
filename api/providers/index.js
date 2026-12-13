@@ -3146,11 +3146,27 @@ async function actionCoachingDashboardAthlete(request, response) {
     ) || null;
     const currentPlan = bundle.currentPlan || {};
     const planSession = bundle.trainingSessions.find(session => session && (session.phase || session.week_focus)) || {};
+    // Completed work the athlete's watch/app already imported, for the week being viewed.
+    // A failed lookup just leaves the week showing planned work only.
+    const weekStartKey = dateKey(request.query && request.query.week_start) || todayKey;
+    let weekActivities = [];
+    try {
+      weekActivities = await sbSelect(
+        `activities?user_id=eq.${enc(athleteId)}` +
+          `&start_date=gte.${enc(addDateDays(weekStartKey, -8))}T00:00:00Z` +
+          `&start_date=lte.${enc(addDateDays(weekStartKey, 15))}T00:00:00Z` +
+          `&select=start_date,timezone,sport_type,activity_type,source,distance_meters,moving_time_seconds,average_heartrate,trainer,raw_data` +
+          `&order=start_date.asc&limit=120`
+      );
+    } catch (err) {
+      weekActivities = [];
+    }
     const trainingWeek = buildCoachTrainingWeek({
       sessions: bundle.trainingSessions,
       executions: bundle.executions,
       weekStart: request.query && request.query.week_start || todayKey,
-      today: todayKey
+      today: todayKey,
+      activities: weekActivities
     });
     const overview = buildAthleteOverview({
       profile: bundle.profile,
