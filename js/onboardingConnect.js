@@ -4,7 +4,7 @@
  * If __ATHLEVO_CONNECT_TRACE_VERSION is undefined in the console, the browser
  * is running an OLDER onboardingConnect.js (stale-while-revalidate cache).
  */
-try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TRACE_VERSION = "connect-wizard-v2"; } catch (e) {}
+try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TRACE_VERSION = "connect-wizard-v3"; } catch (e) {}
 /*
  * ══════════════════════════════════════════════════════════════════════
  *  Athlevo — Guided wearable onboarding (a first-run runner can follow it
@@ -43,13 +43,75 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
   const partner = () => (DS() && DS().partnerName) || "Sync Partner";
   const serviceName = () => (DS() && DS().serviceName) || partner();
 
-  const timing = { pollMs: 5000, maxMs: 90000 };
+  /*
+   * A watch connection must NEVER block onboarding. Every screen in this flow
+   * offers a way forward without waiting. The limits below are safeguards:
+   *   maxMs     — hard deadline for detection, enforced by its own ticker so
+   *               a stalled request can never hold the screen open;
+   *   requestMs — cap on one detection probe;
+   *   syncMs    — cap on how long the screen waits for the first import
+   *               (the import itself keeps running on the server).
+   */
+  const timing = { pollMs: 5000, maxMs: 60000, requestMs: 20000, syncMs: 75000, tickMs: 1000 };
+
+  /*
+   * Manual training-profile links are DEFERRED: no existing table can store
+   * them reliably for an athlete who has no coach yet (coach messaging
+   * returns HUMAN_COACH_REQUIRED). Keep false until a storage location is
+   * approved; nothing below renders or sends a link while it is false.
+   */
+  const PROFILE_LINK_ENABLED = false;
 
   const state = {
     step: null, wearable: null, detectStartedAt: 0, detectTimer: null,
     result: null, active: false, running: false, failed: false,
-    failureTracked: false
+    failureTracked: false,
+    // gen is bumped whenever detection/import stops being the athlete's
+    // current screen; late results from an older generation are ignored.
+    gen: 0, tickTimer: null, lastProbe: null, connected: false, importing: false
   };
+
+  // Reject if `promise` has not settled within `ms`. The request itself may
+  // still complete server-side; the athlete is simply not held waiting.
+  function withTimeout(promise, ms, label) {
+    let t = null;
+    const timeout = new Promise((_, reject) => {
+      t = setTimeout(() => {
+        const e = new Error((label || "request") + " timeout");
+        e.code = "CLIENT_TIMEOUT";
+        reject(e);
+      }, ms);
+    });
+    return Promise.race([Promise.resolve(promise), timeout])
+      .then(v => { clearTimeout(t); return v; }, e => { clearTimeout(t); throw e; });
+  }
+
+  // Stop all detection work: pending poll, ticker, and any in-flight result.
+  function stopDetection() {
+    state.gen += 1;
+    clearTimeout(state.detectTimer);
+    clearTimeout(state.tickTimer);
+    state.detectTimer = null;
+    state.tickTimer = null;
+  }
+
+  // Is the connect screen still the one the athlete is looking at?
+  function screenActive() {
+    try {
+      const el = document.getElementById("screen-connect");
+      if (!el || !el.classList || typeof el.classList.contains !== "function") return true;
+      return el.classList.contains("active");
+    } catch (e) { return true; }
+  }
+  function pageHidden() {
+    try { return typeof document.hidden === "boolean" && document.hidden; } catch (e) { return false; }
+  }
+
+  // The way forward that every waiting/problem screen carries.
+  const continueLink = (label) =>
+    `<button class="cf-link" onclick="AthlevoConnect.continueNow()">${label || "Continue to Athlevo"}</button>`;
+  const skipLink = (label) =>
+    `<button class="cf-link" onclick="AthlevoConnect.skipConnection()">${label || "Continue without connecting"}</button>`;
 
   const $ = (id) => document.getElementById(id);
   const mount = () => $("connectFlowBody");
@@ -213,9 +275,11 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
         <p class="cf-body">Athlevo securely imports your workouts using our Sync Partner — so your coaching is built from how you actually train.</p>
         <div class="cf-platnote">Works with</div>
         <div class="cf-chips">${chips}</div>
-        <div class="cf-time">Takes about 2 minutes</div>
-        <button class="cf-btn primary" onclick="AthlevoConnect.continueToAccount()">Continue</button>
-        <button class="cf-link" onclick="AthlevoConnect.skipConnection()">I don't have a watch yet</button>
+        <div class="cf-time">Takes about 2 minutes · optional</div>
+        <button class="cf-btn primary" onclick="AthlevoConnect.continueToAccount()">Connect your watch</button>
+        ${PROFILE_LINK_ENABLED ? `<button class="cf-btn secondary" onclick="AthlevoConnect.next('profileLink')">Share your training profile</button>` : ""}
+        <button class="cf-btn secondary" onclick="AthlevoConnect.skipConnection()">Continue without connecting</button>
+        <p class="cf-note small">No watch yet? No problem — you can connect one any time from You.</p>
         ${helpBlock()}
       </div>
     `);
@@ -236,6 +300,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
         <p class="cf-body">This free account lets Athlevo receive your workouts from Garmin, COROS, Polar and others. It's the standard, secure way training apps connect to your watch — most runners set it up once and forget it.</p>
         <button class="cf-btn primary" onclick="AthlevoConnect.continueToHandoff()">Create free account &amp; continue</button>
         <p class="cf-note small">Your Sync Partner is ${esc(serviceName())}. Athlevo only ever <b>reads</b> your workouts — it never posts, edits or deletes anything.</p>
+        ${skipLink()}
         ${helpBlock()}
       </div>
     `);
@@ -272,6 +337,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
         ${handoffTracker(0)}
         <button class="cf-btn primary" onclick="AthlevoConnect.authorize()">Continue to ${esc(serviceName())}</button>
         <button class="cf-link" onclick="AthlevoConnect.next('account')">Back</button>
+        ${skipLink()}
         <p class="cf-note small">Athlevo only ever <b>reads</b> your workouts — never posts, edits or deletes anything.</p>
         ${helpBlock()}
       </div>
@@ -290,7 +356,9 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
       <div class="cf-step">
         ${progress(3)}
         ${ART.watch}
-        <h2 class="cf-title serif">Connect ${esc(name)}</h2>
+        <span class="cf-confirm">Your account is connected</span>
+        <h2 class="cf-title serif">No workouts have come through yet</h2>
+        <p class="cf-body">Nothing is wrong with your connection. If ${esc(name)} isn't linked inside the Sync Partner yet, link it there and your workouts will appear in Athlevo automatically.</p>
         <ol class="cf-howto">
           <li><b>Open the Sync Partner</b><small>We'll take you there.</small></li>
           <li><b>Connect ${esc(name)}</b><small>Tap ${esc(name)} and sign in once.</small></li>
@@ -298,7 +366,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
         </ol>
         <button class="cf-btn primary" onclick="AthlevoConnect.openConnections()">Open Sync Partner</button>
         <button class="cf-link" onclick="AthlevoConnect.handle('wait')">I've done this — check now</button>
-        <button class="cf-link" onclick="AthlevoConnect.skipConnection()">Continue without a watch</button>
+        ${continueLink("Continue to Athlevo — workouts will appear when they arrive")}
         ${helpBlock()}
       </div>
     `);
@@ -311,12 +379,32 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
       <div class="cf-step center">
         ${progress(4)}
         <div class="cf-pulse"></div>
+        <span class="cf-confirm">Your account is connected</span>
         <h2 class="cf-title serif">Checking for workouts…</h2>
-        <p class="cf-body">We're importing your training history. This can take a minute right after connecting a watch — you don't need to do anything.</p>
-        ${waited > 25 ? `<p class="cf-note small">Still checking… ${waited}s</p>` : ""}
-        ${waited > 12 ? `<button class="cf-link" onclick="AthlevoConnect.skipConnection()">Continue without a watch</button>` : ""}
+        <p class="cf-body">You don't need to wait. Continue now and your workouts will appear in Athlevo once they arrive.</p>
+        <button class="cf-btn primary" onclick="AthlevoConnect.continueNow()">Continue to Athlevo</button>
+        ${waited > 15 ? `<p class="cf-note small">Still checking… ${waited}s</p>` : ""}
       </div>
     `);
+  }
+
+  /*
+   * Detection FAILED or stalled (errors, rate limits, timeouts). Distinct
+   * from "connected, no workouts yet" (stepConnectGarmin): here we could not
+   * check at all, so we say so plainly and never imply the watch is broken.
+   */
+  function stepCheckFailed() {
+    show(`
+      <div class="cf-step">
+        ${progress(4)}
+        <div class="cf-icon muted">!</div>
+        <h2 class="cf-title serif">We couldn&#39;t check for your workouts</h2>
+        <p class="cf-body">Our Sync Partner didn&#39;t respond in time, so we couldn&#39;t confirm whether any workouts are there yet. Nothing is lost — your connection stays in place.</p>
+        <button class="cf-btn primary" onclick="AthlevoConnect.handle('retry')">Try again</button>
+        <button class="cf-btn secondary" onclick="AthlevoConnect.continueNow()">Continue to Athlevo</button>
+        ${PROFILE_LINK_ENABLED ? `<button class="cf-link" onclick="AthlevoConnect.next('profileLink')">Share your training profile instead</button>` : ""}
+        ${helpBlock()}
+      </div>`);
   }
 
   // STEP 4 (import) — honest progress around the REAL pipeline calls.
@@ -336,6 +424,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
         <h2 class="cf-title serif">Setting up your coach</h2>
         <ul class="cf-stages">${rows}</ul>
         ${counts ? `<p class="cf-note small">${esc(counts)}</p>` : ""}
+        ${continueLink("Continue — finish importing in the background")}
       </div>
     `);
   }
@@ -458,6 +547,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
         <p class="cf-body">${esc(problem.body)}</p>
         <button class="cf-btn primary" onclick="AthlevoConnect.handle('${esc(problem.action)}')">${esc(problem.primary)}</button>
         ${problem.secondary ? `<button class="cf-btn secondary" onclick="AthlevoConnect.handle('${esc(problem.secondaryAction)}')">${esc(problem.secondary)}</button>` : ""}
+        ${state.connected ? continueLink() : skipLink()}
         ${helpBlock()}
       </div>`);
   }
@@ -471,6 +561,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
       case "detecting":     return stepDetecting();
       case "notConnected":  return stepNotConnected();
       case "success":       return stepSuccess(state.result);
+      case "checkFailed":   return stepCheckFailed();
       default:              return stepIntro();
     }
   }
@@ -536,6 +627,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
       return notConnectedYet(status ? "disconnected" : "unknown");
     }
 
+    state.connected = true;
     markActive(true);
     beginDetection();
   }
@@ -551,42 +643,95 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
   }
 
   function beginDetection() {
+    stopDetection();
+    const gen = state.gen;
     state.detectStartedAt = Date.now();
+    state.lastProbe = null;
     go("detecting");
-    pollForActivities();
+    tick(gen);
+    pollForActivities(gen);
   }
 
-  async function pollForActivities() {
-    const found = await DS().detectActivities();
+  /*
+   * The ticker owns the hard deadline and the visible counter, so neither
+   * depends on a network request coming back. setTimeout only (no
+   * setInterval) so it runs in every runtime this file is loaded in.
+   */
+  function tick(gen) {
+    state.tickTimer = setTimeout(() => {
+      if (gen !== state.gen || state.step !== "detecting") return;
+      if (!screenActive()) return stopDetection();      // athlete left the screen
+      if (Date.now() - state.detectStartedAt >= timing.maxMs) return giveUp(gen);
+      if (!pageHidden()) stepDetecting();
+      tick(gen);
+    }, timing.tickMs);
+  }
+
+  // Deadline reached: decide between "connected, nothing yet" and "couldn't check".
+  function giveUp(gen) {
+    if (gen !== state.gen) return;
+    stopDetection();
+    state.running = false;
+    const p = state.lastProbe;
+    const failed = !p || p.reason === "error" || p.reason === "unavailable" || p.probeFailed;
+    if (failed) {
+      A().track("sync_failed", { reason: p ? "detect_error" : "detect_timeout" });
+      trackConnectionFailure("provider_sync", { code: p ? "provider" : "timeout" });
+      return go("checkFailed");
+    }
+    A().track("no_activities");
+    go("connectGarmin");                    // connected, but no workouts yet
+  }
+
+  async function pollForActivities(gen) {
+    if (gen !== state.gen) return;
+    if (!screenActive()) return stopDetection();
+    if (pageHidden()) {                     // backgrounded: no network, check again later
+      state.detectTimer = setTimeout(() => pollForActivities(gen), timing.pollMs);
+      return;
+    }
+    let found;
+    try {
+      found = await withTimeout(DS().detectActivities(), timing.requestMs, "detect");
+    } catch (error) {
+      found = { ok: false, count: 0, reason: "error", error };
+    }
+    if (gen !== state.gen) return;          // athlete moved on; drop this result
+    state.lastProbe = found;
     if (found.authProblem) {
+      stopDetection();
       A().track("sync_failed", { reason: "auth" });
       trackConnectionFailure("provider_sync", { code: "auth" });
       return stepProblem(ACT().humanError({ code: "RECONNECT_REQUIRED" }));
     }
     if (found.ok) {
-      clearTimeout(state.detectTimer);
+      stopDetection();
       A().track("activities_detected", { count: found.count });
       return runImport();
     }
     if (Date.now() - state.detectStartedAt < timing.maxMs) {
-      stepDetecting();
-      state.detectTimer = setTimeout(pollForActivities, timing.pollMs);
+      state.detectTimer = setTimeout(() => pollForActivities(gen), timing.pollMs);
       return;
     }
-    A().track("no_activities");
-    go("connectGarmin");                    // connected, but the watch isn't linked yet
+    giveUp(gen);
   }
 
   async function runImport() {
     A().track("initial_sync_started");
+    const gen = state.gen;
+    state.importing = true;
     stepImporting(1);
     let result = null;
-    try { result = await DS().sync(); }
+    try { result = await withTimeout(DS().sync(), timing.syncMs, "sync"); }
     catch (error) {
-      A().track("sync_failed", { reason: "sync" });
+      state.importing = error && error.code === "CLIENT_TIMEOUT";   // server may still be importing
+      if (gen !== state.gen) return;
+      A().track("sync_failed", { reason: error && error.code === "CLIENT_TIMEOUT" ? "timeout" : "sync" });
       trackConnectionFailure("provider_sync", error);
       return stepProblem(ACT().humanError(error));
     }
+    state.importing = false;
+    if (gen !== state.gen) return;          // athlete already continued
 
     stepImporting(3, result && result.imported ? `${result.imported} workouts imported` : null);
     try {
@@ -686,8 +831,10 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
     toggleHelp,
 
     async skipConnection() {
+      stopDetection();                      // end any polling before leaving
       A().track("no_activities", { reason: "skipped" });
-      await trackProviderSkipped();
+      // Analytics must never hold the athlete on this screen.
+      try { await withTimeout(trackProviderSkipped(), 2000, "analytics"); } catch (e) {}
       show(`
         <div class="cf-step center">
           <div class="cf-pulse"></div>
@@ -697,7 +844,24 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
       return api.finish();
     },
 
+    /*
+     * Leave the setup now without waiting for workouts. The connection is
+     * kept; one import is started in the background (not awaited) and the
+     * app's normal startup sync picks up anything that arrives later.
+     */
+    async continueNow() {
+      const connected = state.connected;
+      const importing = state.importing;
+      stopDetection();
+      A().track("connect_continue_early", { step: state.step || "unknown" });
+      if (connected && !importing) {
+        try { Promise.resolve(DS().sync()).catch(() => {}); } catch (e) {}
+      }
+      return api.finish();
+    },
+
     handle(action) {
+      stopDetection();
       state.running = false;
       if (action === "retry") return beginDetection();
       if (action === "wait") return beginDetection();
@@ -707,9 +871,9 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
     },
 
     async finish() {
+      stopDetection();
       markActive(false);
       state.running = false;
-      clearTimeout(state.detectTimer);
       A().track("dashboard_opened");
       const tabbar = document.getElementById("tabbar");
       if (tabbar) tabbar.style.display = "flex";

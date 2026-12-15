@@ -34,7 +34,9 @@ function makeWorld(pipeline) {
   const sandbox = {
     document: { getElementById: el },
     console: { log() {}, warn() {}, error() {}, debug() {} },
-    setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 5)),
+    // UI delays are compressed; the >=10 s safeguard timeouts (request/sync
+    // caps) keep their real length so they never fire mid-test.
+    setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? ms : Math.min(ms, 5)),
     clearTimeout,
     sessionStorage: {
       getItem: k => (store.has(k) ? store.get(k) : null),
@@ -119,7 +121,7 @@ let happy;
   t("an honest time estimate is given", /2 minutes/.test(seen));
   t("a progress indicator is present", /cf-progress/.test(dom.html) && /Step 1 of 4/.test(dom.html));
   t("a single Continue is the primary action", /Continue/.test(seen));
-  t("a no-watch escape exists", /don't have a watch yet/i.test(seen));
+  t("a no-watch escape exists", /Continue without connecting/i.test(seen));
   t("help is available on this screen", /Need help/.test(seen) && dom.html.includes("toggleHelp"));
   t("routes to the setup screen, tab bar hidden", dom.screen === "screen-connect" && dom.tabbar === "none");
 }
