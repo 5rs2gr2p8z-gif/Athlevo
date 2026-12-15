@@ -32,9 +32,7 @@ test("openLegal handlers use straight-quoted string arguments only",
   !/openLegal\([‘’]/.test(html) &&
   /onclick="openLegal\('privacy'\)"/.test(html) &&
   /onclick="openLegal\('terms'\)"/.test(html));
-test("theme + toast handlers that shared the bug are also straight-quoted",
-  /setAthlevoTheme\('(?:system|light|dark)'\)/.test(html) &&
-  !/setAthlevoTheme\([‘’]/.test(html) &&
+test("toast handlers that shared the bug are also straight-quoted",
   !/toast\([‘’]/.test(html));
 
 console.log("\n──── 2. Human-tier CTAs enquire on Facebook; Athlevo AI enters /ai ────");

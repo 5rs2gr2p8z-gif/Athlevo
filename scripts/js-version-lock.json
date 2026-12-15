@@ -4,8 +4,8 @@
     "sha256": "fa3e091366db14964abaf82bf2d57cd27b5bd74f65e2159ec9aecb05261c817c"
   },
   "js/runtimeEnvironment.js": {
-    "v": 76,
-    "sha256": "2f9071cc69dff4eb6c6cae68dad0d8f9484d0056ce178f8aaa8b336bc708e615"
+    "v": 77,
+    "sha256": "4a9dd76acba5b930e1bc217e5e3e2334edeb91d879b83ff14db3be11a0b6025e"
   },
   "js/appMode.js": {
     "v": 4,
@@ -40,8 +40,8 @@
     "sha256": "a609d69e89781c05a223880dfcd79428a9831f23f549bc4ed144971375d07473"
   },
   "js/syncStatus.js": {
-    "v": 67,
-    "sha256": "a3c8fb29e59bf968a1ae56ccc39b92b2b45820768c6d200861a9bcbe5de2d761"
+    "v": 68,
+    "sha256": "331419b935962e53010bfd6a5d6ef2dabab0bb2a44b5b05e28fda4b0fc465b8a"
   },
   "js/performance.js": {
     "v": 67,
@@ -260,8 +260,8 @@
     "sha256": "8ff7aff82562eea88bded857cdab2d474bb5b74db0f1b3578126cfd4528c0d35"
   },
   "js/coachMode.js": {
-    "v": 38,
-    "sha256": "5994a20ced55b849d6bdfdff4455b5ba2fa728065173cec27fe433e4019f0550"
+    "v": 39,
+    "sha256": "b1a062cb1dd8658a1d9d8f053264f659d51b19a046861a942ae29d079774c4f3"
   },
   "js/adaptivePlan.js": {
     "v": 79,

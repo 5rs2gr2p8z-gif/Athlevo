@@ -3331,15 +3331,6 @@
 
       // ── Preferences ──
       '<div class="pad"><div class="section-title serif">Preferences</div></div>' +
-      '<div class="appearance appearance-row">' +
-        '<span class="appearance-label">Appearance</span>' +
-        '<div class="seg" id="coachThemeSeg" role="group" aria-label="Theme">' +
-          '<button type="button" class="seg-btn" data-theme-choice="system" onclick="setAthlevoTheme(\'system\')">System</button>' +
-          '<button type="button" class="seg-btn" data-theme-choice="light" onclick="setAthlevoTheme(\'light\')">Light</button>' +
-          '<button type="button" class="seg-btn" data-theme-choice="dark" onclick="setAthlevoTheme(\'dark\')">Dark</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="spacer-md" style="height:8px"></div>' +
       '<div class="rowlink" id="coachYouInstallRow" onclick="typeof athlevoInstall===\'function\'?athlevoInstall():void 0">' +
         '<div><b>Install Athlevo</b><small>Add Athlevo to your home screen.</small></div><span class="arr">→</span>' +
       '</div>' +
@@ -3384,15 +3375,6 @@
       '<div class="spacer-md"></div>' +
     '</div>';
     el.innerHTML = html;
-
-    // Sync the theme segmented control to match current theme
-    var currentTheme = localStorage.getItem("athlevo_theme") || "light";
-    var coachThemeSeg = document.getElementById("coachThemeSeg");
-    if (coachThemeSeg) {
-      coachThemeSeg.querySelectorAll(".seg-btn").forEach(function (btn) {
-        btn.classList.toggle("on", btn.getAttribute("data-theme-choice") === currentTheme);
-      });
-    }
 
     // Bind workspace switcher
     var switchBtn = document.getElementById("cmSwitchToAthlete");

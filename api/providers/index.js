@@ -1803,7 +1803,7 @@ async function actionDisconnect(request, response, cid) {
    * never delete their training record.
    */
   const ok = await patchProviderAccount(account.id, {
-    access_token: null, refresh_token: null, status: "disconnected",
+    access_token: null, refresh_token: null, status: "reconnect_required",
     /*
      * provider_athlete_id MUST be released too.
      *
@@ -4594,7 +4594,7 @@ async function actionDeleteAccount(request, response) {
       const ia = Array.isArray(rows) && rows[0] ? rows[0] : null;
       if (ia) {
         await patchProviderAccount(ia.id, {
-          access_token: null, refresh_token: null, status: "disconnected",
+          access_token: null, refresh_token: null, status: "reconnect_required",
           provider_athlete_id: null
         });
       }
