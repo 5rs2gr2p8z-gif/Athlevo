@@ -4970,6 +4970,7 @@ export default async function handler(request, response) {
     }
     if (ASSESSMENT_ACTIONS.includes(action)) {
       return handleAssessmentAction(action, request, response);
+    }
     if (action === "coaching_dashboard_copy") {
       return actionCoachingDashboardCopy(request, response);
     }
