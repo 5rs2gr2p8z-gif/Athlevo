@@ -320,15 +320,15 @@
     "sha256": "7236c4c242ab0ba2f7f36e7f265225adc07b929a7a04357f1371942700ec515d"
   },
   "js/diagnostic.js": {
-    "v": 10,
+    "v": 12,
     "sha256": "ec06685a43cda9ccc87676e383c6a1507075cfeee316e04333798c8995a0c961"
   },
   "js/diagnosticSalesEngine.js": {
-    "v": 10,
+    "v": 12,
     "sha256": "b6838f1a512be991d2d415ee73d868f8eef437161ba316b2537d8a54b89a1841"
   },
   "js/diagnosticUI.js": {
-    "v": 10,
+    "v": 12,
     "sha256": "fbf5ba77c19b81e825d4096782a40580523045162c1f2a8ae13d30853f9c0a99"
   },
   "js/anonymousHandoff.js": {
@@ -336,7 +336,7 @@
     "sha256": "aee331d7f1bc413c3fc4e407f628f380b5906eaf6817e7353f41da813b11ad2c"
   },
   "js/diagnosticHandoff.js": {
-    "v": 10,
+    "v": 12,
     "sha256": "036fc913d49974de3815d7977e9c082693f9777fd1371e2e0bea9bc96be79248"
   },
   "js/featureFlags.js": {

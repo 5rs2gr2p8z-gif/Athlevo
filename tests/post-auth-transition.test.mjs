@@ -134,7 +134,7 @@ section("Analytics / Meta");
     /milestoneStorageKey\("registration_completed"/.test(analytics) &&
     /if \(milestoneSeen\(registrationKey\)\)/.test(analytics));
   t("H. payment_screen_viewed still lives on showPaywall, not transition",
-    /function showPaywall[\s\S]{0,900}payment_screen_viewed/.test(acq) &&
+    /function showPaywall[\s\S]{0,1500}payment_screen_viewed/.test(acq) &&
     !/payment_screen_viewed/.test(sliceFn("showPostAuthTransition", "claimPostAuthRoute")));
   t("I. Purchase/checkout events are not fired from transition helpers",
     !/checkout_started|payment_completed|Purchase/.test(

@@ -128,8 +128,8 @@ section("Connection management offers the right controls per state");
   t("healthy → can check now and disconnect",
     labels({ connected: true, count: 5 }).join() === "check,disconnect");
   t("lost → can reconnect and open partner",
-    labels({ connected: true, status: "reconnect_required", count: 5 }).join() === "reconnect,openPartner");
-  t("none → can connect", labels({ connected: false }).join() === "connect");
+    labels({ connected: true, status: "reconnect_required", count: 5 }).join() === "reconnect,connectStrava,openPartner");
+  t("none → can connect (watch or Strava directly)", labels({ connected: false }).join() === "connect,connectStrava");
   t("actions delegate to existing frozen handlers only",
     /connectIntervals/.test(src) && /disconnectIntervals/.test(src) && /openSyncPartner/.test(src) &&
     /connectTrainingData/.test(src) && /root\.AthlevoBrain/.test(src) && /root\.AthlevoPlan/.test(src));
