@@ -278,7 +278,7 @@ section("Build markers execute at load, independent of any behaviour");
   const w = makeWorld();
   const W = w.g.window;   // in a real page, window === the global object
   t("onboardingConnect.js marker is set",
-    W.__ATHLEVO_CONNECT_TRACE_VERSION === "connect-wizard-v2");
+    W.__ATHLEVO_CONNECT_TRACE_VERSION === "connect-wizard-v3");
   t("brain.js marker is set",
     W.__ATHLEVO_BRAIN_TRACE_VERSION === "connect-trace-v1");
   t("activation.js marker is set",
