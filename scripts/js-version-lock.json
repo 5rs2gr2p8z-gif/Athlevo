@@ -12,8 +12,8 @@
     "sha256": "b2c8581bee131eccd80519fa7a93193b98fe9900870782e7f6e6cc79dce35bc2"
   },
   "js/landingContent.js": {
-    "v": 81,
-    "sha256": "37583fae01c879981ad346cd7f1b2caa1c9d6ee69660c567d73597d9f6f1780d"
+    "v": 82,
+    "sha256": "f124462e3d34741a335acb08b4f378549e191334277bf382f2bc2980b7ad3fe6"
   },
   "js/authSupport.js": {
     "v": 76,
@@ -264,8 +264,8 @@
     "sha256": "72f870455d98357e49ae60fcc80516e631ab4473efac598268147c6ed4a5556a"
   },
   "js/accessGuard.js": {
-    "v": 80,
-    "sha256": "5044e6078f1a79b30b9f3260b7b7e058ec64e2ba591cb46409680d9c85a517fd"
+    "v": 81,
+    "sha256": "032adbb17597d2102e750416d7b184b71d5ae9e21651ef29f25e35748a9ed446"
   },
   "js/programsScreen.js": {
     "v": 3,

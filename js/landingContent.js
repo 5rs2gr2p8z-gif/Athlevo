@@ -12,19 +12,19 @@
   const content = {
     trainingOffers: [
       {
-        name: "Athlevo AI",
-        supportLevel: "Self-guided adaptive app.",
+        name: "Athlevo App",
+        supportLevel: "Free training app.",
         headline: "Know what to train every day.",
-        price: "₱597/month",
+        price: "Free",
         description: "A training system that builds your plan, adjusts when things change, and keeps your training pointed at your goal — whether that’s your first 5K or your next marathon PR.",
-        bestFor: "Runners who want daily direction without hiring a coach.",
+        bestFor: "Runners who want daily direction without hiring a coach. The app is free; coaching is the only paid service.",
         features: [
           "Adapts when you miss sessions or your schedule shifts",
           "Tracks whether your fitness is actually moving forward",
           "Running + strength structure built around your goal",
           "Knows when to push and when to pull back"
         ],
-        cta: "Start Training",
+        cta: "Start Free",
         href: "/ai",
         appEntry: true,
         ctaLocation: "ai_product"

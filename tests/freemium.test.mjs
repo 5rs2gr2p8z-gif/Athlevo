@@ -235,8 +235,8 @@ section("Freemium onboarding, upgrade UI, and removed trial copy");
     /screen-coachai/.test(accessGuard) &&
     /screen-train/.test(accessGuard) &&
     /screen-trends/.test(accessGuard));
-  test("Start Training remains on the dedicated AI product CTA",
-    /cta: "Start Training",\s*href: "\/ai",\s*appEntry: true,\s*ctaLocation: "ai_product"/.test(
+  test("Start Free is the free app card's CTA",
+    /cta: "Start Free",\s*href: "\/ai",\s*appEntry: true,\s*ctaLocation: "ai_product"/.test(
       readFileSync("./js/landingContent.js", "utf8")
     ));
   test("global brand CTA enters the AI acquisition path through /ai",

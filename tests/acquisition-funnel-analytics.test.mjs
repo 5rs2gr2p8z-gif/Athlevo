@@ -564,12 +564,9 @@ section("9/10 — checkout started");
     source: "ai_signup"
   });
   const cardEvent = card.analytics.find(e => e.name === "checkout_started");
-  t("clicking card fires checkout_started with provider=whop, method=card",
-    cardEvent &&
-    cardEvent.props.provider === "whop" &&
-    cardEvent.props.method === "card" &&
-    cardEvent.props.price_php === 597 &&
-    card.assigned.length === 1 &&
+  // The app is free: neither checkout button starts a checkout or navigates anywhere.
+  t("clicking card starts no checkout (the app is free)",
+    !cardEvent && card.assigned.length === 0 &&
     !card.analytics.some(e => e.name === "payment_completed"));
 
   const local = accessGuardWorld({
@@ -584,11 +581,7 @@ section("9/10 — checkout started");
     source: "ai_signup"
   });
   const localEvent = local.analytics.find(e => e.name === "checkout_started");
-  t("clicking local fires checkout_started with provider=paymongo, method=local",
-    localEvent &&
-    localEvent.props.provider === "paymongo" &&
-    localEvent.props.method === "local" &&
-    localEvent.props.price_php === 597);
+  t("clicking local starts no checkout (the app is free)", !localEvent);
   t("checkout events do not include email, tokens, or checkout URLs",
     card.analytics.concat(local.analytics).every(e =>
       !("email" in (e.props || {})) &&

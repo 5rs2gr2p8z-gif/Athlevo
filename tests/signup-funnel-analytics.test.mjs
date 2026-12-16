@@ -83,9 +83,9 @@ test("legacy signup_started/signup_completed calls are absent",
 section("Landing and auth intent");
 
 const ctaTag = landingContent.match(
-  /cta: "Start Training",[\s\S]*?appEntry: true,[\s\S]*?ctaLocation: "([^"]+)"/
+  /cta: "Start Free",[\s\S]*?appEntry: true,[\s\S]*?ctaLocation: "([^"]+)"/
 );
-test("the dedicated Athlevo AI signup CTA carries an explicit location",
+test("the free app's signup CTA carries an explicit location",
   ctaTag && ctaTag[1] === "ai_product");
 test("Train With Athlevo is the primary self-serve /ai CTA without a second analytics location",
   /Train With Athlevo/.test(html) &&

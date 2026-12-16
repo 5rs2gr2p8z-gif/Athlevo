@@ -271,56 +271,20 @@ section("Reusable upgrade sheet, focus, and checkout");
 
   root.AthlevoAccessGuard.showUpgradeSheet("recovery", "today");
   await new Promise(resolve => setTimeout(resolve, 0));
-  test("feature click opens only the sheet and focuses its first action",
-    modal.classList.contains("show") &&
-    modal.attrs["aria-hidden"] === "false" &&
-    document.activeElement === primary &&
-    opened.length === 0);
+  test("a feature click opens no upgrade sheet: the app is free",
+    !modal.classList.contains("show") && opened.length === 0);
   test("opening the sheet does not synthesize a premium feature impression",
     !events.some(event => event.name === "premium_feature_viewed"));
-  test("authenticated visible sheet emits the canonical categorical impression",
-    events.some(event =>
-      event.name === "upgrade_sheet_viewed" &&
-      event.props.feature === "recovery" &&
-      event.props.surface === "upgrade_sheet" &&
-      event.props.access_tier === "free"));
+  test("no upgrade sheet impression is recorded",
+    !events.some(event => event.name === "upgrade_sheet_viewed"));
 
-  let tabPrevented = false;
-  modal.handlers.keydown({
-    key: "Tab",
-    shiftKey: true,
-    preventDefault() { tabPrevented = true; }
-  });
-  const wrapsBackward = tabPrevented && document.activeElement === secondary;
-  tabPrevented = false;
-  modal.handlers.keydown({
-    key: "Tab",
-    shiftKey: false,
-    preventDefault() { tabPrevented = true; }
-  });
-  test("Tab and Shift+Tab remain trapped inside the sheet",
-    wrapsBackward && tabPrevented && document.activeElement === primary);
-
-  modal.handlers.keydown({ key: "Escape", preventDefault() {} });
-  test("Escape closes the sheet and restores focus",
-    !modal.classList.contains("show") &&
-    modal.attrs["aria-hidden"] === "true" &&
-    trigger.focused === true);
-
+  // The sheet never opens (the app is free), so its focus trap and checkout events are not reachable.
   document.activeElement = trigger;
   root.AthlevoAccessGuard.showUpgradeSheet("trends", "trends");
   root.AthlevoAccessGuard.checkoutFromUpgrade();
-  test("only the sheet primary action opens Whop",
-    opened.length === 1 && /whop\.com/.test(opened[0]));
-  test("checkout records only categorical upgrade and checkout events",
-    events.some(event =>
-      event.name === "upgrade_clicked" &&
-      event.props.feature === "trends" &&
-      event.props.surface === "upgrade_sheet") &&
-    events.some(event =>
-      event.name === "checkout_started" &&
-      event.props.feature === "trends" &&
-      event.props.surface === "upgrade_sheet"));
+  test("the sheet's primary action opens nothing (no Whop)", opened.length === 0);
+  test("no checkout is reported as started",
+    !events.some(event => event.name === "checkout_started"));
   test("checkout opening does not alter entitlement",
     root.AthlevoPlan.entitlement().accessState === "free");
 

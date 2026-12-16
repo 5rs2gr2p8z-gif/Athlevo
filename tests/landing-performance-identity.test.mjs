@@ -124,9 +124,9 @@ test("Athlete Stories uses the approved proof-section introduction",
 test("Ways to Train presents all four services and exact prices",
   landing.includes("WAYS TO TRAIN") &&
   landing.includes("One coaching philosophy.<br>Four levels of support.") &&
-  ["Athlevo AI", "Athlevo Plan", "Athlevo Guided", "Athlevo Performance"]
+  ["Athlevo App", "Athlevo Plan", "Athlevo Guided", "Athlevo Performance"]
     .every(name => landingContent.includes(`name: "${name}"`)) &&
-  ["₱597/month", "₱999/month", "₱1,998/month", "₱4,998/month"]
+  ["Free", "₱999/month", "₱1,998/month", "₱4,998/month"]
     .every(price => landingContent.includes(`price: "${price}"`)) &&
   !/TWO WAYS TO TRAIN|Two ways to train/i.test(landing));
 test("Athlevo Plan copy consistently describes a coach-built independent plan",
@@ -135,8 +135,8 @@ test("Athlevo Plan copy consistently describes a coach-built independent plan",
   landingContent.includes("Messenger support for plan clarifications") &&
   landingContent.includes("without ongoing coach management.") &&
   !landingContent.includes("Speak with an Athlevo coach through a call and Messenger"));
-test("offer CTAs route Athlevo AI to /ai and human coaching to Facebook",
-  /cta: "Start Training",\s*href: "\/ai"/.test(landingContent) &&
+test("offer CTAs route the free app to /ai and human coaching to Facebook",
+  /cta: "Start Free",\s*href: "\/ai"/.test(landingContent) &&
   /cta: "Get My Plan",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(landingContent) &&
   /cta: "Start Coaching",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(landingContent) &&
   /cta: "Get Guided",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(landingContent));
@@ -148,7 +148,7 @@ test("only one primary homepage offer comparison remains",
   !/coachingTiers:\s*\[|renderTiers\(|lp-tier/.test(landingContent + html));
 test("structured offer data matches the retained four-card architecture",
   [
-    ["Athlevo AI", "597"],
+    ["Athlevo App", "0"],
     ["Athlevo Plan", "999"],
     ["Athlevo Guided", "1998"],
     ["Athlevo Performance", "4998"]

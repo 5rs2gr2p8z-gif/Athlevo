@@ -16,7 +16,10 @@
 (function () {
   "use strict";
 
-  const WHOP_CHECKOUT_URL = "https://whop.com/checkout/plan_F5PftzWCJCQVw";
+  // The Athlevo app is free. There is no Athlevo Pro checkout (Whop or PayMongo) any more:
+  // checkout() and checkoutLocal() refuse, and no paywall, upgrade sheet or trial timer opens,
+  // whatever js/appMode.js says. Paid coaching is sold outside the app (programs.athlevo.org).
+  const APP_IS_FREE = true;
   const PREMIUM_FEATURES = new Set([
     "training_load", "recovery", "athlevo_score", "trends", "coach_message"
   ]);
@@ -125,7 +128,7 @@
    * Opens the global upgrade modal with context-specific copy.
    * @param {string} contextKey — one of the PAYWALL_CONTEXTS keys
    */
-  function coachLed() { return window.ATHLEVO_COACH_LED === true; }
+  function coachLed() { return APP_IS_FREE || window.ATHLEVO_COACH_LED === true; }
 
   function openPaywall(contextKey) {
     // Coach-led app (js/appMode.js): no upgrade prompts anywhere.
@@ -338,7 +341,8 @@
   /* ─────────────── actions ───────────────────────────────────────── */
 
   function checkoutUrl(prefillEmail) {
-    let url = WHOP_CHECKOUT_URL;
+    if (APP_IS_FREE) return null;
+    let url = "";
     try {
       const returnPath = window.location && window.location.pathname
         ? window.location.pathname
@@ -651,6 +655,7 @@
   }
 
   async function checkout(context) {
+    if (APP_IS_FREE) return false;
     const safe = categoricalContext(context, "upgrade_sheet");
     trackCategorical("upgrade_clicked", safe);
     try {
@@ -717,6 +722,7 @@
   }
 
   async function checkoutLocal(context) {
+    if (APP_IS_FREE) return false;
     const safe = categoricalContext(context, "upgrade_sheet");
     trackCategorical("upgrade_clicked", safe);
     const button = document.getElementById("performanceUpgradeLocal");
