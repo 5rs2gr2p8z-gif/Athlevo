@@ -95,7 +95,7 @@
   function tierTag(enr) {
     if (!enr) return h("span", { class: "cs-sub" }, "No enrollment");
     return h("span", { class: "cs-tag", title: enr.inferred ? "Read from a payment record" : "" },
-      (TIER_LABEL[enr.tier] || "Unknown") + (enr.billing_period === "quarterly" ? " · Qtr" : enr.billing_period === "monthly" ? " · Mo" : "") + (enr.inferred ? " *" : ""));
+      (TIER_LABEL[enr.tier] || "Unknown") + (enr.billing_period === "quarterly" ? " · Qtr" : enr.billing_period === "monthly" ? " · Mo" : "") + (enr.legacy_arrangement || enr.is_legacy_pricing ? " · Legacy" : "") + (enr.inferred ? " *" : ""));
   }
   function info(textValue) { return textValue ? h("span", { class: "cs-info", title: textValue, "aria-label": textValue }, "i") : null; }
 
