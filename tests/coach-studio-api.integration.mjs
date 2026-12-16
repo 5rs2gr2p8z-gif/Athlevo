@@ -133,7 +133,9 @@ await test("renewal pipeline: monthly in the 7-day column, quarterly in the 3-da
 
 await test("quarterly MRR is normalised; coaches never receive financial figures", async () => {
   const m = overview.body.metrics;
-  assert.equal(m.mrr.value_cents, 99900 + 166667 + 499800 + 199800);
+  assert.equal(m.mrr.value_cents, 99900 + 166667 + 799800 + 199800);
+  assert.equal(m.legacy_arrangements.count, 1, "Pia's VIP arrangement is counted as legacy");
+  assert.equal(m.legacy_arrangements.list_price_mrr_cents, 99900 + 166667 + 499800 + 199800, "list-price comparison uses today's catalog");
   const c = await call(ID.second, "GET", "overview");
   assert.equal(c.body.metrics.mrr, undefined);
   assert.equal(c.body.metrics.cash_collected, undefined);
@@ -278,6 +280,55 @@ await test("analytics: retention from cohorts, coach performance scoped by role"
   assert.equal(c.body.financial, false);
   assert.deepEqual(c.body.coach_performance.map(x => x.coach_id), [ID.second]);
   assert.equal(c.body.metrics.lifetime_value.value, null);
+});
+
+await test("tier and price are separate: a legacy VIP arrangement shows as Performance, at its own price, with its benefits", async () => {
+  const a = await call(ID.dean, "GET", "athlete", { athlete_id: ID.pia });
+  const e = a.body.athlete.enrollment;
+  assert.equal(e.tier, "performance");
+  assert.equal(e.price_cents, 799800, "admin sees the agreed price");
+  assert.equal(e.list_price_cents, 499800, "and today's list price, separately");
+  assert.equal(e.is_legacy_pricing, true);
+  assert.equal(e.legacy_label, "VIP Coaching (discontinued)");
+  assert.match(e.entitlements_note, /priority responses/);
+  const boot = await call(ID.dean, "GET", "bootstrap");
+  assert.deepEqual(boot.body.options.tiers.map(t => [t.key, t.monthly_cents, t.quarterly_cents]),
+    [["plan", 99900, 250000], ["guided", 199800, 500000], ["performance", 499800, 1200000]], "tiers and prices come from js/offerCatalog.js");
+  assert.ok(boot.body.options.legacy_arrangements.some(l => l.key === "guided_2997"));
+});
+
+await test("a tier called 'legacy' is refused: legacy is an arrangement, not a tier", async () => {
+  const r = await call(ID.dean, "POST", "enrollment_save", { athlete_id: ID.lonely, tier: "legacy", billing_period: "monthly", period_start: "2026-12-01", period_end: "2026-12-31" });
+  assert.equal(r.status, 400);
+});
+
+await test("recording a legacy Guided ₱2,997 arrangement keeps its price; a plain one takes the list price", async () => {
+  const leg = await call(ID.dean, "POST", "enrollment_save", { athlete_id: ID.free, tier: "guided", billing_period: "monthly", legacy_arrangement: "guided_2997", period_start: "2026-12-01", period_end: "2026-12-31" });
+  assert.equal(leg.status, 200, JSON.stringify(leg.body));
+  assert.equal(leg.body.enrollment.price_cents, 299700);
+  assert.equal(leg.body.enrollment.is_legacy_pricing, true);
+  assert.equal(leg.body.enrollment.list_price_cents, 199800);
+  const coachView = await call(ID.second, "POST", "enrollment_save", { athlete_id: ID.nico, enrollment_id: "x", legacy_arrangement: "vip_7998" });
+  assert.equal(coachView.status === 403 || coachView.status === 400, true, "coaches cannot set arrangements");
+});
+
+await test("coach studio reply: only the athlete's own assigned coach can reply, as themselves; it lands in the message thread", async () => {
+  const rep = await call(ID.dean, "GET", "reports", { filter: "all" });
+  const paoloReport = rep.body.reports.find(r => r.athlete_id === ID.paolo);
+  assert.ok(paoloReport, "Paolo has a report");
+  const ok = await call(ID.dean, "POST", "report_reply", { athlete_id: ID.paolo, training_session_id: paoloReport.training_session_id, reply: "Thanks, noted. Ease off tomorrow." });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const other = await call(ID.second, "POST", "report_reply", { athlete_id: ID.paolo, training_session_id: paoloReport.training_session_id, reply: "x" });
+  assert.equal(other.status, 403, "an unassigned coach cannot reply");
+  const nicoRep = (await call(ID.second, "GET", "reports", { filter: "all" })).body.reports.find(r => r.athlete_id === ID.nico);
+  if (nicoRep) {
+    const adminAsOther = await call(ID.dean, "POST", "report_reply", { athlete_id: ID.nico, training_session_id: nicoRep.training_session_id, reply: "x" });
+    assert.equal(adminAsOther.status, 403, "an admin cannot post as another coach");
+  }
+  const athlete = await call(ID.paolo, "POST", "report_reply", { athlete_id: ID.paolo, training_session_id: paoloReport.training_session_id, reply: "x" });
+  assert.equal(athlete.status, 403);
+  const empty = await call(ID.dean, "POST", "report_reply", { athlete_id: ID.paolo, training_session_id: paoloReport.training_session_id, reply: "   " });
+  assert.equal(empty.status, 400);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

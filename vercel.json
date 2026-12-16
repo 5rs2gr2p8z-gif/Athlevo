@@ -6,13 +6,25 @@
       "permanent": false
     },
     {
+      "source": "/athlevo-vip-coaching",
+      "has": [{ "type": "host", "value": "programs.athlevo.org" }],
+      "destination": "/athlevo-coaching",
+      "permanent": false
+    },
+    {
+      "source": "/programs/athlevo-vip-coaching",
+      "missing": [{ "type": "host", "value": "programs.athlevo.org" }, { "type": "host", "value": "athlevo.org" }],
+      "destination": "/programs/athlevo-coaching",
+      "permanent": false
+    },
+    {
       "source": "/elite-coaching",
-      "destination": "https://programs.athlevo.org/athlevo-vip-coaching",
+      "destination": "https://programs.athlevo.org/athlevo-coaching",
       "permanent": true
     },
     {
       "source": "/programs/elite-coaching",
-      "destination": "https://programs.athlevo.org/athlevo-vip-coaching",
+      "destination": "https://programs.athlevo.org/athlevo-coaching",
       "permanent": true
     },
     {
@@ -195,7 +207,7 @@
           "value": "programs.athlevo.org"
         }
       ],
-      "destination": "https://programs.athlevo.org/athlevo-vip-coaching",
+      "destination": "https://programs.athlevo.org/athlevo-coaching",
       "permanent": false
     },
     {
@@ -266,7 +278,7 @@
     },
     {
       "source": "/store/marathon",
-      "destination": "/programs/athlevo-vip-coaching",
+      "destination": "/programs/athlevo-coaching",
       "permanent": true
     },
     {
@@ -344,7 +356,7 @@
           "value": "programs.athlevo.org"
         }
       ],
-      "destination": "https://programs.athlevo.org/athlevo-vip-coaching",
+      "destination": "https://programs.athlevo.org/athlevo-coaching",
       "permanent": false
     },
     {
@@ -450,7 +462,7 @@
     },
     {
       "source": "/athlevo-vip-coaching",
-      "destination": "/programs/athlevo-vip-coaching",
+      "destination": "/programs/athlevo-coaching",
       "permanent": false,
       "missing": [
         {
@@ -619,7 +631,7 @@
     },
     {
       "source": "/programs/athlevo-vip-coaching",
-      "destination": "/store-pages/athlevo-vip-coaching.html"
+      "destination": "/store-pages/athlevo-coaching.html"
     },
     {
       "source": "/athlevo-plan",
@@ -659,7 +671,7 @@
           "value": "programs.athlevo.org"
         }
       ],
-      "destination": "/store-pages/athlevo-vip-coaching.html"
+      "destination": "/store-pages/athlevo-coaching.html"
     },
     {
       "source": "/programs/:slug",

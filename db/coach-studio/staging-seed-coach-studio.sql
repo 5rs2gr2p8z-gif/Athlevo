@@ -40,11 +40,13 @@ delete from public.training_sessions where purpose = '[cs-seed]' and user_id in 
 insert into public.coaching_enrollments (athlete_id, tier, billing_period, price_cents, period_start, period_end, status, renewal_status, source, created_by) values
   ('5a000000-0000-4000-8000-000000000002', 'plan', 'monthly', 99900, current_date - 24, current_date + 6, 'active', 'upcoming', 'manual', '5a000000-0000-4000-8000-000000000001'),
   ('5a000000-0000-4000-8000-000000000003', 'guided', 'quarterly', 500000, current_date - 88, current_date + 2, 'active', 'renewal_discussed', 'manual', '5a000000-0000-4000-8000-000000000001'),
-  ('5a000000-0000-4000-8000-000000000004', 'performance', 'monthly', 499800, current_date - 10, current_date + 20, 'active', 'upcoming', 'manual', '5a000000-0000-4000-8000-000000000001'),
   ('5a000000-0000-4000-8000-000000000005', 'guided', 'monthly', 199800, current_date - 3, current_date + 27, 'active', 'upcoming', 'manual', '5a000000-0000-4000-8000-000000000001');
--- Pia's previous period (renewed) and a past non-renewal for the analytics foundation.
-insert into public.coaching_enrollments (athlete_id, tier, billing_period, price_cents, period_start, period_end, status, renewal_status, source, created_by) values
-  ('5a000000-0000-4000-8000-000000000004', 'performance', 'monthly', 499800, current_date - 40, current_date - 10, 'ended', 'renewed', 'manual', '5a000000-0000-4000-8000-000000000001');
+-- Pia keeps a legacy VIP arrangement: Performance tier, her agreed ₱7,998 a month and its benefits.
+insert into public.coaching_enrollments (athlete_id, tier, billing_period, price_cents, is_legacy_pricing, legacy_arrangement, entitlements_note, period_start, period_end, status, renewal_status, source, created_by) values
+  ('5a000000-0000-4000-8000-000000000004', 'performance', 'monthly', 799800, true, 'vip_7998', 'Dean as coach and priority responses (VIP Coaching).', current_date - 10, current_date + 20, 'active', 'upcoming', 'manual', '5a000000-0000-4000-8000-000000000001');
+-- Pia's previous period (renewed) for the analytics foundation.
+insert into public.coaching_enrollments (athlete_id, tier, billing_period, price_cents, is_legacy_pricing, legacy_arrangement, period_start, period_end, status, renewal_status, source, created_by) values
+  ('5a000000-0000-4000-8000-000000000004', 'performance', 'monthly', 799800, true, 'vip_7998', current_date - 40, current_date - 10, 'ended', 'renewed', 'manual', '5a000000-0000-4000-8000-000000000001');
 
 -- Sessions in the last 8 days that the athletes should have reported (published, not drafts).
 insert into public.training_sessions (user_id, session_date, title, sport, session_type, duration_minutes, distance_km, intensity, owner_type, source, status, coach_draft, published_at, created_by, purpose)

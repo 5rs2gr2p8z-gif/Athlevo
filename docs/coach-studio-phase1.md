@@ -31,6 +31,10 @@ Route: `/athlevo-coach-studio` (served from `coach-studio.html`). API: `/api/coa
 * `enrollments.js` renewal buckets, cohorts and business metrics.
 * `endpoint.js` operations: bootstrap, overview, athletes, athlete, actions, action_update, reports, report_review, checkins, checkin_save, note_add, renewals, enrollment_save, onboarding, onboarding_mark, analytics, settings_save, audit.
 
+## Coaching tier, price and legacy arrangements
+
+Tiers are `plan`, `guided`, `performance`, taken from `js/offerCatalog.js` (see `docs/offers.md`). An enrollment keeps three things apart: the **tier** (what coaching the athlete gets), the **price actually paid** (`price_cents`, never rewritten), and any **legacy arrangement** (`legacy_arrangement`, e.g. `guided_2997`, `vip_7998`) with a free-text `entitlements_note` for extra benefits they keep. Today's list price is shown next to the paid price for admins only. Nothing re-prices, migrates or charges an athlete.
+
 ## Metric definitions
 
 * **Active athletes**: enrollment (recorded or from a paid sign-up) covering today.
@@ -40,6 +44,7 @@ Route: `/athlevo-coach-studio` (served from `coach-studio.html`). API: `/api/coa
 * **Churn**: 1 − renewal rate on the same cohort.
 * **Average duration**: observed months from first enrollment to latest period end (or today).
 * **Onboarding completion**, **check-in completion**, **unresolved concerns**, **coach workload / median reply / median resolution**: defined on screen.
+* **Legacy arrangements**: active enrollments on a legacy arrangement, their MRR at the price paid and at today's list price.
 * **Lifetime value**: deliberately not shown.
 
 ## Tests

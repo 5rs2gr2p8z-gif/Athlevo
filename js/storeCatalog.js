@@ -16,9 +16,11 @@
  * never add credentials or achievements of your own. Coach cards show credentials
  * only, not personal bests.
  *
- * All four offers have a built page (`page`): Athlevo Plan, Athlevo Guided, Athlevo Coaching and
- * Athlevo VIP Coaching. Their prices and what each includes were confirmed by the owner on
- * 2026-10-31. Each tier builds on the one before it, and the copy says no more than that.
+ * Three offers have a built page (`page`): Athlevo Plan, Athlevo Guided and Athlevo Performance
+ * (sold as "Athlevo Coaching" until 2026-12-16; its address is still /athlevo-coaching). Their names,
+ * prices (monthly and quarterly) and what each includes come from js/offerCatalog.js, the single
+ * source of truth for offers, through the generated OFFERS block below. VIP Coaching is
+ * discontinued for new sales and has no page; its old addresses lead to Athlevo Performance.
  */
 (function storeCatalogModule(global) {
   "use strict";
@@ -216,49 +218,109 @@
     }
   ];
 
-  // The four offers, in the order they are sold. Prices are owned by the server
-  // (lib/server/planSignup.js) and a test checks the two agree. Each `signUp.refCode` is the
+  // BEGIN GENERATED OFFERS from js/offerCatalog.js (catalog 2026-12-16) by scripts/sync-offer-catalog.mjs.
+  // Do not edit by hand: change js/offerCatalog.js and run node scripts/build-store-pages.mjs.
+  var OFFERS = {
+    "plan": {
+      "name": "Athlevo Plan",
+      "tagline": "For independent runners who need structured, personalized training.",
+      "includes": [
+        "Personalized running and strength training",
+        "Programming based on your fitness, goals, and schedule",
+        "Training feedback and necessary adjustments"
+      ],
+      "prices": {
+        "monthly": {
+          "amount": "₱999",
+          "period": "/month"
+        },
+        "quarterly": {
+          "amount": "₱2,500",
+          "period": "/quarter"
+        }
+      }
+    },
+    "guided": {
+      "name": "Athlevo Guided",
+      "tagline": "For runners who want continuous guidance from a coach throughout their training.",
+      "includes": [
+        "Personalized and progressive training",
+        "Weekly training reviews and adjustments",
+        "Ongoing coaching support and feedback",
+        "Goal-specific training and race preparation"
+      ],
+      "prices": {
+        "monthly": {
+          "amount": "₱1,998",
+          "period": "/month"
+        },
+        "quarterly": {
+          "amount": "₱5,000",
+          "period": "/quarter"
+        }
+      }
+    },
+    "performance": {
+      "name": "Athlevo Performance",
+      "tagline": "For performance-driven athletes who require more comprehensive and proactive coaching.",
+      "includes": [
+        "Individualized performance management",
+        "In-depth training and performance analysis",
+        "Proactive workload and recovery management",
+        "Performance assessments and benchmarking",
+        "Individualized race strategy and long-term athletic development"
+      ],
+      "prices": {
+        "monthly": {
+          "amount": "₱4,998",
+          "period": "/month"
+        },
+        "quarterly": {
+          "amount": "₱12,000",
+          "period": "/quarter"
+        }
+      }
+    }
+  };
+  // END GENERATED OFFERS
+
+  function offerPricing(key) {
+    var o = OFFERS[key];
+    return { price: o.prices.monthly, prices: o.prices };
+  }
+
+  // The three offers, in the order they are sold. Names, prices and inclusions come from
+  // js/offerCatalog.js (OFFERS above), which the server's checkout also uses. Each `signUp.refCode` is the
   // code the server puts in that offer's payment reference (ATH-<code>-...); the browser uses it to
   // open a returning buyer's confirmation under the right offer.
   //   Athlevo Plan          a 4-week plan, month-to-month, no call step
   //   Athlevo Guided        the plan plus a coach to answer questions (was "Athlevo Plan")
-  //   Athlevo Coaching      everything in Guided, with a hands-on coach
-  //   Athlevo VIP Coaching  everything in Coaching, with Dean as your coach (was "Elite Coaching")
+  //   Athlevo Performance   comprehensive, proactive coaching (was "Athlevo Coaching")
   var products = [
     {
       slug: "athlevo-plan",
-      name: "Athlevo Plan",
+      name: OFFERS.plan.name,
       hero: PHOTO.track,
       page: {
-        seoTitle: "Athlevo Plan: A Training Plan Built by a Coach",
-        headline: "Get a running plan for your next race.",
-        description: "A personalized 4-week plan for your next 5K, 10K, half marathon or marathon, built by an Athlevo coach around your schedule, fitness level, and goals.",
-        price: { amount: "₱999", period: "/month" },
-        seoDescription: "A personalized 4-week plan for your next 5K to marathon, built by an Athlevo coach around your schedule and goals.",
-        cadence: "A new 4-week plan every month, built from how your last month went.",
+        seoTitle: "Athlevo Plan: Structured, Personalized Training",
+        headline: "Structured, personalized training.",
+        description: OFFERS.plan.tagline,
+        price: offerPricing("plan").price,
+        prices: offerPricing("plan").prices,
+        seoDescription: "Personalized running and strength training from Athlevo, built around your fitness, goals, and schedule.",
         cta: { label: "Sign Up", target: "how-to-get-started" },
         afterSignUp: "Sign up and pay, create your Athlevo account, and answer a few questions. Once you finish, your plan arrives in the app within 24 hours.",
-        supporting: "Month-to-month. No lock-in.",
+        supporting: "Pay monthly or quarterly. No lock-in.",
         overview: {
-          intro: "Athlevo Plan is a personalized 4-week training plan for your next race, built by an Athlevo coach around your schedule, fitness level, and goals. You get a new plan every month, built from how your last month went.",
+          intro: OFFERS.plan.tagline,
           includesTitle: "What is included",
-          includes: [
-            "A personalized 4-week training plan, built by an Athlevo coach.",
-            "For 5K, 10K, half marathon and marathon training.",
-            "Built around your schedule, your fitness level, and your goals.",
-            "A new plan every month, built from how your last month went."
-          ],
-          note: "Athlevo Plan is the plan only. If you want a coach to answer your questions, see Athlevo Guided."
+          includes: OFFERS.plan.includes,
+          note: "Want regular training reviews and ongoing coaching support? See Athlevo Guided."
         },
         athleteFeedback: ATHLETE_FEEDBACK,
         pricing: {
-          includes: [
-            "Personalized 4-week training plan",
-            "Built by an Athlevo coach",
-            "Built around your schedule, fitness level, and goals",
-            "A new plan every month, built from how your last month went"
-          ],
-          terms: "Month-to-month, no lock-in."
+          includes: OFFERS.plan.includes,
+          terms: "Monthly or quarterly, no lock-in."
         },
         // No coach profile on purpose: the page says "an Athlevo coach" and names no one.
         // Athlevo Plan sign-up. `open` shows the Sign Up button; it needs the checkout and the
@@ -295,38 +357,30 @@
         status: "pending",
         detail: "Support terms for this offer are not decided yet. They will be published before purchasing opens."
       },
-      related: ["athlevo-guided", "athlevo-coaching", "athlevo-vip-coaching"]
+      related: ["athlevo-guided", "athlevo-coaching"]
     },
     {
       slug: "athlevo-guided",
-      name: "Athlevo Guided",
+      name: OFFERS.guided.name,
       hero: PHOTO.hybrid,
       page: {
-        seoTitle: "Athlevo Guided: Training Plan and a Coach to Ask",
-        headline: "Your plan, and a coach to answer your questions.",
-        description: "A personalized running and strength training plan, built by an Athlevo coach, plus a coach to answer your questions.",
-        price: { amount: "₱2,997", period: "/month" },
+        seoTitle: "Athlevo Guided: Continuous Guidance from a Coach",
+        headline: "Continuous guidance from a coach.",
+        description: OFFERS.guided.tagline,
+        price: offerPricing("guided").price,
+        prices: offerPricing("guided").prices,
         cta: { label: "Sign Up", target: "how-to-get-started" },
-        supporting: "Month-to-month. No lock-in.",
+        supporting: "Pay monthly or quarterly. No lock-in.",
         overview: {
-          intro: "Athlevo Guided is the Athlevo Plan with a coach to answer your questions. It is for runners who can train independently and want a coach to ask along the way.",
+          intro: OFFERS.guided.tagline,
           includesTitle: "What is included",
-          includes: [
-            "A personalized training plan, built by an Athlevo coach.",
-            "Running and strength training.",
-            "Built around your schedule, your fitness level, and your goals.",
-            "A coach to answer your questions."
-          ],
-          note: "Athlevo Guided is the plan plus a coach to answer your questions. Frequent training adjustments, nutrition, recovery protocols, and a hands-on coach are part of Athlevo Coaching."
+          includes: OFFERS.guided.includes,
+          note: "For in-depth performance analysis and proactive workload and recovery management, see Athlevo Performance."
         },
         athleteFeedback: ATHLETE_FEEDBACK,
         pricing: {
-          includes: [
-            "Personalized training plan, built by an Athlevo coach",
-            "Running and strength training",
-            "A coach to answer your questions"
-          ],
-          terms: "Month-to-month, no lock-in."
+          includes: OFFERS.guided.includes,
+          terms: "Monthly or quarterly, no lock-in."
         },
         // No coach profile on purpose: the page says "a coach" and names no one.
         // Athlevo Guided is the offer that used to be called Athlevo Plan. Its sign-up works the
@@ -360,41 +414,30 @@
         status: "pending",
         detail: "Support terms for this offer are not decided yet. They will be published before purchasing opens."
       },
-      related: ["athlevo-plan", "athlevo-coaching", "athlevo-vip-coaching"]
+      related: ["athlevo-plan", "athlevo-coaching"]
     },
     {
-      slug: "athlevo-coaching",
-      name: "Athlevo Coaching",
+      slug: "athlevo-coaching", // the address stayed when the offer was renamed Athlevo Performance
+      name: OFFERS.performance.name,
       hero: PHOTO.road,
       page: {
-        seoTitle: "Athlevo Coaching: Online Running and Strength Coaching",
-        headline: "A hands-on coach for your training, nutrition, and recovery.",
-        description: "Everything in Athlevo Guided, plus frequent training adjustments, nutrition, recovery protocols, and a hands-on coach.",
-        price: { amount: "₱4,998", period: "/month" },
+        seoTitle: "Athlevo Performance: Comprehensive, Proactive Running Coaching",
+        headline: "Comprehensive, proactive coaching.",
+        description: OFFERS.performance.tagline,
+        price: offerPricing("performance").price,
+        prices: offerPricing("performance").prices,
         cta: { label: "Sign Up", target: "how-to-get-started" },
-        supporting: "Month-to-month. No lock-in.",
+        supporting: "Pay monthly or quarterly. No lock-in.",
         overview: {
-          intro: "Athlevo Coaching is Athlevo Guided with a hands-on coach. Your training is adjusted frequently, based on how it is actually going.",
+          intro: OFFERS.performance.tagline,
           includesTitle: "What is included",
-          includes: [
-            "Everything in Athlevo Guided.",
-            "Frequent training adjustments, based on how your training is going.",
-            "Running and strength training.",
-            "Nutrition.",
-            "Recovery protocols.",
-            "A hands-on coach."
-          ],
-          note: "Coaching is delivered online. Athlevo Coaching includes everything in Athlevo Guided."
+          includes: OFFERS.performance.includes,
+          note: "Coaching is delivered online."
         },
         athleteFeedback: ATHLETE_FEEDBACK,
         pricing: {
-          includes: [
-            "Everything in Athlevo Guided",
-            "Frequent training adjustments",
-            "Running, strength, nutrition, and recovery protocols",
-            "A hands-on coach"
-          ],
-          terms: "Month-to-month, no lock-in."
+          includes: OFFERS.performance.includes,
+          terms: "Monthly or quarterly, no lock-in."
         },
         // No coach profile on purpose: the page does not name or imply a coach.
         // Athlevo Coaching sign-up works exactly like Athlevo Guided's, with its own switch
@@ -428,77 +471,7 @@
         status: "pending",
         detail: "Support terms for this offer are not decided yet. They will be published before purchasing opens."
       },
-      related: ["athlevo-plan", "athlevo-guided", "athlevo-vip-coaching"]
-    },
-    {
-      slug: "athlevo-vip-coaching",
-      name: "Athlevo VIP Coaching",
-      hero: PHOTO.pack,
-      page: {
-        seoTitle: "Athlevo VIP Coaching: Online Coaching with Dean Castro",
-        headline: "Coached directly by Dean, with priority responses.",
-        description: "Everything in Athlevo Coaching, with Head Coach Dean Castro as your coach and priority responses.",
-        price: { amount: "₱7,998", period: "/month" },
-        cta: { label: "Sign Up", target: "how-to-get-started" },
-        supporting: "Month-to-month. No lock-in.",
-        overview: {
-          intro: "Athlevo VIP Coaching is the top tier. It includes everything in Athlevo Coaching, with Dean Castro as your coach and priority responses.",
-          includesTitle: "What is included",
-          includes: [
-            "Everything in Athlevo Coaching.",
-            "Dean Castro, Head Coach of Athlevo, as your coach.",
-            "Priority responses."
-          ],
-          note: "Coaching is delivered online. Athlevo VIP Coaching is Athlevo Coaching with Dean as your coach and priority responses."
-        },
-        athleteFeedback: ATHLETE_FEEDBACK,
-        pricing: {
-          includes: [
-            "Everything in Athlevo Coaching",
-            "Dean Castro as your coach",
-            "Priority responses"
-          ],
-          terms: "Month-to-month, no lock-in."
-        },
-        coach: DEAN,
-        // Athlevo VIP Coaching is the offer that used to be called Elite Coaching. Its sign-up works
-        // exactly like Athlevo Coaching's, with its own switch (VIP_SIGNUP_ENABLED on the server;
-        // see docs/plan-signup.md). `takesCodes: false` keeps the code box off this page: codes
-        // cover Guided and Coaching only. The price is owned by the server
-        // (lib/server/planSignup.js); a test checks the two agree.
-        // LOCKED FOR NOW (owner, 2026-10-31): `open` is false, so the page and the in-app Programs
-        // screen show VIP Coaching as not open and the banner and FAQ leave it out. To open it again:
-        // set `open` to true, rebuild (node scripts/build-store-pages.mjs), and on the server set
-        // VIP_SIGNUP_ENABLED=true plus VIP_SCHEDULE_URL and VIP_AGREEMENT_URL.
-        signUp: {
-          open: false,
-          label: "Sign Up",
-          refCode: "EL",
-          call: true,
-          checkoutEndpoint: "/api/vip-signup/checkout",
-          statusEndpoint: "/api/vip-signup/status",
-          takesCodes: false,
-          payment: SIGNUP_COPY.payment,
-          renewal: SIGNUP_COPY.renewal,
-          terms: SIGNUP_COPY.terms
-        },
-        getStarted: {
-          steps: [
-            "Sign up and complete payment.",
-            "Complete the Athlevo questionnaire about your fitness, goals, schedule, and equipment.",
-            "Schedule your onboarding call.",
-            "Receive your personalized training plan.",
-            "Train with Dean as your coach, with priority responses."
-          ],
-          notice: "Registration opening soon"
-        }
-      },
-      // INTERNAL ONLY: undecided terms. Never render these on the storefront.
-      coachSupport: {
-        status: "pending",
-        detail: "Support terms for this offer are not decided yet. They will be published before purchasing opens."
-      },
-      related: ["athlevo-plan", "athlevo-guided", "athlevo-coaching"]
+      related: ["athlevo-plan", "athlevo-guided"]
     }
   ];
 
@@ -509,8 +482,11 @@
   var legacySlugs = {
     "first-5k": "athlevo-plan",
     "faster-5k": "athlevo-coaching",
-    "marathon": "athlevo-vip-coaching",
-    "elite-coaching": "athlevo-vip-coaching"
+    "marathon": "athlevo-coaching",
+    "elite-coaching": "athlevo-coaching",
+    // VIP Coaching was discontinued for new sales on 2026-12-16; its address leads to Performance.
+    "athlevo-vip-coaching": "athlevo-coaching",
+    "athlevo-performance": "athlevo-coaching"
   };
 
   function getProduct(slug) {

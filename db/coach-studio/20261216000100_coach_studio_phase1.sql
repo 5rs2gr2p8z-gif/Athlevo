@@ -26,8 +26,10 @@ begin;
 create table if not exists public.coaching_enrollments (
   id                  uuid primary key default gen_random_uuid(),
   athlete_id          uuid not null references auth.users (id) on delete cascade,
+  -- The coaching tier delivered (js/offerCatalog.js). It is never the price: what this athlete
+  -- pays, and any earlier or discontinued arrangement they keep, are recorded separately below.
   tier                text not null
-                        check (tier in ('plan', 'guided', 'performance', 'legacy')),
+                        check (tier in ('plan', 'guided', 'performance')),
   billing_period      text not null
                         check (billing_period in ('monthly', 'quarterly', 'other')),
   -- Price actually agreed for THIS athlete for this period (minor units). Legacy arrangements are
@@ -35,6 +37,10 @@ create table if not exists public.coaching_enrollments (
   price_cents         integer check (price_cents is null or price_cents >= 0),
   currency            text not null default 'PHP',
   is_legacy_pricing   boolean not null default false,
+  -- Which legacy arrangement this is (a catalog key such as 'guided_2997' or 'vip_7998', or a short
+  -- description), and what it includes that today's tier does not. Never changed automatically.
+  legacy_arrangement  text check (legacy_arrangement is null or char_length(legacy_arrangement) <= 80),
+  entitlements_note   text check (entitlements_note is null or char_length(entitlements_note) <= 1000),
   period_start        date not null,
   period_end          date not null,
   status              text not null default 'active'

@@ -21,6 +21,7 @@
  *
  * Copy and metadata live in js/storeCatalog.js (see seo()). Nothing here invents text.
  */
+import { loadOfferCatalog, syncedStoreCatalog } from "./sync-offer-catalog.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -198,9 +199,11 @@ export function buildStorePages(root = ROOT) {
 
 /** Paths whose content on disk differs from what buildStorePages would write. */
 export function staleFiles(root = ROOT) {
-  return buildStorePages(root).filter(({ path, content }) => {
+  const catalogSrc = readFileSync(join(root, "js/storeCatalog.js"), "utf8");
+  const offersStale = syncedStoreCatalog(catalogSrc, loadOfferCatalog(root)) !== catalogSrc ? ["js/storeCatalog.js"] : [];
+  return offersStale.concat(buildStorePages(root).filter(({ path, content }) => {
     try { return readFileSync(join(root, path), "utf8") !== content; } catch { return true; }
-  }).map((f) => f.path);
+  }).map((f) => f.path));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -212,6 +215,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     console.log("Store pages are up to date.");
   } else {
+    // The offers (names, prices, inclusions) come from js/offerCatalog.js: copy them in first.
+    const catalogFile = join(ROOT, "js/storeCatalog.js");
+    const catalogSrc = readFileSync(catalogFile, "utf8");
+    const synced = syncedStoreCatalog(catalogSrc, loadOfferCatalog(ROOT));
+    if (synced !== catalogSrc) { writeFileSync(catalogFile, synced); console.log("Updated the offers in js/storeCatalog.js"); }
     const files = buildStorePages();
     mkdirSync(join(ROOT, "store-pages"), { recursive: true });
     for (const { path, content } of files) writeFileSync(join(ROOT, path), content);

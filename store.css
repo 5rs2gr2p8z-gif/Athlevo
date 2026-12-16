@@ -548,6 +548,17 @@ button, a { -webkit-tap-highlight-color: transparent; }
   color: var(--muted);
 }
 
+.billing-toggle { display: flex; gap: 8px; margin: 0 0 16px; flex-wrap: wrap; }
+.billing-toggle:empty { display: none; }
+.billing-option {
+  display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 10px 14px; border: 1px solid var(--line, #d0d0d0); border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; min-height: 44px;
+}
+.billing-option-price { font-weight: 400; font-size: 14px; color: var(--muted); }
+.billing-option.is-on { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+.billing-option:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
 .offer-supporting { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
 
 /* The FAQ and Related programs headings that close every program page. */

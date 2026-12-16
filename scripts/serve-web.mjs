@@ -52,11 +52,11 @@ const types = {
 const LEGACY_OFFERS = {
   "first-5k": "athlevo-plan",
   "faster-5k": "athlevo-coaching",
-  "marathon": "athlevo-vip-coaching"
+  "marathon": "athlevo-coaching"
 };
 
 // Short links to send to a client: /athlevo-plan -> /programs/athlevo-plan (temporary, like vercel.json).
-const SHORT_LINKS = new Set(["athlevo-plan", "athlevo-guided", "athlevo-coaching", "athlevo-vip-coaching"]);
+const SHORT_LINKS = new Set(["athlevo-plan", "athlevo-guided", "athlevo-coaching"]);
 
 function shortLinkFor(pathname) {
   const m = pathname.match(/^\/([a-z0-9-]+)\/?$/);
@@ -75,8 +75,8 @@ const METHOD_ORIGIN = "https://" + METHOD_HOST;
 // Addresses that no longer have a page, on every host (vercel.json has the same redirects). Elite
 // Coaching was renamed Athlevo VIP Coaching; Hybrid Programming was dropped from the lineup.
 const RETIRED_PATHS = new Map([
-  ["/elite-coaching", [308, PROGRAMS_ORIGIN + "/athlevo-vip-coaching"]],
-  ["/programs/elite-coaching", [308, PROGRAMS_ORIGIN + "/athlevo-vip-coaching"]],
+  ["/elite-coaching", [308, PROGRAMS_ORIGIN + "/athlevo-coaching"]],
+  ["/programs/elite-coaching", [308, PROGRAMS_ORIGIN + "/athlevo-coaching"]],
   ["/hybrid-programming", [307, PROGRAMS_ORIGIN + "/programs"]],
   ["/programs/hybrid-programming", [307, PROGRAMS_ORIGIN + "/programs"]]
 ]);

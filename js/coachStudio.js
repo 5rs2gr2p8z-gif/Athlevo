@@ -76,7 +76,7 @@
   function initials(name) {
     return String(name || "?").replace(/\(.*?\)/g, "").trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0).toUpperCase(); }).join("") || "?";
   }
-  var TIER_LABEL = { plan: "Plan", guided: "Guided", performance: "Performance", legacy: "Legacy" };
+  var TIER_LABEL = { plan: "Plan", guided: "Guided", performance: "Performance" };
   var RULE_LABEL = {
     pain_reported: "Pain report", serious_concern: "Serious concern", unanswered_message: "Unanswered message",
     skipped_sessions: "Skipped sessions", missing_reports: "Missing reports", fatigue: "Fatigue",
@@ -652,9 +652,12 @@
     return h("div", { class: "cs-grid cs-two" },
       h("div", { class: "cs-grid" },
         h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Current subscription"),
-          e ? dl([["Tier", (TIER_LABEL[e.tier] || e.tier) + (e.is_legacy_pricing ? " (legacy pricing)" : "")], ["Billing", e.billing_period], ["Period", fmtDate(e.period_start, true) + " – " + fmtDate(e.period_end, true)],
+          e ? dl([["Coaching tier", TIER_LABEL[e.tier] || e.tier || "Unknown"], ["Billing", e.billing_period], ["Period", fmtDate(e.period_start, true) + " – " + fmtDate(e.period_end, true)],
+            e.is_legacy_pricing ? ["Legacy arrangement", (e.legacy_label || "Earlier pricing") + " · kept as agreed"] : ["Pricing", "Current offer"],
+            e.entitlements_note ? ["Also includes", e.entitlements_note] : null,
             ["Renewal status", e.renewal_status_label], e.non_renewal_reason ? ["Reason not renewing", (opts("non_renewal_reasons").find(function (r) { return r.key === e.non_renewal_reason; }) || {}).label] : null,
-            admin ? ["Price", peso(e.price_cents) + (e.billing_period === "quarterly" ? " / quarter" : e.billing_period === "monthly" ? " / month" : "")] : null,
+            admin ? ["Price paid", peso(e.price_cents) + (e.billing_period === "quarterly" ? " / quarter" : e.billing_period === "monthly" ? " / month" : "") + (e.discounted ? " (partner discount)" : "")] : null,
+            admin && e.list_price_cents != null && e.list_price_cents !== e.price_cents ? ["Today's list price", peso(e.list_price_cents) + " (not applied: existing arrangements are never re-priced)"] : null,
             ["Source", e.inferred ? "Payment record (not yet confirmed)" : "Recorded enrollment"]]) : h("p", { class: "cs-muted" }, "No enrollment recorded and no matching payment found."),
           h("div", { class: "cs-action-tools" },
             e && a.can_write ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { renewalModal(a.id, a.name, e, reload); } }, "Update renewal status") : null,
@@ -683,7 +686,7 @@
     });
   }
   function enrollmentModal(athleteId, name, existing, reload, previous) {
-    var tier, period, price, start, end, legacy;
+    var tier, period, price, start, end, legacy, arrangement, entitlements;
     var e = existing || {};
     formModal((existing ? "Edit enrollment · " : previous ? "Record renewal · " : "Record enrollment · ") + name, function () {
       tier = select(opts("tiers"), e.tier || (previous && previous.tier) || "guided");
@@ -694,6 +697,10 @@
       start = h("input", { type: "date", value: startDefault, required: true });
       end = h("input", { type: "date", value: e.period_end || "", required: true });
       legacy = h("input", { type: "checkbox", checked: e.is_legacy_pricing ? true : null });
+      arrangement = select([{ key: "", label: "None (current offer)" }].concat(opts("legacy_arrangements")), e.legacy_arrangement || (previous && previous.legacy_arrangement) || "");
+      entitlements = h("textarea", { maxlength: 1000, placeholder: "Benefits this athlete keeps from their arrangement, if any" });
+      if (e.entitlements_note || (previous && previous.entitlements_note)) entitlements.value = e.entitlements_note || previous.entitlements_note;
+      arrangement.addEventListener("change", function () { if (arrangement.value) legacy.checked = true; });
       var autoEnd = function () {
         if (existing || !start.value) return;
         var d = new Date(start.value + "T00:00:00Z");
@@ -703,10 +710,12 @@
       period.addEventListener("change", autoEnd); start.addEventListener("change", autoEnd); setTimeout(autoEnd, 0);
       return [h("div", { class: "cs-row" }, field("Tier", tier), field("Billing", period)),
         h("div", { class: "cs-row" }, field("Period start", start), field("Period end", end)),
-        field("Price for this athlete (₱)", price), h("label", { class: "cs-check" }, legacy, "Legacy pricing arrangement"),
-        h("p", { class: "cs-muted cs-small" }, "Published prices: Plan ₱999/mo or ₱2,500/qtr · Guided ₱1,998/mo or ₱5,000/qtr · Performance ₱4,998/mo or ₱12,000/qtr. Recording this changes nothing the athlete pays or can use.")];
+        field("Price this athlete pays (₱)", price), h("label", { class: "cs-check" }, legacy, "Legacy pricing arrangement"),
+        field("Legacy arrangement", arrangement), field("Benefits kept from the arrangement", entitlements),
+        h("p", { class: "cs-muted cs-small" }, "Today's list prices: " + opts("tiers").map(function (t) { return t.label + " " + peso(t.monthly_cents) + "/mo or " + peso(t.quarterly_cents) + "/qtr"; }).join(" · ") + ". The tier is the coaching delivered; the price is what this athlete pays. Recording this changes nothing the athlete pays or can use.")];
     }, "Save", async function () {
-      var payload = { athlete_id: athleteId, tier: tier.value, billing_period: period.value, period_start: start.value, period_end: end.value, is_legacy_pricing: legacy.checked };
+      var payload = { athlete_id: athleteId, tier: tier.value, billing_period: period.value, period_start: start.value, period_end: end.value, is_legacy_pricing: legacy.checked,
+        legacy_arrangement: arrangement.value || null, entitlements_note: entitlements.value };
       if (price.value !== "") payload.price_cents = Math.round(Number(price.value) * 100);
       if (existing) payload.enrollment_id = existing.id;
       if (!existing && previous && !previous.inferred) payload.previous_enrollment_id = previous.id;
@@ -894,7 +903,11 @@
       Object.keys(m.revenue_by_tier.value_cents).length ? h("div", { class: "cs-bars" }, Object.keys(m.revenue_by_tier.value_cents).map(function (k) {
         var v = m.revenue_by_tier.value_cents[k];
         return h("div", { class: "cs-bar-row" }, h("span", null, TIER_LABEL[k] || k), h("div", { class: "cs-bar" }, h("i", { style: "width:" + Math.round(v / (m.mrr.value_cents || 1) * 100) + "%" })), h("span", { class: "cs-num cs-small" }, peso(v)));
-      })) : h("p", { class: "cs-muted cs-small" }, "No priced active enrollments yet."), h("p", { class: "cs-def" }, m.revenue_by_tier.definition)) : null;
+      })) : h("p", { class: "cs-muted cs-small" }, "No priced active enrollments yet."), h("p", { class: "cs-def" }, m.revenue_by_tier.definition),
+      m.legacy_arrangements ? h("div", null, h("h3", { class: "cs-section-title" }, "Legacy arrangements"),
+        h("p", { class: "cs-small" }, m.legacy_arrangements.count ? m.legacy_arrangements.count + " active athlete" + (m.legacy_arrangements.count === 1 ? "" : "s") + " on an earlier price or discontinued offer · " + peso(m.legacy_arrangements.mrr_cents) + " per month" : "No active legacy arrangements."),
+        m.legacy_arrangements.by_arrangement.length ? h("ul", { class: "cs-list" }, m.legacy_arrangements.by_arrangement.map(function (x) { return h("li", null, x.label + ": " + x.count); })) : null,
+        h("p", { class: "cs-def" }, "At today's list prices the same active athletes would be " + peso(m.legacy_arrangements.list_price_mrr_cents) + " per month. " + m.legacy_arrangements.definition)) : null) : null;
     var reasons = h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Why athletes did not renew"),
       m.cancellation_reasons.value.length ? h("div", { class: "cs-bars" }, m.cancellation_reasons.value.map(function (r) { return h("div", { class: "cs-bar-row" }, h("span", null, r.label), h("div", { class: "cs-bar" }, h("i", { style: "width:" + Math.round(r.count / m.cancellation_reasons.value[0].count * 100) + "%" })), h("span", { class: "cs-num" }, String(r.count))); }))
         : h("p", { class: "cs-muted cs-small" }, "No non-renewals recorded yet. Reasons are collected from Renewals from now on."));

@@ -86,7 +86,7 @@ test("Athlevo AI Start Training still uses the shared analytics handler",
 test("human coaching offer CTAs open Facebook in a new tab",
   /cta: "Get My Plan",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content) &&
   /cta: "Start Coaching",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content) &&
-  /cta: "Apply for Elite",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content) &&
+  /cta: "Get Guided",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content) &&
   /cta\.target = "_blank"/.test(content) &&
   /cta\.rel = "noopener noreferrer"/.test(content));
 test("Explore Coaching is a human-coaching Facebook CTA",
@@ -125,7 +125,7 @@ test("Start Training is an approved analytics cta_text",
   /APPROVED_CTA_TEXT = \{ "Build My Training Plan": true, "Start Training": true \}/.test(analytics) &&
   /APPROVED_CTA_TEXT = \{ "Build My Training Plan": true, "Start Training": true \}/.test(registry));
 test("cache-busted landing script prevents the stale fragment-link renderer from surviving deployment",
-  /<script src="js\/landingContent\.js\?v=79"><\/script>/.test(html));
+  /<script src="js\/landingContent\.js\?v=81"><\/script>/.test(html));
 
 console.log("\n──── Executable CTA routing ────");
 {

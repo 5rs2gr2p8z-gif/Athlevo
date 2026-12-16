@@ -49,8 +49,8 @@ section("1. Route wiring");
 
 section("2. Catalog data");
 {
-  const ORDER = ["Athlevo Plan", "Athlevo Guided", "Athlevo Coaching", "Athlevo VIP Coaching"];
-  t("catalog exposes the four offers", catalog.products.length === 4);
+  const ORDER = ["Athlevo Plan", "Athlevo Guided", "Athlevo Performance"];
+  t("catalog exposes the three offers (VIP Coaching is discontinued for new sales)", catalog.products.length === 3);
   const names = catalog.products.map(p => p.name).join("|");
   t("card names and order match the approved list", names === ORDER.join("|"), names);
   t("First 10K is removed from the catalog",
@@ -59,14 +59,13 @@ section("2. Catalog data");
     catalog.getProduct(catalog.resolveSlug("first-10k")) === null);
   t("slugs are unique and URL-safe",
     catalog.products.every(p => /^[a-z0-9-]+$/.test(p.slug)) &&
-    new Set(catalog.products.map(p => p.slug)).size === 4);
+    new Set(catalog.products.map(p => p.slug)).size === 3);
   t("slugs follow the new names",
-    catalog.products.map(p => p.slug).join(",") === "athlevo-plan,athlevo-guided,athlevo-coaching,athlevo-vip-coaching");
+    catalog.products.map(p => p.slug).join(",") === "athlevo-plan,athlevo-guided,athlevo-coaching");
   t("each card uses its assigned photo",
     [["athlevo-plan", "/assets/store/track-1280.webp"],
      ["athlevo-guided", "/assets/store/hybrid-1023.webp"],
-     ["athlevo-coaching", "/assets/store/road-1280.webp"],
-     ["athlevo-vip-coaching", "/assets/store/pack-1206.webp"]]
+     ["athlevo-coaching", "/assets/store/road-1280.webp"]]
       .every(([slug, src]) => catalog.getProduct(slug).hero.src === src));
   t("offers carry no old race-specific copy or durations",
     catalog.products.every(p =>
@@ -77,13 +76,10 @@ section("2. Catalog data");
   const offerJson = (list) => JSON.stringify(list.map(({ coachSupport, hero, page, ...rest }) =>
     ({ ...rest, page: page && { ...page, athleteFeedback: undefined } })));
   const raceOrWeeks = /\b(5k|10k|half[- ]marathon|marathon|\d+[- ]weeks?)\b/i;
-  t("offer data mentions no race distances or week counts, except the Athlevo Plan's 4-week plan (approved athlete quotes excepted)",
+  t("offer data mentions no race distances or week counts (approved athlete quotes and the Plan's 4-week getting-started step excepted)",
     !raceOrWeeks.test(offerJson(catalog.products.filter(p => p.slug !== "athlevo-plan"))) &&
-    !raceOrWeeks.test(offerJson(catalog.products.filter(p => p.slug === "athlevo-plan"))
-      .replace(/\b4-week\b/g, "")
-      .replace(/5K, 10K, half marathon (or|and) marathon|5K to marathon/g, "")) &&
-    /4-week/.test(offerJson(catalog.products.filter(p => p.slug === "athlevo-plan"))));
-  t("all four offers have built pages, so none is left on the bare layout",
+    !raceOrWeeks.test(offerJson(catalog.products.filter(p => p.slug === "athlevo-plan")).replace(/\b4-week\b/g, "")));
+  t("all three offers have built pages, so none is left on the bare layout",
     catalog.products.every(p => !!p.page) &&
     catalog.getProduct("hybrid-programming") === null && catalog.getProduct("elite-coaching") === null);
   t("race-based collections are gone",
@@ -91,14 +87,15 @@ section("2. Catalog data");
   t("old race URLs and the old Elite address resolve to the renamed offers; the dropped Hybrid Programming has no page to resolve to",
     catalog.resolveSlug("first-5k") === "athlevo-plan" &&
     catalog.resolveSlug("faster-5k") === "athlevo-coaching" &&
-    catalog.resolveSlug("marathon") === "athlevo-vip-coaching" &&
-    catalog.resolveSlug("elite-coaching") === "athlevo-vip-coaching" &&
+    catalog.resolveSlug("marathon") === "athlevo-coaching" &&
+    catalog.resolveSlug("elite-coaching") === "athlevo-coaching" &&
+    catalog.resolveSlug("athlevo-vip-coaching") === "athlevo-coaching" && catalog.getProduct("athlevo-vip-coaching") === null &&
     !("half-marathon" in catalog.legacySlugs) && !("hybrid-programming" in catalog.legacySlugs) &&
     catalog.getProduct(catalog.resolveSlug("half-marathon")) === null &&
     catalog.getProduct(catalog.resolveSlug("hybrid-programming")) === null);
   t("current slugs resolve to themselves",
     catalog.products.every(p => catalog.resolveSlug(p.slug) === p.slug && catalog.getProduct(p.slug) === p));
-  t("related programs are the other three offers and never include self",
+  t("related programs are the other two offers and never include self",
     catalog.products.every(p => {
       const rel = catalog.relatedProducts(p).map(r => r.slug).sort().join(",");
       const expected = catalog.products.filter(o => o !== p).map(o => o.slug).sort().join(",");
@@ -110,22 +107,23 @@ section("2. Catalog data");
 section("3. No invented commercial claims");
 {
   const blob = catalogSrc + storeHtml + storefrontSrc;
-  const PRICES = { "athlevo-plan": "₱999", "athlevo-guided": "₱2,997", "athlevo-coaching": "₱4,998", "athlevo-vip-coaching": "₱7,998" };
-  const withoutConfirmedPrice = Object.values(PRICES).reduce((acc, price) => acc.split(price).join(""), blob);
-  t("no prices, currency, or fake discounts beyond the confirmed ₱999, ₱2,997, ₱4,998 and ₱7,998",
+  const PRICES = { "athlevo-plan": "₱999", "athlevo-guided": "₱1,998", "athlevo-coaching": "₱4,998" };
+  const QUARTERLY = { "athlevo-plan": "₱2,500", "athlevo-guided": "₱5,000", "athlevo-coaching": "₱12,000" };
+  const withoutConfirmedPrice = [...Object.values(PRICES), ...Object.values(QUARTERLY)].reduce((acc, price) => acc.split(price).join(""), blob);
+  t("no prices, currency, or fake discounts beyond the confirmed catalog prices (js/offerCatalog.js)",
     !/\$\d|₱\d|€\d|£\d|was\s*₱|sale price|\bfees?\b|free trial/i.test(withoutConfirmedPrice) &&
     !/%\s*off|discount|coupon/i.test(catalogSrc + storeHtml));
   t("the only discount wording is the code box: the storefront hard-codes no percentage and no amount",
     !/\d\s*%\s*(off|discount)/i.test(storefrontSrc) && !/₱\s*\d/.test(storefrontSrc) && !/\b(jcir|partner)\b/i.test(catalogSrc + storeHtml + storefrontSrc));
   const dataOf = (slug) => JSON.stringify(catalog.getProduct(slug));
-  t("each confirmed price lives only in its own offer's page data",
+  t("each confirmed price lives only in the generated offers block and its own offer's page data",
     Object.values(PRICES).every(price => catalogSrc.split(price).length - 1 === 1) &&
     !storeHtml.includes("₱") && !storefrontSrc.includes("₱") &&
     Object.entries(PRICES).every(([slug, price]) => catalog.getProduct(slug).page.price.amount === price &&
+      catalog.getProduct(slug).page.prices.quarterly.amount === QUARTERLY[slug] &&
       Object.values(PRICES).filter(other => other !== price).every(other => !dataOf(slug).includes(other))));
-  t("the VIP price is published only on the VIP page, and the /programs page shows no price",
-    /7,998/.test(dataOf("athlevo-vip-coaching")) && !/7,998/.test(storeHtml) &&
-    ["athlevo-plan", "athlevo-guided", "athlevo-coaching"].every(slug => !/7,998/.test(dataOf(slug))));
+  t("the discontinued VIP price (₱7,998) and the legacy Guided price (₱2,997) are published nowhere on the store",
+    !/7,998|2,997/.test(catalogSrc + storeHtml + storefrontSrc));
   t("no testimonials or invented athlete results on the storefront",
     !/testimonial|guaranteed pr|sub-\d+|i improved my/i.test(storeHtml + storefrontSrc) &&
     !/athleteStories/.test(catalogSrc));
@@ -203,7 +201,6 @@ section("4b. Catalog page structure");
   t("coaches list holds only verified people: Dean Vincent Castro, Christian Francia, Louie Agawa",
     catalog.coaches.map(c => c.name).join("|") === "Dean Vincent Castro|Christian Francia|Louie Agawa" &&
     catalog.coaches[0].role === "Founder & Head Coach, Athlevo" &&
-    catalog.coaches[0] === catalog.getProduct("athlevo-vip-coaching").page.coach &&
     catalog.coaches[1].role === "Strength & Conditioning Coach, Assistant Running Coach, Athlevo" &&
     catalog.coaches[1].intro === "Christian is an assistant coach at Athlevo. He specializes in strength and conditioning.");
   t("only the owner-supplied certifications appear, on Dean's, Christian's and Louie's cards, exactly as supplied",
@@ -214,8 +211,7 @@ section("4b. Catalog page structure");
     JSON.stringify(catalog.coaches[1].certifications) === JSON.stringify(
       ["Functional training", "Fitness body anatomy", "Movement analysis and corrective exercise", "Basic nutrition", "OCR"]) &&
     !("credentialsLabel" in catalog.coaches[1]) &&
-    /"Certified in"/.test(storefrontSrc) &&
-    catalog.getProduct("athlevo-vip-coaching").page.coach === catalog.coaches[0]);
+    /"Certified in"/.test(storefrontSrc));
   const louie = catalog.coaches[2];
   t("Louie Agawa: role, intro and credentials exactly as supplied",
     louie.role === "Running Coach, Athlevo" &&
@@ -435,11 +431,12 @@ section("4d. Offer pages: what the four offers share");
   t("mobile Sign Up buttons are full width and quotes stack",
     /\.pdp-hero--offer \.btn-lg\s*\{\s*width:\s*100%/.test(mobileCss) &&
     /\.offer-quotes\s*\{\s*grid-template-columns:\s*1fr/.test(mobileCss));
-  t("a price with no period would draw no empty period label (no offer needs that today; the guard stays)",
-    (storefrontSrc.match(/if \(data\.price\.period\) /g) || []).length === 2);
+  t("prices are drawn by one helper on both the first screen and the pricing card, and follow the billing toggle",
+    (storefrontSrc.match(/appendChild\(priceLine\(data\)\)/g) || []).length === 2 && (storefrontSrc.match(/appendChild\(billingToggle\(data\)\)/g) || []).length === 2 &&
+    /p\.period \|\| ""/.test(storefrontSrc));
 
   const fb = offers[0].page.athleteFeedback;
-  t("all four offers show the same approved athlete feedback, labelled 'From Athlevo athletes.' and never attributed to a plan's customers",
+  t("all three offers show the same approved athlete feedback, labelled 'From Athlevo athletes.' and never attributed to a plan's customers",
     offers.every(o => o.page.athleteFeedback === fb) && fb.label === "From Athlevo athletes." &&
     !/plan (customer|member|client|athlete)/i.test(JSON.stringify(fb)));
   t("every quote, name, and context is verbatim from the approved landing content",
@@ -464,18 +461,20 @@ section("4d. Offer pages: what the four offers share");
     offers.every(o => o.slug === "athlevo-plan"
       ? /within 24 hours/.test(o.page.afterSignUp) && /finish/.test(o.page.afterSignUp) && /within 24 hours of finishing onboarding/.test(o.page.getStarted.steps[3])
       : !/24 hours/.test(jsonOf(o))));
-  t("nobody is promised weekly reviews or a fixed schedule",
-    offers.every(o => !/weekly|every week|daily|biweekly|fortnight/i.test(JSON.stringify(o.page) + o.name)));
+  t("weekly reviews are promised by Guided only, in the owner's words from js/offerCatalog.js; nobody is promised a daily or fixed schedule",
+    offers.every(o => !/every week|daily|biweekly|fortnight/i.test(JSON.stringify(o.page) + o.name)) &&
+    offers.filter(o => /weekly/i.test(JSON.stringify(o.page))).map(o => o.slug).join(",") === "athlevo-guided" &&
+    catalog.getProduct("athlevo-guided").page.overview.includes.includes("Weekly training reviews and adjustments"));
   t("no offer page talks about face-to-face sessions, medical care, or a named platform",
     offers.every(o => !/\b(face-to-face|in-person|gym|medical|physio\w*|trainingpeaks|strava|garmin|google|calendar|spreadsheet)\b/i.test(jsonOf(o))));
   t("coach-support terms stay in internal data, not on the pages",
     offers.every(o => o.coachSupport.status === "pending" && !/coachSupport/.test(jsonOf(o))));
-  t("the tiers build on each other: Guided is the plan plus a coach, Coaching includes everything in Guided, VIP everything in Coaching",
-    /Athlevo Plan with a coach/.test(catalog.getProduct("athlevo-guided").page.overview.intro) &&
-    catalog.getProduct("athlevo-coaching").page.overview.includes[0] === "Everything in Athlevo Guided." &&
-    catalog.getProduct("athlevo-vip-coaching").page.overview.includes[0] === "Everything in Athlevo Coaching.");
-  t("the old ₱1,998 Athlevo Plan is gone from the catalog: no ₱1,998 price and none of its monthly-review wording",
-    !/1,998|monthly review|Basic coach support/.test(JSON.stringify(catalog.products)));
+  t("each lower tier names the next one up as the step up",
+    /Athlevo Guided/.test(catalog.getProduct("athlevo-plan").page.overview.note) &&
+    /Athlevo Performance/.test(catalog.getProduct("athlevo-guided").page.overview.note));
+  t("the old ₱1,998 Athlevo Plan's wording is gone (₱1,998 is now Guided's own price)",
+    !/monthly review|Basic coach support/.test(JSON.stringify(catalog.products)) &&
+    catalog.products.filter(p => JSON.stringify(p.page).includes("₱1,998")).map(p => p.slug).join(",") === "athlevo-guided");
 
   const order = ['offerSection("overview"', 'offerSection("athlete-feedback"', 'offerSection("plan-pricing"',
     'offerSection("coach"', 'offerSection("how-to-get-started"'].map(k => storefrontSrc.indexOf(k));
@@ -486,248 +485,65 @@ section("4d. Offer pages: what the four offers share");
     (storefrontSrc.match(/\$\("input"/g) || []).length === 1 &&
     /setAttribute\("name", "discount-code"\)/.test(storefrontSrc) && /setAttribute\("autocomplete", "off"\)/.test(storefrontSrc) &&
     !/cc-|cvv|cvc|card-?number/i.test(storefrontSrc) &&
-    (storefrontSrc.match(/\$\("button"/g) || []).length === 4);
+    (storefrontSrc.match(/\$\("button"/g) || []).length === 5);
   t("other offers still use the shared bare product layout",
     /if \(product\.page\) \{\s*root\.appendChild\(renderOfferPage\(product\)\);\s*return;\s*\}/.test(storefrontSrc) &&
     /function appendFaqAndRelated/.test(storefrontSrc));
 }
 
-section("4e. Athlevo Plan page (₱999/month, a 4-week plan)");
+section("4e. Offer pages follow js/offerCatalog.js (owner-confirmed 2026-12-16)");
 {
-  const plan = catalog.getProduct("athlevo-plan");
-  const page = plan.page, su = page.signUp;
-  const pageJson = JSON.stringify({ ...page, athleteFeedback: undefined });
-  const pre = prerendered("athlevo-plan");
-
-  t("first screen: title, headline, description, supporting text",
-    plan.name === "Athlevo Plan" &&
-    page.seoTitle === "Athlevo Plan: A Training Plan Built by a Coach" &&
-    page.headline === "Get a running plan for your next race." &&
-    page.description === "A personalized 4-week plan for your next 5K, 10K, half marathon or marathon, built by an Athlevo coach around your schedule, fitness level, and goals." &&
-    page.cadence === "A new 4-week plan every month, built from how your last month went." &&
-    page.afterSignUp === "Sign up and pay, create your Athlevo account, and answer a few questions. Once you finish, your plan arrives in the app within 24 hours." &&
-    page.supporting === "Month-to-month. No lock-in.");
-  t("price is ₱999 a month, month-to-month, and the plan is described as a 4-week plan",
-    page.price.amount === "₱999" && page.price.period === "/month" && page.pricing.terms === "Month-to-month, no lock-in." &&
-    /4-week/.test(page.overview.intro) && /4-week/.test(page.overview.includes[0]) && /4-week/.test(page.pricing.includes[0]));
-  t("what is included is the plan and nothing more",
-    JSON.stringify(page.overview.includes) === JSON.stringify([
-      "A personalized 4-week training plan, built by an Athlevo coach.",
-      "For 5K, 10K, half marathon and marathon training.",
-      "Built around your schedule, your fitness level, and your goals.",
-      "A new plan every month, built from how your last month went."
-    ]) &&
-    JSON.stringify(page.pricing.includes) === JSON.stringify([
-      "Personalized 4-week training plan",
-      "Built by an Athlevo coach",
-      "Built around your schedule, fitness level, and goals",
-      "A new plan every month, built from how your last month went"
-    ]));
-  t("no coach contact, reviews, adjustments, nutrition, recovery or strength work is promised; Athlevo Guided is named as the step up",
-    !/answer your questions|review|adjust|nutrition|recovery|strength|hands-on|priority/i.test(JSON.stringify([
-      page.headline, page.description, page.supporting, page.overview.includes, page.pricing.includes, page.getStarted.steps])) &&
-    /see Athlevo Guided/.test(page.overview.note));
-  t("no coach is named or implied: no coach profile and no Meet the Coach section",
-    !("coach" in page) && !/\b(Dean|Castro|Louie|Christian|Francia|founder|head coach)\b/i.test(pageJson) &&
-    !/id="coach"|Meet the Coach/.test(pre.html));
-  t("sign-up wiring: its own endpoints and reference code, no call to schedule, no discount code box, and the same renewal line as the other offers",
-    typeof su.open === "boolean" && su.refCode === "TP" && su.call === false && su.takesCodes === false &&
-    su.checkoutEndpoint === "/api/plan-signup/checkout" && su.statusEndpoint === "/api/plan-signup/status" &&
-    su.renewal === "There is no automatic renewal. We will remind you when your next payment is due." &&
-    page.getStarted.notice === "Registration opening soon");
-  t("how to get started: payment, straight to Athlevo to create your account, onboarding in the app, receive the plan there; no questionnaire, no call",
-    JSON.stringify(page.getStarted.steps) === JSON.stringify([
-      "Sign up and complete payment.",
-      "You are taken straight to Athlevo to create your account.",
-      "Complete your onboarding in the Athlevo app.",
-      "Your 4-week training plan arrives in the app within 24 hours of finishing onboarding."
-    ]) && !/\bcall\b|questionnaire/i.test(page.getStarted.steps.join(" ")));
-  t("the prerendered Plan page shows the monthly line under the price and the what-happens-next line under Sign Up, and no other offer does",
-    /A new 4-week plan every month, built from how your last month went\./.test(pre.text) &&
-    /Sign up and pay, create your Athlevo account, and answer a few questions\. Once you finish, your plan arrives in the app within 24 hours\./.test(pre.text) &&
-    /class="offer-cadence"/.test(offerHtml("athlevo-plan")) && /class="offer-after"/.test(offerHtml("athlevo-plan")) &&
-    ["athlevo-guided", "athlevo-coaching", "athlevo-vip-coaching"].every(s => !/offer-cadence|offer-after/.test(offerHtml(s))));
-  t("the Plan's search description is the short one and stays within a snippet",
-    catalog.seo("athlevo-plan").description === "A personalized 4-week plan for your next 5K to marathon, built by an Athlevo coach around your schedule and goals. ₱999/month. Month-to-month, no lock-in." &&
-    catalog.seo("athlevo-plan").description.length <= 160);
-  t("the prerendered Plan page holds the price (₱999/month), inclusions, steps and quotes, with no coach block",
-    pre.holdsContent && /₱999/.test(pre.text) && /\/month/.test(pre.text) && /4-week/.test(pre.text) && !pre.text.includes("Meet the Coach"));
-  t("the prerendered Plan page has Sign Up buttons exactly when its switch is on, and never a code box, form field or card input",
-    pre.buttons === (su.open ? 2 : 0) && pre.codeBoxes === 0 && pre.inputs === 0 &&
-    !/Have a discount code\?/.test(pre.html) && !/<(form|textarea|select)\b/i.test(pre.html) && !/cc-|cvv|cvc|card-?number/i.test(pre.html) &&
-    (su.open || !/checkout|paymongo|payment=/i.test(pre.html.replace(/<script[\s\S]*?<\/script>/g, ""))));
+  const sandbox = {}; sandbox.globalThis = sandbox;
+  vm.runInNewContext(readFileSync("./js/offerCatalog.js", "utf8"), sandbox);
+  const source = sandbox.AthlevoOffers;
+  const bySlug = { "athlevo-plan": "plan", "athlevo-guided": "guided", "athlevo-coaching": "performance" };
+  const steps = {
+    "athlevo-plan": { refCode: "TP", call: false, codes: false, endpoint: "plan" },
+    "athlevo-guided": { refCode: "PL", call: true, codes: true, endpoint: "guided" },
+    "athlevo-coaching": { refCode: "CO", call: true, codes: true, endpoint: "coaching" }
+  };
+  for (const [slug, key] of Object.entries(bySlug)) {
+    const product = catalog.getProduct(slug), page = product.page, su = page.signUp, tier = source.byTier[key];
+    const pre = prerendered(slug), w = steps[slug];
+    t(`${slug}: name, description and inclusions are the catalog's, word for word`,
+      product.name === tier.name && page.description === tier.tagline && page.overview.intro === tier.tagline &&
+      JSON.stringify(page.overview.includes) === JSON.stringify(tier.includes) &&
+      JSON.stringify(page.pricing.includes) === JSON.stringify(tier.includes));
+    t(`${slug}: monthly and quarterly prices are the catalog's`,
+      page.price.amount === tier.prices.monthly.display && page.price.period === "/month" &&
+      page.prices.quarterly.amount === tier.prices.quarterly.display && page.prices.quarterly.period === "/quarter" &&
+      page.pricing.terms === "Monthly or quarterly, no lock-in." && page.supporting === "Pay monthly or quarterly. No lock-in.");
+    t(`${slug}: sign-up wiring keeps its endpoints and reference code`,
+      typeof su.open === "boolean" && su.refCode === w.refCode && su.call === w.call && (su.takesCodes !== false) === w.codes &&
+      su.checkoutEndpoint === `/api/${w.endpoint}-signup/checkout` && su.statusEndpoint === `/api/${w.endpoint}-signup/status` &&
+      su.renewal === "There is no automatic renewal. We will remind you when your next payment is due.");
+    t(`${slug}: the prerendered page holds both prices, the inclusions, steps and quotes, and a monthly/quarterly choice`,
+      pre.holdsContent && pre.text.includes(tier.prices.quarterly.display) && /\/quarter/.test(pre.text) &&
+      (pre.html.match(/class="billing-option[ "]/g) || []).length === 4 && /role="radiogroup"/.test(pre.html));
+    t(`${slug}: Sign Up buttons exactly when its switch is on; a code box only where codes are taken; never a card field`,
+      pre.buttons === (su.open ? 2 : 0) && pre.codeBoxes === (su.open && w.codes ? 2 : 0) && pre.inputs === pre.codeBoxes &&
+      !/<(form|textarea|select)\b/i.test(pre.html) && !/cc-|cvv|cvc|card-?number/i.test(pre.html));
+    t(`${slug}: no coach is named or implied`,
+      !("coach" in page) && !/id="coach"|Meet the Coach/.test(pre.html));
+  }
+  t("Athlevo Performance keeps the /athlevo-coaching address, so existing links and payment returns still work",
+    catalog.getProduct("athlevo-coaching").name === "Athlevo Performance" && catalog.resolveSlug("athlevo-performance") === "athlevo-coaching");
+  t("the Plan page keeps its after-sign-up line (plan in the app within 24 hours of onboarding)",
+    /within 24 hours/.test(catalog.getProduct("athlevo-plan").page.afterSignUp) && /class="offer-after"/.test(offerHtml("athlevo-plan")));
+  t("search descriptions stay within a snippet",
+    catalog.products.every(p => catalog.seo(p.slug).description.length <= 200));
 }
 
-section("4f. Athlevo Guided page (₱2,997/month)");
+section("4h. VIP Coaching is discontinued for new sales");
 {
-  const guided = catalog.getProduct("athlevo-guided");
-  const page = guided.page, su = page.signUp;
-  const pageJson = JSON.stringify({ ...page, athleteFeedback: undefined });
-  const pre = prerendered("athlevo-guided");
-
-  t("first screen: title, headline, description, supporting text",
-    guided.name === "Athlevo Guided" &&
-    page.seoTitle === "Athlevo Guided: Training Plan and a Coach to Ask" &&
-    page.headline === "Your plan, and a coach to answer your questions." &&
-    page.description === "A personalized running and strength training plan, built by an Athlevo coach, plus a coach to answer your questions." &&
-    page.supporting === "Month-to-month. No lock-in.");
-  t("price is ₱2,997/month, month-to-month with no lock-in",
-    page.price.amount + page.price.period === "₱2,997/month" && page.pricing.terms === "Month-to-month, no lock-in.");
-  t("what is included: the plan, running and strength training, and a coach to answer questions",
-    JSON.stringify(page.overview.includes) === JSON.stringify([
-      "A personalized training plan, built by an Athlevo coach.",
-      "Running and strength training.",
-      "Built around your schedule, your fitness level, and your goals.",
-      "A coach to answer your questions."
-    ]) &&
-    JSON.stringify(page.pricing.includes) === JSON.stringify([
-      "Personalized training plan, built by an Athlevo coach",
-      "Running and strength training",
-      "A coach to answer your questions"
-    ]));
-  t("Guided promises answers to questions, not reviews: adjustments, nutrition, recovery protocols and a hands-on coach are named as Athlevo Coaching",
-    !/review|adjust|nutrition|recovery|hands-on|priority/i.test(JSON.stringify([
-      page.headline, page.description, page.supporting, page.overview.includes, page.pricing.includes, page.getStarted.steps])) &&
-    /Frequent training adjustments, nutrition, recovery protocols, and a hands-on coach are part of Athlevo Coaching/.test(page.overview.note));
-  t("no coach is named or implied: no coach profile and no Meet the Coach section",
-    !("coach" in page) && !/\b(Dean|Castro|Louie|Christian|Francia|founder|head coach)\b/i.test(pageJson) &&
-    !/id="coach"|Meet the Coach/.test(pre.html));
-  t("sign-up wiring: its own endpoints and reference code, a call to schedule, the code box, and the monthly renewal line",
-    typeof su.open === "boolean" && su.refCode === "PL" && su.call === true && su.takesCodes !== false &&
-    su.checkoutEndpoint === "/api/guided-signup/checkout" && su.statusEndpoint === "/api/guided-signup/status" &&
-    su.renewal === "There is no automatic renewal. We will remind you when your next payment is due." &&
-    page.getStarted.notice === "Registration opening soon");
-  t("how to get started: payment, questionnaire, call, plan and coach contact, follow the plan and ask the coach",
-    JSON.stringify(page.getStarted.steps) === JSON.stringify([
-      "Sign up and complete payment.",
-      "Complete the Athlevo questionnaire about your fitness, goals, schedule, and equipment.",
-      "Schedule a call with the Athlevo team.",
-      "Receive your personalized plan and coach contact instructions.",
-      "Follow your plan and ask your coach when you have questions."
-    ]));
-  t("the prerendered Guided page holds the price, inclusions, steps and quotes, and no coach block",
-    pre.holdsContent && /\/month/.test(pre.text) && !pre.text.includes("Meet the Coach"));
-  t("the prerendered Guided page has Sign Up buttons and the discount code box exactly when its switch is on, and no card field",
-    pre.buttons === (su.open ? 2 : 0) && pre.codeBoxes === (su.open ? 2 : 0) && pre.inputs === pre.codeBoxes &&
-    pre.html.includes("Have a discount code?") === su.open &&
-    !/<(form|textarea|select)\b/i.test(pre.html) && !/cc-|cvv|cvc|card-?number/i.test(pre.html) &&
-    (su.open || !/checkout|paymongo|payment=/i.test(pre.html.replace(/<script[\s\S]*?<\/script>/g, ""))));
-}
-
-section("4g. Athlevo Coaching page (₱4,998/month)");
-{
-  const coaching = catalog.getProduct("athlevo-coaching");
-  const page = coaching.page, su = page.signUp;
-  const pageJson = JSON.stringify({ ...page, athleteFeedback: undefined });
-  const pre = prerendered("athlevo-coaching");
-
-  t("first screen: title, headline, description, supporting text",
-    coaching.name === "Athlevo Coaching" &&
-    page.seoTitle === "Athlevo Coaching: Online Running and Strength Coaching" &&
-    page.headline === "A hands-on coach for your training, nutrition, and recovery." &&
-    page.description === "Everything in Athlevo Guided, plus frequent training adjustments, nutrition, recovery protocols, and a hands-on coach." &&
-    page.supporting === "Month-to-month. No lock-in.");
-  t("price is ₱4,998/month, month-to-month with no lock-in",
-    page.price.amount + page.price.period === "₱4,998/month" && page.pricing.terms === "Month-to-month, no lock-in.");
-  t("what is included: everything in Guided, frequent adjustments, running, strength, nutrition, recovery protocols and a hands-on coach",
-    JSON.stringify(page.overview.includes) === JSON.stringify([
-      "Everything in Athlevo Guided.",
-      "Frequent training adjustments, based on how your training is going.",
-      "Running and strength training.",
-      "Nutrition.",
-      "Recovery protocols.",
-      "A hands-on coach."
-    ]) &&
-    JSON.stringify(page.pricing.includes) === JSON.stringify([
-      "Everything in Athlevo Guided",
-      "Frequent training adjustments",
-      "Running, strength, nutrition, and recovery protocols",
-      "A hands-on coach"
-    ]));
-  t("adjustments are described as frequent and based on training, never as weekly",
-    /Frequent training adjustments/.test(page.overview.includes[1]) && /how your training is going/.test(page.overview.includes[1]) &&
-    !/weekly|every week/i.test(JSON.stringify(page)));
-  t("no coach is named or implied: no coach profile and no Meet the Coach section; Dean and priority responses belong to VIP",
-    !("coach" in page) && !/\b(Dean|Castro|Louie|Christian|Francia|founder|head coach)\b/i.test(pageJson) &&
-    !/priority/i.test(pageJson) && !/id="coach"|Meet the Coach/.test(pre.html));
-  t("sign-up wiring: its own endpoints and reference code, a call to schedule, the code box, and the monthly renewal line",
-    typeof su.open === "boolean" && su.refCode === "CO" && su.call === true && su.takesCodes !== false &&
-    su.checkoutEndpoint === "/api/coaching-signup/checkout" && su.statusEndpoint === "/api/coaching-signup/status" &&
-    su.renewal === "There is no automatic renewal. We will remind you when your next payment is due." &&
-    page.getStarted.notice === "Registration opening soon");
-  t("how to get started: payment, questionnaire, onboarding call, plan, frequent adjustments from the coach",
-    JSON.stringify(page.getStarted.steps) === JSON.stringify([
-      "Sign up and complete payment.",
-      "Complete the Athlevo questionnaire about your fitness, goals, schedule, and equipment.",
-      "Schedule your onboarding call.",
-      "Receive your personalized training plan.",
-      "Train with frequent adjustments from your hands-on coach."
-    ]));
-  t("the prerendered Coaching page holds the price, inclusions, steps and quotes, and no coach block",
-    pre.holdsContent && /\/month/.test(pre.text) && !pre.text.includes("Meet the Coach"));
-  t("the prerendered Coaching page has Sign Up buttons and the discount code box exactly when its switch is on, and no card field",
-    pre.buttons === (su.open ? 2 : 0) && pre.codeBoxes === (su.open ? 2 : 0) && pre.inputs === pre.codeBoxes &&
-    pre.html.includes("Have a discount code?") === su.open &&
-    !/<(form|textarea|select)\b/i.test(pre.html) && !/cc-|cvv|cvc|card-?number/i.test(pre.html) &&
-    (su.open || !/checkout|paymongo|payment=/i.test(pre.html.replace(/<script[\s\S]*?<\/script>/g, ""))));
-}
-
-section("4h. Athlevo VIP Coaching page (₱7,998/month)");
-{
-  const vip = catalog.getProduct("athlevo-vip-coaching");
-  const page = vip.page, su = page.signUp;
-  const pre = prerendered("athlevo-vip-coaching");
-
-  t("first screen: title, headline, description, supporting text",
-    vip.name === "Athlevo VIP Coaching" &&
-    page.seoTitle === "Athlevo VIP Coaching: Online Coaching with Dean Castro" &&
-    page.headline === "Coached directly by Dean, with priority responses." &&
-    page.description === "Everything in Athlevo Coaching, with Head Coach Dean Castro as your coach and priority responses." &&
-    page.supporting === "Month-to-month. No lock-in.");
-  t("price is ₱7,998/month, month-to-month with no lock-in",
-    page.price.amount + page.price.period === "₱7,998/month" && page.pricing.terms === "Month-to-month, no lock-in.");
-  t("what is included: everything in Coaching, Dean as your coach, priority responses",
-    JSON.stringify(page.overview.includes) === JSON.stringify([
-      "Everything in Athlevo Coaching.",
-      "Dean Castro, Head Coach of Athlevo, as your coach.",
-      "Priority responses."
-    ]) &&
-    JSON.stringify(page.pricing.includes) === JSON.stringify([
-      "Everything in Athlevo Coaching",
-      "Dean Castro as your coach",
-      "Priority responses"
-    ]));
-  t("coach: Dean's catalog record, with an existing optimized photo",
-    page.coach === catalog.coaches[0] &&
-    page.coach.name === "Dean Vincent Castro" &&
-    page.coach.role === "Founder & Head Coach, Athlevo" &&
-    page.coach.photo.src === "/assets/store/founder-920.webp" &&
-    page.coach.photo.original === "/assets/landing/dean-castro-coach.jpg" &&
-    existsSync("." + page.coach.photo.original) &&
-    page.coach.photo.webp.length === 2 && page.coach.photo.avif.length === 2);
-  t("coach intro invents no credentials and does not promise Dean coaches every customer",
-    /structured running and strength training/.test(page.coach.intro) &&
-    !/\b(certif\w*|usatf|licen[sc]\w*|degree|champion\w*|records?|awards?|years|olympi\w*|podium|winner|won)\b/i.test(page.coach.intro) &&
-    !/personally|every (plan )?(customer|athlete|client|member)|each (customer|athlete|client)/i.test(page.coach.intro));
-  t("sign-up wiring: its own endpoints and reference code, a call to schedule, no code box, and the monthly renewal line",
-    typeof su.open === "boolean" && su.refCode === "EL" && su.call === true && su.takesCodes === false &&
-    su.checkoutEndpoint === "/api/vip-signup/checkout" && su.statusEndpoint === "/api/vip-signup/status" &&
-    su.renewal === "There is no automatic renewal. We will remind you when your next payment is due." &&
-    page.getStarted.notice === "Registration opening soon");
-  t("how to get started: payment, questionnaire, onboarding call, plan, train with Dean with priority responses",
-    JSON.stringify(page.getStarted.steps) === JSON.stringify([
-      "Sign up and complete payment.",
-      "Complete the Athlevo questionnaire about your fitness, goals, schedule, and equipment.",
-      "Schedule your onboarding call.",
-      "Receive your personalized training plan.",
-      "Train with Dean as your coach, with priority responses."
-    ]));
-  t("the prerendered VIP page holds the price, inclusions, steps and quotes, and Dean's Meet the Coach block with his credentials",
-    pre.holdsContent && /\/month/.test(pre.text) && pre.text.includes("Meet the Coach") && pre.text.includes("Dean Vincent Castro") &&
-    catalog.coaches[0].certifications.every(x => pre.html.includes("<li>" + x + "</li>")));
-  t("the prerendered VIP page has Sign Up buttons exactly when its switch is on, never a code box, and no other offer's price",
-    pre.buttons === (su.open ? 2 : 0) && pre.codeBoxes === 0 && pre.inputs === 0 && !/Have a discount code\?/.test(pre.html) &&
-    !/₱999|₱2,997|₱4,998/.test(pre.text) && !/<(form|textarea|select)\b/i.test(pre.html) && !/cc-|cvv|cvc|card-?number/i.test(pre.html));
+  t("there is no VIP product or page, and its old addresses resolve to Athlevo Performance",
+    catalog.getProduct("athlevo-vip-coaching") === null && catalog.resolveSlug("athlevo-vip-coaching") === "athlevo-coaching" &&
+    !existsSync("./store-pages/athlevo-vip-coaching.html"));
+  const v = JSON.parse(readFileSync("vercel.json", "utf8"));
+  t("vercel.json sends /athlevo-vip-coaching to Athlevo Performance on the programs host",
+    v.redirects.some(r => r.source === "/athlevo-vip-coaching" && r.destination === "/athlevo-coaching" &&
+      (r.has || []).some(h => h.value === "programs.athlevo.org")));
+  t("no page links to VIP Coaching", catalog.products.every(p => !(p.related || []).includes("athlevo-vip-coaching")));
 }
 
 section("5. Client routing");
@@ -889,7 +705,7 @@ section("8. Crawler-readable pages");
   const visible = (html) => unescapeHtml(html.replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " "));
 
   t("each route has its own metadata in the catalog, and unknown routes have none",
-    pages.length === 5 && pages.every(p => p.meta && p.meta.url === "https://programs.athlevo.org" + (p.slug ? "/" + p.slug : "/programs")) &&
+    pages.length === 4 && pages.every(p => p.meta && p.meta.url === "https://programs.athlevo.org" + (p.slug ? "/" + p.slug : "/programs")) &&
     catalog.seo("not-a-program") === null);
   t("no prerendered page links to, or names as canonical, an old /store address",
     pages.every(p => !/(href|content)="(https:\/\/athlevo\.org)?\/store(["#/])/.test(p.html)));
@@ -925,9 +741,7 @@ section("8. Crawler-readable pages");
     catalog.coaches.every(c => home.includes(c.role)) &&
     home.includes("Strength & Conditioning Coach, Assistant Running Coach, Athlevo") &&
     home.includes("Running Coach, Athlevo"));
-  t("the VIP page's Meet the Coach block shows Dean's credentials; the Plan, Guided and Coaching pages name no coach",
-    catalog.coaches[0].certifications.every(x => bySlug("athlevo-vip-coaching").html.includes("<li>" + x + "</li>")) &&
-    /<p class="coach-card-creds-label">Credentials<\/p>/.test(bySlug("athlevo-vip-coaching").html) &&
+  t("no offer page has a coach block (VIP Coaching, the one that named Dean, is discontinued)",
     ["athlevo-plan", "athlevo-guided", "athlevo-coaching"].every(slug => !/id="coach"|USATF|STRYD/.test(bySlug(slug).html)));
 
   t("every offer's text is in the HTML: price, what is included, athlete quotes and how to get started (opening-soon notice only while closed)",
@@ -939,8 +753,7 @@ section("8. Crawler-readable pages");
         d.athleteFeedback.items.every(i => v.includes(i.quote) && v.includes(i.name)) &&
         !v.includes("Purchasing not available");
     }));
-  t("the VIP page names Dean as the coach and the other three name no one",
-    visible(bySlug("athlevo-vip-coaching").html).includes(catalog.getProduct("athlevo-vip-coaching").page.coach.name) &&
+  t("no offer page names Dean as the coach",
     ["athlevo-plan", "athlevo-guided", "athlevo-coaching"].every(slug => !visible(bySlug(slug).html).includes("Dean Vincent Castro")));
   t("the dropped and renamed pages are gone: no Hybrid Programming or Elite Coaching page or rewrite",
     !existsSync("./store-pages/hybrid-programming.html") && !existsSync("./store-pages/elite-coaching.html") &&
@@ -971,7 +784,7 @@ section("8. Crawler-readable pages");
   const legacy = Object.entries(catalog.legacySlugs);
   const storeEra = ["first-5k", "faster-5k", "marathon", "half-marathon"]; // the addresses that were ever under /store
   t("pre-rename /store offer URLs redirect permanently, in one hop, to the new /programs page; Hybrid Programming's old address goes to the hub; First 10K has none",
-    legacy.length === 4 && legacy.every(([, to]) => catalog.getProduct(to)) &&
+    legacy.length === 6 && legacy.every(([, to]) => catalog.getProduct(to)) &&
     ["first-5k", "faster-5k", "marathon"].every(from => vercel.redirects.some(r => r.source === "/store/" + from &&
       r.destination === "/programs/" + catalog.legacySlugs[from] && r.permanent === true)) &&
     vercel.redirects.some(r => r.source === "/store/half-marathon" && r.destination === "/programs" && r.permanent === true) &&
@@ -979,9 +792,9 @@ section("8. Crawler-readable pages");
   const retired = (source) => vercel.redirects.find(r => r.source === source);
   const hostCatchAll = vercel.redirects.findIndex(r => r.destination === "https://athlevo.org/:path");
   const apexSlug = vercel.redirects.findIndex(r => r.source === "/programs/:slug" && (r.has || []).length === 1);
-  t("the retired addresses redirect on every host, ahead of every rule that could catch them: Elite Coaching goes permanently to Athlevo VIP Coaching, Hybrid Programming goes to the hub",
-    [["/elite-coaching", "https://programs.athlevo.org/athlevo-vip-coaching", true],
-     ["/programs/elite-coaching", "https://programs.athlevo.org/athlevo-vip-coaching", true],
+  t("the retired addresses redirect on every host, ahead of every rule that could catch them: Elite Coaching goes permanently to Athlevo Performance (VIP is discontinued), Hybrid Programming goes to the hub",
+    [["/elite-coaching", "https://programs.athlevo.org/athlevo-coaching", true],
+     ["/programs/elite-coaching", "https://programs.athlevo.org/athlevo-coaching", true],
      ["/hybrid-programming", "https://programs.athlevo.org/programs", false],
      ["/programs/hybrid-programming", "https://programs.athlevo.org/programs", false]]
       .every(([source, destination, permanent]) => {
@@ -1005,7 +818,7 @@ section("8. Crawler-readable pages");
         !(r.has && r.has.length === 1 && r.has[0].type === "host" && r.has[0].value === "programs.athlevo.org")) &&
       !existsSync("./" + slug) && !existsSync("./" + slug + ".html")));
   t("the local preview server mirrors the short links and keeps the query string (a ?code= link survives)",
-    /const SHORT_LINKS = new Set\(\["athlevo-plan", "athlevo-guided", "athlevo-coaching", "athlevo-vip-coaching"\]\)/.test(readFileSync("./scripts/serve-web.mjs", "utf8")) &&
+    /const SHORT_LINKS = new Set\(\["athlevo-plan", "athlevo-guided", "athlevo-coaching"\]\)/.test(readFileSync("./scripts/serve-web.mjs", "utf8")) &&
     /res\.writeHead\(307, \{ location: shortLink \+ url\.search \}\)/.test(readFileSync("./scripts/serve-web.mjs", "utf8")));
   t("the old /store and /store/:slug paths redirect permanently to /programs, after the specific legacy-slug rules",
     vercel.redirects.some(r => r.source === "/store" && r.destination === "/programs" && r.permanent === true) &&
@@ -1039,7 +852,7 @@ section("8. Crawler-readable pages");
     /pathname === "\/programs"/.test(serveSrc) && /function redirectFor/.test(serveSrc) && /res\.writeHead\(308/.test(serveSrc));
 }
 
-section("10. Sign-up on the four offers (client)");
+section("10. Sign-up on the three offers (client)");
 {
   const offers = catalog.products;
   const signUps = offers.map(o => o.page.signUp);
@@ -1049,15 +862,14 @@ section("10. Sign-up on the four offers (client)");
   const SERVER = {
     "athlevo-plan": { product: srv.ATHLEVO_PLAN_PRODUCT, path: srv.PLAN_PAGE_PATH, ref: srv.newPlanReference, steps: srv.planNextSteps, key: "plan" },
     "athlevo-guided": { product: srv.ATHLEVO_GUIDED_PRODUCT, path: srv.GUIDED_PAGE_PATH, ref: srv.newGuidedReference, steps: srv.guidedNextSteps, key: "guided" },
-    "athlevo-coaching": { product: srv.ATHLEVO_COACHING_PRODUCT, path: srv.COACHING_PAGE_PATH, ref: srv.newCoachingReference, steps: srv.coachingNextSteps, key: "coaching" },
-    "athlevo-vip-coaching": { product: srv.ATHLEVO_VIP_PRODUCT, path: srv.VIP_PAGE_PATH, ref: srv.newVipReference, steps: srv.vipNextSteps, key: "vip" }
+    "athlevo-coaching": { product: srv.ATHLEVO_COACHING_PRODUCT, path: srv.COACHING_PAGE_PATH, ref: srv.newCoachingReference, steps: srv.coachingNextSteps, key: "coaching" }
   };
   const monthly = offers.filter(o => o.slug !== "athlevo-plan").map(o => o.page.signUp);
 
   t("each offer has a boolean sign-up switch, and the store-wide purchasing flag stays false (offers open one by one)",
     signUps.every(su => typeof su.open === "boolean") && catalog.purchasingAvailable === false);
-  t("all four offers have a sign-up object, in the order they are sold",
-    offers.filter(p => p.page && p.page.signUp).map(p => p.slug).join(",") === "athlevo-plan,athlevo-guided,athlevo-coaching,athlevo-vip-coaching");
+  t("all three offers have a sign-up object, in the order they are sold",
+    offers.filter(p => p.page && p.page.signUp).map(p => p.slug).join(",") === "athlevo-plan,athlevo-guided,athlevo-coaching");
   const anyOpen = signUps.some(su => su.open);
   t("the store notice and FAQ agree with the switches (the banner is written by the build)",
     anyOpen === !/Purchasing is not yet available/.test(storeHtml) &&
@@ -1071,7 +883,7 @@ section("10. Sign-up on the four offers (client)");
       return rewriteTo(su.checkoutEndpoint) === "/api/providers?action=" + key + "_signup_checkout" &&
         rewriteTo(su.statusEndpoint) === "/api/providers?action=" + key + "_signup_status";
     }) &&
-    new Set(signUps.map(su => su.checkoutEndpoint)).size === 4 && new Set(signUps.map(su => su.statusEndpoint)).size === 4);
+    new Set(signUps.map(su => su.checkoutEndpoint)).size === 3 && new Set(signUps.map(su => su.statusEndpoint)).size === 3);
   t("payment copy names exactly the methods the server offers, and never GCash",
     (() => {
       const label = { qrph: "QRPh", grab_pay: "GrabPay", maya: "Maya" };
@@ -1079,9 +891,9 @@ section("10. Sign-up on the four offers (client)");
         DEFAULT_PAYMONGO_PAYMENT_METHODS.every(m => label[m] && su.payment.includes(label[m])) &&
         DEFAULT_PAYMONGO_PAYMENT_METHODS.length === 3 && !/gcash/i.test(su.payment));
     })());
-  t("all four offers say there is no automatic renewal and promise a reminder",
+  t("all three offers say there is no automatic renewal and promise a reminder",
     signUps.every(su => /no automatic renewal/.test(su.renewal) && /remind you/.test(su.renewal)));
-  t("the no-refund line is the agreement's Section 6 wording, shown before payment, on all four",
+  t("the no-refund line is the agreement's Section 6 wording, shown before payment, on all three",
     signUps.every(su => su.terms === "All payments to Athlevo are final and non-refundable, to the fullest extent allowed under Philippine law.") &&
     /\[data\.signUp\.payment, data\.signUp\.renewal, data\.signUp\.terms\]/.test(storefrontSrc));
   t("the browser and the server agree on the reference format and the return pages",
@@ -1095,13 +907,14 @@ section("10. Sign-up on the four offers (client)");
         o.page.price.amount === "₱" + (s.product.priceCents / 100).toLocaleString("en-US") &&
         s.ref().split("-")[1] === su.refCode &&
         s.steps(env).call === su.call;
-    }) && new Set(signUps.map(su => su.refCode)).size === 4);
-  t("every offer is monthly: each page shows /month and the server product covers 30 days",
-    offers.every(o => o.page.price.period === "/month" && SERVER[o.slug].product.entitlementDays === 30 && !("oneTime" in SERVER[o.slug].product)));
+    }) && new Set(signUps.map(su => su.refCode)).size === 3);
+  t("every offer is sold monthly (30 days) or quarterly (90 days), and each page shows /month first",
+    offers.every(o => o.page.price.period === "/month" && SERVER[o.slug].product.entitlementDays === 30 && !("oneTime" in SERVER[o.slug].product) &&
+      o.page.prices.quarterly.period === "/quarter"));
   t("the browser skips the call step and the code box only where the catalog says so",
     /cfg\.call === false/.test(storefrontSrc) && /cfg\.takesCodes !== false/.test(storefrontSrc) &&
     offers.filter(o => o.page.signUp.call === false).map(o => o.slug).join(",") === "athlevo-plan" &&
-    offers.filter(o => o.page.signUp.takesCodes === false).map(o => o.slug).join(",") === "athlevo-plan,athlevo-vip-coaching");
+    offers.filter(o => o.page.signUp.takesCodes === false).map(o => o.slug).join(",") === "athlevo-plan");
   // A returning buyer's link is for one offer, but the reference in it says which offer was paid for.
   const confirmationProduct = vm.runInNewContext(
     "(function (catalog) { " + storefrontSrc.match(/function confirmationProduct\(route\) \{[\s\S]*?\n  \}\n/)[0] + " return confirmationProduct; })", {})(catalog);
@@ -1112,9 +925,8 @@ section("10. Sign-up on the four offers (client)");
     opens("athlevo-plan", "PL") === "athlevo-guided" &&          // a link saved when Guided was the Plan
     opens("athlevo-guided", "PL") === "athlevo-guided" &&
     opens("athlevo-coaching", "CO") === "athlevo-coaching" &&
-    opens("athlevo-vip-coaching", "EL") === "athlevo-vip-coaching" &&
-    opens("elite-coaching", "EL") === "athlevo-vip-coaching" &&  // a link saved when VIP was Elite
-    opens("athlevo-coaching", "el") === "athlevo-vip-coaching" &&
+    // VIP Coaching is discontinued (its sign-up was already closed since 2026-10-31): no page to open.
+    opens("athlevo-vip-coaching", "EL") === "athlevo-coaching" &&
     opens("athlevo-guided", "") === "athlevo-guided" &&
     opens("not-an-offer", "PL") === null);
 
@@ -1124,8 +936,8 @@ section("10. Sign-up on the four offers (client)");
     !/signing up for Athlevo Plan/.test(storefrontSrc));
   t("the only network calls are to the configured endpoints, with no payment data handled",
     (storefrontSrc.match(/\bfetch\(/g) || []).length === 1 &&
-    /postJson\(cfg\.checkoutEndpoint, chosen\.code \? \{ code: chosen\.code \} : \{\}\)/.test(storefrontSrc) &&
-    /postJson\(cfg\.checkoutEndpoint, \{ code: code, check: true \}\)/.test(storefrontSrc) &&
+    /postJson\(cfg\.checkoutEndpoint, chosen\.code \? \{ code: chosen\.code, period: billing\.period \} : \{ period: billing\.period \}\)/.test(storefrontSrc) &&
+    /postJson\(cfg\.checkoutEndpoint, \{ code: code, check: true, period: billing\.period \}\)/.test(storefrontSrc) &&
     /postJson\(cfg\.statusEndpoint/.test(storefrontSrc) && !/["']\/api\//.test(storefrontSrc));
   t("the browser sends nothing but the code text (and the check flag): never an amount, percentage or price",
     !/postJson\([^)]*(amount|percent|price|discount)[^)]*\)/i.test(storefrontSrc));
@@ -1168,97 +980,61 @@ section("10. Sign-up on the four offers (client)");
     writeFileSync(join(tmp, "store.html"), storeHtml);
     writeFileSync(join(tmp, "js/storefront.js"), storefrontSrc);
     // The catalog has exactly one switch per offer; the fixtures set them explicitly so these
-    // tests hold whichever way the shipped catalog has them. [plan, guided, coaching, vip]
+    // tests hold whichever way the shipped catalog has them. [plan, guided, performance]
     const SWITCH = /\bopen: (?:true|false),/g;
-    t("the catalog has exactly one switch per offer", (catalogSrc.match(SWITCH) || []).length === 4);
+    t("the catalog has exactly one switch per offer", (catalogSrc.match(SWITCH) || []).length === 3);
     const build = (flags) => {
       let i = 0;
       writeFileSync(join(tmp, "js/storeCatalog.js"), catalogSrc.replace(SWITCH, () => "open: " + flags[i++] + ","));
       return Object.fromEntries(buildStorePages(tmp).map(f => [f.path, f.content]));
     };
-    const PLAN = "athlevo-plan", GUIDED = "athlevo-guided", COACHING = "athlevo-coaching", VIP = "athlevo-vip-coaching";
+    const PLAN = "athlevo-plan", GUIDED = "athlevo-guided", PERF = "athlevo-coaching";
     const SU = Object.fromEntries(catalog.products.map(o => [o.slug, o.page.signUp]));
     const pageOf = (files, slug) => files["store-pages/" + slug + ".html"];
     const bannersOf = (files) => Object.values(files).filter(c => c.startsWith("<!DOCTYPE")).map(c => (c.match(/<div class="notice">([^<]*)<\/div>/) || [])[1]);
-    const everyBanner = (files, text) => bannersOf(files).length === 5 && bannersOf(files).every(b => b === text);
+    const everyBanner = (files, text) => bannersOf(files).length === 4 && bannersOf(files).every(b => b === text);
     const buttonsIn = (html) => (html.match(SIGN_UP_BUTTON) || []).length;
     const codeBoxesIn = (html) => (html.match(/name="discount-code"/g) || []).length;
-    // Closed: the registration notice and an in-page link, no buttons, no code box, no payment note.
     const shut = (html) => buttonsIn(html) === 0 && codeBoxesIn(html) === 0 && /Registration opening soon/.test(html) &&
       /href="#how-to-get-started"/.test(html) && !/signup-note/.test(html);
-    // Open: two Sign Up buttons and live regions, no in-page link or notice, and the payment, renewal and no-refund lines once.
     const live = (html, slug) => buttonsIn(html) === 2 && !/href="#how-to-get-started"/.test(html) && !/Registration opening soon/.test(html) &&
       (html.match(/class="signup-status" role="status" aria-live="polite"/g) || []).length === 2 &&
       (html.match(/class="signup-note"/g) || []).length === 1 &&
       html.includes(SU[slug].payment) && html.includes(SU[slug].renewal) && html.includes(SU[slug].terms);
 
-    // Nothing open: nothing can be bought, and Sign Up is only an in-page link.
-    const none = build([false, false, false, false]);
+    const none = build([false, false, false]);
     t("closed (none): every page's banner says purchasing is not yet available", everyBanner(none, "Purchasing is not yet available"));
-    t("closed (none): all four offers show the registration notice and an in-page Sign Up link, with no buttons and no code box",
+    t("closed (none): all three offers show the registration notice and an in-page Sign Up link, with no buttons and no code box",
       catalog.products.every(o => shut(pageOf(none, o.slug))));
     t("closed (none): the FAQ still says purchasing is not open", /Not yet\. Purchasing is not open/.test(pageOf(none, PLAN)));
 
-    // Athlevo Plan alone.
-    const planFlags = [true, false, false, false];
-    t("the Plan-only fixture opens exactly one switch", planFlags.filter(Boolean).length === 1);
-    const planOnly = build(planFlags);
+    const planOnly = build([true, false, false]);
     const planPage = pageOf(planOnly, PLAN);
     t("open (Plan only): every page's banner announces the Plan",
       everyBanner(planOnly, "Athlevo Plan is open for sign-up") && !planOnly["store.html"].includes("Purchasing is not yet available"));
-    t("open (Plan only): the Plan page has Sign Up in the hero and the pricing card, the payment, renewal and no-refund lines once, and no code box",
+    t("open (Plan only): the Plan page has Sign Up in the hero and the pricing card, the payment lines once, and no code box",
       live(planPage, PLAN) && codeBoxesIn(planPage) === 0 && !/Have a discount code\?/.test(planPage));
-    t("open (Plan only): the Plan page shows ₱999/month and names no coach",
-      textOf(mainOf(planPage)).includes("₱999") && /\/month/.test(textOf(mainOf(planPage))) &&
-      !/id="coach"|Meet the Coach/.test(planPage));
-    t("open (Plan only): the FAQ names the Plan and says the other programs are not available yet",
-      /Athlevo Plan is open for sign-up\. The other programs are not available to buy yet\./.test(planPage) && !/Not yet\. Purchasing is not open/.test(planPage));
-    t("open (Plan only): Guided, Coaching and VIP stay closed", [GUIDED, COACHING, VIP].every(s => shut(pageOf(planOnly, s))));
+    t("open (Plan only): Guided and Performance stay closed", [GUIDED, PERF].every(s => shut(pageOf(planOnly, s))));
 
-    // Guided and Coaching: both take the discount code.
-    const gcFlags = [false, true, true, false];
-    const gc = build(gcFlags);
-    t("open (Guided and Coaching): every page's banner names both",
-      everyBanner(gc, "Athlevo Guided and Athlevo Coaching are open for sign-up"));
-    t("open (Guided and Coaching): each page has Sign Up in the hero and the pricing card, the payment, renewal and no-refund lines once, and a code box per button",
-      [GUIDED, COACHING].every(s => live(pageOf(gc, s), s) && codeBoxesIn(pageOf(gc, s)) === 2 &&
-        pageOf(gc, s).includes("Have a discount code?") && !/id="coach"|Meet the Coach/.test(pageOf(gc, s))));
-    t("open (Guided and Coaching): the FAQ names both, and Plan and VIP stay closed",
-      /Athlevo Guided and Athlevo Coaching are open for sign-up\. The other programs are not available to buy yet\./.test(pageOf(gc, COACHING)) &&
-      [PLAN, VIP].every(s => shut(pageOf(gc, s))));
+    const gc = build([false, true, true]);
+    t("open (Guided and Performance): every page's banner names both",
+      everyBanner(gc, "Athlevo Guided and Athlevo Performance are open for sign-up"));
+    t("open (Guided and Performance): each has Sign Up twice and a code box per button; the Plan stays closed",
+      [GUIDED, PERF].every(s => live(pageOf(gc, s), s) && codeBoxesIn(pageOf(gc, s)) === 2) && shut(pageOf(gc, PLAN)) &&
+      /Athlevo Guided and Athlevo Performance are open for sign-up\. The other program is not available to buy yet\./.test(pageOf(gc, PERF)));
 
-    // Three open, VIP closed: the FAQ says "program" for the one left.
-    const three = build([true, true, true, false]);
-    t("open (all but VIP): banner and FAQ name the three and say the other program is not available",
-      everyBanner(three, "Athlevo Plan, Athlevo Guided and Athlevo Coaching are open for sign-up") &&
-      /Athlevo Plan, Athlevo Guided and Athlevo Coaching are open for sign-up\. The other program is not available to buy yet\./.test(pageOf(three, VIP)) &&
-      shut(pageOf(three, VIP)));
-
-    // Coaching alone.
-    const coOnly = build([false, false, true, false]);
-    t("open (Coaching only): banner and FAQ name only Coaching, and the other three pages stay closed",
-      coOnly["store.html"].includes('<div class="notice">Athlevo Coaching is open for sign-up</div>') &&
-      /Athlevo Coaching is open for sign-up\. The other programs are not available to buy yet\./.test(pageOf(coOnly, COACHING)) &&
-      live(pageOf(coOnly, COACHING), COACHING) && [PLAN, GUIDED, VIP].every(s => shut(pageOf(coOnly, s))));
-
-    // All four open, as shipped.
-    const all4 = build([true, true, true, true]);
-    t("open (all four): every page's banner says all programs are open, and the FAQ agrees with nothing left closed",
-      everyBanner(all4, "All programs are open for sign-up") &&
-      /All programs are open for sign-up\./.test(pageOf(all4, VIP)) && !/not available to buy yet/.test(pageOf(all4, VIP)) &&
-      !/Not yet\. Purchasing is not open/.test(pageOf(all4, VIP)));
-    t("open (all four): every offer has its Sign Up buttons and payment note, and none still shows the opening-soon notice",
-      catalog.products.every(o => live(pageOf(all4, o.slug), o.slug)));
-    t("open (all four): the code box is on Guided and Coaching (once per Sign Up button), and not on Plan or VIP",
-      [GUIDED, COACHING].every(s => codeBoxesIn(pageOf(all4, s)) === 2) &&
-      [PLAN, VIP].every(s => codeBoxesIn(pageOf(all4, s)) === 0 && !/Have a discount code\?/.test(pageOf(all4, s))));
-    const vipText = textOf(mainOf(pageOf(all4, VIP)));
-    t("open (all four): the VIP page shows ₱7,998 and no other price, and names Dean as the coach, with his credentials",
-      vipText.includes("₱7,998") && !/₱999|₱2,997|₱4,998/.test(vipText) &&
-      /Meet the Coach/.test(vipText) && vipText.includes("Dean Vincent Castro") &&
-      catalog.coaches[0].certifications.every(x => pageOf(all4, VIP).includes("<li>" + x + "</li>")));
-    t("open (all four): each page shows its price with /month",
-      [[PLAN, "₱999"], [GUIDED, "₱2,997"], [COACHING, "₱4,998"], [VIP, "₱7,998"]].every(([s, p]) => textOf(mainOf(pageOf(all4, s))).includes(p) && /\/month/.test(textOf(mainOf(pageOf(all4, s))))));
+    const all3 = build([true, true, true]);
+    t("open (all three): every page's banner says all programs are open, and the FAQ agrees",
+      everyBanner(all3, "All programs are open for sign-up") && !/not available to buy yet/.test(pageOf(all3, PERF)) &&
+      !/Not yet\. Purchasing is not open/.test(pageOf(all3, PERF)));
+    t("open (all three): every offer has its Sign Up buttons and payment note",
+      catalog.products.every(o => live(pageOf(all3, o.slug), o.slug)));
+    t("open (all three): each page shows its monthly and quarterly price, and no other offer's",
+      [[PLAN, "₱999", "₱2,500"], [GUIDED, "₱1,998", "₱5,000"], [PERF, "₱4,998", "₱12,000"]].every(([s, m, q]) => {
+        const text = textOf(mainOf(pageOf(all3, s)));
+        return text.includes(m + "/month") && text.includes(q + "/quarter") &&
+          ["₱999/", "₱1,998", "₱4,998", "₱2,500", "₱5,000", "₱12,000"].filter(x => x !== m + "/" && x !== m && x !== q).every(x => !text.includes(x));
+      }));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -1339,8 +1115,8 @@ section("11. programs.athlevo.org (the same pages, served from their own host)")
     // Retired addresses: Elite Coaching was renamed Athlevo VIP Coaching and Hybrid Programming was dropped.
     // They answer the same on every host, in one hop.
     ...[HOST, "athlevo.org", PREVIEW].flatMap(h => [
-      [h, "/elite-coaching", { status: 308, location: PROGRAMS + "/athlevo-vip-coaching" }],
-      [h, "/programs/elite-coaching", { status: 308, location: PROGRAMS + "/athlevo-vip-coaching" }],
+      [h, "/elite-coaching", { status: 308, location: PROGRAMS + "/athlevo-coaching" }],
+      [h, "/programs/elite-coaching", { status: 308, location: PROGRAMS + "/athlevo-coaching" }],
       [h, "/hybrid-programming", { status: 307, location: PROGRAMS + "/programs" }],
       [h, "/programs/hybrid-programming", { status: 307, location: PROGRAMS + "/programs" }]
     ]),
@@ -1380,7 +1156,7 @@ section("11. programs.athlevo.org (the same pages, served from their own host)")
     ["athlevo.org", "/store/first-5k", { status: 308, location: "/programs/athlevo-plan" }],
     ["athlevo.org", "/store/athlevo-plan", { status: 308, location: "/programs/athlevo-plan" }],
     ["athlevo.org", "/store/faster-5k", { status: 308, location: "/programs/athlevo-coaching" }],
-    ["athlevo.org", "/store/marathon", { status: 308, location: "/programs/athlevo-vip-coaching" }],
+    ["athlevo.org", "/store/marathon", { status: 308, location: "/programs/athlevo-coaching" }],
     ["athlevo.org", "/store/half-marathon", { status: 308, location: "/programs" }],
     ["athlevo.org", "/store/elite-coaching", { status: 308, location: "/programs/elite-coaching" }],
     [PREVIEW, "/", { status: 200, file: "/index.html" }],
@@ -1425,7 +1201,8 @@ section("11. programs.athlevo.org (the same pages, served from their own host)")
   t("vercel.json: " + table.length + " requests on programs.athlevo.org and athlevo.org behave as designed",
     bad.length === 0, bad.map(([h, p, w]) => h + p + " got " + JSON.stringify(viaVercel(h, p))).join(" | "));
 
-  const host = vercel.redirects.filter(r => (r.has || []).some(c => c.value === HOST));
+  // (The discontinued VIP page's forward to Athlevo Performance is checked in section 4h.)
+  const host = vercel.redirects.filter(r => (r.has || []).some(c => c.value === HOST) && !/^\/(programs\/)?athlevo-vip-coaching$/.test(r.source));
   const catchAll = host[host.length - 1];
   t("the host's redirects come before the legacy and short-link redirects, and the catch-all is last of them",
     host.length === 2 + SLUGS.length && host[0].source === "/" && catchAll.destination === "https://athlevo.org/:path" &&
@@ -1528,7 +1305,7 @@ section("11. programs.athlevo.org (the same pages, served from their own host)")
     /var APP_URL = "https:\/\/athlevo\.org";/.test(catalogSrc) &&
     catalog.siteUrl === "https://" + HOST && catalog.appUrl === APP);
   const onDisk = Object.fromEntries(buildStorePages(".").map(f => [f.path, readFileSync("./" + f.path, "utf8") === f.content]));
-  t("every generated page and sitemap on disk is exactly what the build writes", Object.values(onDisk).every(Boolean) && Object.keys(onDisk).length === 7,
+  t("every generated page and sitemap on disk is exactly what the build writes", Object.values(onDisk).every(Boolean) && Object.keys(onDisk).length === 6,
     Object.entries(onDisk).filter(([, ok]) => !ok).map(([p]) => p).join(", "));
   const builtPages = Object.fromEntries(["store.html", ...SLUGS.map(s => "store-pages/" + s + ".html")].map(f => [f, readFileSync("./" + f, "utf8")]));
   t("every offer page is canonical at https://programs.athlevo.org/<slug> and links to its siblings as /<slug>",
