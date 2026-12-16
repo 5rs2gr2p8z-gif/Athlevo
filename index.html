@@ -2744,6 +2744,19 @@ body.layout-tablet .am-coach-mode-mount,body.layout-desktop .am-coach-mode-mount
 .am-human-message.is-pending time{font-style:italic}
 .am-human-coach-composer .send.is-popped{animation:amSendPop 260ms var(--ease-emphasized)}
 @media(prefers-reduced-motion:reduce){.am-human-message.is-new,.am-human-coach-composer .send.is-popped{animation:none}}
+/* Coach messages: photos, read receipt, unread dot on the Coach tab */
+.am-msg-photos{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.am-msg-photos img{display:block;max-width:200px;max-height:220px;border-radius:12px;object-fit:cover}
+.am-msg-photo-missing{font-size:12px;opacity:.7}
+.am-human-receipt{margin:2px 4px 0;font-size:11px;color:var(--muted,#8e9197);text-align:right}
+.am-photo-chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 2px 6px}
+.am-photo-chip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:10px;overflow:hidden;background:var(--card,#f3f3f1);border:1px solid var(--line,#e6e6e2);font-size:10px}
+.am-photo-chip img{width:100%;height:100%;object-fit:cover}
+.am-photo-chip button{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:20px;padding:0;cursor:pointer}
+.am-photo-attach{flex:none;width:36px;height:36px;border:0;background:none;display:grid;place-items:center;color:var(--text,#141416);cursor:pointer;border-radius:50%}
+.am-photo-attach svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#tabbar .tab.has-unread{position:relative}
+#tabbar .tab.has-unread::after{content:"";position:absolute;top:6px;left:calc(50% + 8px);width:9px;height:9px;border-radius:50%;background:#c0272d;box-shadow:0 0 0 2px var(--bg,#fff)}
 .am-human-message.is-athlete{align-self:flex-end}
 .am-human-message.is-first{margin-top:9px}
 .am-human-message .am-bubble{
@@ -13598,7 +13611,7 @@ setTimeout(function () {
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>
-<script src="js/athleteMode.js?v=87"></script>
+<script src="js/athleteMode.js?v=88"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/strengthWorkout.js?v=1"></script>

@@ -268,7 +268,7 @@ section("Sending a message to the coach");
   const { validateCoachMessage } = await import("../lib/server/coachMessaging.js");
   const gateway = read("./api/providers/index.js");
   test("the server reads {message:{body}}; a bare string is not a message", validateCoachMessage({ body: "hi" }).ok !== false && validateCoachMessage("hi").ok === false);
-  test("the client sends the shape the server validates ({ message: { body } })", /JSON\.stringify\(\{ message: \{ body: message \} \}\)/.test(am));
+  test("the client sends the shape the server validates ({ message: { body } })", /var payload = \{ body: message \}/.test(am) && /JSON\.stringify\(\{ message: payload \}\)/.test(am));
   test("the athlete POST accepts either the object or a bare string", /typeof incoming === "string" \? \{ body: incoming \} : incoming/.test(gateway));
 }
 test("sending is optimistic: the bubble appears at once as pending, and is removed with the text restored if the send fails",

@@ -170,6 +170,7 @@
   var NAV = [
     { key: "overview", label: "Overview" },
     { key: "athletes", label: "Athletes" },
+    { key: "messages", label: "Messages", count: "messages" },
     { key: "actions", label: "Priority Actions", count: "actions" },
     { key: "reports", label: "Training Reports", count: "reports" },
     { key: "checkins", label: "Check-ins" },
@@ -201,7 +202,7 @@
 
   function setTitle(t, actions) {
     $("cs-title").textContent = t;
-    doc.title = t + " | Athlevo Coach Studio";
+    doc.title = (counts.messages ? "(" + counts.messages + ") " : "") + t + " | Athlevo Coach Studio";
     var box = clear($("cs-top-actions"));
     append(box, actions || null);
   }
@@ -232,7 +233,8 @@
     $("cs-scrim").hidden = true;
     var main = $("cs-main");
     loading(main);
-    var pages = { overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
+    if (state.messages && route.page !== "messages") { state.messages.destroy(); state.messages = null; }
+    var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
     var fn = pages[route.page] || pageOverview;
     try { await fn(main, route); }
     catch (err) { if (err.message !== "signed_out") failure(main, err); }
@@ -531,6 +533,7 @@
     var a = d.athlete;
     var reload = function () { router(); };
     setTitle(a.name, [
+      h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: function () { go("messages/" + a.id + (a.coach_id && a.coach_id !== state.boot.me.id ? "/" + a.coach_id : "")); } }, "Message"),
       a.can_write ? h("button", { class: "cs-btn", type: "button", onclick: function () { checkinModal({ athlete_id: a.id, athlete_name: a.name }, reload); } }, "Record check-in") : null,
       a.can_write ? h("button", { class: "cs-btn", type: "button", onclick: function () { noteModal(a, reload); } }, "Add note") : null,
       a.can_write ? h("button", { class: "cs-btn", type: "button", onclick: function () { commitmentModal(a, reload); } }, "Add commitment") : null
@@ -1088,6 +1091,47 @@
     } catch (e) { clear(auditBox).appendChild(h("div", { class: "cs-empty" }, e.message)); }
   }
 
+  /* ─────────────────────────────── messages ─────────────────────────────── */
+  async function pageMessages(main, route) {
+    var alerts = null;
+    if (global.Notification && global.Notification.permission === "default") {
+      alerts = h("button", { class: "cs-btn", type: "button", onclick: async function () {
+        try { await global.Notification.requestPermission(); } catch (e) {}
+        toast(global.Notification.permission === "granted" ? "Desktop alerts are on for this browser" : "Desktop alerts stay off");
+        alerts.hidden = true;
+      } }, "Turn on desktop alerts");
+    }
+    setTitle("Messages", [alerts]);
+    banner(null);
+    if (state.messages) { state.messages.destroy(); state.messages = null; }
+    if (!global.AthlevoStudioMessages) { failure(main, new Error("The messages module did not load. Refresh the page.")); return; }
+    var box = h("div");
+    clear(main).appendChild(box);
+    state.messages = global.AthlevoStudioMessages.mount(box, {
+      api: api, post: post, go: go, toast: toast, me: state.boot.me,
+      athleteId: route.id, coachId: route.tab,
+      onUnread: setUnread
+    });
+  }
+
+  // Unread athlete messages: the nav badge, the tab title and (when allowed) a desktop alert.
+  // The alert never shows message text, so nothing private appears on a locked or shared screen.
+  function setUnread(n) {
+    var prev = counts.messages || 0;
+    counts.messages = n;
+    if (n !== prev) renderNav();
+    doc.title = doc.title.replace(/^\(\d+\) /, "");
+    if (n > 0) doc.title = "(" + n + ") " + doc.title;
+    if (n > prev && doc.hidden && global.Notification && global.Notification.permission === "granted") {
+      try { new global.Notification("Athlevo Coach Studio", { body: n === 1 ? "1 unread athlete message" : n + " unread athlete messages", tag: "cs-unread" }); } catch (e) {}
+    }
+  }
+  async function pollUnread() {
+    try { if (state.boot) setUnread((await api("unread")).unread || 0); } catch (e) {}
+    clearTimeout(pollUnread._t);
+    pollUnread._t = setTimeout(pollUnread, 30000);
+  }
+
   /* ─────────────────────────────── boot ─────────────────────────────── */
   async function start() {
     if (!DEPLOY || !DEPLOY.ok || !global.supabase) { showGate("error"); return; }
@@ -1128,6 +1172,7 @@
     var me = clear($("cs-me"));
     append(me, [h("b", null, state.boot.me.name), state.boot.me.role === "admin" ? "Administrator" : "Coach"]);
     router();
+    pollUnread();
   }
 
   global.AthlevoCoachStudio = { fmtDate: fmtDate, peso: peso, pct: pct };

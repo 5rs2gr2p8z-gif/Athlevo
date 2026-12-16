@@ -46,8 +46,8 @@ const athleteMessageAction = providers.slice(
   providers.indexOf("async function actionAthleteMessages"),
   providers.indexOf("async function actionAthleteRequestAdjustment")
 );
-test("athlete identity comes from verified bearer user", /getCoachingUser\(tok\)/.test(athleteMessageAction) && /athlete_id: user\.id/.test(athleteMessageAction));
-test("coach identity comes from the active server-side assignment", /resolveCoachingMode/.test(athleteMessageAction) && /coach_id: resolved\.coachId/.test(athleteMessageAction));
+test("athlete identity comes from verified bearer user", /getCoachingUser\(tok\)/.test(athleteMessageAction) && /athleteId: user\.id/.test(athleteMessageAction));
+test("coach identity comes from the active server-side assignment", /resolveCoachingMode/.test(athleteMessageAction) && /coachId: resolved\.coachId/.test(athleteMessageAction));
 test("client coach_id and athlete_id are never read", !/request\.body\.(coach_id|athlete_id)|request\.query.*(coach_id|athlete_id)/.test(athleteMessageAction));
 test("message size uses the shared 4000-character validator", /validateCoachMessage/.test(athleteMessageAction));
 test("thread response contains sanitized messages only", /loadCoachMessageThread/.test(athleteMessageAction));

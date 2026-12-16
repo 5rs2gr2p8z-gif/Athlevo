@@ -43,7 +43,13 @@ async function sbWrite(path, method, body, prefer) {
 // Stand-in for Supabase Auth: a token is "tok:<user id>".
 async function getUser(token) { return token.startsWith("tok:") ? { id: token.slice(4), email: null } : null; }
 
-const handler = makeCoachStudioHandler({ sbRead, sbWrite, getUser, env: { ADMIN_USER_IDS: ID.dean, ATHLEVO_ENV: "staging" } });
+// Storage stand-in: signs any path it is given, so the tests can see WHICH paths the server signs.
+const storage = {
+  signDownloads: async paths => Object.fromEntries(paths.map(p => [p, "https://signed.test/" + p])),
+  signUpload: async p => "https://upload.test/" + p,
+  remove: async () => ({ ok: true })
+};
+const handler = makeCoachStudioHandler({ sbRead, sbWrite, getUser, storage, env: { ADMIN_USER_IDS: ID.dean, ATHLEVO_ENV: "staging" } });
 async function call(user, method, op, data) {
   let status = 0, payload = null;
   const res = { setHeader() {}, status(c) { status = c; return this; }, json(p) { payload = p; return this; } };
@@ -370,6 +376,87 @@ await test("commitment_add: a coach's promise stays open in the queue until reso
   assert.ok(act && act.status === "open" && act.rule_key === "commitment", "still open after a refresh");
   assert.equal((await call(ID.second, "POST", "commitment_add", { athlete_id: ID.paolo, text: "x" })).status, 403);
   assert.equal((await call(ID.dean, "POST", "commitment_add", { athlete_id: ID.paolo, text: "  " })).status, 400);
+});
+
+console.log("\nMessaging");
+
+await test("inbox: a coach sees only their own athletes; an admin also sees other coaches' threads read-only", async () => {
+  const dean = await call(ID.dean, "GET", "inbox");
+  assert.equal(dean.status, 200, JSON.stringify(dean.body));
+  const gia = dean.body.threads.find(t => t.athlete_id === ID.gia && t.coach_id === ID.dean);
+  assert.ok(gia && gia.is_mine && gia.can_send && gia.unread >= 1 && gia.last, JSON.stringify(gia));
+  assert.ok(dean.body.threads.some(t => t.athlete_id === ID.paolo && t.last === null), "assigned athlete without messages is listed");
+  const second = await call(ID.second, "GET", "inbox");
+  assert.equal(second.status, 200);
+  assert.ok(second.body.threads.every(t => t.coach_id === ID.second && t.athlete_id === ID.nico), JSON.stringify(second.body.threads));
+  const lonely = await call(ID.lonely, "GET", "inbox");
+  assert.deepEqual(lonely.body.threads, []);
+  assert.equal((await call(ID.paolo, "GET", "inbox")).status, 403, "athletes cannot use the Studio inbox");
+  assert.equal((await call(null, "GET", "inbox")).status, 401);
+});
+
+await test("thread privacy: other coaches and athletes cannot open a conversation", async () => {
+  assert.equal((await call(ID.second, "GET", "thread", { athlete_id: ID.gia })).status, 403);
+  assert.equal((await call(ID.second, "GET", "thread", { athlete_id: ID.gia, coach_id: ID.dean })).status, 403);
+  assert.equal((await call(ID.lonely, "GET", "thread", { athlete_id: ID.paolo })).status, 403);
+  assert.equal((await call(ID.gia, "GET", "thread", { athlete_id: ID.gia })).status, 403);
+  assert.equal((await call(ID.second, "POST", "message_send", { athlete_id: ID.paolo, body: "hi" })).status, 403);
+  assert.equal((await call(ID.lonely, "POST", "message_upload", { athlete_id: ID.paolo, type: "image/jpeg" })).status, 403);
+  const s = await call(ID.second, "GET", "message_search", { q: "cs-seed" });
+  assert.equal(s.status, 200);
+  assert.ok(s.body.results.every(m => m.coach_id === ID.second), "search never returns another coach's messages");
+});
+
+await test("read state: opening a thread marks the athlete's messages read; an admin peeking at another coach's thread does not", async () => {
+  const before = await call(ID.dean, "GET", "unread");
+  assert.ok(before.body.read_state === true && before.body.unread >= 1, JSON.stringify(before.body));
+  const t = await call(ID.dean, "GET", "thread", { athlete_id: ID.gia });
+  assert.equal(t.status, 200);
+  assert.ok(t.body.thread.unread >= 1, "reports how many were unread before opening");
+  const fromGia = t.body.thread.messages.filter(m => m.sender_role === "athlete");
+  assert.ok(fromGia.length && fromGia.every(m => m.read_at), "athlete messages now read");
+  assert.ok(t.body.thread.messages.filter(m => m.sender_role === "coach").every(m => m.sender_name), "the responding coach is named");
+  const giaInbox = (await call(ID.dean, "GET", "inbox")).body.threads.find(t2 => t2.athlete_id === ID.gia && t2.coach_id === ID.dean);
+  assert.equal(giaInbox.unread, 0);
+  // Nico writes to his coach; the admin looks at that thread; it must stay unread for the coach.
+  await sbWrite("coach_messages", "POST", { coach_id: ID.second, athlete_id: ID.nico, sender_user_id: ID.nico, sender_role: "athlete", body: "[cs-test] question for my coach" });
+  const peek = await call(ID.dean, "GET", "thread", { athlete_id: ID.nico, coach_id: ID.second });
+  assert.equal(peek.status, 200);
+  assert.equal(peek.body.thread.can_send, false, "an admin cannot write as another coach");
+  assert.equal((await call(ID.second, "GET", "unread")).body.unread >= 1, true, "still unread for the real coach");
+});
+
+await test("send with photos: only paths in the thread's own folder are accepted and signed", async () => {
+  const up = await call(ID.dean, "POST", "message_upload", { athlete_id: ID.paolo, type: "image/jpeg" });
+  assert.equal(up.status, 200, JSON.stringify(up.body));
+  assert.ok(up.body.path.startsWith(`${ID.dean}/${ID.paolo}/`) && up.body.upload_url.includes(up.body.path));
+  assert.equal((await call(ID.dean, "POST", "message_upload", { athlete_id: ID.paolo, type: "image/gif" })).status, 400);
+  const sent = await call(ID.dean, "POST", "message_send", { athlete_id: ID.paolo, body: "", attachments: [{ path: up.body.path, bytes: 1000 }] });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const last = sent.body.thread.messages[sent.body.thread.messages.length - 1];
+  assert.equal(last.body, "Photo");
+  assert.equal(last.photo_only, true);
+  assert.equal(last.attachments[0].url, "https://signed.test/" + up.body.path);
+  assert.equal(last.read_at, null, "not read by the athlete yet");
+  // Another thread's file, path tricks, too many photos: all refused before the database.
+  for (const attachments of [
+    [{ path: `${ID.second}/${ID.nico}/abcdefgh12.jpg` }],
+    [{ path: `${ID.dean}/${ID.paolo}/../x/abcdefgh12.jpg` }],
+    [1, 2, 3, 4, 5].map(i => ({ path: `${ID.dean}/${ID.paolo}/abcdefgh1${i}.jpg` }))
+  ]) {
+    assert.equal((await call(ID.dean, "POST", "message_send", { athlete_id: ID.paolo, body: "x", attachments })).status, 400, JSON.stringify(attachments));
+  }
+  // Even a direct database write with another thread's path is refused by the check constraint.
+  const raw = await sbWrite("coach_messages", "POST", { coach_id: ID.dean, athlete_id: ID.paolo, sender_user_id: ID.dean, sender_role: "coach", body: "x", attachments: [{ path: `${ID.second}/${ID.nico}/abcdefgh12.jpg`, type: "image/jpeg" }] });
+  assert.equal(raw.ok, false);
+});
+
+await test("message_search finds text across the caller's own threads", async () => {
+  await call(ID.dean, "POST", "message_send", { athlete_id: ID.pia, body: "Tempo on Thursday, keep it controlled" });
+  const r = await call(ID.dean, "GET", "message_search", { q: "tempo on thursday" });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.results.some(m => m.athlete_id === ID.pia && m.is_mine && m.athlete_name));
+  assert.equal((await call(ID.dean, "GET", "message_search", { q: "a,b)(*" })).status, 200);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

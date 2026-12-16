@@ -286,3 +286,54 @@ body:has(#athlevoEnvBanner) .cs-sidebar { height: calc(100vh - 20px); }
 .cst-shots img { max-height: 160px; border-radius: 8px; border: 1px solid var(--line); }
 .cst-reply { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .cst-quick { display: flex; gap: 4px; flex-wrap: wrap; }
+
+/* Messages: inbox list + conversation */
+.csm { display: grid; grid-template-columns: 320px 1fr; gap: 14px; height: calc(100vh - 150px); min-height: 480px; }
+.csm-side, .csm-pane { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 0; }
+.csm-search { margin: 10px; width: auto; }
+.csm-list { overflow-y: auto; flex: 1; border-top: 1px solid var(--line); }
+.csm-row { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 12px; cursor: pointer; }
+.csm-row:hover { background: var(--card); }
+.csm-row.is-active { background: var(--blue-soft); }
+.csm-row.is-unread .csm-row-sub { color: var(--ink); font-weight: 600; }
+.csm-row .cs-count { background: var(--red); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 1px 7px; }
+.csm-avatar { width: 34px; height: 34px; font-size: 13px; flex: none; }
+.csm-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.csm-row-top { display: flex; justify-content: space-between; gap: 8px; }
+.csm-row-sub { color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.csm-time { color: var(--ink3); font-size: 12px; white-space: nowrap; }
+.csm-tag { font-size: 11px; color: var(--amber); }
+.csm-sep { padding: 10px 12px 4px; font-size: 12px; color: var(--ink3); text-transform: uppercase; letter-spacing: .03em; }
+.csm-empty { margin: auto; }
+.csm-head { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.csm-head .cs-avatar { width: 38px; height: 38px; font-size: 14px; }
+.csm-head-main { flex: 1; min-width: 0; }
+.csm-thread { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); }
+.csm-day { align-self: center; font-size: 12px; color: var(--ink3); background: var(--paper); border-radius: 999px; padding: 2px 10px; }
+.csm-msg { max-width: 72%; display: flex; flex-direction: column; gap: 3px; }
+.csm-msg.is-coach { align-self: flex-end; align-items: flex-end; }
+.csm-msg.is-athlete { align-self: flex-start; }
+.csm-meta { font-size: 12px; color: var(--ink2); }
+.csm-bubble { border-radius: 14px; padding: 9px 12px; background: var(--paper); border: 1px solid var(--line); }
+.csm-msg.is-coach .csm-bubble { background: var(--ink); color: #fff; border-color: var(--ink); }
+.csm-text { white-space: pre-wrap; word-break: break-word; }
+.csm-photos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.csm-photos img { max-width: 220px; max-height: 220px; border-radius: 10px; display: block; }
+.csm-photo-missing { font-size: 12px; opacity: .75; }
+.csm-status { font-size: 11px; color: var(--ink3); }
+.csm-status.is-read { color: var(--green); }
+.csm-compose { border-top: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.csm-compose-row { display: flex; gap: 8px; align-items: flex-end; }
+.csm-input { flex: 1; resize: vertical; min-height: 42px; max-height: 200px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 8px 10px; }
+.csm-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.csm-chips:empty { display: none; }
+.csm-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 3px; font-size: 12px; }
+.csm-chip img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; }
+.csm-chip button { border: 0; background: none; cursor: pointer; font-size: 16px; padding: 0 4px; }
+.csm-readonly { border-top: 1px solid var(--line); padding: 12px 14px; color: var(--ink2); background: var(--card); border-radius: 0 0 var(--r) var(--r); }
+@media (max-width: 860px) {
+  .csm { grid-template-columns: 1fr; height: auto; }
+  .csm-side { max-height: 260px; }
+  .csm-pane { min-height: 520px; }
+  .csm-msg { max-width: 88%; }
+}

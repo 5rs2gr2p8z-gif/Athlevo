@@ -150,7 +150,8 @@ console.log("\n──── Server and migration security boundary ────"
   test("server derives coach identity from verified bearer user", /getCoachingUser\(tok\)/.test(action) && /coach_id: user\.id/.test(action));
   test("role and active assignment are checked before read/send", action.indexOf("canAccessCoachDashboard") < action.indexOf("loadCoachMessageThread") && action.indexOf("canCoachAccessAthlete") < action.indexOf("loadCoachMessageThread"));
   test("existing read_write permission policy controls message sends", /canCoachManageAthlete/.test(action) && /if \(!canSend\)/.test(action));
-  test("every history query is scoped to coach and athlete", /coach_messages\?coach_id=eq\.\$\{enc\(coachId\)\}&athlete_id=eq\.\$\{enc\(athleteId\)\}/.test(apiSource));
+  // History reads live in lib/server/coachMessaging.js since the Coach Studio messaging update.
+  test("every history query is scoped to coach and athlete", /coach_messages\?coach_id=eq\.\$\{enc\(coachId\)\}&athlete_id=eq\.\$\{enc\(athleteId\)\}/.test(readFileSync(new URL("../lib/server/coachMessaging.js", import.meta.url), "utf8")));
   test("client has no direct privileged Supabase messaging access", /api\("messages"/.test(source) && !/\.from\(["']coach_messages/.test(source));
   test("migration enforces sender identity matches sender role", /sender_role = 'coach' and sender_user_id = coach_id/.test(migration) && /sender_role = 'athlete' and sender_user_id = athlete_id/.test(migration));
   test("RLS default-denies direct athlete and coach access", /enable row level security/.test(migration) && !/create\s+policy/i.test(migration));
