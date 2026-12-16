@@ -51,6 +51,7 @@
   var _search = "";
   var _rosterFilter = "all";
   var _athleteDetailId = null;
+  var _athleteHistoryPushed = false; // browser Back closes the athlete page instead of leaving the app
   var _athleteDetail = null;
   var _athleteDetailTab = "overview";
   var _athleteWeekStart = null;
@@ -62,6 +63,9 @@
   var _messageThreadCache = Object.create(null);
   var _messageRequest = 0;
   var _athleteDetailCache = Object.create(null);
+  var _reports = { items: [], total: 0, safety_count: 0 };   // "New reports" inbox
+  var _reportsLoaded = false;
+  var _screenshotsEnabled = false; // the server's switch for private workout screenshots (Package E)
   var _athleteDetailRequest = 0;
   var _athletePanelTransition = 0;
   var _athletePanelTimer = null;
@@ -147,12 +151,25 @@
     }
   }
 
+  function libraryFacade(wantStrength) {
+    return {
+      list: function () {
+        return libraryApi("list").then(function (r) {
+          if (!r.ok) return { items: [], unavailable: true, message: "Your workout library could not be loaded." };
+          var items = (r.body.items || []).filter(function (item) { return Boolean(item && item.strength) === wantStrength; });
+          return Object.assign({}, r.body, { items: items });
+        });
+      },
+      save: function (item) {
+        return libraryApi("save", { method: "POST", body: { item: item } }).then(function (r) {
+          return r.ok ? { ok: true, item: r.body.item } : { ok: false, error: r.body && r.body.error };
+        });
+      }
+    };
+  }
+  var strengthLibrary = libraryFacade(true);
   var workoutLibrary = {
-    list: function () {
-      return libraryApi("list").then(function (r) {
-        return r.ok ? r.body : { items: [], unavailable: true, message: "Your workout library could not be loaded." };
-      });
-    },
+    list: libraryFacade(false).list,
     save: function (item) {
       return libraryApi("save", { method: "POST", body: { item: item } }).then(function (r) {
         return r.ok ? { ok: true, item: r.body.item } : { ok: false, error: r.body && r.body.error };
@@ -372,6 +389,7 @@
       ".cm-field-label{font-size:10px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3,#9a9da3)}.cm-target{display:grid;gap:6px}.cm-target-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}.cm-seg{display:inline-flex;padding:3px;gap:2px;border:1px solid var(--border-default,var(--line,#ebebe8));border-radius:var(--r-pill);background:var(--surface-raised,#fff)}.cm-seg-btn{min-height:36px;padding:0 14px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--ink2,#5b5e65);font:700 13px/1 var(--sans,sans-serif);cursor:pointer}.cm-seg-btn[aria-pressed=true]{background:var(--ink1,#141416);color:var(--surface-base,#fff)}.cm-seg-btn:focus-visible{outline:2px solid var(--focus-ring,#C0272D);outline-offset:2px}.cm-seg-btn:disabled{opacity:.6;cursor:default}.cm-target-input{position:relative}.cm-target-input input{padding-right:44px;appearance:textfield;-moz-appearance:textfield}.cm-target-input input::-webkit-outer-spin-button,.cm-target-input input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.cm-target-unit{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--ink3,#9a9da3);font-size:13px;pointer-events:none}",
       ".cm-day-draft{display:inline-flex;align-items:center;padding:2px 8px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--athlevo-red,#C0272D) 12%,transparent);color:var(--athlevo-red,#C0272D);font:750 9px/1 var(--sans,sans-serif);letter-spacing:.04em;text-transform:uppercase}",
       ".cm-publish-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--athlevo-red,#C0272D) 7%,var(--surface-raised,#fff));border:1px solid color-mix(in srgb,var(--athlevo-red,#C0272D) 22%,transparent)}.cm-publish-copy{display:grid;gap:2px}.cm-publish-copy strong{font:750 13px/1.2 var(--sans,sans-serif);color:var(--ink1,#141416)}.cm-publish-copy span{font-size:12px;color:var(--ink2,#5b5e65)}.cm-publish-actions{display:flex;gap:8px;flex-wrap:wrap}.cm-publish-discard{color:var(--ink2,#5b5e65)}",
+      ".cm-day-row--sub{margin-top:-6px;border-top-left-radius:6px;border-top-right-radius:6px}.cm-day-date--sub{visibility:hidden}.cm-day-more{background:transparent;border-style:dashed;min-height:44px}.cm-day-more-label{color:var(--muted,#6b7280);font-weight:600;font-size:14px}.cm-week-tools{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.cm-week-tools .cm-week-btn{min-height:40px}",
       ".cm-add-steps{justify-self:start;border:0;background:transparent;padding:4px 0;color:var(--red,#C0272D);font:700 12px/1.3 var(--sans,sans-serif);cursor:pointer}.cm-add-steps:focus-visible{outline:2px solid var(--focus-ring,#C0272D);outline-offset:2px}",
       ".cm-add-menu textarea{width:100%;box-sizing:border-box;border:1px solid var(--line,#ebebe8);border-radius:var(--ui-radius-control,10px);background:var(--surface-raised,#fff);color:inherit;padding:10px;font:14px/1.4 var(--sans,sans-serif);resize:vertical}.cm-add-save{justify-self:end;min-height:44px;padding-inline:22px}.cm-add-menu .cm-field{margin-top:4px}",
       ".cm-day-right{display:flex;align-items:center;gap:8px}.cm-day-grip{color:var(--ink3,#9a9da3);font-size:14px;letter-spacing:-3px;line-height:1;padding:8px 4px;touch-action:none;cursor:grab;user-select:none}",
@@ -428,6 +446,30 @@
       "@media(max-width:380px){.cm-command-head{gap:10px}.cm-command-head h1{font-size:24px}.cm-head-actions{gap:7px}.cm-invite-trigger{padding-inline:9px}.cm-invite-row{align-items:flex-start;display:grid;grid-template-columns:minmax(0,1fr) auto}.cm-row-status{max-width:78px}.cm-review{padding:8px 9px}.cm-athlete-page{padding-inline:14px}.cm-athlete-tabs{gap:17px}.cm-status-row{grid-template-columns:80px minmax(0,1fr)}.cm-day-row{grid-template-columns:42px minmax(0,1fr) auto;gap:8px}.cm-subjective-row{grid-template-columns:62px minmax(0,1fr)}.cm-checkin-timeline li{grid-template-columns:60px minmax(0,1fr)}.cm-note-item-head{display:grid;gap:3px}.cm-note-body{font-size:14px}.cm-athlete-head{grid-template-columns:40px minmax(0,1fr) auto}.cm-athlete-head .cm-avatar{width:40px;height:40px;flex-basis:40px}.cm-athlete-head-actions{gap:5px}.cm-msg-thread-head,.cm-msg-log,.cm-msg-composer{padding-inline:12px}}",
       ".cm-athlete-page--ready{animation:none}.cm-athlete-tabs{-webkit-overflow-scrolling:touch}",
       "@media(hover:hover) and (pointer:fine){.cm-refresh:hover{color:var(--ink1,var(--ink,#141416))}.cm-open-row:hover .cm-row-name{color:var(--red,#C0272D)}.cm-review:hover{border-color:var(--ink2,#6d7075)}.cm-note-action:hover,.cm-athlete-message:hover{color:var(--ink1,#141416);border-bottom-color:currentColor}}",
+      ".cm-report-inbox .cm-list{border-top:1px solid var(--line,#ebebe8)}.cm-report-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:13px 0;border:0;border-bottom:1px solid var(--line,#ebebe8);background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}.cm-report-row:focus-visible{outline:2px solid var(--red,#C0272D);outline-offset:2px}.cm-report-row.is-safety{box-shadow:inset 3px 0 0 var(--bad,#c0272d);padding-left:12px}.cm-report-row-copy{display:grid;gap:3px;min-width:0}.cm-report-row-name{font-size:14px;font-weight:750}.cm-report-row-title{font-size:12px;font-weight:650}.cm-report-row-meta{color:var(--ink2,#6d7075);font-size:12px;line-height:1.4}.cm-report-row-pain{color:var(--bad,#c0272d);font-size:12px;font-weight:700}.cm-report-row-note{color:var(--ink2,#6d7075);font-size:12px;font-style:italic;line-height:1.4;overflow-wrap:anywhere}.cm-report-empty,.cm-report-more{margin:8px 0 0;color:var(--ink3,#9a9da3);font-size:12px;line-height:1.5}.cm-report-flag{display:inline-block;margin-left:6px;padding:3px 7px;border-radius:999px;background:var(--surface-2,#f3f3f1);color:var(--ink1,#141416);font-size:10px;font-weight:750;white-space:nowrap}.cm-report-flag--pain{background:var(--bad,#c0272d);color:#fff}.cm-report-flag--done{background:transparent;color:var(--ink3,#9a9da3);padding-inline:0}.cm-report-dialog h2{font-size:20px;margin-top:3px}.cm-report{display:grid;gap:12px;margin-bottom:16px}.cm-report-status{margin:0;font-size:13px;font-weight:750}.cm-report-status.skipped{color:var(--bad,#c0272d)}.cm-report-status.modified{color:var(--warn,#c98a1e)}.cm-report-pain{margin:0;padding:10px 12px;border-radius:10px;background:rgba(192,39,45,.08);color:var(--bad,#c0272d);font-size:13px;font-weight:750}.cm-report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--line,#ebebe8);border:1px solid var(--line,#ebebe8)}.cm-report-metric{background:var(--surface-base,#fff);padding:11px}.cm-report-metric-value{display:block;margin-top:5px;font-size:15px;font-weight:750}.cm-report-line{margin:0;display:grid;gap:4px;font-size:13px;line-height:1.45}.cm-report-ask{font-weight:700}.cm-report-note{margin:0;padding:10px 12px;border-left:3px solid var(--line,#ebebe8);font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}.cm-report-actions{display:grid;gap:12px;border-top:1px solid var(--line,#ebebe8);padding-top:14px}.cm-report-acks{display:flex;flex-wrap:wrap;gap:8px}.cm-report-acks .cm-week-btn,.cm-report-actions .cm-week-btn{min-height:40px}.cm-report-shots{display:grid;gap:8px;margin-bottom:16px}.cm-report-shot-row{display:flex;gap:8px;overflow-x:auto}.cm-report-shot{flex:0 0 auto;display:block;width:96px;height:128px;border-radius:10px;overflow:hidden;border:1px solid var(--line,#ebebe8);background:var(--surface-2,#f3f3f1)}.cm-report-shot:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}.cm-report-shot img{width:100%;height:100%;object-fit:cover;display:block}",
+      /* ── Coach workspace, Apple-style foundation + TrainingPeaks-style layout ───────────
+         System font, large titles, soft grouped surfaces, hairlines, segmented controls.
+         Layout: athlete library on the left, Monday–Sunday week grid in the middle. */
+      ".cm-command,.cm-athlete-page,.cm-msg-directory,.cm-msg-thread,.cm-global-directory,.cm-tp-library{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display','Inter','Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.011em}",
+      ".cm-command-head h1,.cm-athlete-name{font-family:inherit;font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:1.08}",
+      ".cm-command-summary,.cm-athlete-goal{font-size:15px;line-height:1.4;color:var(--ink2,#6d7075)}",
+      ".cm-section-title{font-family:inherit;font-size:22px;font-weight:700;letter-spacing:-.02em;text-transform:none}.cm-section-head{border-bottom:0;padding-bottom:6px}",
+      ".cm-overview-kicker,.cm-detail-label,.cm-analytics-kicker,.cm-note-group-title{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ink3,#8a8d93)}",
+      ".cm-search{box-sizing:border-box;width:100%;min-height:38px;border:0;border-radius:10px;background:var(--card2,#f2f2f0);padding:0 14px;font-family:inherit;font-size:15px;line-height:1.2;color:inherit}.cm-search:focus-visible{outline:2px solid var(--focus-ring,#C0272D);outline-offset:2px}",
+      ".cm-filter-row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.cm-filter{border:0;border-radius:999px;background:var(--card2,#f2f2f0);color:var(--ink2,#6d7075);padding:8px 14px;font-family:inherit;font-weight:600;font-size:13px;line-height:1;cursor:pointer}.cm-filter.is-active{background:var(--ink1,var(--ink,#141416));color:var(--paper,#fff)}",
+      ".cm-table-wrap{border-radius:16px;box-shadow:0 0 0 .5px var(--line,#e3e3e0);background:var(--surface-raised,var(--paper,#fff))}",
+      ".cm-roster-table th{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ink3,#8a8d93);border-bottom:.5px solid var(--line,#e3e3e0)}.cm-roster-table td{border-bottom:.5px solid var(--line,#e3e3e0)}.cm-roster-table tbody tr:last-child td{border-bottom:0}",
+      ".cm-avatar{background:var(--card2,#f2f2f0);color:var(--ink2,#555);font-weight:600}",
+      ".cm-review{border:0;background:var(--card2,#f2f2f0);font-family:inherit;font-weight:600;font-size:13px;line-height:1;padding:9px 14px}",
+      ".cm-quiet-state{border-radius:14px;background:var(--card2,#f2f2f0)}.cm-quiet-state::before{display:none}",
+      ".cm-athlete-tabs{display:inline-flex;gap:2px;padding:3px;border:0;border-radius:11px;background:var(--card2,#f2f2f0);max-width:100%}.cm-athlete-tab{border:0;border-radius:8px;background:transparent;padding:0 16px;min-height:34px;font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(--ink2,#6d7075);white-space:nowrap}.cm-athlete-tab.is-active{background:var(--surface-raised,var(--paper,#fff));color:var(--ink1,#141416);box-shadow:0 1px 3px rgba(0,0,0,.14)}.cm-athlete-tab-indicator{display:none}",
+      ".cm-week-range{font-size:17px;font-weight:600;letter-spacing:-.01em;text-transform:none}.cm-week-volume{font-size:13px;margin-top:3px}",
+      ".cm-day-list{border-top:0;border-radius:16px;box-shadow:0 0 0 .5px var(--line,#e3e3e0);background:var(--surface-raised,var(--paper,#fff));overflow:hidden}.cm-day-row{border-bottom:.5px solid var(--line,#e3e3e0);padding-inline:14px}.cm-day-row:last-child{border-bottom:0}",
+      ".cm-day-date{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none}.cm-day-date b{font-size:17px;font-weight:600}.cm-day-title{font-size:15px;font-weight:600}.cm-day-meta{font-size:13px}.cm-day-status{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;max-width:90px}",
+      ".cm-day-row.is-today{box-shadow:none;padding-left:14px;background:color-mix(in srgb,var(--red,#C0272D) 6%,transparent)}",
+      ".cm-tp-library{display:none}",
+      "@media(min-width:1100px){.cm-tp-shell{display:grid;grid-template-columns:264px minmax(0,1fr);align-items:start;max-width:1560px;margin:0 auto}.cm-tp-shell .cm-athlete-page{max-width:none;margin:0;padding-inline:32px}.cm-tp-library{display:block;position:sticky;top:0;max-height:100dvh;overflow-y:auto;box-sizing:border-box;padding:22px 12px 24px;border-right:.5px solid var(--line,#e3e3e0)}.cm-tp-lib-title{margin:0 0 12px 8px;font-size:20px;font-weight:700;letter-spacing:-.02em}.cm-tp-lib-search{margin-bottom:10px}.cm-tp-lib-item{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:10px;background:transparent;padding:8px 10px;text-align:left;color:inherit;font:inherit;cursor:pointer}.cm-tp-lib-item:hover{background:var(--card2,#f2f2f0)}.cm-tp-lib-item.is-active{background:var(--card2,#f2f2f0);font-weight:600}.cm-tp-lib-item .cm-avatar{width:30px;height:30px;flex:0 0 30px;font-size:11px}.cm-tp-lib-name{flex:1;min-width:0;font-size:14px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-tp-dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:var(--good,#1f9d5b)}.cm-tp-dot.attention{background:var(--bad,#c0272d)}.cm-tp-dot.monitor{background:var(--warn,#c98a1e)}.cm-tp-dot.none{background:var(--line,#d8d8d4)}}",
+      "@media(min-width:1024px){.cm-training-week .cm-day-list{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;border-radius:0;box-shadow:none;background:transparent;overflow:visible}.cm-training-week .cm-day-row{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;align-content:start;gap:8px;min-height:150px;padding:10px 12px 12px;border:0;border-top:3px solid var(--line,#d8d8d4);border-radius:12px;background:var(--surface-raised,var(--paper,#fff));box-shadow:0 0 0 .5px var(--line,#e3e3e0)}.cm-training-week .cm-day-row:last-child{border-bottom:0}.cm-training-week .cm-day-date{display:flex;align-items:baseline;gap:6px}.cm-training-week .cm-day-date b{display:inline;margin:0}.cm-training-week .cm-day-status{max-width:none;text-align:left}.cm-training-week .cm-day-row:has(.cm-day-status.completed){border-top-color:var(--good,#1f9d5b)}.cm-training-week .cm-day-row:has(.cm-day-status.modified){border-top-color:var(--warn,#c98a1e)}.cm-training-week .cm-day-row:has(.cm-day-status.skipped){border-top-color:var(--bad,#c0272d)}.cm-training-week .cm-day-rest{min-height:150px;border-top-color:transparent;background:var(--card2,#f6f6f4);box-shadow:none}.cm-training-week .cm-day-row.is-today{box-shadow:0 0 0 1.5px var(--red,#C0272D)}.cm-training-week .cm-week-nav{max-width:520px;margin:0 auto}}",
       ".cm-day-done{display:block;margin-top:4px;font-size:13px;line-height:1.35;color:var(--green,#2f9e6a)}",
       ".cm-day-done b{font-weight:600}",
       ".cm-day-row.cm-day-logged{cursor:default}",
@@ -667,6 +709,9 @@
     _roster = [];
     _rosterLoading = false;
     _rosterError = null;
+    _reports = { items: [], total: 0, safety_count: 0 };
+    _reportsLoaded = false;
+    _screenshotsEnabled = false;
     _invites = [];
     _invitesLoaded = false;
     _inviteMutationId = null;
@@ -1020,7 +1065,7 @@
       return;
     }
 
-    content += renderRosterTable(sorted) + renderPendingInvitations() + '</div>';
+    content += renderReportInbox() + renderRosterTable(sorted) + renderPendingInvitations() + '</div>';
 
     el.innerHTML = content;
     bindCoachTodayEvents(el);
@@ -1478,6 +1523,12 @@
     });
 
     bindRosterRows(container);
+    container.querySelectorAll("[data-report-index]").forEach(function (row) {
+      row.addEventListener("click", function () {
+        var item = _reports.items[Number(row.getAttribute("data-report-index"))];
+        if (item) openReportSheet(item, { athleteId: item.athlete_id, athleteName: item.athlete_name, canReply: rosterCanReply(item.athlete_id) });
+      });
+    });
     // Roster search
     var searchInput = document.getElementById("cmRosterSearch");
     if (searchInput) {
@@ -1509,6 +1560,10 @@
     if (changedAthlete && !_athleteDetailId && todayScreen) {
       _coachDashboardScrollTop = todayScreen.scrollTop || 0;
       _athleteDrillPending = true;
+      try {
+        history.pushState({ athlevoNav: "coach-athlete" }, "");
+        _athleteHistoryPushed = true;
+      } catch (e) { _athleteHistoryPushed = false; }
     }
     activateCoachScreen("screen-today");
     if (changedAthlete) _athleteAnalyticsRange = 4;
@@ -1546,6 +1601,7 @@
       return;
     }
     _athleteDetail = res.body.athlete;
+    if (typeof _athleteDetail.screenshots_enabled === "boolean") _screenshotsEnabled = _athleteDetail.screenshots_enabled;
     _athleteWeekStart = _athleteDetail.training_week && _athleteDetail.training_week.week_start;
     _athleteDetailCache[athleteDetailCacheKey(athleteId, _athleteWeekStart)] = _athleteDetail;
     _athleteDetailCache[cacheKey] = _athleteDetail;
@@ -1585,9 +1641,30 @@
     var el = document.getElementById("screen-today");
     if (!el) return;
     el.innerHTML = '<div class="cm-athlete-page"><button class="cm-athlete-back" type="button">← My Athletes</button><div class="cm-error">' + esc(message) + '<br><button type="button" class="cm-review" id="cmAthleteRetry">Try again</button></div></div>';
-    el.querySelector(".cm-athlete-back").addEventListener("click", closeAthletePage);
+    el.querySelector(".cm-athlete-back").addEventListener("click", requestCloseAthletePage);
     el.querySelector("#cmAthleteRetry").addEventListener("click", function () { openCoachAthletePage(_athleteDetailId, _athleteDetailTab, _athleteWeekStart); });
   }
+
+  /* The "My Athletes" button and browser Back do the same thing: when the athlete
+     page added a history entry, step back through history (the popstate listener
+     below closes the page); otherwise close it directly. */
+  function requestCloseAthletePage() {
+    var st = null;
+    try { st = history.state; } catch (e) {}
+    if (_athleteHistoryPushed && st && st.athlevoNav === "coach-athlete") {
+      try { history.back(); return; } catch (e) {}
+    }
+    _athleteHistoryPushed = false;
+    closeAthletePage();
+  }
+
+  window.addEventListener("popstate", function (event) {
+    var st = event && event.state;
+    if (_athleteDetailId && !(st && st.athlevoNav === "coach-athlete")) {
+      _athleteHistoryPushed = false;
+      closeAthletePage();
+    }
+  });
 
   function closeAthletePage() {
     var el = document.getElementById("screen-today");
@@ -1751,6 +1828,41 @@
     else setTimeout(begin, 0);
   }
 
+  /* Athlete library (left column on wide screens, hidden on phones): every athlete one tap away,
+     like TrainingPeaks. Clicking one opens that athlete on the same tab. */
+  function renderAthleteLibrary() {
+    var list = _roster || [];
+    if (!list.length) return "";
+    var sorted = list.slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); });
+    return '<aside class="cm-tp-library" aria-label="Athlete library"><h2 class="cm-tp-lib-title">Athletes</h2>' +
+      '<input class="cm-search cm-tp-lib-search" type="search" placeholder="Search athletes" aria-label="Search athletes" data-lib-search />' +
+      '<div class="cm-tp-lib-list">' + sorted.map(function (a) {
+        var dot = a.attention_status === "needs_attention" ? "attention" : a.attention_status === "monitor" ? "monitor" : a.attention_status === "on_track" ? "" : "none";
+        var active = String(a.athlete_id) === String(_athleteDetailId);
+        return '<button type="button" class="cm-tp-lib-item' + (active ? ' is-active' : '') + '" data-lib-athlete="' + esc(a.athlete_id) + '" data-lib-name="' + esc(String(a.name || "").toLowerCase()) + '"' + (active ? ' aria-current="true"' : '') + '>' +
+          '<span class="cm-avatar" aria-hidden="true">' + esc(a.initials || "A") + '</span><span class="cm-tp-lib-name">' + esc(a.name || "Athlete") + '</span><span class="cm-tp-dot ' + dot + '" aria-hidden="true"></span></button>';
+      }).join("") + '</div></aside>';
+  }
+
+  function bindAthleteLibrary(el) {
+    var lib = el.querySelector(".cm-tp-library");
+    if (!lib) return;
+    var search = lib.querySelector("[data-lib-search]");
+    if (search) search.addEventListener("input", function () {
+      var q = search.value.toLowerCase().trim();
+      lib.querySelectorAll("[data-lib-athlete]").forEach(function (item) {
+        item.style.display = !q || (item.getAttribute("data-lib-name") || "").indexOf(q) !== -1 ? "" : "none";
+      });
+    });
+    lib.querySelectorAll("[data-lib-athlete]").forEach(function (item) {
+      item.addEventListener("click", function () {
+        var id = item.getAttribute("data-lib-athlete");
+        if (String(id) === String(_athleteDetailId)) return;
+        openCoachAthletePage(id, _athleteDetailTab || "training");
+      });
+    });
+  }
+
   function renderAthletePage() {
     var el = document.getElementById("screen-today");
     var ath = _athleteDetail;
@@ -1761,13 +1873,14 @@
     var tabs = ["overview", "training", "analytics", "check-ins", "notes", "assessment"];
     var labels = { overview: "Overview", training: "Training", analytics: "Analytics", "check-ins": "Check-ins", notes: "Notes", assessment: "Assessment" };
     var headerStatus = ath.readiness && ath.readiness.status && ath.readiness.status !== "No recent data" ? ath.readiness.status + " readiness" : "";
-    el.innerHTML = '<div class="cm-athlete-page cm-athlete-page--ready">' +
+    el.innerHTML = '<div class="cm-tp-shell">' + renderAthleteLibrary() + '<div class="cm-athlete-page cm-athlete-page--ready">' +
       '<button class="cm-athlete-back" type="button">← My Athletes</button>' +
       '<header class="cm-athlete-head"><span class="cm-avatar" aria-hidden="true">' + esc(ath.initials || "A") + '</span><div class="cm-athlete-head-copy"><h1 class="cm-athlete-name">' + esc(ath.name || "Athlete") + '</h1><p class="cm-athlete-goal">' + esc(ath.goal || SPORT_LABEL[ath.primary_sport] || "Athlete") + '</p>' + (athleteRaceContext(ath) ? '<p class="cm-athlete-race">' + esc(athleteRaceContext(ath)) + '</p>' : '') + '</div><div class="cm-athlete-head-actions">' + (headerStatus ? '<span class="cm-athlete-head-status">' + esc(headerStatus) + '</span>' : '') + '<button type="button" class="cm-athlete-message" id="cmMessageAthlete">Message</button></div></header>' +
       '<nav class="cm-athlete-tabs" role="tablist" aria-label="Athlete workspace">' + tabs.map(function (tab) { var selected = _athleteDetailTab === tab; return '<button type="button" role="tab" class="cm-athlete-tab' + (selected ? ' is-active' : '') + '" id="cmAthleteTab-' + tab + '" aria-controls="cmAthletePanel" aria-selected="' + (selected ? 'true' : 'false') + '" tabindex="' + (selected ? '0' : '-1') + '" data-athlete-tab="' + tab + '">' + labels[tab] + '</button>'; }).join("") + '<span class="cm-athlete-tab-indicator" aria-hidden="true"></span></nav>' +
-      '<div class="cm-athlete-panel" id="cmAthletePanel" role="tabpanel" aria-labelledby="cmAthleteTab-' + esc(_athleteDetailTab) + '"><div class="cm-athlete-panel-content">' + athletePanelContent(ath) + '</div></div></div>';
+      '<div class="cm-athlete-panel" id="cmAthletePanel" role="tabpanel" aria-labelledby="cmAthleteTab-' + esc(_athleteDetailTab) + '"><div class="cm-athlete-panel-content">' + athletePanelContent(ath) + '</div></div></div></div>';
+    bindAthleteLibrary(el);
     animateAthleteDrillIn(el.querySelector(".cm-athlete-page"));
-    el.querySelector(".cm-athlete-back").addEventListener("click", closeAthletePage);
+    el.querySelector(".cm-athlete-back").addEventListener("click", requestCloseAthletePage);
     var tabButtons = Array.from(el.querySelectorAll("[data-athlete-tab]"));
     tabButtons.forEach(function (btn, index) {
       btn.addEventListener("click", function () { switchAthleteTab(btn.getAttribute("data-athlete-tab")); });
@@ -1857,6 +1970,11 @@
   }
 
   function workoutMeta(session) {
+    if (session && session.strength && session.strength.exercises) {
+      var ex = session.strength.exercises;
+      var sets = ex.reduce(function (sum, e) { return sum + (Number(e.sets) || 0); }, 0);
+      return [ex.length + (ex.length === 1 ? " exercise" : " exercises"), sets + " sets", Number(session.duration_minutes) > 0 ? session.duration_minutes + " min" : null].filter(Boolean).join(" \u00b7 ");
+    }
     return [Number(session.duration_minutes) > 0 ? session.duration_minutes + " min" : null, Number(session.distance_km) > 0 ? session.distance_km + " km" : null, session.target_rpe ? "RPE " + session.target_rpe : session.intensity, session.pace_guidance].filter(Boolean).join(" · ");
   }
 
@@ -1900,15 +2018,17 @@
     }
     var sessions = week.sessions || [];
     var byDate = Object.create(null);
-    sessions.forEach(function (session) { if (session.date) byDate[session.date] = session; });
+    sessions.forEach(function (session) { if (session.date) (byDate[session.date] = byDate[session.date] || []).push(session); });
     var actByDate = Object.create(null);
     weekActivities.forEach(function (act) { if (act.date) (actByDate[act.date] = actByDate[act.date] || []).push(act); });
+    var multiOn = Boolean(ath.multi_workout_enabled);
     var rows = [];
     var start = week.week_start ? new Date(week.week_start + "T00:00:00Z") : null;
     for (var i = 0; i < 7; i += 1) {
       var date = start ? new Date(start.getTime() + i * 86400000) : null;
       var key = date ? date.toISOString().slice(0, 10) : null;
-      var session = key && byDate[key];
+      var daySessions = key && byDate[key] || [];
+      var session = daySessions[0];
       var dateLabel = date ? date.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" }) : "Day";
       var dayNumber = date ? date.getUTCDate() : "";
       var doneHtml = actByDate[key] ? completedActivityLines(actByDate[key]) : "";
@@ -1925,7 +2045,13 @@
         }
         continue;
       }
-      rows.push('<button type="button" class="cm-day-row' + (session.date === ath.today_key ? ' is-today' : '') + '" data-workout-id="' + esc(session.id) + '"><span class="cm-day-date">' + esc(dateLabel) + '<b>' + esc(dayNumber) + '</b></span><span class="cm-day-copy"><span class="cm-day-title">' + esc(session.title) + '</span><span class="cm-day-meta">' + esc(workoutMeta(session) || "Prescription details unavailable") + '</span>' + doneHtml + '</span><span class="cm-day-right">' + (session.published === false ? '<span class="cm-day-draft">Draft</span>' : '') + '<span class="cm-day-status ' + esc(session.execution_status) + '">' + esc(sessionStatusLabel(session.execution_status)) + '</span>' + (canWrite && session.can_reschedule ? '<span class="cm-day-grip" aria-hidden="true" title="Drag to another day">\u22ee\u22ee</span>' : '') + '</span></button>');
+      var rowFor = function (session, isFirst) {
+        return '<button type="button" class="cm-day-row' + (isFirst ? '' : ' cm-day-row--sub') + (session.date === ath.today_key ? ' is-today' : '') + '" data-workout-id="' + esc(session.id) + '"><span class="cm-day-date">' + esc(dateLabel) + '<b>' + esc(dayNumber) + '</b></span><span class="cm-day-copy"><span class="cm-day-title">' + esc(session.title) + '</span><span class="cm-day-meta">' + esc(workoutMeta(session) || "Prescription details unavailable") + '</span>' + (isFirst ? doneHtml : '') + '</span><span class="cm-day-right">' + (session.published === false ? '<span class="cm-day-draft">Draft</span>' : '') + '<span class="cm-day-status ' + esc(session.execution_status) + '">' + esc(sessionStatusLabel(session.execution_status)) + '</span>' + reportMarker((ath.workout_reports || {})[session.id]) + (canWrite && session.can_reschedule ? '<span class="cm-day-grip" aria-hidden="true" title="Drag to another day">\u22ee\u22ee</span>' : '') + '</span></button>';
+      };
+      daySessions.forEach(function (one, n) { rows.push(rowFor(one, n === 0)); });
+      if (canWrite && multiOn && key && key >= (ath.today_key || new Date().toISOString().slice(0, 10)) && daySessions.length < 10) {
+        rows.push('<button type="button" class="cm-day-row cm-day-row--sub cm-day-more" data-add-day="' + esc(key) + '" aria-label="Add another workout on ' + esc(dateLabel + " " + dayNumber) + '"><span class="cm-day-date cm-day-date--sub" aria-hidden="true"></span><span class="cm-day-copy"><span class="cm-day-title cm-day-more-label">+ Add another workout</span></span></button>');
+      }
     }
     var draftCount = sessions.filter(function (s) { return s.published === false; }).length;
     var publishBanner = canWrite && draftCount ? '<div class="cm-publish-bar"><div class="cm-publish-copy"><strong>' + draftCount + (draftCount === 1 ? ' workout' : ' workouts') + ' not published</strong><span>Your athlete can\u2019t see ' + (draftCount === 1 ? 'it' : 'them') + ' until you publish.</span></div><div class="cm-publish-actions"><button type="button" class="cm-week-btn cm-publish-discard" data-publish-week="discard">Discard drafts</button><button type="button" class="cm-week-btn cm-week-btn--primary" data-publish-week="publish">Publish week</button></div></div>' : '';
@@ -1938,6 +2064,7 @@
     var plannedSummary = sessions.length || !doneLabel ? completed + " / " + sessions.length + " sessions complete" + (plannedLabel ? " \u00b7 " + plannedLabel : "") : "";
     var weekSummary = plannedSummary + (plannedSummary && doneLabel ? " \u00b7 " : "") + doneLabel;
     return '<div class="cm-training-week"><div class="cm-week-nav"><button type="button" data-week-shift="-7" aria-label="Previous week">‹</button><div><div class="cm-week-range">' + esc(formatWeekRange(week.week_start, week.week_end)) + '</div><div class="cm-week-volume">' + esc(weekSummary) + '</div></div><button type="button" data-week-shift="7" aria-label="Next week">›</button></div>' +
+      (canWrite && sessions.length ? '<div class="cm-week-tools"><button type="button" class="cm-week-btn" data-copy-week>Copy week</button></div>' : '') +
       (!canWrite ? '<div class="cm-readonly-note">View-only assignment. Workout details are available, but plan changes are disabled.</div>' : '') +
       (canWrite && !hasPlan && !weekActivities.length ? '<div class="cm-readonly-note">No workouts yet. Tap a day to add the first one.</div>' : '') +
       (canWrite && !sessions.length && weekActivities.length ? '<div class="cm-readonly-note">Nothing planned this week. What the athlete has already done is shown below.</div>' : '') +
@@ -2284,19 +2411,39 @@
     el.querySelectorAll("[data-publish-week]").forEach(function (btn) { btn.addEventListener("click", function () {
       publishWeek(ath, btn.getAttribute("data-publish-week") === "discard", btn);
     }); });
+    el.querySelectorAll("[data-copy-week]").forEach(function (btn) { btn.addEventListener("click", function () {
+      var week = ath.training_week || {};
+      if (!window.AthlevoCoachPlanTools) return;
+      window.AthlevoCoachPlanTools.openCopyWeek({
+        api: api, athleteId: _athleteDetailId, weekStart: week.week_start || _athleteWeekStart,
+        weekLabel: formatWeekRange(week.week_start, week.week_end), today: ath.today_key,
+        athletes: otherEditableAthletes(), onDone: function () { refreshTrainingWeek(); }
+      });
+    }); });
     bindWorkoutDrag(el, ath);
     el.querySelectorAll("[data-add-day]").forEach(function (row) { row.addEventListener("click", function () {
       openAddDayMenu(row.getAttribute("data-add-day"), row);
     }); });
     el.querySelectorAll("[data-workout-id]").forEach(function (row) { row.addEventListener("click", function () {
       var session = ((ath.training_week || {}).sessions || []).find(function (item) { return String(item.id) === String(row.getAttribute("data-workout-id")); });
-      if (session) openWorkoutEditor(session);
+      if (!session) return;
+      // A workout the athlete reported on opens on their report; the prescription is one tap away.
+      var report = (ath.workout_reports || {})[session.id];
+      if (report) openReportSheet(report, {
+        athleteId: _athleteDetailId,
+        athleteName: ath.athlete_name || ath.name || ath.full_name,
+        canReply: ath.assignment_permission === "read_write",
+        onEdit: function () { openWorkoutEditor(session); }
+      });
+      else openWorkoutEditor(session);
     }); });
   }
 
   /* What each "Add Activity" choice pre-fills (same four choices V.O2 offers). */
   var ACTIVITY_KINDS = [
     { id: "easy", label: "Easy Run", hint: "Steady, comfortable running", type: "Easy run", sport: "run", template: null, paceZone: "easy" },
+    { id: "long", label: "Long Run", hint: "The longest run of the week", type: "Long run", sport: "run", template: null, paceZone: "long" },
+    { id: "strength", label: "Strength", hint: "Exercises, sets, reps, load and rest", type: "Strength", sport: "strength", template: null, paceZone: null, strength: true },
     { id: "quality", label: "Quality Session", hint: "Warm-up, hard efforts, cool-down", type: "Quality session", sport: "run", template: "tempo", paceZone: "threshold" },
     { id: "race", label: "Race", hint: "Race day", type: "Race", sport: "run", template: null, paceZone: null },
     { id: "cross", label: "Cross Training", hint: "Bike, swim, strength or other", type: "Cross training", sport: "cross_training", template: null, paceZone: null }
@@ -2357,6 +2504,14 @@
     refreshTrainingWeek();
   }
 
+  /* Other athletes this coach can edit, for "copy to" choices. */
+  function otherEditableAthletes() {
+    return (_roster || []).filter(function (a) {
+      return a && a.athlete_id && String(a.athlete_id) !== String(_athleteDetailId) && (!a.assignment_permission || a.assignment_permission === "read_write");
+    }).map(function (a) { return { id: a.athlete_id, name: a.name }; })
+      .sort(function (x, y) { return String(x.name || "").localeCompare(String(y.name || "")); });
+  }
+
   function refreshTrainingWeek() {
     Object.keys(_athleteDetailCache).forEach(function (key) { if (key.indexOf(String(_athleteDetailId) + "|") === 0) delete _athleteDetailCache[key]; });
     return openCoachAthletePage(_athleteDetailId, "training", _athleteWeekStart, true);
@@ -2371,6 +2526,7 @@
       description: session.description, notes: session.notes
     };
     if (session.structure) workout.structure = session.structure;
+    if (session.strength) workout.strength = session.strength;
     var res = await api("workout", { method: "PATCH", body: { athlete_id: _athleteDetailId, session_id: session.id, workout: workout } });
     if (!res.ok) {
       if (typeof window.toast === "function") window.toast(res.body && res.body.error || "The workout could not be moved.");
@@ -2469,7 +2625,7 @@
     overlay.id = "cmAddDayOverlay";
     var heading = esc(dayHeading(dateKey));
     function stepOne() {
-      return '<button type="button" class="cm-add-choice" data-add-step="activity"><span><b>Add Activity</b><small>Easy run, quality session, race or cross training</small></span><i aria-hidden="true">›</i></button>' +
+      return '<button type="button" class="cm-add-choice" data-add-step="activity"><span><b>Add Activity</b><small>Run, strength, race or cross training</small></span><i aria-hidden="true">›</i></button>' +
         '<button type="button" class="cm-add-choice" data-add-step="rest"><span><b>Add Rest Day</b><small>Tell the athlete to take the day off</small></span></button>' +
         '<button type="button" class="cm-add-choice" data-add-step="note"><span><b>Add Note</b><small>A message the athlete sees on this day</small></span><i aria-hidden="true">\u203a</i></button>';
     }
@@ -2479,7 +2635,7 @@
         '<button type="button" class="cm-week-btn cm-week-btn--primary cm-add-save" data-add-step="save-note">Save note</button>';
     }
     function stepTwo() {
-      return '<button type="button" class="cm-add-back" data-add-step="back">‹ Back</button>' + ACTIVITY_KINDS.map(function (kind) {
+      return '<button type="button" class="cm-add-back" data-add-step="back">‹ Back</button>' + ACTIVITY_KINDS.filter(function (kind) { return !kind.strength || (_athleteDetail && _athleteDetail.multi_workout_enabled); }).map(function (kind) {
         return '<button type="button" class="cm-add-choice" data-add-kind="' + kind.id + '"><span><b>' + esc(kind.label) + '</b><small>' + esc(kind.hint) + '</small></span><i aria-hidden="true">›</i></button>';
       }).join("");
     }
@@ -2562,7 +2718,8 @@
     var heading = session ? "Workout details" : dayHeading(seed ? seed.date : "") + (seed && seed.type ? " \u00b7 " + seed.type : "");
     var athleteFirstName = String(ath.athlete_name || ath.name || ath.full_name || "").split(" ")[0];
     var paceAuto = seed ? autoPaceText(ath, seed.paceZone) : "";
-    var showBuilder = Boolean(session && session.structure || seed && seed.structure);
+    var isStrength = Boolean(session && session.strength || seed && seed.kind === "strength");
+    var showBuilder = !isStrength && Boolean(session && session.structure || seed && seed.structure);
     var targetKind = targetKindFor(session);
     var targetValue = session ? (targetKind === "distance" ? session.distance_km : session.duration_minutes) : "";
     if (targetValue == null || Number(targetValue) <= 0) targetValue = "";
@@ -2595,6 +2752,35 @@
       '<div class="cm-field cm-field--full"><label for="cmWorkoutNotes">Workout notes</label><textarea id="cmWorkoutNotes" name="notes" rows="3" placeholder="Add workout notes, suggestions or tips\u2026" ' + off + '>' + value("notes") + '</textarea></div>' +
       '<div class="cm-form-error" id="cmWorkoutError" aria-live="polite"></div><div class="cm-form-actions">' + (session && session.can_remove && canWrite ? '<button type="button" class="cm-week-btn cm-danger" id="cmRemoveWorkout">Remove from plan</button>' : '<span></span>') + '<div class="cm-form-actions-right">' + footerButtons + '</div></div></form></div>';
     document.body.appendChild(overlay);
+
+    // Strength workouts have no distance, pace or run steps: the exercise list replaces them.
+    if (isStrength) {
+      ["cmTargetField", "cmWorkoutRpe", "cmWorkoutPace"].forEach(function (id) {
+        var node = overlay.querySelector("#" + id);
+        node = node && (node.closest(".cm-field") || node);
+        if (node) node.remove();
+      });
+      ["cmBuilderMount", "cmAddSteps"].forEach(function (id) { var node = overlay.querySelector("#" + id); if (node) node.remove(); });
+      var strengthHost = document.createElement("div");
+      strengthHost.className = "cm-field cm-field--full";
+      strengthHost.id = "cmStrengthMount";
+      var descField = overlay.querySelector("#cmWorkoutDescription");
+      descField = descField && descField.closest(".cm-field");
+      if (descField && descField.parentNode) descField.parentNode.insertBefore(strengthHost, descField);
+      if (window.AthlevoCoachStrengthBuilder) {
+        overlay._strength = window.AthlevoCoachStrengthBuilder.mount(strengthHost, {
+          strength: session && session.strength || null,
+          readOnly: !editable,
+          library: editable ? strengthLibrary : null,
+          onLoadLibraryItem: function (item) {
+            var title = overlay.querySelector("#cmWorkoutTitle");
+            if (title && (!title.value || title.value === "Strength")) title.value = item.name;
+          }
+        });
+      } else {
+        strengthHost.textContent = "The strength editor could not be loaded. Refresh the page.";
+      }
+    }
 
     // Structured builder: shows the athlete's own paces, previews the shape,
     // and saves to / loads from the coach's library. Falls back to the simple
@@ -2690,6 +2876,24 @@
     overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
     overlay.querySelectorAll(".cm-dialog-close").forEach(function (btn) { btn.addEventListener("click", close); });
     var form = overlay.querySelector("#cmWorkoutForm");
+    if (session && canWrite && window.AthlevoCoachPlanTools && session.type !== "Note" && session.sport !== "rest") {
+      var actionsRow = overlay.querySelector(".cm-form-actions");
+      if (actionsRow) {
+        var dup = document.createElement("button");
+        dup.type = "button";
+        dup.className = "cm-week-btn";
+        dup.id = "cmDuplicateWorkout";
+        dup.textContent = "Duplicate";
+        actionsRow.insertBefore(dup, actionsRow.firstChild);
+        dup.addEventListener("click", function () {
+          close();
+          window.AthlevoCoachPlanTools.openDuplicate({
+            api: api, athleteId: _athleteDetailId, session: session, today: ath.today_key,
+            athletes: otherEditableAthletes(), onDone: function () { refreshTrainingWeek(); }
+          });
+        });
+      }
+    }
     if (form) form.addEventListener("submit", function (e) { e.preventDefault(); saveWorkoutForm(form, session, overlay, { publish: false, button: overlay.querySelector("#cmSaveWorkout") }); });
     var publishBtn = overlay.querySelector("#cmPublishWorkout");
     if (publishBtn) publishBtn.addEventListener("click", function () { saveWorkoutForm(form, session, overlay, { publish: true, button: publishBtn }); });
@@ -2723,6 +2927,13 @@
       // Only the chosen target is saved; the other one is cleared.
       workout.distance_km = target.kind === "distance" ? target.value : "";
       workout.duration_minutes = target.kind === "time" ? target.value : "";
+    }
+    if (overlay._strength) {
+      var strengthChecked = overlay._strength.validate();
+      if (!strengthChecked.ok) { if (error) error.textContent = strengthChecked.error; return; }
+      workout.strength = strengthChecked.value;
+      delete workout.distance_km;
+      delete workout.duration_minutes;
     }
     var builder = overlay._builder;
     if (builder && builder.hasSteps()) {
@@ -3120,15 +3331,6 @@
 
       // ── Preferences ──
       '<div class="pad"><div class="section-title serif">Preferences</div></div>' +
-      '<div class="appearance appearance-row">' +
-        '<span class="appearance-label">Appearance</span>' +
-        '<div class="seg" id="coachThemeSeg" role="group" aria-label="Theme">' +
-          '<button type="button" class="seg-btn" data-theme-choice="system" onclick="setAthlevoTheme(\'system\')">System</button>' +
-          '<button type="button" class="seg-btn" data-theme-choice="light" onclick="setAthlevoTheme(\'light\')">Light</button>' +
-          '<button type="button" class="seg-btn" data-theme-choice="dark" onclick="setAthlevoTheme(\'dark\')">Dark</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="spacer-md" style="height:8px"></div>' +
       '<div class="rowlink" id="coachYouInstallRow" onclick="typeof athlevoInstall===\'function\'?athlevoInstall():void 0">' +
         '<div><b>Install Athlevo</b><small>Add Athlevo to your home screen.</small></div><span class="arr">→</span>' +
       '</div>' +
@@ -3174,15 +3376,6 @@
     '</div>';
     el.innerHTML = html;
 
-    // Sync the theme segmented control to match current theme
-    var currentTheme = localStorage.getItem("athlevo_theme") || "system";
-    var coachThemeSeg = document.getElementById("coachThemeSeg");
-    if (coachThemeSeg) {
-      coachThemeSeg.querySelectorAll(".seg-btn").forEach(function (btn) {
-        btn.classList.toggle("on", btn.getAttribute("data-theme-choice") === currentTheme);
-      });
-    }
-
     // Bind workspace switcher
     var switchBtn = document.getElementById("cmSwitchToAthlete");
     if (switchBtn) {
@@ -3209,6 +3402,251 @@
     }
   }
 
+  /* ═══════════════════════ WORKOUT REPORTS ═════════════════════════ */
+  // The athlete's report on a workout (what they did, how it felt, pain, notes), a "New reports"
+  // inbox on Today, and a reply / one-tap acknowledgment / mark-reviewed that the athlete sees.
+
+  var REPORT_ACKS = [
+    { key: "great_work", label: "Great work" },
+    { key: "well_paced", label: "Well paced" },
+    { key: "thanks_report", label: "Thanks, noted" },
+    { key: "smart_call", label: "Smart call" }
+  ];
+
+  async function loadReports(context) {
+    var res = await api("reports", { expectedUserId: context && context.userId });
+    if (context && !isCurrentAuthContext(context, _modeRequest)) return;
+    if (res.ok && res.body && Array.isArray(res.body.items)) {
+      _reports = { items: res.body.items, total: Number(res.body.total) || res.body.items.length, safety_count: Number(res.body.safety_count) || 0 };
+      _reportsLoaded = true;
+      _screenshotsEnabled = res.body.screenshots_enabled === true;
+    } else {
+      // Keep the roster usable; an unavailable inbox simply does not show.
+      _reportsLoaded = false;
+    }
+  }
+
+  function rosterCanReply(athleteId) {
+    var entry = _roster.find(function (a) { return String(a.athlete_id || a.id) === String(athleteId); });
+    // Unknown permission: let the server decide (it refuses a reply on a view-only assignment).
+    return !entry || !entry.assignment_permission || entry.assignment_permission === "read_write";
+  }
+
+  function reportNumber(value, unit) {
+    var n = Number(value);
+    if (value == null || !Number.isFinite(n) || n <= 0) return "";
+    return (Math.round(n * 10) / 10) + (unit ? " " + unit : "");
+  }
+
+  function reportSummary(report) {
+    if (!report) return "";
+    if (report.status === "skipped") return "Skipped · " + (report.skip_label || "No reason given");
+    var parts = [report.status === "modified" ? "Modified" : report.as_prescribed === false ? "Done, not quite as planned" : "Done"];
+    var a = report.actual || {};
+    if (reportNumber(a.distance_km)) parts.push(reportNumber(a.distance_km, "km"));
+    if (reportNumber(a.duration_minutes)) parts.push(reportNumber(a.duration_minutes, "min"));
+    if (report.rpe) parts.push("RPE " + report.rpe);
+    if (report.feeling_label) parts.push(report.feeling_label);
+    return parts.join(" · ");
+  }
+
+  function reportPainText(report) {
+    var pain = report && report.pain;
+    if (!pain || !pain.present) return report && report.safety ? "Skipped because of pain" : "";
+    return "Pain reported" + (pain.location ? ": " + pain.location : "") + (pain.severity ? " · " + pain.severity + "/10" : "");
+  }
+
+  function reportMarker(report) {
+    if (!report) return "";
+    if (report.safety && !report.reviewed) return '<span class="cm-report-flag cm-report-flag--pain">Pain</span>';
+    if (!report.reviewed) return '<span class="cm-report-flag">New report</span>';
+    return '<span class="cm-report-flag cm-report-flag--done">Reviewed</span>';
+  }
+
+  function renderReportInbox() {
+    if (!_reportsLoaded) return "";
+    var items = _reports.items || [];
+    if (!items.length) {
+      return '<section class="cm-section cm-report-inbox">' + sectionHeader("New Reports", 0) + '<p class="cm-report-empty">You’re caught up. New workout reports from your athletes will appear here.</p></section>';
+    }
+    var shown = items.slice(0, 8);
+    return '<section class="cm-section cm-report-inbox" aria-label="New workout reports">' + sectionHeader("New Reports", _reports.total) +
+      '<div class="cm-list">' + shown.map(function (item, index) {
+        var pain = reportPainText(item);
+        return '<button type="button" class="cm-report-row' + (item.safety ? ' is-safety' : '') + '" data-report-index="' + index + '">' +
+          '<span class="cm-report-row-copy"><span class="cm-report-row-name">' + esc(item.athlete_name) + '</span>' +
+          '<span class="cm-report-row-title">' + esc((item.date_label ? item.date_label + " · " : "") + item.title) + '</span>' +
+          '<span class="cm-report-row-meta">' + esc(reportSummary(item)) + '</span>' +
+          (pain ? '<span class="cm-report-row-pain">' + esc(pain) + '</span>' : '') +
+          (item.notes ? '<span class="cm-report-row-note">“' + esc(item.notes.length > 110 ? item.notes.slice(0, 107) + "…" : item.notes) + '”</span>' : '') +
+          '</span><span class="cm-chevron" aria-hidden="true">›</span></button>';
+      }).join("") + '</div>' +
+      (_reports.total > shown.length ? '<p class="cm-report-more">' + esc(_reports.total - shown.length) + ' more. Review these to see the rest.</p>' : '') +
+      '</section>';
+  }
+
+  function renderReportBody(report) {
+    var a = report.actual || {};
+    var p = report.planned || {};
+    var cell = function (label, actual, planned) {
+      if (!actual && !planned) return "";
+      return '<div class="cm-report-metric"><span class="cm-detail-label">' + esc(label) + '</span><span class="cm-report-metric-value">' + esc(actual || "—") + '</span>' +
+        (planned ? '<span class="cm-detail-sub">Planned ' + esc(planned) + '</span>' : '') + '</div>';
+    };
+    var metrics = report.status === "skipped" ? "" :
+      cell("Distance", reportNumber(a.distance_km, "km"), reportNumber(p.distance_km, "km")) +
+      cell("Time", reportNumber(a.duration_minutes, "min"), reportNumber(p.duration_minutes, "min")) +
+      cell("Avg pace", a.pace || "", "") +
+      cell("Avg HR", reportNumber(a.average_hr, "bpm"), "") +
+      cell("RPE", report.rpe ? String(report.rpe) + "/10" : "", p.target_rpe || "");
+    var pain = reportPainText(report);
+    var status = report.status === "skipped" ? "Skipped · " + (report.skip_label || "No reason given")
+      : report.status === "modified" ? "Modified"
+      : report.as_prescribed === false ? "Completed, not quite as prescribed" : "Completed as prescribed";
+    return '<div class="cm-report">' +
+      '<p class="cm-report-status ' + esc(report.status) + '">' + esc(status) + '</p>' +
+      (pain ? '<p class="cm-report-pain" role="note">' + esc(pain) + '</p>' : '') +
+      (metrics ? '<div class="cm-report-grid">' + metrics + '</div>' : '') +
+      (report.feeling_label ? '<p class="cm-report-line"><span class="cm-detail-label">How it felt</span>' + esc(report.feeling_label) + '</p>' : '') +
+      (report.modification_reason ? '<p class="cm-report-line"><span class="cm-detail-label">Why it changed</span>' + esc(report.modification_reason) + '</p>' : '') +
+      (report.notes ? '<blockquote class="cm-report-note">' + esc(report.notes) + '</blockquote>' : '') +
+      (report.adjust_requested ? '<p class="cm-report-line cm-report-ask">Asked you to adjust the rest of the week.</p>' : '') +
+      '</div>';
+  }
+
+  function openReportSheet(report, opts) {
+    opts = opts || {};
+    var returnFocus = document.activeElement;
+    var overlay = document.createElement("div");
+    overlay.className = "cm-workout-overlay";
+    var firstName = String(opts.athleteName || "").split(" ")[0] || "Athlete";
+    var actions = '<div class="cm-report-actions">' +
+      (opts.canReply
+        ? '<div class="cm-report-acks" role="group" aria-label="Quick acknowledgment">' + REPORT_ACKS.map(function (ack) {
+            return '<button type="button" class="cm-week-btn" data-report-ack="' + ack.key + '">' + esc(ack.label) + '</button>';
+          }).join("") + '</div>' +
+          '<div class="cm-field cm-field--full"><label for="cmReportReply">Reply to ' + esc(firstName) + ' about this workout</label><textarea id="cmReportReply" rows="3" maxlength="3800" placeholder="Shows in your messages with this workout quoted."></textarea></div>'
+        : '<p class="cm-readonly-note">View-only assignment. You can mark this reviewed, but replies are disabled.</p>') +
+      '<p class="cm-form-error" id="cmReportError" aria-live="polite"></p>' +
+      '<div class="cm-form-actions">' + (opts.onEdit ? '<button type="button" class="cm-week-btn" id="cmReportEdit">Workout details</button>' : '<span></span>') +
+        '<div class="cm-form-actions-right">' +
+          (report.reviewed ? '' : '<button type="button" class="cm-week-btn" id="cmReportReviewed">Mark reviewed</button>') +
+          (opts.canReply ? '<button type="button" class="cm-week-btn cm-week-btn--primary" id="cmReportSend">Send reply</button>' : '') +
+        '</div></div></div>';
+    overlay.innerHTML = '<div class="cm-workout-dialog cm-report-dialog" role="dialog" aria-modal="true" aria-labelledby="cmReportTitle">' +
+      '<div class="cm-workout-dialog-head"><div><span class="cm-detail-label">' + esc(opts.athleteName || "Athlete") + (report.reviewed ? ' · Reviewed' : '') + '</span><h2 id="cmReportTitle">' + esc((report.date_label ? report.date_label + " · " : "") + report.title) + '</h2></div><button type="button" class="cm-dialog-close" aria-label="Close">×</button></div>' +
+      renderReportBody(report) +
+      (_screenshotsEnabled && opts.athleteId ? '<div class="cm-report-shots" id="cmReportShots" aria-live="polite" hidden></div>' : '') +
+      actions + '</div>';
+    document.body.appendChild(overlay);
+    loadReportScreenshots(overlay, opts.athleteId, report.session_id);
+
+    var previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    var onKey = function (event) { if (event.key === "Escape") close(); };
+    var close = function (keepFocus) {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+      overlay.remove();
+      if (!keepFocus && returnFocus && typeof returnFocus.focus === "function" && document.contains(returnFocus)) returnFocus.focus();
+    };
+    var dialog = overlay.querySelector(".cm-workout-dialog");
+    dialog.addEventListener("keydown", function (event) {
+      if (event.key !== "Tab") return;
+      var items = Array.from(dialog.querySelectorAll('button:not([disabled]), textarea:not([disabled])'));
+      if (!items.length) return;
+      if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items[items.length - 1].focus(); }
+      else if (!event.shiftKey && document.activeElement === items[items.length - 1]) { event.preventDefault(); items[0].focus(); }
+    });
+    document.addEventListener("keydown", onKey);
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+    overlay.querySelector(".cm-dialog-close").addEventListener("click", function () { close(); });
+    var edit = overlay.querySelector("#cmReportEdit");
+    if (edit) edit.addEventListener("click", function () { close(true); opts.onEdit(); });
+
+    var errorEl = overlay.querySelector("#cmReportError");
+    var buttons = function () { return Array.from(overlay.querySelectorAll(".cm-report-actions button")); };
+    async function respond(payload, busyButton) {
+      errorEl.textContent = "";
+      buttons().forEach(function (b) { b.disabled = true; });
+      var label = busyButton ? busyButton.textContent : "";
+      if (busyButton) busyButton.textContent = "Sending…";
+      var res = await api("report_respond", {
+        method: "POST",
+        body: Object.assign({ athlete_id: opts.athleteId, session_id: report.session_id }, payload)
+      });
+      var body = res.body || {};
+      if (body.sent || body.reviewed) afterReportResponse(opts.athleteId, report.session_id, body);
+      if (res.ok && res.status !== 207) {
+        trackCoach("coach_report_responded", { replied: Boolean(body.sent), acknowledgment: payload.ack || null, safety: Boolean(report.safety) });
+        close();
+        return;
+      }
+      buttons().forEach(function (b) { b.disabled = false; });
+      if (busyButton) busyButton.textContent = label;
+      errorEl.textContent = body.error || "That didn’t go through. Please try again.";
+    }
+    overlay.querySelectorAll("[data-report-ack]").forEach(function (btn) {
+      btn.addEventListener("click", function () { respond({ ack: btn.getAttribute("data-report-ack") }, btn); });
+    });
+    var reviewed = overlay.querySelector("#cmReportReviewed");
+    if (reviewed) reviewed.addEventListener("click", function () { respond({}, reviewed); });
+    var send = overlay.querySelector("#cmReportSend");
+    if (send) send.addEventListener("click", function () {
+      var text = (overlay.querySelector("#cmReportReply") || {}).value || "";
+      if (!text.trim()) { errorEl.textContent = "Write a reply, or pick a quick acknowledgment."; return; }
+      respond({ reply: text }, send);
+    });
+    var focusTarget = overlay.querySelector("#cmReportReply") || overlay.querySelector(".cm-dialog-close");
+    if (focusTarget) focusTarget.focus();
+  }
+
+  // Private screenshots on a report: 10-minute links signed by the server after its assignment check.
+  // Shown as small lazy thumbnails; tapping opens the full image. Never cached, never shared.
+  async function loadReportScreenshots(overlay, athleteId, sessionId) {
+    var box = overlay.querySelector("#cmReportShots");
+    if (!box || !athleteId || !sessionId) return;
+    var res = await api("report_screenshots", { query: { athlete_id: athleteId, session_id: sessionId } });
+    if (!document.contains(box)) return;
+    var shots = res.ok && res.body && Array.isArray(res.body.screenshots) ? res.body.screenshots : [];
+    if (!shots.length) {
+      if (res.body && (res.body.missing || res.body.unavailable)) {
+        box.hidden = false;
+        box.innerHTML = '<p class="cm-detail-sub">Screenshots couldn’t be loaded right now.</p>';
+      }
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = '<span class="cm-detail-label">Screenshots · private to you and the athlete</span><div class="cm-report-shot-row">' +
+      shots.map(function (shot, index) {
+        var src = String(shot.url || "");
+        if (!/^https:\/\//.test(src)) return "";
+        return '<a class="cm-report-shot" href="' + esc(src) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">' +
+          '<img src="' + esc(src) + '" alt="Workout screenshot ' + (index + 1) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>';
+      }).join("") + '</div>';
+  }
+
+  // Keep the inbox, the athlete page and the message thread in step after a response.
+  function afterReportResponse(athleteId, sessionId, result) {
+    if (result.reviewed) {
+      var before = _reports.items.length;
+      _reports.items = _reports.items.filter(function (item) {
+        return !(String(item.athlete_id) === String(athleteId) && String(item.session_id) === String(sessionId));
+      });
+      var removed = before - _reports.items.length;
+      _reports.total = Math.max(0, _reports.total - removed);
+      _reports.safety_count = _reports.items.filter(function (item) { return item.safety; }).length;
+      Object.keys(_athleteDetailCache).forEach(function (key) {
+        var detail = _athleteDetailCache[key];
+        var report = detail && String(key).split("|")[0] === String(athleteId) && (detail.workout_reports || {})[sessionId];
+        if (report) report.reviewed = true;
+      });
+    }
+    if (result.sent) delete _messageThreadCache[String(athleteId)];
+    if (!_athleteDetailId) renderCoachToday();
+    else if (String(_athleteDetailId) === String(athleteId) && _athleteDetail) renderAthletePage();
+  }
+
   /* ═══════════════════════ REFRESH ═════════════════════════════════ */
 
   async function refreshRoster() {
@@ -3228,7 +3666,7 @@
     }
     _roster = (res.body && res.body.athletes) || [];
     _role = (res.body && res.body.role) || _role;
-    await loadInvites(false);
+    await Promise.all([loadInvites(false), loadReports(context)]);
     if (!isCurrentAuthContext(context, requestId)) return;
     renderCoachToday();
   }

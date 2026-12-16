@@ -671,45 +671,15 @@
     if (!isNative()) return;
     const StatusBar = plugins().StatusBar;
     if (!StatusBar) return;
-    const theme = root.document && root.document.documentElement &&
-      root.document.documentElement.getAttribute
-      ? root.document.documentElement.getAttribute("data-theme")
-      : "system";
-    const dark = theme === "dark" || (
-      theme !== "light" &&
-      root.matchMedia &&
-      root.matchMedia("(prefers-color-scheme: dark)").matches
-    );
     try {
       if (typeof StatusBar.setOverlaysWebView === "function") {
         StatusBar.setOverlaysWebView({ overlay: true });
       }
       if (typeof StatusBar.setStyle === "function") {
-        StatusBar.setStyle({ style: dark ? "LIGHT" : "DARK" });
+        StatusBar.setStyle({ style: "DARK" }); // dark icons on the light app
       }
     } catch {
       // Status-bar styling must never stop app startup.
-    }
-  }
-
-  function watchAppearance() {
-    if (!isNative()) return;
-    try {
-      if (root.MutationObserver && root.document && root.document.documentElement) {
-        const observer = new root.MutationObserver(setStatusBarAppearance);
-        observer.observe(root.document.documentElement, {
-          attributes: true,
-          attributeFilter: ["data-theme"]
-        });
-      }
-      if (root.matchMedia) {
-        const media = root.matchMedia("(prefers-color-scheme: dark)");
-        if (media && typeof media.addEventListener === "function") {
-          media.addEventListener("change", setStatusBarAppearance);
-        }
-      }
-    } catch {
-      // Appearance observation is cosmetic and cannot block startup.
     }
   }
 
@@ -808,7 +778,6 @@
     installAnchorGuard();
     installNativeStateListeners();
     setStatusBarAppearance();
-    watchAppearance();
     hideSplashWhenReady();
     return true;
   }

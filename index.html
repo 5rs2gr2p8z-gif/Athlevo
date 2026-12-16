@@ -10,7 +10,7 @@
 <meta name="description" content="Personalized endurance coaching for runners and hybrid athletes through Athlevo AI and dedicated human coaching.">
 <link rel="canonical" href="https://athlevo.org/">
 <meta name="theme-color" content="#ffffff">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
 <meta name="robots" content="index, follow">
 <!-- ══════════ Disable pinch-to-zoom / double-tap zoom (mobile) ══════════
      iOS Safari and Capacitor WKWebView may ignore the viewport meta tag's
@@ -215,43 +215,13 @@
   }
 })();
 </script>
-<script src="js/runtimeEnvironment.js?v=76"></script>
+<script src="js/runtimeEnvironment.js?v=78"></script>
 <script src="js/appMode.js?v=4"></script>
 <script>
 (function(){
-  try{
-    var pref = localStorage.getItem('athlevo_theme') || 'system';
-    var root = document.documentElement;
-    root.setAttribute('data-theme', pref);
-    function isDark(p){
-      return p === 'dark' ||
-        (p === 'system' && window.matchMedia &&
-         window.matchMedia('(prefers-color-scheme: dark)').matches);
-    }
-    function paintMeta(p){
-      var m = document.querySelector('meta[name="theme-color"]');
-      if (m) m.setAttribute('content', isDark(p) ? '#0c0d0f' : '#ffffff');
-    }
-    paintMeta(pref);
-    // Public setter used by the You/Settings appearance control.
-    window.setAthlevoTheme = function(p){
-      p = (p === 'light' || p === 'dark') ? p : 'system';
-      try { localStorage.setItem('athlevo_theme', p); } catch(e){}
-      root.setAttribute('data-theme', p);
-      paintMeta(p);
-      if (typeof window.syncThemeControl === 'function') window.syncThemeControl(p);
-    };
-    window.getAthlevoTheme = function(){
-      try { return localStorage.getItem('athlevo_theme') || 'system'; } catch(e){ return 'system'; }
-    };
-    // Keep theme-color in sync when the OS theme changes in "System" mode.
-    if (window.matchMedia){
-      var mq = window.matchMedia('(prefers-color-scheme: dark)');
-      var onChange = function(){ if ((window.getAthlevoTheme()) === 'system') paintMeta('system'); };
-      if (mq.addEventListener) mq.addEventListener('change', onChange);
-      else if (mq.addListener) mq.addListener(onChange);
-    }
-  }catch(e){}
+  /* Athlevo is light-only. Stamp it before first paint, and drop any theme choice saved by older versions. */
+  try{ document.documentElement.setAttribute('data-theme','light'); }catch(e){}
+  try{ localStorage.removeItem('athlevo_theme'); }catch(e){}
 })();
 </script>
 
@@ -546,7 +516,7 @@
      You's Training Status tiles) so this codifies the existing best pattern
      as shared tokens instead of inventing a new palette. Everything derives
      from --ink/--paper/--card/--card2/--line, so each level follows the
-     theme automatically — no separate dark-mode block is needed here. */
+     tokens automatically. */
   --nav-capsule-bg:color-mix(in srgb, var(--paper) 82%, transparent);
   --nav-capsule-border:color-mix(in srgb, var(--ink3) 10%, transparent);
   --nav-tab-active-bg:color-mix(in srgb, var(--ink3) 9%, transparent);
@@ -608,125 +578,6 @@
 @media(prefers-reduced-motion:reduce){
   .athlevo-glass-control{transition:none}
   .athlevo-glass-control:active{transform:none}
-}
-
-/* Dark palette. Applied when the user explicitly picks Dark, and when the
-   OS is dark unless the user forced Light. --ink stays a dark elevated
-   surface; only --text/--bg/etc. flip. */
-/* ── Canonical dark palette ───────────────────────────────────────────
-   The token list below is the single source of truth for dark. It is used
-   verbatim for BOTH triggers: an explicit user choice (html[data-theme="dark"])
-   and the system-follows-dark case (html[data-theme="system"] under the media
-   query). The two selectors MUST stay identical — tests/design-tokens.test.mjs
-   asserts it — so the palette can never diverge again. Only theme-varying
-   tokens live here; spacing/radius/motion are theme-invariant in :root. */
-html[data-theme="dark"]{
-  --bg:#080808;
-  --paper:#0d0d0f;
-  --card:#141416;
-  --card2:#1a1b1e;
-  --ink:#202124;
-  --text:#f2f2f2;
-  --ink2:#b9bdc3;
-  --ink3:#8f939a;
-  --line:#242428;
-  --field:#141416;
-  --red:#ef5a60;
-  --red-soft:rgba(239,90,96,.14);
-  --good:#3ecf8e;
-  --good-soft:rgba(62,207,142,.15);
-  --warn:#e2a94a;
-  --warn-soft:rgba(226,169,74,.16);
-  --bad:#ef5a60;
-  --info:#78a6ff;
-  --info-soft:rgba(120,166,255,.16);
-  --nav-glass:rgba(10,10,11,.86);
-  --elev-1:0 1px 2px rgba(0,0,0,.40);
-  --elev-2:0 4px 16px -4px rgba(0,0,0,.50);
-  --elev-3:0 20px 48px -12px rgba(0,0,0,.62), 0 4px 12px rgba(0,0,0,.40);
-  --focus-ring:#7aa7f0;
-  /* Trends line/zone colours re-lit for dark surfaces — same hues and zone
-     identity as light mode, lifted just enough to clear ~3.6:1 against
-     --card2 (they were previously theme-invariant and fell to ~2.5–3.5:1
-     on dark, e.g. --trend-risk light-red on charcoal). Risk reuses the
-     dark --red already established elsewhere in this palette. */
-  --trend-fitness:#3482cc;
-  --trend-fatigue:#8d71c3;
-  --trend-form:#7a7f86;
-  --trend-fresh:#3a82c1;
-  --trend-maintaining:#797e85;
-  --trend-gaining:#2a9262;
-  --trend-risk:#ef5a60;
-  --trend-detraining:#c98a1e;
-  --trend-zone-fresh:rgba(58,130,193,.16);
-  --trend-zone-maintaining:rgba(121,126,133,.14);
-  --trend-zone-gaining:rgba(42,146,98,.16);
-  --trend-zone-risk:rgba(239,90,96,.14);
-  --trend-zone-detraining:rgba(201,138,30,.16);
-  color-scheme:dark;
-}
-@media (prefers-color-scheme: dark){
-  html[data-theme="system"]{
-    --bg:#080808;
-    --paper:#0d0d0f;
-    --card:#141416;
-    --card2:#1a1b1e;
-    --ink:#202124;
-    --text:#f2f2f2;
-    --ink2:#b9bdc3;
-    --ink3:#8f939a;
-    --line:#242428;
-    --field:#141416;
-    --red:#ef5a60;
-    --red-soft:rgba(239,90,96,.14);
-    --good:#3ecf8e;
-    --good-soft:rgba(62,207,142,.15);
-    --warn:#e2a94a;
-    --warn-soft:rgba(226,169,74,.16);
-    --bad:#ef5a60;
-    --info:#78a6ff;
-    --info-soft:rgba(120,166,255,.16);
-    --nav-glass:rgba(10,10,11,.86);
-    --elev-1:0 1px 2px rgba(0,0,0,.40);
-    --elev-2:0 4px 16px -4px rgba(0,0,0,.50);
-    --elev-3:0 20px 48px -12px rgba(0,0,0,.62), 0 4px 12px rgba(0,0,0,.40);
-    --focus-ring:#7aa7f0;
-    --trend-fitness:#3482cc;
-    --trend-fatigue:#8d71c3;
-    --trend-form:#7a7f86;
-    --trend-fresh:#3a82c1;
-    --trend-maintaining:#797e85;
-    --trend-gaining:#2a9262;
-    --trend-risk:#ef5a60;
-    --trend-detraining:#c98a1e;
-    --trend-zone-fresh:rgba(58,130,193,.16);
-    --trend-zone-maintaining:rgba(121,126,133,.14);
-    --trend-zone-gaining:rgba(42,146,98,.16);
-    --trend-zone-risk:rgba(239,90,96,.14);
-    --trend-zone-detraining:rgba(201,138,30,.16);
-    color-scheme:dark;
-  }
-}
-/* ── Dark-mode Athlevo brand mark ─────────────────────────────────────
-   The primary mark ships as a black+red PNG (assets/athlevo-ae-*.png)
-   whose black portions vanish against dark surfaces. Rather than
-   duplicating <img> markup per call site, a single canonical CSS rule
-   swaps every occurrence of the primary mark's image for a pre-rendered
-   white+red variant (assets/athlevo-ae-mark-dark.png) whenever
-   dark is active — explicit dark, or system while the OS resolves dark.
-   The red accent is byte-identical between the two PNGs (no filter/
-   hue-rotate is used, so there is no hue shift). Partner/provider logos
-   (Google, Apple, Garmin, etc.) are untouched — this only targets the
-   Athlevo mark's own image filenames. */
-html[data-theme="dark"] img[src$="athlevo-ae-mark.png"],
-html[data-theme="dark"] img[src$="athlevo-ae-icon.png"]{
-  content:url(assets/athlevo-ae-mark-dark.png);
-}
-@media (prefers-color-scheme: dark){
-  html[data-theme="system"] img[src$="athlevo-ae-mark.png"],
-  html[data-theme="system"] img[src$="athlevo-ae-icon.png"]{
-    content:url(assets/athlevo-ae-mark-dark.png);
-  }
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 /* Eliminate the ~300ms mobile-tap delay on every interactive surface so
@@ -1405,8 +1256,6 @@ input,textarea,select{color:var(--text)}
    box-sizing:border-box, white-space:nowrap, overflow-x:auto, min-width. */
 .wsv{--wsv-warm:#c8ccd2;--wsv-blue:#2f6fbf;--wsv-red:var(--red);--wsv-orange:var(--warn);--wsv-green:var(--good);--wsv-gray:#8b9199;--wsv-divider:var(--bg);box-sizing:border-box;margin:2px 0 4px}
 .wsv *{box-sizing:border-box}
-:root[data-theme="dark"] .wsv,html.dark .wsv{--wsv-warm:#4a4f57;--wsv-blue:#5b9bd8;--wsv-gray:#6a707a;--wsv-divider:#15161a}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .wsv{--wsv-warm:#4a4f57;--wsv-blue:#5b9bd8;--wsv-gray:#6a707a;--wsv-divider:#15161a}}
 .wsv__scroller{display:block;overflow-x:auto;overflow-y:hidden;max-width:100%;-webkit-overflow-scrolling:touch;padding-bottom:2px}
 /* One shared track: a single rounded, clipped surface; the 2px gap shows the
    track's divider colour, so segments read as connected, not floating cards. */
@@ -1772,14 +1621,6 @@ textarea.ob2-input{min-height:92px;resize:none;line-height:var(--lh-body)}
 .diag-cta-sub{font-size:var(--fs-caption);color:var(--ink3);margin:12px 0 0}
 .diag-cta-price{font-family:var(--serif);font-size:var(--fs-display,2rem);font-weight:600;color:var(--text);margin:0 0 2px;letter-spacing:-.02em}
 .diag-cta-price-note{font-size:var(--fs-body-sm);color:var(--ink2);margin:0 0 18px}
-html[data-theme="dark"] .diag-limiter-section{background:var(--card)}
-html[data-theme="dark"] .diag-safety{background:color-mix(in srgb,var(--red) 10%,var(--paper))}
-html[data-theme="dark"] .diag-rec-card{background:var(--card)}
-@media(prefers-color-scheme:dark){
-  html[data-theme="system"] .diag-limiter-section{background:var(--card)}
-  html[data-theme="system"] .diag-safety{background:color-mix(in srgb,var(--red) 10%,var(--paper))}
-  html[data-theme="system"] .diag-rec-card{background:var(--card)}
-}
 /* ══════════════ CONVERSATION THREAD STYLES ══════════════ */
 .conv-thread{display:flex;flex-direction:column;gap:0;padding:0 0 40px}
 .conv-header{padding:18px 0 24px;text-align:left}
@@ -1921,20 +1762,6 @@ html[data-theme="dark"] .diag-rec-card{background:var(--card)}
 .chat-compact-cta .chat-cta-btn{margin-top:0}
 .chat-compact-cta-lead{font-size:var(--fs-body-sm);line-height:var(--lh-body);color:var(--text);margin:0 0 12px}
 .chat-safety-note{font-size:var(--fs-caption);line-height:1.45;color:var(--ink3);padding:8px 12px;border-left:2px solid var(--ink3);margin:0}
-
-/* ── Dark-mode overrides for chat ── */
-html[data-theme="dark"] .chat-result-card{background:var(--card);border-color:var(--line)}
-html[data-theme="dark"] .chat-bubble-athlevo{background:var(--card)}
-html[data-theme="dark"] .chat-diagnosis-card{background:var(--card);border-color:var(--line)}
-html[data-theme="dark"] .chat-compact-cta{background:var(--card);border-color:var(--line)}
-html[data-theme="dark"] .chat-social-proof-item{background:var(--card);border-color:var(--line)}
-@media(prefers-color-scheme:dark){
-  html[data-theme="system"] .chat-result-card{background:var(--card);border-color:var(--line)}
-  html[data-theme="system"] .chat-bubble-athlevo{background:var(--card)}
-  html[data-theme="system"] .chat-diagnosis-card{background:var(--card);border-color:var(--line)}
-  html[data-theme="system"] .chat-compact-cta{background:var(--card);border-color:var(--line)}
-  html[data-theme="system"] .chat-social-proof-item{background:var(--card);border-color:var(--line)}
-}
 #screen-diagnostic-paywall{padding-bottom:0}
 #screen-diagnostic-paywall.active{flex-direction:column;align-items:center;justify-content:flex-start}
 @media(min-width:880px){#screen-diagnostic-paywall.active{justify-content:center}}
@@ -2189,7 +2016,6 @@ body.athlevo-sheet-locked{overflow:hidden}
 .profile-settings-photo-actions button{background:none;border:1px solid var(--line);border-radius:var(--r-pill);font-family:var(--sans);font-size:var(--fs-caption);font-weight:600;color:var(--text);padding:6px 14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .profile-settings-photo-actions button:active{background:var(--line)}
 .profile-settings-photo-actions button.remove-photo{color:var(--ink3);border-color:transparent}
-.appearance-row{background:var(--card);border-radius:var(--r-lg);padding:10px 16px}
 /* ── Settings gear icon (You screen) ── */
 .you-header-row{display:flex;align-items:flex-start;justify-content:space-between}
 .you-gear{-webkit-appearance:none;appearance:none;background:none;border:0;padding:0;margin:0;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink2);border-radius:var(--r-md);-webkit-tap-highlight-color:transparent;transition:background var(--dur-base)}
@@ -2721,41 +2547,6 @@ html.athlevo-native-android .asc-radar-area{filter:none}
   height:auto;min-height:0;padding:var(--athlevo-safe-top) 0 0;overflow:hidden;display:none;flex-direction:column;
   background:var(--paper)
 }
-/* Coach-only dark atmosphere: a very subtle Athlevo-red glow rising from
-   below the viewport, black -> faint burgundy -> black. Coach exclusively —
-   every other screen stays a plain tonal --paper background in dark mode.
-   Kept faint on purpose: readability, card colour and overall near-black
-   feel are unaffected; this is atmosphere, not a red UI. */
-html[data-theme="dark"] #screen-coachai{
-  background:
-    radial-gradient(ellipse 85% 45% at 50% 110%, rgba(207,34,40,.12), rgba(95,12,17,.06) 35%, transparent 72%),
-    var(--paper);
-}
-@media(prefers-color-scheme:dark){
-  html[data-theme="system"] #screen-coachai{
-    background:
-      radial-gradient(ellipse 85% 45% at 50% 110%, rgba(207,34,40,.12), rgba(95,12,17,.06) 35%, transparent 72%),
-      var(--paper);
-  }
-}
-/* Let the atmosphere show through under the composer instead of a flat
-   card blocking it; the input pill itself steps up one tonal elevation
-   so it still reads as a distinct control. Colour only — no structural,
-   sizing or layout change. */
-html[data-theme="dark"] #screen-coachai .coach-composer{
-  background:transparent;
-}
-html[data-theme="dark"] #screen-coachai .composer{
-  background:var(--card);
-}
-@media(prefers-color-scheme:dark){
-  html[data-theme="system"] #screen-coachai .coach-composer{
-    background:transparent;
-  }
-  html[data-theme="system"] #screen-coachai .composer{
-    background:var(--card);
-  }
-}
 #screen-coachai.active{display:flex}
 #screen-coachai .coach-head{
   flex:0 0 auto;position:relative;z-index:3;display:grid;
@@ -3230,6 +3021,22 @@ body.layout-tablet .am-human-coach-composer,body.layout-desktop .am-human-coach-
 .sc-recorded-badge.skip{background:var(--red-soft);color:var(--red)}
 .sc-recorded-time{font-size:var(--fs-caption);color:var(--ink3);font-weight:500}
 .sc-recorded-metrics{font-size:var(--fs-body-sm);color:var(--ink2);line-height:var(--lh-body);margin:0}
+.sc-coach-reviewed{font-size:var(--fs-body-sm);font-weight:650;color:var(--good);margin:0}
+.fb-optional{font-size:var(--fs-body-sm);color:var(--ink3);margin:4px 0 0}
+.fb-synced-line{margin:4px 0 0;font-size:15px;font-weight:650;color:var(--ink1,var(--ink))}
+.fb-more{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.fb-more>summary{cursor:pointer;font-size:var(--fs-body-sm);font-weight:650;color:var(--ink2);min-height:44px;display:flex;align-items:center}
+.fb-more>summary:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.fb-shots-note{display:block;margin-top:2px;font-size:var(--fs-caption);font-weight:500;color:var(--ink3)}
+.fb-shot-list{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.fb-shot{margin:0;width:96px;display:grid;gap:6px}
+.fb-shot img,.fb-shot-missing{width:96px;height:128px;border-radius:10px;border:1px solid var(--line);object-fit:cover;display:grid;place-items:center;background:var(--surface-2);color:var(--ink3);font-size:var(--fs-caption)}
+.fb-shot figcaption{display:flex;justify-content:space-between;gap:4px}
+.fb-shot-btn{border:0;background:transparent;color:var(--ink2);font:inherit;font-size:var(--fs-caption);font-weight:650;min-height:32px;padding:0;cursor:pointer}
+.fb-shot-add{width:96px;height:128px;border:1px dashed var(--line);border-radius:10px;background:transparent;color:var(--ink2);font:inherit;font-size:var(--fs-caption);font-weight:650;cursor:pointer}
+.fb-shot-btn:focus-visible,.fb-shot-add:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.fb-shot-add:disabled{opacity:.6;cursor:default}
+.fb-shots-hint{margin:8px 0 0;font-size:var(--fs-caption);color:var(--ink3)}
 .sc-act-edit-btn{
   align-self:flex-start;font-family:var(--sans);font-size:var(--fs-body-sm);font-weight:700;
   padding:9px 18px;border-radius:var(--r-pill);border:1px solid var(--line);
@@ -3750,7 +3557,7 @@ body.layout-tablet .today-brand-mark,body.layout-desktop .today-brand-mark{displ
    Full-width when body.landing-active; reuses brand tokens.
    ═══════════════════════════════════════════════════════════════════ */
 /* ── Guided training-data setup ─────────────────────────────────────────
-   Uses only existing tokens so it inherits light/dark automatically. */
+   Uses only existing tokens. */
 #screen-connect{background:var(--bg)}
 .cf-wrap{padding:28px 22px calc(40px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
 .cf-step{display:flex;flex-direction:column;gap:14px}
@@ -4254,9 +4061,7 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
 .lp-final .lp-body{text-align:center}
 .lp-final .lp-cta{justify-content:center}
 .lp-btn.ghost-light{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.42)}
-/* Appearance / theme segmented control (You settings) */
-.appearance{margin:0 22px}
-.appearance-label{display:block;font-size:var(--fs-caption);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
+/* Segmented control */
 .seg{display:flex;gap:var(--s-1);background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:3px}
 .seg-btn{flex:1;min-height:36px;border:none;background:transparent;color:var(--ink2);font-family:var(--sans);font-size:var(--fs-body-sm);font-weight:650;letter-spacing:-.01em;border-radius:9px;cursor:pointer;transition:background var(--dur-base),color var(--dur-base)}
 .seg-btn.on{background:var(--paper);color:var(--text);box-shadow:var(--elev-1)}
@@ -5458,6 +5263,8 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
     </div>
   </header>
 
+  <!-- Coach-led Home: today's workouts, one card each (js/homeWorkouts.js). Empty until there is a workout. -->
+  <div class="home-wk" id="homeTodayWorkouts" hidden></div>
   <!-- Athlete Assessment card: appears only after a coach publishes it (js/athleteAssessment.js). -->
   <div class="home-assessment" id="homeAssessment" hidden style="padding:0 22px"></div>
 
@@ -5871,7 +5678,7 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
       <div class="direction-premium-teaser" id="todayPremiumInsightTeaser" hidden>
         <p>See how recovery and recent training load shaped today’s recommendation.</p>
         <button type="button"
-          onclick="AthlevoAccessGuard.openPaywall(‘athlete-status’)">Unlock insights</button>
+          onclick="AthlevoAccessGuard.openPaywall('athlete-status')">Unlock insights</button>
       </div>
     </div>
   </div>
@@ -6088,14 +5895,6 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
     --ad-chart-pace:var(--sport-run);--ad-chart-hr:var(--trend-risk);
     --ad-chart-elev:var(--sport-walk);--ad-chart-cadence:var(--info);--ad-chart-power:var(--trend-fatigue)
   }
-  html[data-theme="dark"]{
-    --zone-1:#3ecf8e;--zone-2:#6dc9a8;--zone-3:#e2a94a;--zone-4:#ef8a50;--zone-5:#ef5a60;
-    --af-effort-warm:#4a4f57;--af-effort-recovery:#5b9bd8;--af-effort-cool:#6a707a
-  }
-  @media(prefers-color-scheme:dark){html[data-theme="system"]{
-    --zone-1:#3ecf8e;--zone-2:#6dc9a8;--zone-3:#e2a94a;--zone-4:#ef8a50;--zone-5:#ef5a60;
-    --af-effort-warm:#4a4f57;--af-effort-recovery:#5b9bd8;--af-effort-cool:#6a707a
-  }}
 
   /* ── greeting ────────────────────────────────────────────────── */
   .tc-greet{padding:28px 22px 10px}
@@ -6195,6 +5994,61 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   .af-pw-zone{font-size:var(--fs-body-sm);font-weight:650}
   .af-pw-cta{margin-left:auto;font-size:var(--fs-body-sm);font-weight:650;color:var(--ink3);white-space:nowrap}
   .af-pw-cta i{font-style:normal}
+  /* Several workouts on one day: each is its own block with its own buttons */
+  /* Coach-led Home: one clean list of today's workouts */
+  .home-wk{margin:18px 22px 0;display:grid;gap:12px}
+  .hw-title{margin:0;font-size:var(--fs-caption,12px);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+  .hw-card{border:1px solid var(--line);border-radius:18px;padding:16px;background:var(--card);display:grid;gap:14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .hw-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .hw-kicker{display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3);margin-bottom:4px}
+  .hw-name{margin:0;font-size:20px;line-height:1.2;letter-spacing:-.01em;color:var(--ink)}
+  .hw-meta{margin:6px 0 0;font-size:var(--fs-body-sm,14px);color:var(--ink2)}
+  .hw-chip{flex:none;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--ink2)}
+  .hw-chip--done{background:var(--ink);border-color:var(--ink);color:var(--paper,#fff)}
+  .hw-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .hw-btn{flex:1 1 0;min-width:96px;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:var(--fs-body-sm,14px);font-weight:650;cursor:pointer}
+  .hw-btn--primary{background:var(--ink);border-color:var(--ink);color:var(--paper,#fff)}
+  .hw-coach{display:flex;align-items:center;justify-content:space-between;min-height:48px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:650;padding:0 4px;cursor:pointer}
+  .hw-coach i{font-style:normal;color:var(--ink3)}
+  /* With workouts shown, the older single-card states step aside; coached Home drops AI-era status panels */
+  #screen-today.has-home-workouts #todayActivePlanState,
+  #screen-today.has-home-workouts #todayNoPlanState,
+  #screen-today.has-home-workouts #todayPlanLoadingState,
+  #screen-today.has-home-workouts #todayPlanErrorState{display:none!important}
+  html.coach-led #todayAthleteStatusCard,
+  html.coach-led #todayWhyToday,
+  html.coach-led #todayPremiumInsightTeaser,
+  html.coach-led #todayInstallCard{display:none!important}
+  .af-wk{display:grid;gap:8px;margin-top:14px}
+  .af-wk:first-of-type{margin-top:0}
+  .af-wk-label{font-size:var(--fs-caption,12px);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+  .af-wk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .af-wk-btn{flex:1 1 0;min-width:84px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:var(--fs-body-sm,14px);font-weight:650;cursor:pointer}
+  .af-wk-btn--primary{background:var(--ink);border-color:var(--ink);color:var(--paper,#fff)}
+  .af-wk-state{flex:1 1 auto;font-size:var(--fs-body-sm,14px);font-weight:650;color:var(--ink3)}
+  .af-wk-state--done{color:var(--ink)}
+  .af-wk-actions .af-wk-state+.af-wk-btn{flex:0 0 auto}
+  /* Strength workouts */
+  .st-sum{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:0}
+  .st-sum li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:var(--fs-body-sm,14px)}
+  .st-sum li:first-child{border-top:0}
+  .st-sum-n{font-weight:600;color:var(--ink)}
+  .st-sum-r{color:var(--ink3);white-space:nowrap}
+  .st-sum-more{color:var(--ink3)}
+  .st-plan{display:grid;gap:12px;margin-top:14px}
+  .st-focus{font-weight:650;color:var(--ink)}
+  .st-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+  .st-ex{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--card);display:grid;gap:8px}
+  .st-ex-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .st-ex-name{font-weight:700;font-size:16px;color:var(--ink)}
+  .st-ex-group{font-size:12px;color:var(--ink3)}
+  .st-ex-rx{display:flex;flex-wrap:wrap;gap:6px}
+  .st-rx{display:inline-flex;gap:4px;align-items:baseline;padding:5px 10px;border-radius:999px;background:var(--paper);border:1px solid var(--line);font-size:13px;color:var(--ink2)}
+  .st-rx b{color:var(--ink);font-weight:700}
+  .st-ex-note{font-size:var(--fs-body-sm,14px);color:var(--ink2);line-height:1.45}
+  .st-notes{border-left:3px solid var(--ink);padding:2px 0 2px 12px}
+  .st-notes-h{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3)}
+  .st-notes p{margin:4px 0 0;color:var(--ink2);line-height:1.5}
   .af-pw-badge{margin-left:auto;font-size:var(--fs-micro);font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--ink3)}
   .af-pw-badge--missed{color:var(--red)}
   .af-pw-intent{font-size:var(--fs-h2);font-weight:650;line-height:1.25;letter-spacing:-.01em;color:var(--text)}
@@ -6291,8 +6145,6 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
     padding:16px 18px 14px;gap:14px;overflow:hidden;background:var(--paper);border-radius:var(--r-lg);text-align:left;
     border:1px solid color-mix(in srgb,var(--sport-accent,var(--ink3)) 14%,var(--line));box-shadow:var(--elev-1);
     transition:transform var(--dur-fast) var(--ease-standard),box-shadow var(--dur-base) var(--ease-standard)}
-  html[data-theme="dark"] .af-card--icu{--af-hr:#ff7aa9}
-  @media (prefers-color-scheme:dark){html[data-theme="system"] .af-card--icu{--af-hr:#ff7aa9}}
   @media (hover:hover) and (pointer:fine){.af-card--icu:hover{box-shadow:var(--elev-2)}}
   .af-card--icu:active{transform:scale(.992)}
   .af-card--icu:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
@@ -7137,19 +6989,6 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
     <div id="syncStatusCard"></div>
     <div id="trainingDataRow" data-state="idle" hidden aria-hidden="true">
       <span id="trainingDataStatus"></span><span id="trainingDataMark"></span>
-    </div>
-  </div>
-
-  <div class="spacer-md"></div>
-
-  <!-- Appearance -->
-  <div class="pad"><div class="section-title">Appearance</div></div>
-  <div class="appearance appearance-row">
-    <span class="appearance-label">Theme</span>
-    <div class="seg" id="themeSeg" role="group" aria-label="Theme">
-      <button type="button" class="seg-btn" data-theme-choice="system" onclick="setAthlevoTheme('system')">System</button>
-      <button type="button" class="seg-btn" data-theme-choice="light" onclick="setAthlevoTheme('light')">Light</button>
-      <button type="button" class="seg-btn" data-theme-choice="dark" onclick="setAthlevoTheme('dark')">Dark</button>
     </div>
   </div>
 
@@ -8736,6 +8575,13 @@ window.landingSignIn = landingSignIn;
 // because closeAuth() no longer manipulates history.
 function renderNavState(state) {
   var nav = (state && state.athlevoNav) || 'landing';
+  /*
+   * Coach-led app: a signed-in person must never be sent back to the sign-in,
+   * sign-up or landing screens by browser Back. Those history entries are left
+   * over from before they logged in; the app stays where it is (the coach
+   * workspace closes an open athlete page itself, see coachMode.js).
+   */
+  if (window.ATHLEVO_COACH_LED === true && athlevoSessionUserId) return;
   /*
    * Back must never drop a signed-in athlete onto marketing, and the
    * installed app has no marketing surface at all. In both cases the
@@ -13605,8 +13451,6 @@ setTimeout(function () {
    --qr-angle treatment of the suggested replies). Pure presentation: no size, copy,
    handler or layout change (ring/bloom are absolutely positioned pseudo-elements). */
 :root{--prb-lift:8%}
-html[data-theme="dark"]{--prb-lift:2%}
-@media (prefers-color-scheme:dark){html:not([data-theme="light"]){--prb-lift:2%}}
 :is(.btn-premium-red,.auth-box > div > button,.ob2-continue.ready,.ob2-continue.done,.diag-cta-primary,.chat-cta-btn,.diagnostic-paywall-start,.pricing-tier-cta-primary,.think-cta button,.checkin-btn,.trends-preview-cta button,.ag-cta-btn,.trial-info-cta,.performance-payment-continue,.performance-upgrade-primary,.today-pro-btn){
   position:relative;isolation:isolate;
   background-color:var(--red);
@@ -13694,7 +13538,7 @@ html[data-theme="dark"]{--prb-lift:2%}
 <script src="js/loadingContinuity.js?v=81"></script>
 <script src="js/brain.js?v=83"></script>
 <script src="js/weather.js?v=78"></script>
-<script src="js/syncStatus.js?v=67"></script>
+<script src="js/syncStatus.js?v=69"></script>
 <script src="js/performance.js?v=67"></script>
 <!-- Training Engine V2: one authoritative pace service (ranges/RPE/source/
      confidence) + structured workout guidance. Reused by Today & Train. -->
@@ -13717,8 +13561,8 @@ html[data-theme="dark"]{--prb-lift:2%}
 <script src="js/trainingStatus.js?v=3"></script>
 <script src="js/socialAuth.js?v=75"></script>
 <script src="js/analyticsRegistry.js?v=75"></script>
-<script src="js/metaPixel.js?v=70"></script>
-<script src="js/analytics.js?v=77"></script>
+<script src="js/metaPixel.js?v=71"></script>
+<script src="js/analytics.js?v=78"></script>
 <script src="js/aiConsent.js?v=3"></script>
 <script src="js/notifications.js?v=1"></script>
 <script src="js/betaDashboard.js?v=67"></script>
@@ -13743,22 +13587,27 @@ html[data-theme="dark"]{--prb-lift:2%}
 <script src="js/coach.js?v=84"></script>
 <script src="js/anonymousCoach.js?v=2"></script>
 <script src="js/features.js?v=70"></script>
-<script src="js/train.js?v=84"></script>
+<script src="js/screenshotUpload.js?v=1"></script>
+<script src="js/train.js?v=89"></script>
 <script src="js/buildWeekPlan.js?v=1"></script>
 <script src="js/coachTimeline.js?v=67"></script>
 <script src="js/workoutStructure.js?v=67"></script>
 <script src="js/activityStreams.js?v=5"></script>
-<script src="js/trainCalendar.js?v=108"></script>
-<script src="js/coachInvites.js?v=2"></script>
-<script src="js/athleteMode.js?v=84"></script>
-<script src="js/authRouteGuard.js?v=1"></script>
-<script src="js/structuredWorkout.js?v=2"></script>
-<script src="js/coachWorkoutBuilder.js?v=2"></script>
-<script src="js/coachDashboard.js?v=79"></script>
+<script src="js/trainCalendar.js?v=110"></script>
+<script src="js/homeWorkouts.js?v=1"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>
+<script src="js/coachInvites.js?v=2"></script>
+<script src="js/athleteMode.js?v=87"></script>
+<script src="js/authRouteGuard.js?v=1"></script>
+<script src="js/structuredWorkout.js?v=2"></script>
+<script src="js/strengthWorkout.js?v=1"></script>
+<script src="js/coachWorkoutBuilder.js?v=2"></script>
+<script src="js/coachStrengthBuilder.js?v=1"></script>
+<script src="js/coachPlanTools.js?v=2"></script>
+<script src="js/coachDashboard.js?v=79"></script>
 <script src="js/coachAssessment.js?v=1"></script>
-<script src="js/coachMode.js?v=38"></script>
+<script src="js/coachMode.js?v=45"></script>
 <script src="js/adaptivePlan.js?v=79"></script>
 <script src="js/accessGuard.js?v=81"></script>
 <script src="js/programsScreen.js?v=3"></script>
@@ -13769,15 +13618,15 @@ html[data-theme="dark"]{--prb-lift:2%}
 <script src="js/workoutAnalysis.js?v=68"></script>
 <script src="js/legal.js?v=68"></script>
 <script src="js/onboarding.js?v=75"></script>
-<script src="js/diagnostic.js?v=10"></script>
-<script src="js/diagnosticSalesEngine.js?v=10"></script>
-<script src="js/diagnosticUI.js?v=10"></script>
+<script src="js/diagnostic.js?v=12"></script>
+<script src="js/diagnosticSalesEngine.js?v=12"></script>
+<script src="js/diagnosticUI.js?v=12"></script>
 <script src="js/anonymousHandoff.js?v=1"></script>
-<script src="js/diagnosticHandoff.js?v=10"></script>
+<script src="js/diagnosticHandoff.js?v=12"></script>
 <script src="js/featureFlags.js?v=1"></script>
 <script src="js/fuel.js?v=8"></script>
 <script src="js/authenticatedOnboarding.js?v=1"></script>
-<script src="js/diagnosticAcquisition.js?v=10"></script>
+<script src="js/diagnosticAcquisition.js?v=12"></script>
 <script>
   // Pull the newest Strava activities, then refresh every surface that
   // depends on "latest activity" (Today, Train) and regenerate today's
@@ -14661,15 +14510,6 @@ html[data-theme="dark"]{--prb-lift:2%}
     }
   });
 
-  // Reflect the active theme choice in the You/Settings segmented control.
-  window.syncThemeControl = function(pref){
-    pref = pref || (typeof window.getAthlevoTheme === "function" ? window.getAthlevoTheme() : "system");
-    document.querySelectorAll('#themeSeg .seg-btn').forEach(function(b){
-      b.classList.toggle('on', b.getAttribute('data-theme-choice') === pref);
-      b.setAttribute('aria-pressed', b.getAttribute('data-theme-choice') === pref ? 'true' : 'false');
-    });
-  };
-  window.syncThemeControl();
 </script>
 
 <!-- ══════════════ PWA: service worker · install · scroll-reveal ══════════════ -->

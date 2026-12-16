@@ -158,11 +158,15 @@
     const execBySession = {};
     execs.forEach(e => { if (e.training_session_id != null) execBySession[String(e.training_session_id)] = e; });
 
-    sessions.forEach(s => {
+    // A day can hold several independent workouts (slot 0, 1, 2…). `session`/`execution` stay the
+    // day's first workout so every older reader keeps working; `sessions` lists all of them.
+    sessions.slice().sort((a, b) => (Number(a.slot) || 0) - (Number(b.slot) || 0)).forEach(s => {
       const d = String(s.session_date).slice(0, 10);
       byDate[d] = byDate[d] || { activities: [] };
-      byDate[d].session = s;
-      byDate[d].execution = s.id != null ? (execBySession[String(s.id)] || null) : null;
+      const execution = s.id != null ? (execBySession[String(s.id)] || null) : null;
+      byDate[d].sessions = byDate[d].sessions || [];
+      byDate[d].sessions.push({ session: s, execution });
+      if (!byDate[d].session) { byDate[d].session = s; byDate[d].execution = execution; }
     });
     acts.forEach(a => {
       const d = activityDateKey(a);
@@ -173,8 +177,22 @@
     });
   }
 
+  /* The workouts of a day, always as a list (also for maps built before several-per-day existed). */
+  function dayItems(entry) {
+    if (!entry) return [];
+    if (Array.isArray(entry.sessions) && entry.sessions.length) return entry.sessions;
+    return entry.session ? [{ session: entry.session, execution: entry.execution || null }] : [];
+  }
+
   function statusOf(entry) {
     if (!entry) return null;
+    const items = dayItems(entry).filter(it => !isRest(it.session));
+    if (items.length > 1) {
+      const st = items.map(it => it.execution && it.execution.status);
+      if (st.every(v => v === "skipped")) return "skip";
+      if (st.every(v => v === "completed" || v === "modified")) return st.some(v => v === "modified") ? "mod" : "done";
+      return "planned";
+    }
     const s = entry.session, ex = entry.execution;
     if (isRest(s)) return "rest";
     if (ex) { if (ex.status === "completed") return "done"; if (ex.status === "modified") return "mod"; if (ex.status === "skipped") return "skip"; }
@@ -1028,6 +1046,18 @@
       (unit ? '<span class="af-pw-tile-unit">' + esc(unit) + '</span>' : '') + '</div>';
   }
 
+  function isStrengthPlan(s) { return !!(s && s.strength && Array.isArray(s.strength.exercises) && s.strength.exercises.length); }
+
+  /* A short, scannable preview of a strength workout: the first few exercises with sets x reps. */
+  function strengthSummaryHtml(st) {
+    var ex = (st && st.exercises) || [];
+    var rows = ex.slice(0, 4).map(function (e) {
+      return '<li><span class="st-sum-n">' + esc(e.name) + '</span><span class="st-sum-r">' + esc(e.sets) + ' \u00d7 ' + esc(e.reps) + '</span></li>';
+    }).join("");
+    var more = ex.length > 4 ? '<li class="st-sum-more">+ ' + (ex.length - 4) + ' more</li>' : "";
+    return '<ul class="st-sum">' + rows + more + '</ul>';
+  }
+
   function plannedCardHtml(model) {
     var s = model.session;
     var zoneKey = plannedZone(s);
@@ -1059,10 +1089,12 @@
       : model.skipped
         ? '<span class="af-pw-badge af-pw-badge--missed">Not completed</span>'
         : '<span class="af-pw-cta">View plan <i>\u203a</i></span>';
-    var strip = plannedWorkoutStrip(s);
+    var strengthPlan = !!(s.strength && s.strength.exercises && s.strength.exercises.length);
+    var strip = strengthPlan ? strengthSummaryHtml(s.strength) : plannedWorkoutStrip(s);
+    if (strengthPlan) { tiles = ""; zm = Object.assign({}, zm, { effort: 0 }); }
     var cls = ["af-card", "af-card--planned", "af-pw"];
     if (model.missed || model.skipped) cls.push("af-card--missed");
-    return '<button type="button" class="' + cls.join(" ") + '" data-train-item="plan" onclick="AthlevoTrainCalendar.openModal(\'' + model.date + '\')">' +
+    return '<button type="button" class="' + cls.join(" ") + '" data-train-item="plan" onclick="AthlevoTrainCalendar.openModal(\'' + model.date + '\', null, \'' + String(s.id == null ? "" : s.id).replace(/[^A-Za-z0-9_-]/g, "") + '\')">' +
       '<div class="af-pw-head"><span class="af-pw-dot" style="background:' + zm.accent + '"></span><span class="af-pw-zone" style="color:' + zm.accent + '">' + esc(typeLabel) + '</span>' + badge + '</div>' +
       '<div class="af-pw-intent">' + esc(headline) + '</div>' +
       (subline ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
@@ -1157,31 +1189,9 @@
     });
   }
 
-  function renderSelectedDayHtml(model) {
-    const dISO = model.date;
-    const tISO = todayISO();
-    const isToday = dISO === tISO;
-    const dayLabel = isToday ? "Today" : fmtDayHeader(dISO);
-    let html = `<div class="af-day" data-train-day="${esc(dISO)}">`;
-    html += `<div class="af-day-head"><span class="af-day-label${isToday ? " af-today" : ""}">${esc(dayLabel)}</span>`;
-    if (isToday) html += `<span class="af-day-date">${esc(fmtDayHeader(dISO))}</span>`;
-    html += `</div>`;
-
-    if (model.empty) {
-      html += `<p class="af-day-empty">${model.rest ? "Rest day" : "No training scheduled"}</p></div>`;
-      return html;
-    }
-
-    if (model.rest && !model.activities.length) {
-      html += `<div class="af-card af-card--rest" data-train-item="rest">
-        <div class="af-card-body">
-          <span class="af-card-name">Rest day</span>
-          <span class="af-card-meta">Recovery is part of the plan</span>
-        </div>
-      </div></div>`;
-      return html;
-    }
-
+  /* Planned card + completed activity cards for ONE workout's model. */
+  function modelBodyHtml(model, dISO, isToday) {
+    let html = "";
     const showSections = model.showPlan && model.activities.length > 0;
     if (model.showPlan) {
       if (showSections) html += `<div class="af-section-label">Planned</div>`;
@@ -1212,6 +1222,128 @@
         }
       });
     }
+    return html;
+  }
+
+  /*
+   * Which of a day's activities belong to which workout. A workout the athlete already reported on
+   * owns the activity they linked; the rest are handed out one-to-one by sport (a run workout takes
+   * a run, a strength workout takes a strength session). Whatever is left over stays unassigned.
+   */
+  function assignDayActivities(items, activities) {
+    const acts = (activities || []).slice();
+    const owner = {};
+    const taken = new Set();
+    items.forEach(it => {
+      const ex = it.execution;
+      if (ex && ex.imported_activity_id != null) {
+        const hit = acts.find(a => a && a.id != null && String(a.id) === String(ex.imported_activity_id));
+        if (hit) { owner[String(it.session.id)] = [hit]; taken.add(String(hit.id)); }
+      }
+    });
+    items.forEach(it => {
+      const key = String(it.session.id);
+      if (owner[key]) return;
+      const strength = /strength|gym|lift|weights?/i.test(String(it.session.session_type || "") + " " + String(it.session.sport || ""));
+      const hit = acts.find(a => a && !taken.has(String(a.id)) && ((canonSport(a) === "strength") === strength));
+      if (hit) { owner[key] = [hit]; taken.add(String(hit.id)); }
+    });
+    return { owner, leftover: acts.filter(a => !a || !taken.has(String(a.id))) };
+  }
+
+  /* A day with several workouts: each one is its own block with its own status and buttons. */
+  function multiWorkoutBodyHtml(dISO, entry, isToday) {
+    const items = dayItems(entry).filter(it => it.session);
+    const { owner, leftover } = assignDayActivities(items.filter(it => !isRest(it.session)), entry.activities);
+    let html = "";
+    items.forEach((it, n) => {
+      if (isRest(it.session)) return;
+      const acts = owner[String(it.session.id)] || [];
+      const model = buildSelectedDayModel(dISO, { session: it.session, execution: it.execution, activities: acts }, todayISO());
+      html += `<div class="af-wk" data-train-workout="${esc(String(it.session.id))}"><div class="af-wk-label">Workout ${n + 1}</div>`;
+      html += modelBodyHtml(model, dISO, isToday);
+      html += workoutActionsHtml(dISO, it.session, it.execution, model);
+      html += `</div>`;
+    });
+    if (leftover.length) {
+      html += `<div class="af-section-label">Other activity</div>`;
+      leftover.forEach(a => { html += activityCardHtml(a, dISO, { done: false, session: null, execution: null, isToday }); });
+    }
+    return html;
+  }
+
+  /* Report buttons for one workout: separate completion, feedback and skip for every workout. */
+  function workoutActionsHtml(dISO, session, execution, model) {
+    if (!session || session.id == null || isRest(session)) return "";
+    const sid = String(session.id).replace(/[^A-Za-z0-9_-]/g, "");
+    const status = execution && execution.status;
+    const today = todayISO();
+    const call = mode => `AthlevoTrainCalendar.report('${dISO}','${sid}','${mode}')`;
+    if (status === "completed" || status === "modified") {
+      return `<div class="af-wk-actions"><span class="af-wk-state af-wk-state--done">${status === "modified" ? "Done, changed" : "Done"}</span><button type="button" class="af-wk-btn" onclick="${call("complete")}">Edit report</button></div>`;
+    }
+    if (status === "skipped") {
+      return `<div class="af-wk-actions"><span class="af-wk-state">Skipped</span><button type="button" class="af-wk-btn" onclick="${call("complete")}">I did it</button></div>`;
+    }
+    if (dISO > today) return "";
+    return `<div class="af-wk-actions"><button type="button" class="af-wk-btn af-wk-btn--primary" onclick="${call("complete")}">Mark done</button><button type="button" class="af-wk-btn" onclick="${call("modify")}">Changed it</button><button type="button" class="af-wk-btn" onclick="${call("skip")}">Skip</button></div>`;
+  }
+
+  /* Open the existing report sheet for ONE workout of the day. */
+  function report(dISO, sessionId, mode) {
+    const entry = byDate[dISO];
+    const item = dayItems(entry).find(it => it.session && String(it.session.id).replace(/[^A-Za-z0-9_-]/g, "") === String(sessionId));
+    if (!item || typeof window.openFeedbackSheet !== "function") return;
+    const items = dayItems(entry).filter(it => it.session && !isRest(it.session));
+    const { owner } = assignDayActivities(items, entry && entry.activities);
+    const hit = (owner[String(item.session.id)] || [])[0] || null;
+    const seconds = hit ? Number(hit.moving_time_seconds) || 0 : 0;
+    const meters = hit ? Number(hit.distance_meters) || 0 : 0;
+    const session = Object.assign({}, item.session, {
+      matched_activity: hit ? {
+        id: hit.id, name: hit.name || null,
+        actual_duration_minutes: seconds ? Math.round(seconds / 60) : null,
+        actual_distance_km: meters ? Math.round(meters / 10) / 100 : null,
+        average_pace: seconds && meters ? fmtPace(seconds / (meters / 1000)) + " /km" : null,
+        average_heartrate: Number(hit.average_heartrate) || null
+      } : null
+    });
+    window.openFeedbackSheet(session, mode, item.execution || null);
+  }
+
+  function renderSelectedDayHtml(model) {
+    const dISO = model.date;
+    const tISO = todayISO();
+    const isToday = dISO === tISO;
+    const dayLabel = isToday ? "Today" : fmtDayHeader(dISO);
+    let html = `<div class="af-day" data-train-day="${esc(dISO)}">`;
+    html += `<div class="af-day-head"><span class="af-day-label${isToday ? " af-today" : ""}">${esc(dayLabel)}</span>`;
+    if (isToday) html += `<span class="af-day-date">${esc(fmtDayHeader(dISO))}</span>`;
+    html += `</div>`;
+
+    if (model.empty) {
+      html += `<p class="af-day-empty">${model.rest ? "Rest day" : "No training scheduled"}</p></div>`;
+      return html;
+    }
+
+    if (model.rest && !model.activities.length) {
+      html += `<div class="af-card af-card--rest" data-train-item="rest">
+        <div class="af-card-body">
+          <span class="af-card-name">Rest day</span>
+          <span class="af-card-meta">Recovery is part of the plan</span>
+        </div>
+      </div></div>`;
+      return html;
+    }
+
+    const items = dayItems(byDate[dISO]).filter(it => it.session && !isRest(it.session));
+    if (items.length > 1) {
+      html += multiWorkoutBodyHtml(dISO, byDate[dISO], isToday);
+      html += `</div>`;
+      return html;
+    }
+    html += modelBodyHtml(model, dISO, isToday);
+    html += workoutActionsHtml(dISO, model.session, model.execution, model);
     html += `</div>`;
     return html;
   }
@@ -1234,7 +1366,8 @@
     const consumed = new Set();
     for (let i = 0; i < 7; i++) {
       const e = byDate[iso(addDays(weekStart, i))]; if (!e) continue;
-      const s = e.session, ex = e.execution;
+      for (const item of dayItems(e)) {
+      const s = item.session, ex = item.execution;
       if (s && !isRest(s)) {
         anyPlan = true; plannedSessions++;
         if (num(s.distance_km) > 0) { plannedKm += num(s.distance_km); hasPlannedKm = true; }
@@ -1248,10 +1381,11 @@
           if (ex.imported_activity_id != null) consumed.add(String(ex.imported_activity_id));
         }
       }
+      }
     }
     for (let i = 0; i < 7; i++) {
       const e = byDate[iso(addDays(weekStart, i))]; if (!e || !e.activities) continue;
-      const dayHadCompleted = e.execution && (e.execution.status === "completed" || e.execution.status === "modified");
+      const dayHadCompleted = dayItems(e).some(it => it.execution && (it.execution.status === "completed" || it.execution.status === "modified"));
       e.activities.forEach(a => {
         if (!isRun(a)) return;
         if (a.id != null && consumed.has(String(a.id))) return;
@@ -1412,8 +1546,11 @@
     </div>`;
   }
 
-  function openModal(dISO, activityId) {
-    const entry = byDate[dISO] || {};
+  function openModal(dISO, activityId, sessionId) {
+    const baseEntry = byDate[dISO] || {};
+    // Open the workout that was tapped when the day holds several.
+    const picked = sessionId ? dayItems(baseEntry).find(it => it.session && String(it.session.id).replace(/[^A-Za-z0-9_-]/g, "") === String(sessionId)) : null;
+    const entry = picked ? Object.assign({}, baseEntry, { session: picked.session, execution: picked.execution }) : baseEntry;
     let s = entry.session ? entry.session : null;
     if (s && window.AthlevoPrescription && typeof window.AthlevoPrescription.repair === "function") s = window.AthlevoPrescription.repair(s);
     let act = null;
@@ -1831,9 +1968,9 @@
       '<div class="af-pw-intent">' + esc(headline) + '</div>' +
       (subline ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
       (heroVal !== "" ? '<div class="af-pw-hero"><span class="af-pw-hero-val">' + esc(heroVal) + '</span><span class="af-pw-hero-unit">' + esc(heroUnit) + '</span>' + (heroSub ? '<span class="af-pw-hero-sub">' + esc(heroSub) + '</span>' : '') + '</div>' : '') +
-      plannedWorkoutStrip(s) +
-      (zm.effort ? '<div class="af-pw-effort"><div class="af-pw-ladder">' + segs + '</div><div class="af-pw-ladder-tags"><span>Easy</span><span>Hard</span></div></div>' : '') +
-      (tiles ? '<div class="af-pw-tiles">' + tiles + '</div>' : '');
+      (isStrengthPlan(s) ? '' : plannedWorkoutStrip(s)) +
+      (zm.effort && !isStrengthPlan(s) ? '<div class="af-pw-effort"><div class="af-pw-ladder">' + segs + '</div><div class="af-pw-ladder-tags"><span>Easy</span><span>Hard</span></div></div>' : '') +
+      (tiles && !isStrengthPlan(s) ? '<div class="af-pw-tiles">' + tiles + '</div>' : '');
 
     var warmup = Array.isArray(s.warmup) ? s.warmup.filter(Boolean) : [];
     var mainSet = Array.isArray(s.main_set) ? s.main_set.filter(Boolean) : [];
@@ -1843,7 +1980,8 @@
       return '<div class="ad-pw-step"><div class="ad-pw-step-h">' + esc(label) + '</div><ul class="ad-pw-step-list">' + arr.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul></div>';
     }
     var steps = stepBlock("Warm-up", warmup) + stepBlock("Main set", mainSet) + stepBlock("Cool-down", cooldown);
-    if (steps) html += '<div class="ad-pw-steps">' + steps + '</div>';
+    if (isStrengthPlan(s) && window.AthlevoStrengthWorkout) html += window.AthlevoStrengthWorkout.renderHtml(s.strength);
+    else if (steps) html += '<div class="ad-pw-steps">' + steps + '</div>';
     if (s.coach_reasoning) html += '<div class="ad-pw-note"><div class="ad-pw-note-h">From your coach</div><p>' + esc(s.coach_reasoning) + '</p></div>';
     if (ex && ex.status === "skipped") html += '<div class="ad-pw-note"><div class="ad-pw-note-h">Status</div><p>Skipped' + (ex.skip_reason ? " \u2014 " + esc(ex.skip_reason) : "") + '</p></div>';
     html += '</div>';
@@ -2328,7 +2466,10 @@
 
   async function open(planData) {
     hasAnyPlan = !!(planData && planData.hasPlan);
-    selected = todayISO(); weekStart = mondayOf(civilToday());
+    // After saving a report the athlete stays on the day and week they were looking at.
+    const keepView = window.__athlevoKeepCalendarView === true && !!selected && !!weekStart;
+    window.__athlevoKeepCalendarView = false;
+    if (!keepView) { selected = todayISO(); weekStart = mondayOf(civilToday()); }
     render();
     await loadWeek(weekStart);
     render();
@@ -2348,7 +2489,7 @@
   function getSelectedDate() { return selected; }
 
   window.AthlevoTrainCalendar = {
-    open, prevWeek, nextWeek, goToday, select, openModal, closeModal, retryActivityCharts, askCoach,
+    open, prevWeek, nextWeek, goToday, select, openModal, closeModal, report, retryActivityCharts, askCoach,
     activityDateKey, buildSelectedDayModel, cardMetricItems, sportTheme,
     activityCardHtml, plannedCardHtml, renderSelectedDayHtml,
     cardMiniProfile, cardProfileSeries, graphModel, splitInfo, icuChartHtml, activityFeel,

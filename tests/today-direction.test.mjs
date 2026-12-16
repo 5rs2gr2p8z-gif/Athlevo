@@ -875,7 +875,7 @@ test("narrow phones reduce greeting size with the existing display token",
 test("narrow phones keep all three indicators in one responsive row",
   /\.direction-signals\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/.test(html) &&
   /@media \(max-width:360px\)\{[\s\S]*?\.direction-signal-ring\{width:48px;height:48px\}/.test(html));
-test("semantic ring colors support light and dark mode without gradients",
+test("semantic ring colors use the theme tokens without gradients",
   /\.direction-signal\[data-tone="readiness-low"\]\{--signal-color:var\(--bad\)\}/.test(html) &&
   /\.direction-signal\[data-tone="readiness-moderate"\]\{--signal-color:var\(--warn\)\}/.test(html) &&
   /\.direction-signal\[data-tone="readiness-good"\]\{--signal-color:var\(--good\)\}/.test(html) &&
@@ -884,7 +884,6 @@ test("semantic ring colors support light and dark mode without gradients",
   /\.direction-signal\[data-tone="recovery-good"\],[\s\S]*?\.direction-signal\[data-tone="recovery-excellent"\]\{--signal-color:var\(--good\)\}/.test(html) &&
   /\.direction-signal\[data-tone="recovery"\]\{--signal-color:var\(--info\)\}/.test(html) &&
   /\.direction-signal\[data-tone="positive"\]\{--signal-color:var\(--good\)\}/.test(html) &&
-  /html\[data-theme="dark"\]\{[\s\S]*?--info:#78a6ff/.test(html) &&
   !/\.today-status-card\{[^}]*gradient/.test(html));
 test("CTA dispatch keeps existing plan build and Train navigation",
   /button\.dataset\.action === "build"[\s\S]*?todayStartPlan\(\)/.test(

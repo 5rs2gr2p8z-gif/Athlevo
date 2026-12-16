@@ -5,6 +5,12 @@ import {
   matchActivitiesToSessions
 } from "../../lib/server/executionRecords.js";
 import { handleCors } from "../../lib/server/cors.js";
+import {
+  cleanScreenshotPaths,
+  deleteScreenshots,
+  removedScreenshotPaths,
+  screenshotsEnabled
+} from "../../lib/server/workoutScreenshots.js";
 
 import {
   buildActivityOverrideRow,
@@ -231,6 +237,15 @@ async function requestVisibleSessions(baseParts) {
   }
 }
 
+// Several workouts can share a day. Sorted here (not in the URL) so databases without the
+// slot column keep working.
+function sortDayThenSlot(rows) {
+  return (Array.isArray(rows) ? rows : []).slice().sort((a, b) =>
+    String(a?.session_date || "").localeCompare(String(b?.session_date || "")) ||
+    (Number(a?.slot) || 0) - (Number(b?.slot) || 0)
+  );
+}
+
 async function loadPlanSessions(
   userId,
   trainingPlanId
@@ -243,9 +258,7 @@ async function loadPlanSessions(
     "&order=session_date.asc"
   ]);
 
-  return Array.isArray(rows)
-    ? rows
-    : [];
+  return sortDayThenSlot(rows);
 }
 
 async function loadPlanSessionsForPlans(userId, trainingPlanIds) {
@@ -262,7 +275,7 @@ async function loadPlanSessionsForPlans(userId, trainingPlanIds) {
     "&order=session_date.asc",
     "&limit=500"
   ]);
-  return Array.isArray(rows) ? rows : [];
+  return sortDayThenSlot(rows);
 }
 
 async function loadExecutionRecords(userId, sessionIds) {
@@ -1161,7 +1174,32 @@ async function handlePost(request, response, user) {
     return sendJson(response, 400, { error });
   }
 
-  const saved = await supabaseRequest(
+  // Optional screenshots (Package E). Only with the feature switched on, and only this athlete's
+  // own files for this workout. They never block the report: a bad path is dropped, and if the
+  // column is missing the report is saved without it.
+  let screenshots = { paths: undefined, dropped: 0 };
+  let previousPaths = [];
+  if (screenshotsEnabled()) {
+    screenshots = cleanScreenshotPaths(body.screenshot_paths, user.id, session.id);
+    if (screenshots.paths !== undefined) {
+      try {
+        const existing = await supabaseRequest(
+          "workout_execution_records" +
+            `?user_id=eq.${encodeURIComponent(user.id)}` +
+            `&training_session_id=eq.${encodeURIComponent(session.id)}` +
+            "&select=screenshot_paths&limit=1"
+        );
+        previousPaths = Array.isArray(existing) && existing[0] && Array.isArray(existing[0].screenshot_paths)
+          ? existing[0].screenshot_paths : [];
+        row.screenshot_paths = screenshots.paths;
+      } catch {
+        // Column not there yet (Package E not applied): save the report without screenshots.
+        screenshots = { paths: undefined, dropped: Array.isArray(body.screenshot_paths) ? body.screenshot_paths.length : 0 };
+      }
+    }
+  }
+
+  const upsert = payload => supabaseRequest(
     "workout_execution_records" +
       "?on_conflict=user_id,training_session_id",
     {
@@ -1170,13 +1208,30 @@ async function handlePost(request, response, user) {
         Prefer:
           "resolution=merge-duplicates,return=representation"
       },
-      body: row
+      body: payload
     }
   );
 
+  let saved;
+  try {
+    saved = await upsert(row);
+  } catch (error) {
+    if (!("screenshot_paths" in row)) throw error;
+    // Never lose the report over its screenshots.
+    const { screenshot_paths, ...withoutPaths } = row;
+    saved = await upsert(withoutPaths);
+    screenshots = { paths: undefined, dropped: screenshot_paths.length };
+  }
+
+  // Files the athlete removed or replaced are deleted from storage (best effort).
+  if (screenshots.paths !== undefined) {
+    await deleteScreenshots(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, removedScreenshotPaths(previousPaths, screenshots.paths));
+  }
+
   return sendJson(response, 200, {
     success: true,
-    record: Array.isArray(saved) ? saved[0] || null : saved
+    record: Array.isArray(saved) ? saved[0] || null : saved,
+    ...(screenshots.dropped ? { screenshots_not_saved: screenshots.dropped } : {})
   });
 }
 

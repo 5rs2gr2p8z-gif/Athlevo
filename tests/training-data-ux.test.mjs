@@ -80,8 +80,10 @@ section("2. ONE training-data card replaces four provider rows");
     /connectTrainingData/.test(sync) && /AthlevoConnect/.test(sync));
   t("no provider is sold in a card heading (implementation detail hidden)",
     !/<h[12][^>]*>[^<]*Intervals/.test(sync));
-  t("no Garmin/COROS/Strava connect control remains in this section",
-    !/connectGarmin|connectCoros|connectStrava/.test(sync));
+  t("no Garmin/COROS connect control remains in this section",
+    !/connectGarmin|connectCoros/.test(sync));
+  t("the only Strava control is the explicit 'Connect Strava directly' action (Strava-sourced data cannot come through the Sync Partner)",
+    (sync.match(/connectStrava/g) || []).length >= 1 && /Connect Strava directly/.test(sync));
 }
 
 section("2b. The connected state");
@@ -165,7 +167,7 @@ section("3. Disconnect is authenticated, scoped, and releases ownership");
     const r = await call("disconnect", "A");
     t("disconnect succeeds for the authenticated user", r.code === 200 && r.body.success === true);
     t("...clearing THEIR credentials", db.accounts[0].access_token === null);
-    t("...and marking them disconnected", db.accounts[0].status === "disconnected");
+    t("...and marking them reconnect_required (the only non-connected value the database allows)", db.accounts[0].status === "reconnect_required");
     t("the OTHER user's connection is untouched",
       db.accounts[1].access_token === TOKEN && db.accounts[1].status === "connected");
     t("...including their athlete id", db.accounts[1].provider_athlete_id === "i999");
