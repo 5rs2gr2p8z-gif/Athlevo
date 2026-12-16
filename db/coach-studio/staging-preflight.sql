@@ -14,5 +14,8 @@ select 'Coach Studio phase 1 (20261216000100)',
 union all
 select 'Coach messaging (20261217000100)',
        exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'coach_messages' and column_name = 'read_at')
-       and exists (select 1 from storage.buckets where id = 'coach-messages');
+       and exists (select 1 from storage.buckets where id = 'coach-messages')
+union all
+select 'Push notifications (20261217000200)',
+       to_regclass('public.push_subscriptions') is not null;
 rollback;
