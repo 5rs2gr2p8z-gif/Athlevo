@@ -336,8 +336,9 @@ console.log("\n──── 14. Analytics deduplication ────");
   test("_viewedActivityKeys Set declared at module level",
     calendar.includes("const _viewedActivityKeys = new Set()"));
 
-  // Dedup keyed by activityId + date
-  const renderFn = extractFunction(calendar, "renderSelectedDayHtml");
+  // Dedup keyed by activityId + date. The per-workout body (planned card + completed activities)
+  // lives in modelBodyHtml so a day with several workouts can render one block per workout.
+  const renderFn = extractFunction(calendar, "modelBodyHtml");
   test("dedup key is activityId:dateISO",
     renderFn.includes('String(a.id) + ":" + dISO'));
   test("viewed event only fires for done (matched+completed) activities",

@@ -1,3 +1,4 @@
+import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
 import { mapStrava, toActivityRow } from "../../lib/server/wearable/normalizer.js";
 import { handleCors } from "../../lib/server/cors.js";
 

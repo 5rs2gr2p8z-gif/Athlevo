@@ -81,10 +81,9 @@ test("default state: red, white label, raised gradient + inner highlight + soft 
   assert.match(base, /0 8px 18px -8px/);
 });
 
-test("dark mode lowers the highlight so white-on-red stays readable", () => {
+test("the highlight lift is a single light-theme value (no dark variant)", () => {
   assert.match(block, /:root\{--prb-lift:8%\}/);
-  assert.match(block, /html\[data-theme="dark"\]\{--prb-lift:2%\}/);
-  assert.match(block, /prefers-color-scheme:dark\)\{html:not\(\[data-theme="light"\]\)\{--prb-lift:2%\}\}/);
+  assert.doesNotMatch(block, /prefers-color-scheme|data-theme/);
 });
 
 test("ring + bloom are absolutely positioned pseudo-elements; ring reuses --qr-angle", () => {

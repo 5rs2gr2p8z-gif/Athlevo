@@ -10,3 +10,6 @@ android/keystore.properties
 
 # Partner discount code batches (generated; never commit)
 partner-codes/
+
+# Staging test-account passwords (synthetic accounts; share privately, never commit)
+scripts/staging/test-accounts.md

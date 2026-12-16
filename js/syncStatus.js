@@ -91,6 +91,9 @@
     if (input.status === "reconnect_required" || input.status === "disconnected") return Object.assign(base, { key: "lost" });
     if (input.syncing) return Object.assign(base, { key: "syncing" });
     if ((num(input.count) || 0) === 0) return Object.assign(base, { key: "waiting" });
+    // Activities arrived but none has a distance or a time: the Sync Partner only had empty
+    // entries (typical when the watch syncs to Strava first, which will not share its data).
+    if (input.usable !== undefined && (num(input.usable) || 0) === 0) return Object.assign(base, { key: "empty" });
     return Object.assign(base, { key: "connected" });
   }
 
@@ -101,6 +104,8 @@
     syncing:     { dot: "sync", title: "Syncing…", status: "Checking for new workouts" },
     waiting:     { dot: "good", title: "Connected", status: "No training activities found yet",
                    hint: "Athlevo can only import workouts that already appear inside the Sync Partner." },
+    empty:       { dot: "bad", title: "Connected, but no workout data", status: "Your activities arrived empty, with no distance or time",
+                   hint: "This usually means your watch sends workouts to Strava first, and Strava does not let the Sync Partner pass them on. Connect Strava directly, or connect your watch brand to the Sync Partner." },
     lost:        { dot: "bad", title: "Connection lost", status: "Reconnect to keep your workouts syncing" },
     failed:      { dot: "bad", title: "Sync failed", status: "We couldn't sync just now — your data is safe" },
     none:        { dot: "idle", title: "No wearable connected", status: "Connect a watch to sync your workouts automatically" },
@@ -110,12 +115,20 @@
   function actionsFor(key) {
     switch (key) {
       case "none": case "unavailable":
-        return [{ label: "Connect", act: "connect", primary: true }];
+        return [{ label: "Connect", act: "connect", primary: true },
+                { label: "Connect Strava directly", act: "connectStrava" }];
+      case "empty":
+        return [{ label: "Connect Strava directly", act: "connectStrava", primary: true },
+                { label: "Open Sync Partner", act: "openPartner" },
+                { label: "Check again", act: "check" },
+                { label: "Disconnect", act: "disconnect" }];
       case "lost": case "failed":
         return [{ label: "Reconnect", act: "reconnect", primary: true },
+                { label: "Connect Strava directly", act: "connectStrava" },
                 { label: "Open Sync Partner", act: "openPartner" }];
       case "waiting":
         return [{ label: "Open Sync Partner", act: "openPartner", primary: true },
+                { label: "Connect Strava directly", act: "connectStrava" },
                 { label: "I’ve added my activities — check again", act: "check" },
                 { label: "Continue without training data", act: "dismiss" }];
       case "connected":
@@ -148,7 +161,7 @@
       '</div>';
 
     // Detail rows — only when connected/healthy or waiting (real numbers only).
-    if (model.key === "connected" || model.key === "waiting" || model.key === "syncing") {
+    if (model.key === "connected" || model.key === "waiting" || model.key === "syncing" || model.key === "empty") {
       var rows = [];
       if (model.lastSyncTs) rows.push(["Last sync", formatRelative(model.lastSyncTs, now) || "—"]);
       rows.push(["Activities imported", model.key === "waiting" ? "0" : String(model.count)]);
@@ -180,7 +193,7 @@
     if (c.hint) html += '<p class="ss-hint">' + esc(c.hint) + '</p>';
 
     // After "Check now", show exactly one truthful result line.
-    if (state.lastCheckResult && (model.key === "connected" || model.key === "waiting")) {
+    if (state.lastCheckResult && (model.key === "connected" || model.key === "waiting" || model.key === "empty")) {
       html += '<div class="ss-check-result">' + esc(state.lastCheckResult) + '</div>';
     }
 
@@ -259,6 +272,7 @@
       status: status && status.status,
       syncing: state.syncing,
       count: activities.length,
+      usable: activities.filter(function (a) { return (num(a.distance_meters) || 0) > 0 || (num(a.moving_time_seconds) || 0) > 0; }).length,
       lastSyncTs: status && status.lastSync ? Date.parse(status.lastSync) : (activities.length ? Date.now() : null),
       latest: newest,
       _activities: activities
@@ -303,6 +317,7 @@
     var B = root.AthlevoBrain || {}, P = root.AthlevoPlan || {};
     if (kind === "connect") return (P.connectTrainingData ? P.connectTrainingData()
       : (root.AthlevoConnect && root.AthlevoConnect.start && root.AthlevoConnect.start()));
+    if (kind === "connectStrava") return root.connectStrava && root.connectStrava();
     if (kind === "reconnect") return B.connectIntervals && B.connectIntervals();
     if (kind === "disconnect") return B.disconnectIntervals && B.disconnectIntervals();
     if (kind === "openPartner") return B.openSyncPartner && B.openSyncPartner();

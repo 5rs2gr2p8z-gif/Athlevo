@@ -751,6 +751,18 @@ function showPublicPricing() {
 
 function showPaywall(state, unavailable, opts) {
   opts = opts || {};
+  /* Coach-led app (js/appMode.js): packages are bought outside the app, so no
+     route may land a signed-in athlete on the pricing screen. If anything
+     still asks for it, send them Home instead of a dead-end offer page. */
+  if (root.ATHLEVO_COACH_LED === true) {
+    clearPaywallExit();
+    try {
+      var coachLedTabbar = root.document && root.document.getElementById("tabbar");
+      if (coachLedTabbar && coachLedTabbar.style) coachLedTabbar.style.display = "flex";
+      if (typeof root.showScreen === "function") root.showScreen("screen-today");
+    } catch (e) {}
+    return;
+  }
   clearPaywallExit();
   selectedOfferPlan = "monthly";
   paintPricingScreen(unavailable === true);

@@ -57,6 +57,7 @@ const functionNames = [
   "workoutMeta",
   "formatWeekRange",
   "sessionStatusLabel",
+  "reportMarker",
   "renderAthleteTraining"
 ];
 

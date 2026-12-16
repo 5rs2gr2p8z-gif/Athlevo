@@ -47,10 +47,8 @@ section("You screen — Settings entry point");
 
 section("Settings screen — Appearance / Notifications / App (consolidated)");
 {
-  t("Appearance control remains",
-    settingsHTML.includes('id="themeSeg"'));
-  t("Appearance has System/Light/Dark",
-    settingsHTML.includes("System") && settingsHTML.includes("Light") && settingsHTML.includes("Dark"));
+  t("No Appearance / theme control (the app is light-only)",
+    !settingsHTML.includes('id="themeSeg"') && !/>Appearance</.test(settingsHTML) && !settingsHTML.includes("data-theme-choice"));
   t("Notification settings surface present (real controls, not a stub)",
     settingsHTML.includes('id="notifSettingsControls"') &&
     settingsHTML.includes('id="notifMasterToggle"') &&
@@ -161,9 +159,6 @@ section("You screen — compact Appearance");
     segBtnCSS && segBtnCSS[0].includes("min-height:36px"));
   t("seg-btn uses smaller font size (body-sm)",
     segBtnCSS && segBtnCSS[0].includes("fs-body-sm"));
-  const appearanceRowCSS = html.match(/\.appearance-row\{[^}]+\}/);
-  t("appearance-row has reduced padding (10px 16px)",
-    appearanceRowCSS && appearanceRowCSS[0].includes("padding:10px 16px"));
 }
 
 section("You screen — Danger zone CSS");

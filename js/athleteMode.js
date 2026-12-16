@@ -42,6 +42,8 @@
   var _fetchPromise = null;
   var _cacheKey = null;
   var _lastError = null;  // categorical error reason (never raw message)
+  var _reviewedWorkouts = {}; // training_session_id → reviewed_at, from the server ("Coach reviewed")
+  var _screenshotsEnabled = false; // optional private workout screenshots (server switch, coached athletes only)
   var _thread = null;
   var _threadLoading = false;
   var _sendInFlight = false;
@@ -135,6 +137,12 @@
         _mode = serverMode;
         _coach = serverMode === "human_coached" ? (data.coach || null) : null;
         _transition = data.transition || null;
+        _reviewedWorkouts = {};
+    _screenshotsEnabled = false;
+        (Array.isArray(data.reviewed_workouts) ? data.reviewed_workouts : []).forEach(function (row) {
+          if (row && row.session_id && row.reviewed_at) _reviewedWorkouts[String(row.session_id)] = String(row.reviewed_at);
+        });
+        _screenshotsEnabled = serverMode === "human_coached" && data.screenshots_enabled === true;
         _ambiguous = !!data.ambiguous;
         _confirmed = true;
         _cacheKey = Date.now();
@@ -1006,6 +1014,8 @@
     _mode = "unknown";
     _coach = null;
     _transition = null;
+    _reviewedWorkouts = {};
+    _screenshotsEnabled = false;
     _ambiguous = false;
     _confirmed = false;
     _fetching = false;
@@ -1048,6 +1058,10 @@
     coach: coach,
     transition: transition,
     lastError: lastError,
+    reviewedAt: function (sessionId) {
+      return _mode === "human_coached" && sessionId != null ? _reviewedWorkouts[String(sessionId)] || null : null;
+    },
+    screenshotsEnabled: function () { return _mode === "human_coached" && _screenshotsEnabled; },
     authorshipLabel: authorshipLabel,
     applyTodayLabels: applyTodayLabels,
     renderCoachTab: renderCoachTab,

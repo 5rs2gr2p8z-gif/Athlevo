@@ -1,3 +1,5 @@
+import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
+import { withoutScreenshots } from "../../lib/server/workoutScreenshots.js";
 import { randomUUID } from "node:crypto";
 import { handleCors } from "../../lib/server/cors.js";
 import { requireAiConsent, sendAiConsentRequired } from "../../lib/server/aiConsent.js";
@@ -366,8 +368,9 @@ async function loadAdaptationContext(userId, weekStart) {
           "&select=*"
       );
 
+      // Screenshots never reach plan generation.
       previousExecution = Array.isArray(executionRows)
-        ? executionRows
+        ? withoutScreenshots(executionRows)
         : [];
     }
   }
@@ -1758,21 +1761,42 @@ async function saveTrainingSessions({
         new Date().toISOString()
     }));
 
+  const upsertOptions = body => ({
+    method: "POST",
+
+    headers: {
+      Prefer:
+        "resolution=merge-duplicates,return=representation"
+    },
+
+    body
+  });
+
+  /*
+   * A day can hold several workouts (slot 0-9) once the multiple-workouts update is in the
+   * database. The AI planner only ever writes the day's first workout (slot 0). Until that
+   * update is applied the slot column does not exist, so fall back to the original one-per-day
+   * conflict target and the original rows.
+   */
+  try {
+    return await supabaseRequest(
+      [
+        "training_sessions",
+        "?on_conflict=user_id,session_date,slot"
+      ].join(""),
+      upsertOptions(rowsToSave.map(row => ({ ...row, slot: 0 })))
+    );
+  } catch (error) {
+    const message = String(error && error.message || "");
+    if (!/slot|42703|42P10|PGRST204|no unique or exclusion constraint/i.test(message)) throw error;
+  }
+
   return supabaseRequest(
     [
       "training_sessions",
       "?on_conflict=user_id,session_date"
     ].join(""),
-    {
-      method: "POST",
-
-      headers: {
-        Prefer:
-          "resolution=merge-duplicates,return=representation"
-      },
-
-      body: rowsToSave
-    }
+    upsertOptions(rowsToSave)
   );
 }
 

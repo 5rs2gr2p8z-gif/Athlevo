@@ -1,3 +1,5 @@
+import "../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
+import { withoutScreenshots } from "../lib/server/workoutScreenshots.js";
 import { buildAthlevoMethodPrompt } from "../lib/server/athlevoMethod.js";
 import { checkAiRateLimit } from "../lib/server/rateLimit.js";
 import {
@@ -303,7 +305,8 @@ async function loadRecentExecution(userId) {
       ].join("")
     );
 
-    return Array.isArray(rows) ? rows : [];
+    // Screenshots never reach the AI brief.
+    return Array.isArray(rows) ? withoutScreenshots(rows) : [];
   } catch (error) {
     console.error(
       "Execution records unavailable for brief:",

@@ -1,3 +1,4 @@
+import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
 /*
  * ══════════════════════════════════════════════════════════════════════
  *  Athlevo — Whop webhook endpoint  (server-side payment source of truth)
