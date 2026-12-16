@@ -1447,7 +1447,9 @@ function obPayoffModel() {
       : `${Math.round(km)} km / week`;
   }
 
-  return { goal, level, freq, volume, status: d.status || null };
+  return { goal, level, freq, volume, status: d.status || null,
+    name: obClean(d.name) || "", raceDate: updates.race_date || null, days: Number.isFinite(days) && days > 0 ? days : null,
+    hasRaceGoal: !!(d.distance && d.distance !== "General fitness") };
 }
 
 function obShowPayoff() {
@@ -1484,16 +1486,7 @@ function obShowPayoff() {
       </div>
 
       <div class="ob2-summary" id="obSummary" hidden>
-        <span class="ob2-eyebrow">Your Athlevo profile</span>
-        <h2 class="ob2-title">Your profile is ready.</h2>
-        <p class="ob2-sub">Built from what you told us. This is where your training starts.</p>
-        <dl class="ob2-summary-list">
-          ${obSummaryRow("Primary goal", model.goal)}
-          ${obSummaryRow("Current level", model.level)}
-          ${model.freq ? obSummaryRow("Recommended frequency", model.freq) : ""}
-          ${model.volume ? obSummaryRow("Starting weekly volume", model.volume) : ""}
-        </dl>
-        <button type="button" class="ob2-continue done" id="obBuildPlan">Build my training plan</button>
+        ${obFinaleHtml(model)}
       </div>
     </div>`;
   body.scrollTop = 0;
@@ -1515,6 +1508,7 @@ function obShowPayoff() {
     if (progress) progress.style.visibility = "";
     const cta = document.getElementById("obBuildPlan");
     if (cta) cta.addEventListener("click", obPayoffContinue);
+    obFinaleStart(model);
   };
 
   if (obReducedMotion()) {
@@ -1524,6 +1518,219 @@ function obShowPayoff() {
     // Progressive "learning" tick, then reveal the synthesised summary.
     lines.forEach((li, i) => setTimeout(() => li.classList.add("on"), 260 + i * 360));
     setTimeout(reveal, 260 + lines.length * 360 + 360);
+  }
+}
+
+/*
+ * Onboarding finale: an athlete card (shareable), a welcome from Coach Dean,
+ * and the athlete's first milestones. Everything shown comes from the
+ * athlete's own onboarding answers; nothing is invented. The only action is
+ * the final button, which hands off exactly as before (obPayoffContinue).
+ */
+const OB_WELCOME_LINES = [
+  "Welcome to Athlevo.",
+  "You\u2019ve taken the first step toward becoming a better athlete.",
+  "Here, we\u2019re not just chasing faster times. We\u2019re building discipline, consistency, confidence and a healthier relationship with training.",
+  "Whatever your starting point is, what matters is what we do moving forward.",
+  "I\u2019m Coach Dean, and I\u2019m looking forward to being part of your journey.",
+  "Let\u2019s get to work."
+];
+
+function obFmtDate(date, withYear) {
+  try {
+    return date.toLocaleDateString(undefined, withYear
+      ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" });
+  } catch (e) { return date.toDateString(); }
+}
+
+function obCardStats(model) {
+  const rows = [["Goal", model.goal], ["Level", model.level]];
+  if (model.freq) rows.push(["Training", model.freq]);
+  if (model.volume) rows.push(["Starting volume", model.volume]);
+  return rows;
+}
+
+// Personalised, factual milestones from the athlete's own answers.
+function obMilestones(model) {
+  const DAY = 864e5;
+  const today = new Date();
+  const at = n => new Date(today.getTime() + n * DAY);
+  const list = [];
+  list.push({
+    when: "This week",
+    title: "Your first sessions",
+    body: model.days
+      ? `Show up on the ${model.days} day${model.days === 1 ? "" : "s"} you chose, at an easy, repeatable effort. Starting matters more than perfect.`
+      : "Get your first session done at an easy, repeatable effort. Starting matters more than perfect."
+  });
+  list.push({
+    when: obFmtDate(at(28)),
+    title: "One month of showing up",
+    body: "Four weeks of consistency is where training turns into a habit."
+  });
+  const race = model.raceDate ? new Date(model.raceDate + "T00:00:00") : null;
+  const daysToRace = race && !isNaN(race.getTime()) ? Math.round((race.getTime() - today.getTime()) / DAY) : null;
+  if (daysToRace != null && daysToRace >= 14) {
+    const weeks = Math.round(daysToRace / 7);
+    if (weeks >= 8) {
+      list.push({
+        when: obFmtDate(new Date(today.getTime() + (daysToRace / 2) * DAY)),
+        title: "Halfway to race day",
+        body: "Look back at how far you\u2019ve come since today."
+      });
+    }
+    list.push({
+      when: obFmtDate(race),
+      title: "Race day",
+      body: `${model.goal}. ${weeks} week${weeks === 1 ? "" : "s"} from today.`
+    });
+  } else {
+    list.push({
+      when: obFmtDate(at(84)),
+      title: "Three months stronger",
+      body: "Twelve weeks of steady work changes how you run and how you feel."
+    });
+    if (model.hasRaceGoal) {
+      list.push({ when: "Your goal", title: model.goal, body: "Everything we build points here." });
+    }
+  }
+  return list.slice(0, 4);
+}
+
+function obFinaleHtml(model) {
+  const name = (model.name || "Athlete").toUpperCase();
+  const stats = obCardStats(model).map(([k, v]) => `
+        <div class="ob2-ac-stat"><dt>${obEscape(k)}</dt><dd>${obEscape(v)}</dd></div>`).join("");
+  const welcome = OB_WELCOME_LINES.map((l, i) =>
+    `<p class="${i === 0 ? "ob2-wl-head" : (i === OB_WELCOME_LINES.length - 1 ? "ob2-wl-last" : "")}">${l}</p>`).join("");
+  const miles = obMilestones(model).map(m => `
+        <li class="ob2-ms"><span class="ob2-ms-dot" aria-hidden="true"></span>
+          <div><span class="ob2-ms-when">${obEscape(m.when)}</span>
+          <b class="ob2-ms-title">${obEscape(m.title)}</b>
+          <p class="ob2-ms-body">${obEscape(m.body)}</p></div></li>`).join("");
+  return `
+    <section class="ob2-stage">
+      <span class="ob2-eyebrow">You\u2019re in</span>
+      <div class="ob2-athcard" id="obAthCard">
+        <div class="ob2-ac-shine" aria-hidden="true"></div>
+        <div class="ob2-ac-top"><img src="assets/athlevo-ae-logo.png" alt="" width="34" height="34"><span>ATHLEVO</span><em>Athlete card</em></div>
+        <div class="ob2-ac-name">${obEscape(name)}</div>
+        <div class="ob2-ac-status"><i aria-hidden="true"></i>Officially started \u00b7 ${obEscape(obFmtDate(new Date(), true))}</div>
+        <dl class="ob2-ac-stats">${stats}
+        </dl>
+      </div>
+      <button type="button" class="ob2-share" id="obShareCard">Share your card</button>
+      <span class="ob2-cue" aria-hidden="true">Keep scrolling</span>
+    </section>
+    <section class="ob2-welcome ob2-reveal">${welcome}
+      <span class="ob2-wl-sign">Coach Dean</span>
+    </section>
+    <section class="ob2-ahead ob2-reveal">
+      <span class="ob2-eyebrow">What\u2019s ahead</span>
+      <h2 class="ob2-title">Your first milestones</h2>
+      <p class="ob2-sub">Based on what you told us.</p>
+      <ol class="ob2-ms-list">${miles}
+      </ol>
+    </section>
+    <button type="button" class="ob2-continue done" id="obBuildPlan">Let\u2019s get to work</button>`;
+}
+
+function obFinaleStart(model) {
+  const card = document.getElementById("obAthCard");
+  if (card) {
+    card.classList.add("on");
+    if (obCanAnimate(card)) {
+      card.animate([{ opacity: 0, transform: "perspective(900px) translateY(28px) rotateX(14deg) scale(.94)" },
+                    { opacity: 1, transform: "none" }],
+        { duration: 760, easing: OB_EASE, fill: "both" });
+    }
+  }
+  const share = document.getElementById("obShareCard");
+  if (share) share.addEventListener("click", () => obShareCard(model, share));
+  const items = Array.from(document.querySelectorAll("#obSummary .ob2-reveal, #obSummary .ob2-ms"));
+  if (!("IntersectionObserver" in window) || obReducedMotion()) {
+    items.forEach(el => el.classList.add("in"));
+    return;
+  }
+  const root = document.getElementById("ob2Body");
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+  }, { root, threshold: 0.18 });
+  items.forEach(el => io.observe(el));
+}
+
+// Draw the card as a story-sized image (1080x1920) with no libraries.
+function obRenderCardCanvas(model) {
+  return new Promise(resolve => {
+    const W = 1080, H = 1920;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    const grad = g.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, "#1b1b1f"); grad.addColorStop(1, "#0d0d10");
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    const glow = g.createRadialGradient(W * 0.85, H * 0.12, 20, W * 0.85, H * 0.12, 900);
+    glow.addColorStop(0, "rgba(200,48,48,.55)"); glow.addColorStop(1, "rgba(200,48,48,0)");
+    g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    const serif = '"Iowan Old Style","Georgia",serif', sans = '-apple-system,"Helvetica Neue",Arial,sans-serif';
+    const wrap = (text, x, y, maxW, lh) => {
+      const words = String(text).split(" "); let line = "";
+      words.forEach(w => {
+        const t = line ? line + " " + w : w;
+        if (g.measureText(t).width > maxW && line) { g.fillText(line, x, y); line = w; y += lh; } else line = t;
+      });
+      g.fillText(line, x, y); return y;
+    };
+    const draw = img => {
+      if (img) g.drawImage(img, 96, 150, 84, 84);
+      g.fillStyle = "#ffffff"; g.font = `700 44px ${sans}`; g.textBaseline = "alphabetic";
+      g.fillText("ATHLEVO", img ? 200 : 96, 207);
+      g.fillStyle = "rgba(255,255,255,.55)"; g.font = `600 30px ${sans}`;
+      g.textAlign = "right"; g.fillText("ATHLETE CARD", W - 96, 207); g.textAlign = "left";
+      g.fillStyle = "#ffffff"; g.font = `600 112px ${serif}`;
+      const nm = (model.name || "Athlete").toUpperCase();
+      let y = wrap(nm, 96, 560, W - 192, 128);
+      g.fillStyle = "#e0453f"; g.font = `700 34px ${sans}`;
+      g.fillText("OFFICIALLY STARTED \u00b7 " + obFmtDate(new Date(), true).toUpperCase(), 96, y + 80);
+      let sy = y + 230;
+      obCardStats(model).forEach(([k, v]) => {
+        g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(96, sy - 70, W - 192, 2);
+        g.fillStyle = "rgba(255,255,255,.55)"; g.font = `700 28px ${sans}`;
+        g.fillText(k.toUpperCase(), 96, sy - 18);
+        g.fillStyle = "#ffffff"; g.font = `500 64px ${serif}`;
+        sy = wrap(v, 96, sy + 56, W - 192, 74) + 150;
+      });
+      g.fillStyle = "rgba(255,255,255,.7)"; g.font = `500 36px ${sans}`;
+      g.fillText("athlevo.org", 96, H - 150);
+      c.toBlob(b => resolve(b), "image/png");
+    };
+    const img = new Image();
+    img.onload = () => draw(img);
+    img.onerror = () => draw(null);
+    img.src = "assets/athlevo-ae-logo.png";
+  });
+}
+
+async function obShareCard(model, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const blob = await obRenderCardCanvas(model);
+    if (!blob) return;
+    const file = new File([blob], "athlevo-athlete-card.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      try { await navigator.share({ files: [file], title: "I just started with Athlevo" }); }
+      catch (e) { if (!e || e.name !== "AbortError") throw e; }
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "athlevo-athlete-card.png";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+  } catch (error) {
+    console.warn("Card share failed:", error && error.message || error);
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -1549,7 +1756,7 @@ async function obPayoffContinue() {
     await obFinish();
   } catch (error) {
     console.warn("Payoff handoff failed:", error);
-    if (cta) { cta.disabled = false; cta.textContent = "Build my training plan"; }
+    if (cta) { cta.disabled = false; cta.textContent = "Let\u2019s get to work"; }
   } finally {
     obBusy = false;
   }
