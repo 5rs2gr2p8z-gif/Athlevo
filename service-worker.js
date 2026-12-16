@@ -129,3 +129,46 @@ self.addEventListener("fetch", event => {
     }))
   );
 });
+
+/*
+ * Message notifications (Web Push). The server sends only a title, a fixed line such as
+ * "New message from Coach Dean" and a same-site link: never message text. Tapping the
+ * notification opens or focuses the app (or Coach Studio) at that conversation.
+ */
+function safeNotificationUrl(value, fallback) {
+  return typeof value === "string" && value.charAt(0) === "/" && value.charAt(1) !== "/" ? value : fallback;
+}
+
+self.addEventListener("push", event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = {}; }
+  const title = typeof data.title === "string" && data.title ? data.title.slice(0, 80) : "Athlevo";
+  const body = typeof data.body === "string" && data.body ? data.body.slice(0, 140) : "You have a new message";
+  const url = safeNotificationUrl(data.url, "/ai?screen=coach");
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    tag: typeof data.tag === "string" ? data.tag.slice(0, 64) : "athlevo-message",
+    renotify: true,
+    icon: "/assets/pwa/icon-192.png",
+    badge: "/assets/pwa/favicon-32.png",
+    data: { url }
+  }));
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const path = safeNotificationUrl(event.notification.data && event.notification.data.url, "/ai?screen=coach");
+  const target = new URL(path, self.location.origin).href;
+  const wantsStudio = path.indexOf("/athlevo-coach-studio") === 0;
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    for (const client of list) {
+      const isStudio = new URL(client.url).pathname.indexOf("/athlevo-coach-studio") === 0;
+      if (isStudio !== wantsStudio) continue;
+      if ("navigate" in client && client.url !== target) {
+        return client.navigate(target).then(c => (c || client).focus()).catch(() => client.focus());
+      }
+      return client.focus();
+    }
+    return self.clients.openWindow(target);
+  }));
+});

@@ -239,9 +239,13 @@
     "v": 2,
     "sha256": "b3a4e78c04235604bec5ac10a4084082b815bfcab953d07fcea7bdeceb67f6a7"
   },
+  "js/messagePush.js": {
+    "v": 1,
+    "sha256": "1a412e6a1face29fd11b6d09625750897487810df5993a12028dc8571c376cf2"
+  },
   "js/athleteMode.js": {
-    "v": 88,
-    "sha256": "48ec4de664ea72312fbdb0c6c92b2cdf68af23b398d66a4fdb3d4f79fefb7869"
+    "v": 89,
+    "sha256": "edebba0e293d7fb6ea7cbb8d5f1dc14e615635de969feaabdac6f49049a24f38"
   },
   "js/authRouteGuard.js": {
     "v": 1,

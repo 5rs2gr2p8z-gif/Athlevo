@@ -86,6 +86,7 @@ import {
   validateCoachNotePatch
 } from "../../lib/server/coachNotes.js";
 import { validateCoachMessage, makeMessageStore, makeMessageStorage } from "../../lib/server/coachMessaging.js";
+import { makePushService, messageNotification, PUSH_APPS } from "../../lib/server/pushNotifications.js";
 import {
   REPORT_EXECUTION_COLUMNS,
   REPORT_INBOX_DAYS,
@@ -2061,6 +2062,56 @@ function coachMessageStore() {
   });
 }
 
+// Phone/desktop notification for a message a person just sent. Fixed text, never the message
+// itself. Waits for the push services (at most a few seconds) because a serverless function may
+// stop once the response is sent; a failure never affects the message.
+function pushService() {
+  return makePushService({ read: sbCoachRead, write: sbCoachWrite });
+}
+async function notifyNewMessage({ coachId, athleteId, senderRole }) {
+  try {
+    const push = pushService();
+    if (!push.config.enabled) return;
+    const senderId = senderRole === "coach" ? coachId : athleteId;
+    const rows = await sbSelect(`profiles?id=eq.${enc(senderId)}&select=full_name`);
+    let name = (rows[0] && rows[0].full_name) || "";
+    if (senderRole === "coach") {
+      name = name && !/^coach\b/i.test(name) ? `Coach ${name}` : name;
+      await push.notify(athleteId, "athlete", messageNotification({ toApp: "athlete", fromName: name }));
+    } else {
+      await push.notify(coachId, "studio", messageNotification({ toApp: "studio", fromName: name, athleteId }));
+    }
+  } catch {
+    // Notifications are best effort.
+  }
+}
+
+async function actionPush(request, response, action) {
+  const push = pushService();
+  if (action === "push_config") {
+    return sendJson(response, 200, { enabled: push.config.enabled, public_key: push.config.enabled ? push.config.publicKey : null });
+  }
+  if (request.method !== "POST") { response.setHeader("Allow", "POST"); return sendJson(response, 405, { error: "Method not allowed." }); }
+  const tok = bearer(request);
+  if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
+  const user = await getCoachingUser(tok);
+  if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
+  const body = request.body || {};
+  if (action === "push_unsubscribe") {
+    const out = await push.remove(user.id, body.endpoint);
+    return sendJson(response, out.ok ? 200 : out.status, out.ok ? { ok: true } : { error: out.error });
+  }
+  const app = String(body.app || "");
+  if (!PUSH_APPS.includes(app)) return sendJson(response, 400, { error: "Unknown app." });
+  if (app === "studio") {
+    const profile = await loadCoachProfile(user.id);
+    if (!canAccessCoachDashboard(profile)) return sendJson(response, 403, { error: "Coach access is required." });
+  }
+  const ua = request.headers && request.headers["user-agent"];
+  const out = await push.save(user.id, app, body.subscription, ua);
+  return sendJson(response, out.ok ? 200 : out.status, out.ok ? { ok: true } : { error: out.error });
+}
+
 async function loadCoachMessageThread(coachId, athleteId, canSend, viewerRole = null) {
   return coachMessageStore().thread(coachId, athleteId, { canSend, viewerRole });
 }
@@ -3388,6 +3439,7 @@ async function actionCoachingDashboardMessages(request, response) {
         coachId: user.id, athleteId, senderId: user.id, senderRole: "coach", value: validated.value
       });
       if (!saved.ok) return sendJson(response, 500, { error: saved.error });
+      await notifyNewMessage({ coachId: user.id, athleteId, senderRole: "coach" });
     }
     const thread = await loadCoachMessageThread(user.id, athleteId, canSend, "coach");
     return sendJson(response, 200, { thread });
@@ -3518,6 +3570,7 @@ async function actionCoachingDashboardReportRespond(request, response) {
       });
       if (!saved.ok || !saved.rows[0]) return sendJson(response, 500, { error: "The reply could not be sent." });
       sent = true;
+      await notifyNewMessage({ coachId: user.id, athleteId, senderRole: "coach" });
     }
 
     let reviewed = false;
@@ -4224,7 +4277,8 @@ const handleAssessmentAction = makeAssessmentHandler({
 const handleCoachStudio = makeCoachStudioHandler({
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
-  getUser: getCoachingUser
+  getUser: getCoachingUser,
+  onMessageSent: notifyNewMessage
 });
 
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";
@@ -4443,6 +4497,7 @@ async function actionAthleteMessages(request, response) {
         coachId: resolved.coachId, athleteId: user.id, senderId: user.id, senderRole: "athlete", value: validated.value
       });
       if (!saved.ok) return sendJson(response, 500, { error: saved.error });
+      await notifyNewMessage({ coachId: resolved.coachId, athleteId: user.id, senderRole: "athlete" });
     }
 
     // ?peek=1 returns only the unread count (the Coach tab badge) without marking anything read.
@@ -5107,6 +5162,9 @@ export default async function handler(request, response) {
     if (action === "athlete_messages") {
       return actionAthleteMessages(request, response);
     }
+    if (action === "push_config" || action === "push_subscribe" || action === "push_unsubscribe") {
+      return actionPush(request, response, action);
+    }
     if (action === "athlete_message_upload" || action === "coaching_message_upload") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }
       return action === "athlete_message_upload"
@@ -5172,6 +5230,7 @@ export default async function handler(request, response) {
         "coaching_invite_resend", "coaching_invite_revoke",
         "coaching_join_link", "coaching_join_accept", "coaching_grant_coach",
         "athlete_messages", "athlete_message_upload", "coaching_message_upload",
+        "push_config", "push_subscribe", "push_unsubscribe",
         "athlete_request_adjustment", "delete_account",
         "fuel_analyze_meal", "fuel_meals"
       ].includes(action) ? action : "unsupported"

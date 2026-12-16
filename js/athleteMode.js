@@ -889,6 +889,7 @@
         '<span class="am-human-coach-title"><strong>' + coachName + '</strong><small>Your coach</small></span>' +
         coachAvatarHtml(who, "am-human-coach-avatar") +
       '</header>' +
+      '<div class="am-push-cta" id="amPushCta" hidden></div>' +
       '<div class="am-human-coach-thread" id="amHumanCoachThread" aria-label="Conversation with ' + coachName + '"></div>' +
       '<button class="am-human-coach-latest" id="amHumanCoachLatest" type="button" hidden>Jump to latest</button>' +
       '<form class="am-human-coach-composer" id="amHumanCoachComposer">' +
@@ -954,6 +955,43 @@
     syncHumanPhotoButton();
     renderPendingPhotos();
     renderHumanThread();
+    renderPushCta();
+  }
+
+  /* Message notifications on this phone (js/messagePush.js). Asked only after a tap. */
+  var PUSH_DISMISS_KEY = "athlevo.pushCtaDismissed";
+  async function renderPushCta() {
+    var box = document.getElementById("amPushCta");
+    var push = window.AthlevoMessagePush;
+    if (!box || !push || _mode !== "human_coached") return;
+    var state;
+    try { state = await push.state(); } catch (e) { return; }
+    if (state === "on") { push.sync("athlete", token); box.hidden = true; return; }
+    var dismissed = false;
+    try { dismissed = localStorage.getItem(PUSH_DISMISS_KEY) === "1"; } catch (e) {}
+    if (dismissed || (state !== "off" && state !== "needs-install")) { box.hidden = true; return; }
+    var who = coachIdentity();
+    box.innerHTML = state === "needs-install"
+      ? '<p>To get a notification when ' + esc(who.label) + ' replies, add Athlevo to your Home Screen: tap Share, then Add to Home Screen, and open Athlevo from there.</p>' +
+        '<button type="button" class="am-push-later" data-am-push="later">Not now</button>'
+      : '<p>Get a notification when ' + esc(who.label) + ' replies.</p>' +
+        '<button type="button" class="am-push-on" data-am-push="on">Turn on</button>' +
+        '<button type="button" class="am-push-later" data-am-push="later">Not now</button>';
+    box.hidden = false;
+    var on = box.querySelector('[data-am-push="on"]');
+    if (on) on.addEventListener("click", async function () {
+      on.disabled = true;
+      var result;
+      try { result = await push.enable("athlete", token); } catch (e) { result = "error"; }
+      if (result === "on") { box.innerHTML = "<p>Notifications are on.</p>"; setTimeout(function () { box.hidden = true; }, 2500); }
+      else if (result === "denied") box.innerHTML = "<p>Notifications are blocked. You can allow them for Athlevo in your phone's settings.</p>";
+      else { on.disabled = false; var status = document.getElementById("amHumanCoachStatus"); if (status) status.textContent = "Notifications could not be turned on. Try again."; }
+    });
+    var later = box.querySelector('[data-am-push="later"]');
+    if (later) later.addEventListener("click", function () {
+      try { localStorage.setItem(PUSH_DISMISS_KEY, "1"); } catch (e) {}
+      box.hidden = true;
+    });
   }
 
   // The photo button appears once the server says photo messages are set up for this thread.
@@ -1178,6 +1216,8 @@
     _thread = null;
     _pendingPhotos = [];
     stopUnreadPolling();
+    // A shared phone must not keep receiving the previous athlete's notifications.
+    if (window.AthlevoMessagePush) window.AthlevoMessagePush.disable(null);
     resetMessageAnimationState();
     _threadLoading = false;
     _sendInFlight = false;

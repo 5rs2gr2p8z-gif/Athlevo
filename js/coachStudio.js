@@ -1093,15 +1093,28 @@
 
   /* ─────────────────────────────── messages ─────────────────────────────── */
   async function pageMessages(main, route) {
-    var alerts = null;
-    if (global.Notification && global.Notification.permission === "default") {
-      alerts = h("button", { class: "cs-btn", type: "button", onclick: async function () {
+    // Notifications: Web Push when the server has it set up (arrives even with Studio closed),
+    // otherwise the browser's own alert while a Studio tab is open. Neither shows message text.
+    var alerts = h("button", { class: "cs-btn", type: "button", hidden: true, onclick: async function () {
+      alerts.disabled = true;
+      var push = global.AthlevoMessagePush;
+      var result = push ? await push.enable("studio", token).catch(function () { return "error"; }) : "unsupported";
+      if (result === "on") { state.pushOn = true; toast("Notifications are on for this browser"); alerts.hidden = true; return; }
+      if (result === "not-configured" || result === "unsupported") {
         try { await global.Notification.requestPermission(); } catch (e) {}
-        toast(global.Notification.permission === "granted" ? "Desktop alerts are on for this browser" : "Desktop alerts stay off");
-        alerts.hidden = true;
-      } }, "Turn on desktop alerts");
-    }
+        toast(global.Notification && global.Notification.permission === "granted" ? "Alerts are on while Coach Studio is open" : "Alerts stay off");
+        alerts.hidden = true; return;
+      }
+      toast(result === "denied" ? "Notifications are blocked in this browser's settings" : "Notifications could not be turned on");
+      alerts.disabled = false;
+    } }, "Turn on notifications");
     setTitle("Messages", [alerts]);
+    if (global.AthlevoMessagePush) {
+      global.AthlevoMessagePush.state().then(function (st) {
+        state.pushOn = st === "on";
+        alerts.hidden = !(st === "off" || ((st === "not-configured" || st === "unsupported") && global.Notification && global.Notification.permission === "default"));
+      });
+    } else if (global.Notification && global.Notification.permission === "default") alerts.hidden = false;
     banner(null);
     if (state.messages) { state.messages.destroy(); state.messages = null; }
     if (!global.AthlevoStudioMessages) { failure(main, new Error("The messages module did not load. Refresh the page.")); return; }
@@ -1122,7 +1135,7 @@
     if (n !== prev) renderNav();
     doc.title = doc.title.replace(/^\(\d+\) /, "");
     if (n > 0) doc.title = "(" + n + ") " + doc.title;
-    if (n > prev && doc.hidden && global.Notification && global.Notification.permission === "granted") {
+    if (n > prev && doc.hidden && !state.pushOn && global.Notification && global.Notification.permission === "granted") {
       try { new global.Notification("Athlevo Coach Studio", { body: n === 1 ? "1 unread athlete message" : n + " unread athlete messages", tag: "cs-unread" }); } catch (e) {}
     }
   }
@@ -1145,7 +1158,7 @@
       if (res.error) { errNode.textContent = "Those details did not work."; return; }
       boot();
     });
-    var signOut = async function () { await client.auth.signOut(); global.location.hash = ""; showGate("signin"); };
+    var signOut = async function () { if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); await client.auth.signOut(); global.location.hash = ""; showGate("signin"); };
     $("cs-signout").addEventListener("click", signOut);
     $("cs-denied-signout").addEventListener("click", signOut);
     $("cs-modal-close").addEventListener("click", closeModal);
@@ -1173,6 +1186,12 @@
     append(me, [h("b", null, state.boot.me.name), state.boot.me.role === "admin" ? "Administrator" : "Coach"]);
     router();
     pollUnread();
+    if (global.AthlevoMessagePush) {
+      global.AthlevoMessagePush.state().then(function (st) {
+        state.pushOn = st === "on";
+        if (st === "on") global.AthlevoMessagePush.sync("studio", token);
+      });
+    }
   }
 
   global.AthlevoCoachStudio = { fmtDate: fmtDate, peso: peso, pct: pct };
