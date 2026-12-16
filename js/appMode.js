@@ -14,6 +14,11 @@
 (function (root) {
   "use strict";
   root.ATHLEVO_COACH_LED = true;
+  // ATHLETE-ONLY: the app is for athletes only, for every account including
+  // staff. Coach tools live outside the app (a separate web studio). The coach
+  // workspace code and all coaching data/server endpoints are kept intact;
+  // set to false to show the in-app coach workspace to authorized coaches again.
+  root.ATHLEVO_ATHLETE_ONLY = true;
   // The Programs offer (js/programsScreen.js) is OFF: the app is completely free
   // for athletes and coaches. Set to true to show it once after sign-up again.
   root.ATHLEVO_PROGRAMS_OFFER = false;
@@ -32,6 +37,7 @@
     }
   } catch (e) {}
   root.AthlevoAppMode = Object.freeze({
-    coachLed: function () { return root.ATHLEVO_COACH_LED === true; }
+    coachLed: function () { return root.ATHLEVO_COACH_LED === true; },
+    athleteOnly: function () { return root.ATHLEVO_ATHLETE_ONLY === true; }
   });
 })(typeof window !== "undefined" ? window : globalThis);

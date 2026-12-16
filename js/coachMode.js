@@ -694,7 +694,12 @@
    * after the protected roster endpoint resolves, so local/session storage
    * can choose a workspace preference but can never authorize one.
    */
+  // Athlete-only app (js/appMode.js): nobody, staff included, gets the
+  // in-app coach workspace. Every coach surface checks this one gate.
+  function athleteOnlyApp() { return window.ATHLEVO_ATHLETE_ONLY === true; }
+
   function canAccessCoachWorkspace() {
+    if (athleteOnlyApp()) return false;
     return _appMode === "coach_mode" && roleCanUseCoachWorkspace(_role);
   }
 
@@ -3696,6 +3701,13 @@
     }
     if (_initialized) return;
     _initialized = true;
+
+    if (athleteOnlyApp()) {
+      // No server role lookup and no coach UI: every account is an athlete here.
+      _appMode = "athlete_mode";
+      enforceAthleteWorkspaceFallback();
+      return;
+    }
 
     var mode = await resolveMode(routeContext);
     if (!isCurrentAuthContext(routeContext)) return;
