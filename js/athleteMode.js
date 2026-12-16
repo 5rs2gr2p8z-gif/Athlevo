@@ -375,8 +375,8 @@
 
   /*
    * Coach-led app (js/appMode.js): an athlete with no assigned coach does not
-   * get the AI chat. The Coach tab says the plan has no coach support and
-   * points at the programs site (programs.athlevo.org), where coaching is bought.
+   * get the AI chat. Athlevo is free, so the Coach tab shows a plain note and
+   * no upgrade offer.
    */
   function renderNoCoachTab() {
     var screen = coachScreen();
@@ -386,16 +386,10 @@
     var mount = document.createElement("div");
     mount.className = "am-coach-mode-mount am-no-coach";
     mount.setAttribute("data-no-coach", "");
+    // Athlevo is free: no upgrade offer here, just a plain note.
     mount.innerHTML =
       '<h1 class="am-no-coach-title">Your coach</h1>' +
-      '<p class="am-no-coach-body">Your current plan doesn\'t include coach support. ' +
-      'Upgrade to coaching to get a real coach who builds your training and guides you week to week.</p>' +
-      '<button type="button" class="am-no-coach-cta" data-am-upgrade-coaching>Upgrade to coaching</button>';
-    var cta = mount.querySelector("[data-am-upgrade-coaching]");
-    if (cta) cta.addEventListener("click", function () {
-      if (typeof window.openProgramsSite === "function") window.openProgramsSite("coach-upgrade");
-      else window.open(window.ATHLEVO_PROGRAMS_URL || "https://programs.athlevo.org", "_blank", "noopener");
-    });
+      '<p class="am-no-coach-body">When an Athlevo coach is working with you, your messages with them will appear here.</p>';
     screen.appendChild(mount);
     markCoachSurfaceReady(mount);
   }

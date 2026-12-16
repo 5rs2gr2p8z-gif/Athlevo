@@ -8,8 +8,8 @@
     "sha256": "4a9dd76acba5b930e1bc217e5e3e2334edeb91d879b83ff14db3be11a0b6025e"
   },
   "js/appMode.js": {
-    "v": 4,
-    "sha256": "b2c8581bee131eccd80519fa7a93193b98fe9900870782e7f6e6cc79dce35bc2"
+    "v": 5,
+    "sha256": "b0b610835858e4fe4b630fbd8936abb4e6e7f7023c73510a507994bfc13bef59"
   },
   "js/landingContent.js": {
     "v": 82,
@@ -245,7 +245,7 @@
   },
   "js/athleteMode.js": {
     "v": 89,
-    "sha256": "edebba0e293d7fb6ea7cbb8d5f1dc14e615635de969feaabdac6f49049a24f38"
+    "sha256": "7dd6b8574b4ef2ea8bf5766c7d9ec61ed518492e3d9d341125ebd24881e823cf"
   },
   "js/authRouteGuard.js": {
     "v": 1,
@@ -280,8 +280,8 @@
     "sha256": "8ff7aff82562eea88bded857cdab2d474bb5b74db0f1b3578126cfd4528c0d35"
   },
   "js/coachMode.js": {
-    "v": 45,
-    "sha256": "8b452fb82f4450d8f48db56dd945baecc7279be78e68dd3cea2050935aebd2fc"
+    "v": 46,
+    "sha256": "555f067dcd16b0d894b6be8e2f79838053019fc09ea274133659c4231fb17d76"
   },
   "js/adaptivePlan.js": {
     "v": 79,
@@ -320,8 +320,8 @@
     "sha256": "913805b98165685ddd0eb6d2b12e0cd4093609553839bf6ee7af35d46500e331"
   },
   "js/onboarding.js": {
-    "v": 76,
-    "sha256": "f8bf2e6b0174e0fed29cee3186e4a823b0b44297562e500b49c395bb972dce4a"
+    "v": 77,
+    "sha256": "39f63e8d082703a706ca42056e8ff0ae51de2f48963cf9f5458479763676caeb"
   },
   "js/diagnostic.js": {
     "v": 12,

@@ -27,10 +27,9 @@ function between(source, startText, endText) {
 }
 
 console.log("\n──── Onboarding public lock ────");
-test("Athlete remains a selectable onboarding option",
-  /#obRoleAthlete/.test(onboarding) && /obWriteIntent\("athlete"\)[\s\S]{0,100}obStartAthleteFlow\(\)/.test(onboarding));
-test("Coach stays visible with a restrained Coming soon state",
-  /id="obRoleCoach"/.test(onboarding) && /aria-disabled/.test(onboarding) && /Coming soon/.test(onboarding));
+test("Onboarding is athlete-only: no role question, straight into athlete onboarding",
+  !/id="obRoleCoach"|id="obRoleAthlete"/.test(onboarding) &&
+  /obWriteIntent\("athlete"\)[\s\S]{0,100}obStartAthleteFlow\(\)/.test(onboarding));
 test("one explicit public availability constant is off for release",
   /const COACH_PUBLIC_ACCESS_ENABLED = false;/.test(onboarding));
 const coachStart = between(onboarding, "function obStartCoachFlow()", "function obRenderCoachStep()");

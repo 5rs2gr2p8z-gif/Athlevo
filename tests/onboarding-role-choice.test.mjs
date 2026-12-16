@@ -27,100 +27,37 @@ const migrationSource = readFileSync(resolve(import.meta.dirname, "..", "migrati
  *  1. ROLE-CHOICE SCREEN
  * ═══════════════════════════════════════════════════════════════════ */
 
-describe("Role-choice screen", () => {
+describe("No role question (Athlevo is athlete-only)", () => {
 
-  it("renders two role cards: athlete and coach", () => {
-    assert.ok(
-      onboardingSource.includes("obRoleAthlete") &&
-      onboardingSource.includes("obRoleCoach"),
-      "Must render both athlete and coach role cards"
-    );
+  const fn = onboardingSource.slice(onboardingSource.indexOf("function obRenderRoleChoice()"),
+    onboardingSource.indexOf("/* ─── Restore progress bar + footer after role choice ─── */"));
+
+  it("never asks 'Are you an athlete or a coach?'", () => {
+    assert.ok(!onboardingSource.includes("Are you an athlete or a coach?"));
+    assert.ok(!onboardingSource.includes('id="obRoleCoach"'));
+    assert.ok(!onboardingSource.includes('id="obRoleAthlete"'));
   });
 
-  it("keeps the athlete-or-coach question explicit", () => {
-    assert.ok(
-      onboardingSource.includes("Are you an athlete or a coach?"),
-      "Role-choice title must be present"
-    );
+  it("every route that used to show the question starts athlete onboarding", () => {
+    assert.ok(/obWriteIntent\("athlete"\)[\s\S]{0,40}obStartAthleteFlow\(\)/.test(fn));
+    assert.ok(!/obStartCoachFlow/.test(fn));
   });
 
-  it("marks the public Coach option as intentionally unavailable", () => {
-    assert.ok(onboardingSource.includes("const COACH_PUBLIC_ACCESS_ENABLED = false"));
-    assert.ok(onboardingSource.includes("Coming soon"));
-    assert.ok(onboardingSource.includes('aria-disabled="${coachLocked ? "true" : "false"}"'));
+  it("still records the (athlete) role selection for the existing funnel", () => {
+    assert.ok(/onboarding_role_selected[\s\S]{0,80}selected_role: "athlete"/.test(fn));
   });
 
-  it("stores intent in sessionStorage (not localStorage)", () => {
-    assert.ok(
-      onboardingSource.includes('sessionStorage.setItem(OB_ROLE_KEY'),
-      "Intent must be stored in sessionStorage"
-    );
-    assert.ok(
-      !onboardingSource.includes('localStorage.setItem(OB_ROLE_KEY'),
-      "Intent must NOT be stored in localStorage"
-    );
+  it("intent stays in sessionStorage under the same key", () => {
+    assert.ok(onboardingSource.includes("athlevo_onboarding_intent"));
+    assert.ok(/sessionStorage\.setItem\(OB_ROLE_KEY/.test(onboardingSource));
   });
 
-  it("uses 'athlevo_onboarding_intent' as the sessionStorage key", () => {
-    assert.ok(
-      onboardingSource.includes('"athlevo_onboarding_intent"'),
-      "OB_ROLE_KEY must be 'athlevo_onboarding_intent'"
-    );
-  });
-
-  it("hides progress bar and footer during role choice", () => {
-    assert.ok(
-      onboardingSource.includes('progress.style.display = "none"'),
-      "Progress bar must be hidden during role choice"
-    );
-  });
-
-  it("fires onboarding_role_choice_viewed analytics on render", () => {
-    assert.ok(
-      onboardingSource.includes('"onboarding_role_choice_viewed"'),
-      "Must fire onboarding_role_choice_viewed event"
-    );
-  });
-
-  it("fires onboarding_role_selected with selected_role on card click", () => {
-    assert.ok(
-      onboardingSource.includes('"onboarding_role_selected"'),
-      "Must fire onboarding_role_selected event"
-    );
-    assert.ok(
-      onboardingSource.includes('selected_role: "athlete"') &&
-      onboardingSource.includes('selected_role: "coach"'),
-      "Must include selected_role property for both athlete and coach"
-    );
-  });
-
-  it("athlete card calls obStartAthleteFlow", () => {
-    assert.ok(
-      onboardingSource.includes("obStartAthleteFlow()"),
-      "Athlete card must call obStartAthleteFlow"
-    );
-  });
-
-  it("locked Coach card is not a tappable dead end (App Store readiness)", () => {
-    // The Coach role card is informational (aria-disabled + "Coming soon"
-    // badge) while access is locked, but must not attach a click handler
-    // that only shows a toast — that is exactly the dead-CTA pattern the
-    // App Store readiness audit flagged for removal.
-    const start = onboardingSource.indexOf("if (!coachLocked) {");
-    const end = onboardingSource.indexOf("/* ─── Restore progress", start);
-    assert.ok(start >= 0 && end > start, "locked-gated listener attachment must exist");
-    const guarded = onboardingSource.slice(start, end);
-    assert.ok(guarded.includes('body.querySelector("#obRoleCoach").addEventListener("click"'));
-    assert.ok(guarded.indexOf('obWriteIntent("coach")') > 0);
-    assert.ok(guarded.indexOf("obStartCoachFlow()") > 0);
-    // No toast/dead-end messaging inside the gated attachment itself.
-    assert.ok(!guarded.includes("Coach tools are coming soon."));
+  it("Back on the first question goes nowhere (no role screen to return to)", () => {
+    const back = onboardingSource.slice(onboardingSource.indexOf("function obBackDispatch()"),
+      onboardingSource.indexOf("function obBackDispatch()") + 600);
+    assert.ok(!/obRenderRoleChoice\(\)/.test(back));
   });
 });
-
-/* ═══════════════════════════════════════════════════════════════════
- *  2. COACH ONBOARDING STEPS
- * ═══════════════════════════════════════════════════════════════════ */
 
 describe("Coach onboarding steps", () => {
 
@@ -508,10 +445,10 @@ describe("Coach flow navigation", () => {
     );
   });
 
-  it("back from athlete step 0 returns to role choice", () => {
+  it("back from athlete step 0 stays put (there is no role screen any more)", () => {
     assert.ok(
-      onboardingSource.match(/obStepIndex\s*===\s*0[\s\S]{0,200}obRenderRoleChoice/),
-      "Athlete back from step 0 must return to role choice"
+      !onboardingSource.match(/obStepIndex\s*===\s*0[\s\S]{0,200}obRenderRoleChoice/),
+      "Athlete back from step 0 must not reopen a role choice"
     );
   });
 
