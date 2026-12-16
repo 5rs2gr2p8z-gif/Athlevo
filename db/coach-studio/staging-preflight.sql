@@ -1,6 +1,9 @@
 -- Coach Studio workspace · READ-ONLY preflight for Athlevo Staging.
 -- Shows which database packages the branch needs are already applied. Changes nothing.
 begin read only;
+select 'Package A · security fixes (role self-escalation closed)' as package,
+       exists (select 1 from pg_proc where proname = 'athlevo_guard_profile_role') as applied
+union all
 select 'Package E · workout screenshots (bucket + column)' as package,
        exists (select 1 from storage.buckets where id = 'workout-reports')
        and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'workout_execution_records' and column_name = 'screenshot_paths') as applied
