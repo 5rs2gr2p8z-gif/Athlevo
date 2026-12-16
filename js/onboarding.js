@@ -1323,6 +1323,9 @@ async function obContinue() {
   }
 
   const lastStep = obStepIndex === OB_SCREENS.length - 1;
+  // The screens after the last required question are all optional, so answering that question
+  // can finish onboarding: the payoff is shown next, which means this save must mark it complete.
+  const finishing = lastStep || obNextIncompleteStep(obStepIndex + 1) >= OB_SCREENS.length;
   obBusy = true;
   const cont = document.getElementById("ob2Continue");
   if (cont) {
@@ -1331,7 +1334,7 @@ async function obContinue() {
   }
 
   try {
-    await obSaveProgress(lastStep);
+    await obSaveProgress(finishing);
 
     if (lastStep) {
       obShowPayoff();
