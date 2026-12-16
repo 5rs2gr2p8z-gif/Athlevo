@@ -1556,6 +1556,58 @@ textarea.ob2-input{min-height:92px;resize:none;line-height:var(--lh-body)}
 .ob2-sumlabel{margin:0;font-size:var(--fs-micro);font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3)}
 .ob2-sumvalue{margin:0;font-family:var(--serif);font-size:var(--fs-h2);font-weight:500;color:var(--text);line-height:1.15;letter-spacing:-.01em}
 
+/* Onboarding finale: athlete card, welcome letter, milestones */
+.ob2-summary{gap:0}
+.ob2-stage{min-height:78vh;min-height:78dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:8px 0 22px}
+.ob2-athcard{position:relative;width:100%;max-width:340px;aspect-ratio:9/12.5;border-radius:26px;padding:24px 22px;color:#fff;overflow:hidden;
+  background:radial-gradient(120% 70% at 90% 0%,rgba(200,48,48,.55),rgba(200,48,48,0) 60%),linear-gradient(155deg,#1d1d22,#0d0d10);
+  box-shadow:0 26px 60px -18px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.08) inset;display:flex;flex-direction:column;gap:14px;opacity:0}
+.ob2-athcard.on{opacity:1}
+.ob2-ac-shine{position:absolute;inset:-40% -60%;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.22) 50%,transparent 58%);transform:translateX(-70%);pointer-events:none}
+.ob2-athcard.on .ob2-ac-shine{animation:ob2Shine 1600ms .7s var(--ease-standard,ease) 1 both}
+@keyframes ob2Shine{to{transform:translateX(70%)}}
+.ob2-ac-top{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:.1em;font-size:13px}
+.ob2-ac-top img{border-radius:8px;display:block}
+.ob2-ac-top em{margin-left:auto;font-style:normal;font-weight:600;letter-spacing:.12em;font-size:10px;opacity:.6;text-transform:uppercase}
+.ob2-ac-name{font-family:var(--serif);font-size:34px;line-height:1.05;font-weight:600;letter-spacing:-.01em;margin-top:auto;word-break:break-word}
+.ob2-ac-status{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#f0605a}
+.ob2-ac-status i{width:16px;height:16px;border-radius:50%;background:#e0453f;position:relative;flex:0 0 auto}
+.ob2-ac-status i::after{content:"";position:absolute;left:5px;top:2.5px;width:4px;height:7px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.ob2-ac-stats{margin:4px 0 0;display:flex;flex-direction:column}
+.ob2-ac-stat{padding:9px 0;border-top:1px solid rgba(255,255,255,.16);margin:0;opacity:0;transform:translateY(8px)}
+.ob2-athcard.on .ob2-ac-stat{animation:ob2StatIn 520ms var(--ease-standard,ease) both}
+.ob2-athcard.on .ob2-ac-stat:nth-child(1){animation-delay:.55s}.ob2-athcard.on .ob2-ac-stat:nth-child(2){animation-delay:.7s}
+.ob2-athcard.on .ob2-ac-stat:nth-child(3){animation-delay:.85s}.ob2-athcard.on .ob2-ac-stat:nth-child(4){animation-delay:1s}
+@keyframes ob2StatIn{to{opacity:1;transform:none}}
+.ob2-ac-stat dt{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;opacity:.55;margin:0}
+.ob2-ac-stat dd{margin:2px 0 0;font-family:var(--serif);font-size:19px;font-weight:500;line-height:1.2}
+.ob2-share{appearance:none;border:1px solid var(--line);background:var(--paper,#fff);color:var(--text);font:inherit;font-weight:700;border-radius:999px;padding:12px 22px;cursor:pointer}
+.ob2-share:disabled{opacity:.6}
+.ob2-cue{font-size:var(--fs-micro);font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3);animation:ob2Bob 1800ms ease-in-out infinite}
+.ob2-cue::after{content:"";display:block;width:8px;height:8px;margin:6px auto 0;border:solid var(--ink3);border-width:0 2px 2px 0;transform:rotate(45deg)}
+@keyframes ob2Bob{50%{transform:translateY(5px)}}
+.ob2-welcome{padding:46px 0 38px;display:flex;flex-direction:column;gap:16px}
+.ob2-welcome p{margin:0;font-size:var(--fs-body);line-height:1.55;color:var(--ink2,var(--text))}
+.ob2-welcome .ob2-wl-head{font-family:var(--serif);font-size:var(--fs-h1,30px);font-weight:500;line-height:1.1;color:var(--text);letter-spacing:-.01em}
+.ob2-welcome .ob2-wl-last{font-weight:700;color:var(--text)}
+.ob2-wl-sign{font-family:var(--serif);font-size:var(--fs-h2);color:var(--text);margin-top:4px}
+.ob2-ahead{padding:10px 0 26px}
+.ob2-ms-list{list-style:none;margin:20px 0 0;padding:0;position:relative}
+.ob2-ms{display:flex;gap:14px;padding:0 0 22px;position:relative}
+.ob2-ms::before{content:"";position:absolute;left:6px;top:16px;bottom:-2px;width:2px;background:var(--line)}
+.ob2-ms:last-child::before{display:none}
+.ob2-ms-dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--red);background:var(--paper,#fff);flex:0 0 auto;margin-top:3px;position:relative;z-index:1}
+.ob2-ms-when{display:block;font-size:var(--fs-micro);font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--red)}
+.ob2-ms-title{display:block;font-family:var(--serif);font-size:var(--fs-h2);font-weight:500;line-height:1.15;margin:3px 0 4px;color:var(--text)}
+.ob2-ms-body{margin:0;font-size:var(--fs-body);line-height:1.5;color:var(--ink3)}
+.ob2-reveal,.ob2-ms{opacity:0;transform:translateY(14px);transition:opacity 600ms var(--ease-standard,ease),transform 600ms var(--ease-standard,ease)}
+.ob2-reveal.in,.ob2-ms.in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){
+  .ob2-reveal,.ob2-ms{opacity:1;transform:none;transition:none}
+  .ob2-athcard{opacity:1}.ob2-ac-stat{opacity:1;transform:none;animation:none!important}
+  .ob2-ac-shine,.ob2-cue{animation:none!important}
+}
+
 /* Reduced motion — strip spring travel, keep state changes + feedback. */
 @media(prefers-reduced-motion:reduce){
   .ob2-fill{transition:none}
@@ -13618,7 +13670,7 @@ setTimeout(function () {
 <script src="js/morningCheckIn.js?v=72"></script>
 <script src="js/workoutAnalysis.js?v=68"></script>
 <script src="js/legal.js?v=68"></script>
-<script src="js/onboarding.js?v=77"></script>
+<script src="js/onboarding.js?v=79"></script>
 <script src="js/diagnostic.js?v=12"></script>
 <script src="js/diagnosticSalesEngine.js?v=12"></script>
 <script src="js/diagnosticUI.js?v=12"></script>

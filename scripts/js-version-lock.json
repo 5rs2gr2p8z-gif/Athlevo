@@ -320,8 +320,8 @@
     "sha256": "913805b98165685ddd0eb6d2b12e0cd4093609553839bf6ee7af35d46500e331"
   },
   "js/onboarding.js": {
-    "v": 77,
-    "sha256": "39f63e8d082703a706ca42056e8ff0ae51de2f48963cf9f5458479763676caeb"
+    "v": 79,
+    "sha256": "61c09300c59e88d03648b23c01a027721aa3a6006ce7aa32fb6245113e50798c"
   },
   "js/diagnostic.js": {
     "v": 12,
