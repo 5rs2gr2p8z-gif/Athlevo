@@ -240,3 +240,49 @@ body:has(#athlevoEnvBanner) .cs-sidebar { height: calc(100vh - 20px); }
 .cs-search-results { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 50vh; overflow: auto; }
 .cs-search-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .cs-search-row > div:last-child { display: flex; gap: 6px; flex: none; }
+
+/* Training programming (js/coachStudioTraining.js) */
+.cst-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.cst-nav, .cst-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cst-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+@media (max-width: 1100px) { .cst-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .cst-week { grid-template-columns: 1fr; } }
+.cst-day { border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-height: 120px; display: flex; flex-direction: column; gap: 6px; background: var(--paper, #fff); }
+.cst-day.is-today { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+.cst-day.is-past { background: var(--card); }
+.cst-day-head { font-size: 12px; font-weight: 700; color: var(--ink2); text-transform: uppercase; letter-spacing: .03em; }
+.cst-empty { font-size: 12px; color: var(--ink3, #999); }
+.cst-session { text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; background: #fff; cursor: pointer; font: inherit; display: flex; flex-direction: column; gap: 3px; }
+.cst-session:hover, .cst-session:focus-visible { border-color: var(--ink2); }
+.cst-session.is-draft { border-style: dashed; background: #fffdf6; }
+.cst-session.is-safety { border-color: var(--red); background: var(--red-soft); }
+.cst-session-title { font-weight: 650; font-size: 13px; }
+.cst-sub { font-size: 12px; color: var(--ink2); }
+.cst-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.cst-badge { font-size: 10.5px; font-weight: 650; border-radius: 5px; padding: 1px 6px; background: var(--card); color: var(--ink2); border: 1px solid var(--line); }
+.cst-badge.ok { background: #eaf6ee; color: #1d6b3a; border-color: #cde9d6; }
+.cst-badge.warn { background: #fff4e0; color: #8a5300; border-color: #f3dfb8; }
+.cst-badge.bad { background: var(--red-soft); color: var(--red); border-color: #f1caca; }
+.cst-badge.info { background: #eaf1fb; color: #1d4f91; border-color: #cddcf2; }
+.cst-badge.draft { background: #fff7d6; color: #7a5b00; border-color: #efdf9f; }
+.cst-activity { font-size: 11.5px; color: var(--ink2); border-left: 3px solid #9bbbe6; padding-left: 6px; }
+.cst-add summary { cursor: pointer; font-size: 12px; font-weight: 650; color: var(--ink2); list-style: none; }
+.cst-add summary::-webkit-details-marker { display: none; }
+.cst-add-menu { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.cst-add-menu button { font: inherit; font-size: 12px; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.cst-overlay { position: fixed; inset: 0; background: rgba(20, 20, 20, .45); display: flex; justify-content: center; align-items: flex-start; padding: 4vh 12px; z-index: 60; overflow: auto; }
+.cst-dialog { background: #fff; border-radius: 14px; width: min(760px, 100%); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.cst-dialog-head { display: flex; justify-content: space-between; align-items: center; }
+.cst-dialog-head h2 { margin: 0; font-size: 18px; }
+.cst-dialog textarea { width: 100%; min-height: 60px; }
+.cst-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.cst-actions { justify-content: flex-end; flex-wrap: wrap; }
+.cst-danger { color: var(--red); }
+.cst-report { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); }
+.cst-report h3 { margin: 0 0 6px; font-size: 14px; }
+.cst-report.is-safety { border-color: var(--red); }
+.cst-safety { color: var(--red); font-weight: 650; margin: 0 0 6px; }
+.cst-shots { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.cst-shots img { max-height: 160px; border-radius: 8px; border: 1px solid var(--line); }
+.cst-reply { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.cst-quick { display: flex; gap: 4px; flex-wrap: wrap; }

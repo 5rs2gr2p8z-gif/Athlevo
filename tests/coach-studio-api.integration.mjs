@@ -312,25 +312,6 @@ await test("recording a legacy Guided ₱2,997 arrangement keeps its price; a pl
   assert.equal(coachView.status === 403 || coachView.status === 400, true, "coaches cannot set arrangements");
 });
 
-await test("coach studio reply: only the athlete's own assigned coach can reply, as themselves; it lands in the message thread", async () => {
-  const rep = await call(ID.dean, "GET", "reports", { filter: "all" });
-  const paoloReport = rep.body.reports.find(r => r.athlete_id === ID.paolo);
-  assert.ok(paoloReport, "Paolo has a report");
-  const ok = await call(ID.dean, "POST", "report_reply", { athlete_id: ID.paolo, training_session_id: paoloReport.training_session_id, reply: "Thanks, noted. Ease off tomorrow." });
-  assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  const other = await call(ID.second, "POST", "report_reply", { athlete_id: ID.paolo, training_session_id: paoloReport.training_session_id, reply: "x" });
-  assert.equal(other.status, 403, "an unassigned coach cannot reply");
-  const nicoRep = (await call(ID.second, "GET", "reports", { filter: "all" })).body.reports.find(r => r.athlete_id === ID.nico);
-  if (nicoRep) {
-    const adminAsOther = await call(ID.dean, "POST", "report_reply", { athlete_id: ID.nico, training_session_id: nicoRep.training_session_id, reply: "x" });
-    assert.equal(adminAsOther.status, 403, "an admin cannot post as another coach");
-  }
-  const athlete = await call(ID.paolo, "POST", "report_reply", { athlete_id: ID.paolo, training_session_id: paoloReport.training_session_id, reply: "x" });
-  assert.equal(athlete.status, 403);
-  const empty = await call(ID.dean, "POST", "report_reply", { athlete_id: ID.paolo, training_session_id: paoloReport.training_session_id, reply: "   " });
-  assert.equal(empty.status, 400);
-});
-
 // ── Athlete management ──────────────────────────────────────────────────────
 await test("profile_save: the assigned coach updates goals, race and schedule; others are refused", async () => {
   const ok = await call(ID.dean, "POST", "profile_save", { athlete_id: ID.paolo, profile: { goal: "Sub-2 half", target_race: "Manila Half", race_date: "2027-03-14", target_time: "1:59:00", training_days: 5, weekly_distance: 42.5, work_schedule: "Office 9-6, free weekends", preferred_training_time: "Early morning" } });

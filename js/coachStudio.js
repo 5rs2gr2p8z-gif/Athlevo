@@ -152,9 +152,10 @@
     return data || {};
   }
 
-  // Replies go through Coach Studio's own endpoint into the coach-athlete message thread.
+  // Replies use the app's workout-report endpoint: the reply lands in the coach-athlete message
+  // thread, headed with the workout, and the report is marked reviewed.
   function replyToReport(athleteId, sessionId, reply) {
-    return post("report_reply", { athlete_id: athleteId, training_session_id: sessionId, reply: reply });
+    return gateway("coaching_dashboard_report_respond", "POST", { athlete_id: athleteId, session_id: sessionId, reply: reply, mark_reviewed: true });
   }
 
   function showGate(mode) {
@@ -695,7 +696,18 @@
       r.modification_reason ? h("div", { class: "cs-small" }, "Modified: " + r.modification_reason) : null,
       r.notes ? h("div", { class: "cs-note-box", style: "margin-top:6px" }, r.notes) : null);
   }
-  function profileTraining(a) {
+  function profileTraining(a, reload) {
+    var programme = h("div", { class: "cst-host" });
+    if (global.AthlevoStudioTraining) {
+      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast });
+    } else {
+      programme.appendChild(h("p", { class: "cs-sub" }, "The training editor could not be loaded. Refresh the page."));
+    }
+    return h("div", { class: "cs-grid" },
+      h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Training plan"), programme),
+      profileTrainingHistory(a));
+  }
+  function profileTrainingHistory(a) {
     var maxKm = Math.max.apply(null, a.weeks.map(function (w) { return w.km; }).concat([1]));
     var pain = a.readiness.filter(function (r) { return r.pain_present; });
     return h("div", { class: "cs-grid cs-two" },
