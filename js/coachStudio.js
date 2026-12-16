@@ -135,15 +135,9 @@
   }
   function post(op, payload) { return api(op, null, "POST", payload); }
 
-  async function replyToReport(athleteId, sessionId, reply) {
-    var tok = await token();
-    var r = await fetch("/api/providers?action=coaching_dashboard_report_respond", {
-      method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
-      body: JSON.stringify({ athlete_id: athleteId, session_id: sessionId, reply: reply, mark_reviewed: true })
-    });
-    var data = await r.json().catch(function () { return null; });
-    if (!r.ok) throw new Error((data && data.error) || "The reply could not be sent.");
-    return data;
+  // Replies go through Coach Studio's own endpoint into the coach-athlete message thread.
+  function replyToReport(athleteId, sessionId, reply) {
+    return post("report_reply", { athlete_id: athleteId, training_session_id: sessionId, reply: reply });
   }
 
   function showGate(mode) {
