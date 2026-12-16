@@ -6950,10 +6950,10 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
     <div class="settings-plan-row">
       <div>
         <b id="settingsPlanName">Athlevo Free</b>
-        <small id="settingsPlanDetail">Work with a coach for a plan built around you and direct messaging.</small>
+        <small id="settingsPlanDetail">Athlevo is free for every athlete.</small>
       </div>
     </div>
-    <button type="button" class="settings-plan-cta" id="settingsPlanUpgradeCta"
+    <button type="button" class="settings-plan-cta" id="settingsPlanUpgradeCta" hidden
       onclick="openProgramsSite('settings-upgrade')">Upgrade to coaching</button>
   </div>
   <div class="settings-spacer"></div>
@@ -9459,8 +9459,8 @@ function renderSettingsPlanStatus() {
     }
   } catch (e) { /* fall back to Free copy rather than guess paid */ }
   if (window.ATHLEVO_COACH_LED === true) {
-    // Coach-led app: there are no Pro tiers. Free athletes are offered coaching, which
-    // is chosen on programs.athlevo.org; athletes who already have a coach see who it is.
+    // Coach-led app: there are no Pro tiers and Athlevo is free. Athletes who
+    // already have a coach see who it is; nobody is shown an upgrade offer.
     var heading = card.previousElementSibling && card.previousElementSibling.querySelector('.section-title');
     var cta = document.getElementById('settingsPlanUpgradeCta');
     var managed = !!(window.AthlevoAthleteMode && typeof AthlevoAthleteMode.isManaged === 'function' && AthlevoAthleteMode.isManaged());
@@ -9473,11 +9473,12 @@ function renderSettingsPlanStatus() {
       card.dataset.tier = 'paid';
       if (cta) cta.hidden = true;
     } else {
+      // Athlevo is free: no upgrade offer.
       if (heading) heading.textContent = 'Plan';
       nameEl.textContent = 'Athlevo Free';
-      detailEl.textContent = 'Work with a coach for a plan built around you and direct messaging.';
+      detailEl.textContent = 'Athlevo is free for every athlete.';
       card.dataset.tier = 'free';
-      if (cta) { cta.hidden = false; cta.textContent = 'Upgrade to coaching'; cta.onclick = function () { openProgramsSite('settings-upgrade'); }; }
+      if (cta) cta.hidden = true;
     }
     card.hidden = false;
     var cardHead = card.previousElementSibling;
@@ -13593,7 +13594,7 @@ setTimeout(function () {
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>
-<script src="js/athleteMode.js?v=87"></script>
+<script src="js/athleteMode.js?v=88"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/strengthWorkout.js?v=1"></script>
