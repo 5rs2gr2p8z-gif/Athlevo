@@ -108,11 +108,12 @@ test("the rail toggle is hidden below tablet width (it showed as a grey strip on
 section("Upgrade and plan UI");
 test("the Home Pro card, trial indicator and Analyze-with-Coach buttons are hidden",
   /html\.coach-led \.af-card-analyze,\s*html\.coach-led #todayProUpgradeCard,\s*html\.coach-led #athlevoTrialIndicator\{display:none!important\}/.test(html));
-test("Settings Plan card says Athlevo is free and hides the upgrade button (no Pro paywall either)",
-  /id="settingsPlanUpgradeCta" hidden/.test(html) && /Athlevo is free for every athlete\./.test(html) &&
-  /Athlevo is free: no upgrade offer\.[\s\S]{0,260}if \(cta\) cta\.hidden = true;/.test(html));
-test("an athlete who already has a coach sees who coaches them and no upgrade button",
-  /nameEl\.textContent = 'Athlevo Coaching'/.test(html) && /You are coached by ' \+ coachName/.test(html) && /if \(cta\) cta\.hidden = true/.test(html));
+test("Settings shows no Plan card at all: no plan name, no price, no upgrade button",
+  /<div class="pad" hidden><div class="section-title">Plan<\/div><\/div>\s*<div class="settings-plan-card" id="settingsPlanCard" hidden>/.test(html) &&
+  !/Athlevo is free/.test(html) &&
+  /payment happens with the coach, outside the app[\s\S]{0,400}card\.hidden = true;[\s\S]{0,200}return;/.test(html));
+test("coached athletes also get no plan card or upgrade button in Settings",
+  !/You are coached by ' \+ coachName/.test(html) && !/nameEl\.textContent = 'Athlevo Coaching'/.test(html));
 test("the plan card's hidden attribute really hides it (the class used to override it)", /\.settings-plan-card\[hidden\]\{display:none\}/.test(html));
 test("Home has no separate Coach row; Fuel is marked Beta and You has no Fuel card",
   !/id="homeCoachCard"/.test(html) && /<b>Fuel <span class="beta-tag">Beta<\/span><\/b>/.test(html) && !/id="youFuelEntry"/.test(html));
@@ -276,7 +277,7 @@ test("incoming coach replies appear without reopening the tab (quiet polling, on
 
 section("Scripts are cache-busted");
 test("service-worker cache and script versions were raised together (stale JS can no longer pair with new HTML)",
-  /athlevo-shell-v113/.test(read("./service-worker.js")) && existsSync("./tests/js-version-lock.test.mjs") && existsSync("./scripts/js-version-lock.json"));
+  /athlevo-shell-v114/.test(read("./service-worker.js")) && existsSync("./tests/js-version-lock.test.mjs") && existsSync("./scripts/js-version-lock.json"));
 
 section("Coach Home and navigation");
 {

@@ -6945,12 +6945,12 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
        current plan and, if Free, discovers Pro. Populated by
        renderSettingsPlanStatus() in openSettings(); never duplicated
        elsewhere in Settings or You. -->
-  <div class="pad"><div class="section-title">Plan</div></div>
-  <div class="settings-plan-card" id="settingsPlanCard">
+  <div class="pad" hidden><div class="section-title">Plan</div></div>
+  <div class="settings-plan-card" id="settingsPlanCard" hidden>
     <div class="settings-plan-row">
       <div>
         <b id="settingsPlanName">Athlevo Free</b>
-        <small id="settingsPlanDetail">Athlevo is free for every athlete.</small>
+        <small id="settingsPlanDetail"></small>
       </div>
     </div>
     <button type="button" class="settings-plan-cta" id="settingsPlanUpgradeCta" hidden
@@ -9459,32 +9459,13 @@ function renderSettingsPlanStatus() {
     }
   } catch (e) { /* fall back to Free copy rather than guess paid */ }
   if (window.ATHLEVO_COACH_LED === true) {
-    // Coach-led app: there are no Pro tiers and Athlevo is free. Athletes who
-    // already have a coach see who it is; nobody is shown an upgrade offer.
-    var heading = card.previousElementSibling && card.previousElementSibling.querySelector('.section-title');
-    var cta = document.getElementById('settingsPlanUpgradeCta');
-    var managed = !!(window.AthlevoAthleteMode && typeof AthlevoAthleteMode.isManaged === 'function' && AthlevoAthleteMode.isManaged());
-    if (managed) {
-      var coachInfo = typeof AthlevoAthleteMode.coach === 'function' ? AthlevoAthleteMode.coach() : null;
-      var coachName = coachInfo && coachInfo.display_name && coachInfo.display_name !== 'Your coach' ? coachInfo.display_name : 'Coach Dean';
-      if (heading) heading.textContent = 'Coaching';
-      nameEl.textContent = 'Athlevo Coaching';
-      detailEl.textContent = 'You are coached by ' + coachName + '.';
-      card.dataset.tier = 'paid';
-      if (cta) cta.hidden = true;
-    } else {
-      // Athlevo is free: no upgrade offer.
-      if (heading) heading.textContent = 'Plan';
-      nameEl.textContent = 'Athlevo Free';
-      detailEl.textContent = 'Athlevo is free for every athlete.';
-      card.dataset.tier = 'free';
-      if (cta) cta.hidden = true;
-    }
-    card.hidden = false;
-    var cardHead = card.previousElementSibling;
-    if (cardHead && cardHead.hidden) cardHead.hidden = false;
-    var gapEl = card.nextElementSibling;
-    if (gapEl && gapEl.classList.contains('settings-spacer')) gapEl.hidden = false;
+    // Coach-led app: payment happens with the coach, outside the app, so
+    // Settings shows no plan, price or upgrade surface at all.
+    var head = card.previousElementSibling;
+    var gap = card.nextElementSibling;
+    card.hidden = true;
+    if (head) head.hidden = true;
+    if (gap && gap.classList.contains('settings-spacer')) gap.hidden = true;
     return;
   }
   var isPaid = entitlement.accessState === 'paid_active';
