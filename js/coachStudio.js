@@ -135,6 +135,23 @@
   }
   function post(op, payload) { return api(op, null, "POST", payload); }
 
+  // The app's existing coaching endpoints (/api/providers?action=...). Coach Studio reuses them for
+  // invitations, training programming and messaging instead of keeping a second copy.
+  async function gateway(action, method, payload, query) {
+    var tok = await token();
+    if (!tok) { showGate("signin"); throw new Error("signed_out"); }
+    var url = "/api/providers?action=" + encodeURIComponent(action);
+    Object.keys(query || {}).forEach(function (k) { if (query[k] != null) url += "&" + encodeURIComponent(k) + "=" + encodeURIComponent(query[k]); });
+    var o = { method: method || "GET", headers: { Authorization: "Bearer " + tok } };
+    if (payload) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(payload); }
+    var r = await fetch(url, o);
+    var data = null;
+    try { data = await r.json(); } catch (e) { data = null; }
+    if (r.status === 401) { showGate("signin"); throw new Error("signed_out"); }
+    if (!r.ok) { var err = new Error((data && data.error) || "Something went wrong."); err.status = r.status; err.body = data; throw err; }
+    return data || {};
+  }
+
   // Replies go through Coach Studio's own endpoint into the coach-athlete message thread.
   function replyToReport(athleteId, sessionId, reply) {
     return post("report_reply", { athlete_id: athleteId, training_session_id: sessionId, reply: reply });
@@ -445,7 +462,10 @@
 
   var dirFilters = { q: "", status: "all", tier: "", coach: "", race: false };
   async function pageAthletes(main) {
-    setTitle("Athletes");
+    setTitle("Athletes", [
+      state.boot.me.role === "admin" ? h("button", { class: "cs-btn", type: "button", onclick: findAthleteModal }, "Find or assign athlete") : null,
+      h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: inviteModal }, "Invite athlete")
+    ]);
     var d = await api("athletes");
     schemaNote(d);
     var list = d.athletes;
@@ -511,7 +531,8 @@
     var reload = function () { router(); };
     setTitle(a.name, [
       a.can_write ? h("button", { class: "cs-btn", type: "button", onclick: function () { checkinModal({ athlete_id: a.id, athlete_name: a.name }, reload); } }, "Record check-in") : null,
-      a.can_write ? h("button", { class: "cs-btn", type: "button", onclick: function () { noteModal(a, reload); } }, "Add note") : null
+      a.can_write ? h("button", { class: "cs-btn", type: "button", onclick: function () { noteModal(a, reload); } }, "Add note") : null,
+      a.can_write ? h("button", { class: "cs-btn", type: "button", onclick: function () { commitmentModal(a, reload); } }, "Add commitment") : null
     ]);
     var tab = route.tab || "overview";
     var head = h("div", { class: "cs-card cs-profile-head" },
@@ -520,7 +541,8 @@
         h("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, h("h2", { class: "cs-profile-name" }, a.name), levelPill(a.attention)),
         h("div", { class: "cs-profile-facts" },
           h("span", null, "Tier: ", tierTag(a.enrollment)),
-          h("span", null, "Coach: " + (a.coach_name || "Unassigned")),
+          h("span", null, "Coach: " + (a.coach_name || "Unassigned"),
+            state.boot.me.role === "admin" ? h("button", { class: "cs-link", type: "button", onclick: function () { coachAssignModal(a, reload); } }, a.coach_name ? " Change" : " Assign") : null),
           a.enrollment ? h("span", null, "Ends " + fmtDate(a.enrollment.period_end, true) + (a.days_to_expiry != null ? " (" + (a.days_to_expiry >= 0 ? a.days_to_expiry + " days" : Math.abs(a.days_to_expiry) + " days ago") + ")" : "")) : null,
           a.next_race ? h("span", null, "Race: " + a.next_race.name + " · " + fmtDate(a.next_race.date)) : null,
           a.email ? h("span", null, a.email) : null,
@@ -551,15 +573,111 @@
         h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Open actions (" + open.length + ")")),
           open.length ? h("div", { class: "cs-queue" }, open.map(function (x) { return actionItem(x, reload, { hideProfile: true }); })) : h("div", { class: "cs-empty" }, "No open actions."))),
       h("div", { class: "cs-grid" },
-        h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Goals and background"),
-          dl([["Current goal", p.goal], ["Target race", p.target_race ? p.target_race + (p.race_date ? " · " + fmtDate(p.race_date, true) : "") : null], ["Sport", p.primary_sport],
-            ["Experience", p.experience_years != null ? p.experience_years + " years" : null], ["Weekly volume (stated)", p.weekly_distance != null ? p.weekly_distance + " km" : null],
-            ["Training days", p.training_days], ["Location", p.location], ["App onboarding", p.onboarding_complete ? "Finished" : "Not finished"]])),
+        h("div", { class: "cs-card cs-card-pad" },
+          h("div", { class: "cs-card-title-row" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Goals, schedule and races"),
+            a.can_write ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { profileModal(a, reload); } }, "Edit") : null),
+          dl([["Current goal", p.goal], ["Target race", p.target_race ? p.target_race + (p.race_date ? " · " + fmtDate(p.race_date, true) : "") : null],
+            ["Target time", p.target_time], ["Sport", p.primary_sport],
+            ["Experience", p.experience_years != null ? p.experience_years + " years" : null], ["Weekly volume", p.weekly_distance != null ? p.weekly_distance + " km" : null],
+            ["Training days a week", p.training_days], ["Preferred time", p.preferred_training_time], ["Work and life schedule", p.work_schedule],
+            ["Location", p.location], ["App onboarding", p.onboarding_complete ? "Finished" : "Not finished"]])),
         h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "At a glance"),
           dl([["Adherence (" + f.adherence.window_days + "d)", f.adherence.planned ? f.adherence.completed + " of " + f.adherence.planned + " completed" + (f.adherence.skipped ? ", " + f.adherence.skipped + " skipped" : "") : "No planned sessions"],
             ["Last training report", ago(f.last_report_at)], ["Last coach interaction", ago(f.last_coach_interaction_at)],
             ["Next check-in due", f.checkin_due_on ? fmtDate(f.checkin_due_on, true) + " (every " + f.checkin_cadence_days + " days)" : "—"],
             ["Unanswered message", f.unanswered_since ? "since " + fmtDateTime(f.unanswered_since) : "None"], ["Unreviewed reports", String(f.unreviewed_reports)]]))));
+  }
+  function profileModal(a, onDone) {
+    var p = a.profile, f = {};
+    formModal("Goals, schedule and races · " + a.name, function () {
+      f.goal = h("input", { class: "cs-input", maxlength: 200, value: p.goal || "" });
+      f.target_race = h("input", { class: "cs-input", maxlength: 160, value: p.target_race || "", placeholder: "e.g. Milo Marathon 21K" });
+      f.race_date = h("input", { class: "cs-input", type: "date", value: p.race_date || "" });
+      f.target_time = h("input", { class: "cs-input", maxlength: 40, value: p.target_time || "", placeholder: "e.g. 1:55:00" });
+      f.training_days = h("input", { class: "cs-input", type: "number", min: 0, max: 7, step: 1, value: p.training_days != null ? p.training_days : "" });
+      f.weekly_distance = h("input", { class: "cs-input", type: "number", min: 0, max: 500, step: 0.5, value: p.weekly_distance != null ? p.weekly_distance : "" });
+      f.preferred_training_time = h("input", { class: "cs-input", maxlength: 40, value: p.preferred_training_time || "", placeholder: "e.g. Early morning" });
+      f.work_schedule = h("textarea", { maxlength: 400 }, p.work_schedule || "");
+      return [field("Current goal", f.goal), field("Target race", f.target_race), field("Race date", f.race_date), field("Target time", f.target_time),
+        field("Training days a week", f.training_days), field("Weekly volume (km)", f.weekly_distance), field("Preferred training time", f.preferred_training_time),
+        field("Work and life schedule", f.work_schedule),
+        h("p", { class: "cs-sub" }, "These are the athlete's own goal and schedule fields. The athlete sees your update in the app.")];
+    }, "Save", async function () {
+      var profile = {};
+      Object.keys(f).forEach(function (k) { profile[k] = f[k].value; });
+      await post("profile_save", { athlete_id: a.id, profile: profile });
+      toast("Profile updated."); onDone();
+    });
+  }
+  function commitmentModal(a, onDone) {
+    var t, due;
+    formModal("Commitment to " + a.name, function () {
+      t = h("textarea", { maxlength: 500, required: true, placeholder: "e.g. Send a race-week plan" });
+      due = h("input", { class: "cs-input", type: "date", value: todayKey(3) });
+      return [field("What you promised", t), field("Due", due), h("p", { class: "cs-sub" }, "Kept in the athlete's open actions until you resolve it. Nothing is sent to the athlete.")];
+    }, "Add", async function () {
+      await post("commitment_add", { athlete_id: a.id, text: t.value, due_on: due.value || null });
+      toast("Commitment added."); onDone();
+    });
+  }
+  function coachAssignModal(a, onDone) {
+    var sel, perm;
+    var staff = (state.boot.staff || []).map(function (p) { return { key: p.id, label: p.name + (p.role === "admin" ? " (admin)" : "") }; });
+    formModal("Coach for " + a.name, function () {
+      sel = select([{ key: "", label: "No coach" }].concat(staff), a.coach_id || "", { class: "cs-input" });
+      perm = select([{ key: "read_write", label: "Can program and message" }, { key: "read", label: "View only" }], a.assignment_permission || "read_write", { class: "cs-input" });
+      return [field("Coach", sel), field("Access", perm),
+        h("p", { class: "cs-sub" }, "Changing the coach ends the current assignment (kept in history) and starts a new one. The new coach starts a new message thread; earlier messages stay visible to administrators.")];
+    }, "Save", async function () {
+      await post("assignment_save", { athlete_id: a.id, coach_id: sel.value || null, permission_level: perm.value });
+      toast(sel.value ? "Coach assigned." : "Coach removed."); onDone();
+    });
+  }
+  function findAthleteModal() {
+    openModal("Find an athlete", (function () {
+      var q = h("input", { class: "cs-input", type: "search", placeholder: "Name or email (at least 2 letters)", "aria-label": "Search athletes" });
+      var list = h("div", { class: "cs-search-results" });
+      var timer = null;
+      q.addEventListener("input", function () {
+        clearTimeout(timer);
+        timer = setTimeout(async function () {
+          clear(list);
+          if (q.value.trim().length < 2) return;
+          try {
+            var r = await api("athlete_search", { q: q.value.trim() });
+            if (!r.results.length) { list.appendChild(h("div", { class: "cs-empty" }, "No athlete accounts match.")); return; }
+            r.results.forEach(function (x) {
+              list.appendChild(h("div", { class: "cs-search-row" },
+                h("div", null, h("b", null, x.name), h("div", { class: "cs-sub" }, [x.email, x.coach_name ? "Coach: " + x.coach_name : "No coach"].filter(Boolean).join(" · "))),
+                h("div", null,
+                  h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { closeModal(); go("athlete/" + x.id); } }, "Open"),
+                  h("button", { class: "cs-btn cs-btn-sm cs-btn-primary", type: "button", onclick: function () { closeModal(); coachAssignModal({ id: x.id, name: x.name, coach_id: x.coach_id }, function () { go("athlete/" + x.id); router(); }); } }, x.coach_name ? "Change coach" : "Assign coach"))));
+            });
+          } catch (e) { list.appendChild(h("div", { class: "cs-empty" }, e.message)); }
+        }, 250);
+      });
+      setTimeout(function () { q.focus(); }, 0);
+      return [q, list];
+    })());
+  }
+  function inviteModal() {
+    var email, out;
+    formModal("Invite an athlete", function () {
+      email = h("input", { class: "cs-input", type: "email", required: true, placeholder: "athlete@example.com" });
+      out = h("div", { class: "cs-sub" });
+      var linkBtn = h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function () {
+        try {
+          var r = await gateway("coaching_join_link", "POST", {});
+          clear(out); out.appendChild(h("div", null, "Your join link: ", h("input", { class: "cs-input", readonly: true, value: r.url, onclick: function (e) { e.target.select(); } })));
+          if (navigator.clipboard) { try { await navigator.clipboard.writeText(r.url); toast("Join link copied."); } catch (e) {} }
+        } catch (e) { out.textContent = e.message; }
+      } }, "Show my join link");
+      return [field("Athlete's email", email),
+        h("p", { class: "cs-sub" }, "Athlevo emails the athlete an invitation from you. When they accept with that email, they join your roster. Or share your personal join link:"), linkBtn, out];
+    }, "Send invitation", async function () {
+      await gateway("coaching_invite_create", "POST", { email: email.value });
+      toast("Invitation sent to " + email.value + ".");
+    });
   }
   function reportRow(r) {
     var bits = [];

@@ -331,5 +331,65 @@ await test("coach studio reply: only the athlete's own assigned coach can reply,
   assert.equal(empty.status, 400);
 });
 
+// ── Athlete management ──────────────────────────────────────────────────────
+await test("profile_save: the assigned coach updates goals, race and schedule; others are refused", async () => {
+  const ok = await call(ID.dean, "POST", "profile_save", { athlete_id: ID.paolo, profile: { goal: "Sub-2 half", target_race: "Manila Half", race_date: "2027-03-14", target_time: "1:59:00", training_days: 5, weekly_distance: 42.5, work_schedule: "Office 9-6, free weekends", preferred_training_time: "Early morning" } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const row = (await sbRead(`profiles?id=eq.${ID.paolo}&select=goal,target_race,race_date,target_time,training_days,available_days,weekly_distance,work_schedule,preferred_training_time`)).rows[0];
+  assert.equal(row.goal, "Sub-2 half"); assert.equal(row.race_date, "2027-03-14"); assert.equal(row.training_days, 5); assert.equal(row.available_days, 5);
+  assert.equal(Number(row.weekly_distance), 42.5); assert.equal(row.preferred_training_time, "Early morning");
+  const view = await call(ID.dean, "GET", "athlete", { athlete_id: ID.paolo });
+  assert.equal(view.body.athlete.profile.target_time, "1:59:00");
+  assert.equal((await call(ID.second, "POST", "profile_save", { athlete_id: ID.paolo, profile: { goal: "x" } })).status, 403, "unassigned coach");
+  assert.equal((await call(ID.paolo, "POST", "profile_save", { athlete_id: ID.paolo, profile: { goal: "x" } })).status, 403, "athlete");
+  assert.equal((await call(ID.dean, "POST", "profile_save", { athlete_id: ID.paolo, profile: { training_days: 9 } })).status, 400);
+  assert.equal((await call(ID.dean, "POST", "profile_save", { athlete_id: ID.paolo, profile: { race_date: "2027-02-30" } })).status, 400);
+  assert.equal((await call(ID.dean, "POST", "profile_save", { athlete_id: ID.second, profile: { goal: "x" } })).status, 404, "a coach's own profile is not an athlete profile");
+  const unknown = await call(ID.dean, "POST", "profile_save", { athlete_id: ID.paolo, profile: { role: "admin", full_name: "Hacked" } });
+  assert.equal(unknown.status, 400, "only the listed fields can be written");
+  assert.equal((await sbRead(`profiles?id=eq.${ID.paolo}&select=role`)).rows[0].role, "athlete");
+});
+
+await test("assignment_save: only an admin assigns; reassigning ends the old row and keeps exactly one active coach", async () => {
+  assert.equal((await call(ID.second, "POST", "assignment_save", { athlete_id: ID.free, coach_id: ID.second })).status, 403, "coach cannot assign");
+  assert.equal((await call(ID.dean, "POST", "assignment_save", { athlete_id: ID.free, coach_id: ID.paolo })).status, 400, "an athlete is not a coach");
+  const a1 = await call(ID.dean, "POST", "assignment_save", { athlete_id: ID.free, coach_id: ID.second });
+  assert.equal(a1.status, 200, JSON.stringify(a1.body));
+  assert.equal((await call(ID.second, "GET", "athlete", { athlete_id: ID.free })).status, 200, "new coach can open the athlete");
+  const a2 = await call(ID.dean, "POST", "assignment_save", { athlete_id: ID.free, coach_id: ID.lonely, permission_level: "read" });
+  assert.equal(a2.status, 200); assert.equal(a2.body.ended, 1);
+  const rows = (await sbRead(`coach_athlete_assignments?athlete_id=eq.${ID.free}&select=coach_id,status,permission_level,ended_at`)).rows;
+  assert.equal(rows.filter(r => r.status === "active").length, 1);
+  assert.equal(rows.find(r => r.status === "active").coach_id, ID.lonely);
+  assert.ok(rows.some(r => r.coach_id === ID.second && r.status === "ended" && r.ended_at), "old assignment kept as ended");
+  assert.equal((await call(ID.second, "GET", "athlete", { athlete_id: ID.free })).status, 403, "previous coach loses access at once");
+  assert.equal((await call(ID.lonely, "POST", "note_add", { athlete_id: ID.free, body: "x" })).status, 403, "view-only coach cannot write");
+  const off = await call(ID.dean, "POST", "assignment_save", { athlete_id: ID.free, coach_id: null });
+  assert.equal(off.status, 200);
+  assert.equal((await sbRead(`coach_athlete_assignments?athlete_id=eq.${ID.free}&status=eq.active&select=id`)).rows.length, 0);
+  const log = (await sbRead(`coach_studio_audit_log?athlete_id=eq.${ID.free}&action=in.(coach_assigned,coach_reassigned,coach_unassigned)&select=action`)).rows.map(r => r.action);
+  assert.deepEqual(log.sort(), ["coach_assigned", "coach_reassigned", "coach_unassigned"]);
+});
+
+await test("athlete_search: admin only, finds accounts without a coach, survives odd characters", async () => {
+  assert.equal((await call(ID.second, "GET", "athlete_search", { q: "free" })).status, 403);
+  const r = await call(ID.dean, "GET", "athlete_search", { q: "Free App" });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.results.some(x => x.id === ID.free && x.coach_name === null));
+  assert.ok(!r.body.results.some(x => x.id === ID.second), "coaches are not listed as athletes");
+  assert.equal((await call(ID.dean, "GET", "athlete_search", { q: "a,b)(*\\\"" })).status, 200);
+});
+
+await test("commitment_add: a coach's promise stays open in the queue until resolved", async () => {
+  const c = await call(ID.dean, "POST", "commitment_add", { athlete_id: ID.paolo, text: "Send race-week plan", due_on: "2027-03-07" });
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  await call(ID.dean, "GET", "overview");
+  const view = await call(ID.dean, "GET", "athlete", { athlete_id: ID.paolo });
+  const act = view.body.athlete.actions.find(x => x.id === c.body.action.id);
+  assert.ok(act && act.status === "open" && act.rule_key === "commitment", "still open after a refresh");
+  assert.equal((await call(ID.second, "POST", "commitment_add", { athlete_id: ID.paolo, text: "x" })).status, 403);
+  assert.equal((await call(ID.dean, "POST", "commitment_add", { athlete_id: ID.paolo, text: "  " })).status, 400);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
