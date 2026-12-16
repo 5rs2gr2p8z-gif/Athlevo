@@ -1,0 +1,284 @@
+// Coach Studio — end-to-end API scenarios against a real Postgres + PostgREST.
+//
+// Not part of the plain `node tests/*.test.mjs` run because it needs a database. To run:
+//   1. A local Postgres with the Supabase-style stub, the existing coach migrations, the Coach Studio
+//      migration, db/coach-studio/staging-seed-coach-studio.sql, and PostgREST in front of it; or
+//   2. Athlevo Staging (then set the URL/key to staging and use real access tokens).
+//   CS_REST_URL=http://127.0.0.1:3901 CS_JWT_SECRET=... node tests/coach-studio-api.integration.mjs
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { makeCoachStudioHandler } from "../lib/server/coachStudio/endpoint.js";
+
+const REST = process.env.CS_REST_URL;
+const SECRET = process.env.CS_JWT_SECRET;
+if (!REST || !SECRET) { console.log("skipped: set CS_REST_URL and CS_JWT_SECRET"); process.exit(0); }
+
+const ID = {
+  dean: "5a000000-0000-4000-8000-000000000001", paolo: "5a000000-0000-4000-8000-000000000002",
+  gia: "5a000000-0000-4000-8000-000000000003", pia: "5a000000-0000-4000-8000-000000000004",
+  nico: "5a000000-0000-4000-8000-000000000005", second: "5a000000-0000-4000-8000-000000000006",
+  free: "5a000000-0000-4000-8000-000000000099", lonely: "5a000000-0000-4000-8000-000000000007"
+};
+
+function jwt(payload) {
+  const b = o => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const head = b({ alg: "HS256", typ: "JWT" }), body = b({ exp: Math.floor(Date.now() / 1000) + 3600, ...payload });
+  const sig = crypto.createHmac("sha256", SECRET).update(head + "." + body).digest("base64url");
+  return `${head}.${body}.${sig}`;
+}
+const SERVICE = jwt({ role: "service_role" });
+
+async function sbRead(path) {
+  const r = await fetch(`${REST}/${path}`, { headers: { Authorization: `Bearer ${SERVICE}` } });
+  if (!r.ok) return { ok: false, status: r.status, rows: [] };
+  const data = await r.json();
+  return { ok: true, status: r.status, rows: Array.isArray(data) ? data : [] };
+}
+async function sbWrite(path, method, body, prefer) {
+  const r = await fetch(`${REST}/${path}`, { method, headers: { Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", Prefer: prefer || "return=representation" }, body: body == null ? undefined : JSON.stringify(body) });
+  if (!r.ok) { const d = await r.json().catch(() => null); return { ok: false, status: r.status, rows: [], error: d && d.message }; }
+  const d = await r.json().catch(() => []);
+  return { ok: true, status: r.status, rows: Array.isArray(d) ? d : [] };
+}
+// Stand-in for Supabase Auth: a token is "tok:<user id>".
+async function getUser(token) { return token.startsWith("tok:") ? { id: token.slice(4), email: null } : null; }
+
+const handler = makeCoachStudioHandler({ sbRead, sbWrite, getUser, env: { ADMIN_USER_IDS: ID.dean, ATHLEVO_ENV: "staging" } });
+async function call(user, method, op, data) {
+  let status = 0, payload = null;
+  const res = { setHeader() {}, status(c) { status = c; return this; }, json(p) { payload = p; return this; } };
+  const req = method === "GET"
+    ? { method, headers: user ? { authorization: "Bearer tok:" + user } : {}, query: { action: "coach_studio", op, ...(data || {}) } }
+    : { method, headers: user ? { authorization: "Bearer tok:" + user } : {}, query: { action: "coach_studio" }, body: { op, ...(data || {}) } };
+  await handler(req, res);
+  return { status, body: payload };
+}
+
+let passed = 0, failed = 0;
+async function test(name, fn) {
+  try { await fn(); passed++; console.log("  ✓ " + name); }
+  catch (err) { failed++; console.log("  ✗ " + name + "\n      " + (err.stack || err.message).split("\n").slice(0, 3).join("\n      ")); }
+}
+
+console.log("Coach Studio API (real Postgres + PostgREST)");
+
+await test("no token → 401; athlete token → 403 on every operation", async () => {
+  assert.equal((await call(null, "GET", "bootstrap")).status, 401);
+  for (const op of ["bootstrap", "overview", "athletes", "actions", "reports", "renewals", "analytics"]) {
+    const r = await call(ID.paolo, "GET", op);
+    assert.equal(r.status, 403, op);
+    assert.equal(r.body.athletes, undefined);
+  }
+  assert.equal((await call(ID.paolo, "POST", "note_add", { athlete_id: ID.paolo, body: "x" })).status, 403);
+});
+
+await test("athlete cannot read Coach Studio tables directly with their own token (database level)", async () => {
+  const tok = jwt({ role: "authenticated", sub: ID.paolo });
+  for (const t of ["coaching_enrollments", "coach_studio_actions", "coach_studio_checkins", "coach_studio_audit_log", "coach_studio_settings"]) {
+    const r = await fetch(`${REST}/${t}?select=*`, { headers: { Authorization: `Bearer ${tok}` } });
+    assert.ok(r.status === 401 || r.status === 403, `${t} returned ${r.status}`);
+  }
+  const w = await fetch(`${REST}/coach_studio_actions`, { method: "POST", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: JSON.stringify({ athlete_id: ID.paolo, dedupe_key: "x", rule_key: "x", priority: "low", attention_level: "info", reason: "x" }) });
+  assert.ok(w.status === 401 || w.status === 403);
+});
+
+let overview;
+await test("administrator sees every coached athlete and only coached athletes", async () => {
+  const r = await call(ID.dean, "GET", "athletes");
+  assert.equal(r.status, 200);
+  const ids = r.body.athletes.map(a => a.id).sort();
+  assert.deepEqual(ids, [ID.paolo, ID.gia, ID.pia, ID.nico].sort());
+  assert.ok(!ids.includes(ID.free), "a non-coached app user is not listed");
+  overview = await call(ID.dean, "GET", "overview");
+  assert.equal(overview.status, 200);
+  assert.equal(overview.body.schema_ready, true);
+});
+
+await test("coach sees assigned athletes only; unassigned athlete → 403 with no data", async () => {
+  const r = await call(ID.second, "GET", "athletes");
+  assert.deepEqual(r.body.athletes.map(a => a.id), [ID.nico]);
+  const denied = await call(ID.second, "GET", "athlete", { athlete_id: ID.paolo });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.athlete, undefined);
+  const q = await call(ID.second, "GET", "actions");
+  assert.ok(q.body.actions.every(a => a.athlete_id === ID.nico));
+});
+
+await test("concerning training report: pain surfaces as red + urgent action for a human", async () => {
+  const r = await call(ID.dean, "GET", "athlete", { athlete_id: ID.paolo });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.athlete.attention.level, "red");
+  const pain = r.body.athlete.actions.filter(a => a.rule_key === "pain_reported");
+  assert.ok(pain.length >= 1);
+  assert.equal(pain.find(a => a.priority === "urgent").attention_level, "red");
+});
+
+await test("missing expected reports and unanswered message are detected", async () => {
+  const r = await call(ID.dean, "GET", "athlete", { athlete_id: ID.gia });
+  const rules = r.body.athlete.actions.map(a => a.rule_key);
+  assert.ok(rules.includes("missing_reports"), rules.join(","));
+  assert.ok(rules.includes("unanswered_message"));
+  assert.equal(r.body.athlete.attention.level, "amber");
+});
+
+await test("renewal pipeline: monthly in the 7-day column, quarterly in the 3-day column", async () => {
+  const r = await call(ID.dean, "GET", "renewals");
+  assert.equal(r.status, 200);
+  assert.ok(r.body.groups["7"].some(x => x.athlete_id === ID.paolo));
+  const gia = r.body.groups["3"].find(x => x.athlete_id === ID.gia);
+  assert.ok(gia);
+  assert.equal(gia.enrollment.billing_period, "quarterly");
+  assert.equal(gia.enrollment.price_cents, 500000, "admin sees price");
+});
+
+await test("quarterly MRR is normalised; coaches never receive financial figures", async () => {
+  const m = overview.body.metrics;
+  assert.equal(m.mrr.value_cents, 99900 + 166667 + 499800 + 199800);
+  const c = await call(ID.second, "GET", "overview");
+  assert.equal(c.body.metrics.mrr, undefined);
+  assert.equal(c.body.metrics.cash_collected, undefined);
+  const prof = await call(ID.second, "GET", "athlete", { athlete_id: ID.nico });
+  assert.equal(prof.body.athlete.enrollment.price_cents, undefined);
+  assert.equal(prof.body.athlete.payments, undefined);
+});
+
+await test("healthy athlete with reviewed reports and a recent check-in is green", async () => {
+  const r = await call(ID.dean, "GET", "athlete", { athlete_id: ID.pia });
+  assert.equal(r.body.athlete.attention.level, "green", JSON.stringify(r.body.athlete.attention.reasons));
+});
+
+await test("duplicate alert prevention: concurrent loads create each action once", async () => {
+  const before = (await sbRead("coach_studio_actions?select=dedupe_key")).rows.length;
+  await Promise.all([call(ID.dean, "GET", "overview"), call(ID.dean, "GET", "actions"), call(ID.dean, "GET", "overview"), call(ID.second, "GET", "actions")]);
+  const rows = (await sbRead("coach_studio_actions?select=dedupe_key")).rows;
+  assert.equal(rows.length, before);
+  assert.equal(new Set(rows.map(r => r.dedupe_key)).size, rows.length);
+  const created = (await sbRead("coach_studio_action_events?event_type=eq.created&select=action_id")).rows;
+  assert.equal(new Set(created.map(r => r.action_id)).size, created.length, "one 'created' event per action");
+});
+
+await test("new athlete onboarding: coach confirms the welcome; coach of another athlete cannot", async () => {
+  const r = await call(ID.second, "GET", "onboarding");
+  const nico = r.body.athletes.find(a => a.athlete_id === ID.nico);
+  assert.ok(nico && nico.onboarding.in_window);
+  const welcome = nico.onboarding.milestones.find(m => m.key === "welcome_completed");
+  assert.equal(welcome.done, false);
+  assert.equal((await call(ID.second, "POST", "onboarding_mark", { athlete_id: ID.nico, milestone_key: "welcome_completed" })).status, 200);
+  const again = (await call(ID.second, "GET", "onboarding")).body.athletes.find(a => a.athlete_id === ID.nico);
+  assert.equal(again.onboarding.milestones.find(m => m.key === "welcome_completed").done, true);
+  assert.equal((await call(ID.second, "POST", "onboarding_mark", { athlete_id: ID.paolo, milestone_key: "welcome_completed" })).status, 403);
+});
+
+await test("coach completes a check-in (and schedules a follow-up); not for someone else's athlete", async () => {
+  const ok = await call(ID.second, "POST", "checkin_save", { athlete_id: ID.nico, reason: "new_athlete", status: "completed", channel: "call", summary: "Welcome call, explained the plan.", follow_up_on: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10) });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const list = await call(ID.second, "GET", "checkins");
+  assert.ok(list.body.recent.some(c => c.athlete_id === ID.nico));
+  assert.ok(list.body.scheduled.some(c => c.athlete_id === ID.nico && c.kind === "follow_up"));
+  assert.equal((await call(ID.second, "POST", "checkin_save", { athlete_id: ID.gia, reason: "routine", status: "completed", summary: "x" })).status, 403);
+  assert.equal((await call(ID.second, "POST", "checkin_save", { athlete_id: ID.nico, reason: "routine", status: "completed" })).status, 400, "summary required");
+});
+
+await test("coach resolves a priority action; history and audit are kept", async () => {
+  const q = await call(ID.dean, "GET", "actions");
+  const act = q.body.actions.find(a => a.athlete_id === ID.paolo && a.rule_key === "pain_reported");
+  const r = await call(ID.dean, "POST", "action_update", { action_id: act.id, status: "resolved", resolution: "handled", note: "Called Paolo; easy week, physio if not better." });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.action.status, "resolved");
+  const ev = (await sbRead(`coach_studio_action_events?action_id=eq.${act.id}&select=event_type,note`)).rows.map(e => e.event_type);
+  assert.deepEqual(ev.sort(), ["created", "resolved"]);
+  const audit = (await sbRead(`coach_studio_audit_log?entity_id=eq.${act.id}&select=action`)).rows;
+  assert.equal(audit[0].action, "action_resolved");
+  // A resolved pain alert does not come back for the same report on the next load.
+  const again = await call(ID.dean, "GET", "actions");
+  assert.ok(!again.body.actions.some(a => a.id === act.id));
+});
+
+await test("a coach cannot act on another coach's athlete's action, or assign it to another coach", async () => {
+  const q = await call(ID.dean, "GET", "actions");
+  const giaAct = q.body.actions.find(a => a.athlete_id === ID.gia);
+  assert.equal((await call(ID.second, "POST", "action_update", { action_id: giaAct.id, status: "resolved" })).status, 403);
+  const mine = (await call(ID.second, "GET", "actions")).body.actions[0];
+  assert.ok(mine, "second coach has an action for Nico");
+  assert.equal((await call(ID.second, "POST", "action_update", { action_id: mine.id, assigned_to: ID.lonely })).status, 403, "coach → another coach");
+  assert.equal((await call(ID.second, "POST", "action_update", { action_id: mine.id, assigned_to: ID.free })).status, 400, "not staff");
+  assert.equal((await call(ID.second, "POST", "action_update", { action_id: mine.id, assigned_to: ID.dean })).status, 200, "escalate to admin");
+});
+
+await test("an action whose condition disappears closes itself (message answered)", async () => {
+  const before = (await call(ID.dean, "GET", "actions")).body.actions.find(a => a.athlete_id === ID.gia && a.rule_key === "unanswered_message");
+  assert.ok(before);
+  await sbWrite("coach_messages", "POST", { coach_id: ID.dean, athlete_id: ID.gia, sender_user_id: ID.dean, sender_role: "coach", body: "[cs-seed] Let's adjust, call tomorrow?" });
+  await call(ID.dean, "GET", "overview");
+  const row = (await sbRead(`coach_studio_actions?id=eq.${before.id}&select=status,resolution`)).rows[0];
+  assert.deepEqual(row, { status: "resolved", resolution: "condition_cleared" });
+});
+
+await test("coach records a non-renewal reason but cannot change price; admin can record an enrollment", async () => {
+  const nico = (await call(ID.second, "GET", "athlete", { athlete_id: ID.nico })).body.athlete;
+  assert.equal((await call(ID.second, "POST", "enrollment_save", { athlete_id: ID.nico, enrollment_id: nico.enrollment.id, price_cents: 1 })).status, 403);
+  const r = await call(ID.second, "POST", "enrollment_save", { athlete_id: ID.nico, enrollment_id: nico.enrollment.id, renewal_status: "not_renewing", non_renewal_reason: "schedule" });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.enrollment.non_renewal_reason, "schedule");
+  const adm = await call(ID.dean, "POST", "enrollment_save", { athlete_id: ID.free, tier: "plan", billing_period: "quarterly", period_start: "2026-12-10", period_end: "2027-03-10" });
+  assert.equal(adm.status, 200, JSON.stringify(adm.body));
+  assert.equal(adm.body.enrollment.price_cents, 250000, "published quarterly price used when none given");
+  assert.equal((await sbRead(`coach_studio_audit_log?action=eq.enrollment_created&athlete_id=eq.${ID.free}&select=id`)).rows.length, 1);
+});
+
+await test("missing or incomplete historical data: no training data is never read as poor performance", async () => {
+  const r = await call(ID.dean, "GET", "athlete", { athlete_id: ID.free });
+  assert.equal(r.status, 200);
+  const a = r.body.athlete;
+  assert.equal(a.coach_name, null);
+  assert.equal(a.facts.adherence.planned, 0);
+  const keys = a.attention.reasons.map(x => x.key);
+  assert.ok(!keys.some(k => ["missing_reports", "skipped_sessions", "declining_participation", "fatigue"].includes(k)), keys.join(","));
+  assert.ok(keys.includes("onboarding_incomplete"), "a newly enrolled athlete with nothing set up needs onboarding, which is correct");
+});
+
+await test("empty dashboard: a coach with no athletes gets zeros and empty lists, not errors", async () => {
+  for (const op of ["overview", "athletes", "actions", "reports", "checkins", "renewals", "onboarding", "analytics"]) {
+    const r = await call(ID.lonely, "GET", op);
+    assert.equal(r.status, 200, op + " " + JSON.stringify(r.body));
+  }
+  const o = (await call(ID.lonely, "GET", "overview")).body;
+  assert.equal(o.metrics.active_athletes.value, 0);
+  assert.deepEqual(o.queue, []);
+  assert.equal(o.metrics.renewal_rate.value, null);
+});
+
+await test("training report review: marking reviewed removes it from the unreviewed inbox", async () => {
+  const r = await call(ID.dean, "GET", "reports");
+  const item = r.body.reports.find(x => x.athlete_id === ID.paolo);
+  assert.ok(item, "Paolo has unreviewed reports");
+  assert.equal(r.body.reports[0].pain_present || r.body.reports[0].concern, true, "concerns listed first");
+  const before = r.body.counts.unreviewed;
+  assert.equal((await call(ID.dean, "POST", "report_review", { athlete_id: ID.paolo, training_session_id: item.training_session_id })).status, 200);
+  assert.equal((await call(ID.dean, "GET", "reports")).body.counts.unreviewed, before - 1);
+  assert.equal((await call(ID.second, "POST", "report_review", { athlete_id: ID.paolo, training_session_id: item.training_session_id })).status, 403);
+});
+
+await test("settings: admin only, validated, audited", async () => {
+  assert.equal((await call(ID.second, "POST", "settings_save", { settings: { pain_urgent_severity: 5 } })).status, 403);
+  assert.equal((await call(ID.dean, "POST", "settings_save", { settings: { pain_urgent_severity: 50 } })).status, 400);
+  const ok = await call(ID.dean, "POST", "settings_save", { settings: { pain_urgent_severity: 5 } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.settings.pain_urgent_severity, 5);
+  assert.equal((await call(ID.dean, "GET", "audit")).body.entries.some(e => e.action === "settings_changed"), true);
+  assert.equal((await call(ID.second, "GET", "audit")).status, 403);
+});
+
+await test("analytics: retention from cohorts, coach performance scoped by role", async () => {
+  const a = await call(ID.dean, "GET", "analytics");
+  assert.equal(a.status, 200);
+  assert.equal(a.body.financial, true);
+  assert.ok(a.body.coach_performance.length >= 2);
+  const c = await call(ID.second, "GET", "analytics");
+  assert.equal(c.body.financial, false);
+  assert.deepEqual(c.body.coach_performance.map(x => x.coach_id), [ID.second]);
+  assert.equal(c.body.metrics.lifetime_value.value, null);
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+if (failed) process.exit(1);

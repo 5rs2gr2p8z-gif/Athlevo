@@ -119,6 +119,7 @@ import {
 } from "../../lib/server/coachTraining.js";
 import { resolveAthletePaces } from "../../lib/server/coachPaces.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
+import { makeCoachStudioHandler } from "../../lib/server/coachStudio/endpoint.js";
 import { requireAiConsent as requireAssessmentAiConsent } from "../../lib/server/aiConsent.js";
 import { sanitizeLibraryItem, shapeLibraryRow } from "../../lib/server/coachWorkoutLibrary.js";
 import { mapIntervals, normalizeIntervalLaps, toActivityRow, buildRecognitionFromRow, RECOGNITION_VERSION, isCurrentRecognitionVersion } from "../../lib/server/wearable/normalizer.js";
@@ -3768,6 +3769,14 @@ const handleAssessmentAction = makeAssessmentHandler({
   requireAiConsent: requireAssessmentAiConsent
 });
 
+/* Athlevo Coach Studio (lib/server/coachStudio/endpoint.js): /athlevo-coach-studio's API.
+ * Role from the caller's own profile, coaches scoped to ACTIVE assignments, admin-only finances. */
+const handleCoachStudio = makeCoachStudioHandler({
+  sbRead: sbCoachRead,
+  sbWrite: sbCoachWrite,
+  getUser: getCoachingUser
+});
+
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";
 
 async function actionCoachingLibraryList(request, response) {
@@ -4451,6 +4460,11 @@ export default async function handler(request, response) {
 
     if (action === "activity_streams") {
       return actionActivityStreams(request, response);
+    }
+
+    if (action === "coach_studio") {
+      if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); return response.status(405).json({ error: "Method not allowed." }); }
+      return handleCoachStudio(request, response);
     }
 
     // Coach Dashboard actions (consolidated from api/coach-dashboard.js).

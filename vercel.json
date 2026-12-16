@@ -574,12 +574,24 @@
       "destination": "/api/providers?action=fuel_analyze_meal"
     },
     {
+      "source": "/api/coach-studio",
+      "destination": "/api/providers?action=coach_studio"
+    },
+    {
       "source": "/api/fuel/meals",
       "destination": "/api/providers?action=fuel_meals"
     },
     {
       "source": "/api/paymongo/webhook",
       "destination": "/api/whop/webhook?provider=paymongo"
+    },
+    {
+      "source": "/athlevo-coach-studio",
+      "destination": "/coach-studio.html"
+    },
+    {
+      "source": "/athlevo-coach-studio/",
+      "destination": "/coach-studio.html"
     },
     {
       "source": "/reset-password",

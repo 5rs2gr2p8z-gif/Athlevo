@@ -1,0 +1,998 @@
+/*
+ * Athlevo Coach Studio (/athlevo-coach-studio) — internal coaching operations workspace.
+ *
+ * This file is only the display. Every number, list and permission comes from /api/coach-studio,
+ * which checks the caller's role and assignments on the server. Hiding a button here protects
+ * nothing and is never relied on. Everything from the server is rendered with textContent.
+ *
+ * Nothing here sends a message to an athlete except the explicit "Send reply" on a training
+ * report, which posts the coach's own words through the existing coach-reply endpoint.
+ */
+(function (global) {
+  "use strict";
+
+  var doc = global.document;
+  var DEPLOY = global.AthlevoDeploy;
+  var API = "/api/coach-studio";
+
+  /* ─────────────────────────────── tiny DOM helpers ─────────────────────────────── */
+  function h(tag, attrs) {
+    var el = doc.createElement(tag);
+    var a = attrs || {};
+    Object.keys(a).forEach(function (k) {
+      var v = a[k];
+      if (v == null || v === false) return;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k.slice(0, 2) === "on" && typeof v === "function") el.addEventListener(k.slice(2), v);
+      else if (k === "dataset") Object.keys(v).forEach(function (d) { el.dataset[d] = v[d]; });
+      else if (v === true) el.setAttribute(k, "");
+      else el.setAttribute(k, String(v));
+    });
+    for (var i = 2; i < arguments.length; i++) append(el, arguments[i]);
+    return el;
+  }
+  function append(el, child) {
+    if (child == null || child === false) return;
+    if (Array.isArray(child)) { child.forEach(function (c) { append(el, c); }); return; }
+    el.appendChild(typeof child === "string" || typeof child === "number" ? doc.createTextNode(String(child)) : child);
+  }
+  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+  function $(id) { return doc.getElementById(id); }
+
+  /* ─────────────────────────────── formatting ─────────────────────────────── */
+  var TZ = "Asia/Manila";
+  function fmtDate(v, withYear) {
+    if (!v) return "—";
+    var s = String(v);
+    var d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T12:00:00Z") : new Date(s);
+    if (isNaN(d.getTime())) return "—";
+    var opts = { month: "short", day: "numeric", timeZone: /^\d{4}-\d{2}-\d{2}$/.test(s) ? "UTC" : TZ };
+    if (withYear) opts.year = "numeric";
+    return d.toLocaleDateString("en-US", opts);
+  }
+  function fmtDateTime(v) {
+    if (!v) return "—";
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: TZ });
+  }
+  function ago(v) {
+    if (!v) return "never";
+    var t = Date.parse(v);
+    if (!isFinite(t)) return "—";
+    var mins = Math.round((Date.now() - t) / 60000);
+    if (mins < 60) return mins <= 1 ? "just now" : mins + " min ago";
+    var hrs = Math.round(mins / 60);
+    if (hrs < 36) return hrs + " h ago";
+    var days = Math.round(hrs / 24);
+    return days + (days === 1 ? " day ago" : " days ago");
+  }
+  function peso(cents) {
+    if (cents == null) return "—";
+    return "₱" + (Number(cents) / 100).toLocaleString("en-PH", { maximumFractionDigits: 0 });
+  }
+  function pct(v) { return v == null ? "—" : Math.round(v * 100) + "%"; }
+  function initials(name) {
+    return String(name || "?").replace(/\(.*?\)/g, "").trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0).toUpperCase(); }).join("") || "?";
+  }
+  var TIER_LABEL = { plan: "Plan", guided: "Guided", performance: "Performance", legacy: "Legacy" };
+  var RULE_LABEL = {
+    pain_reported: "Pain report", serious_concern: "Serious concern", unanswered_message: "Unanswered message",
+    skipped_sessions: "Skipped sessions", missing_reports: "Missing reports", fatigue: "Fatigue",
+    declining_participation: "Declining participation", unreviewed_reports: "Unreviewed reports",
+    onboarding_incomplete: "Onboarding", renewal_upcoming: "Renewal", renewal_expired: "Expired",
+    checkin_overdue: "Check-in due", followup_overdue: "Follow-up overdue", race_upcoming: "Upcoming race",
+    post_race: "Post-race", milestone: "Milestone"
+  };
+  var STATUS_LABEL = { open: "Open", in_progress: "In progress", snoozed: "Follow-up scheduled", resolved: "Resolved" };
+  function levelPill(att) {
+    var lvl = (att && att.level) || "gray";
+    return h("span", { class: "cs-pill lvl-" + lvl, title: att && att.reasons ? att.reasons.map(function (r) { return r.text; }).join("\n") : "" },
+      h("span", { class: "cs-dot" }), (att && att.label) || "Insufficient data");
+  }
+  function priPill(p) { return h("span", { class: "cs-pill pri-" + p }, p.charAt(0).toUpperCase() + p.slice(1)); }
+  function tierTag(enr) {
+    if (!enr) return h("span", { class: "cs-sub" }, "No enrollment");
+    return h("span", { class: "cs-tag", title: enr.inferred ? "Read from a payment record" : "" },
+      (TIER_LABEL[enr.tier] || "Unknown") + (enr.billing_period === "quarterly" ? " · Qtr" : enr.billing_period === "monthly" ? " · Mo" : "") + (enr.inferred ? " *" : ""));
+  }
+  function info(textValue) { return textValue ? h("span", { class: "cs-info", title: textValue, "aria-label": textValue }, "i") : null; }
+
+  /* ─────────────────────────────── auth + api ─────────────────────────────── */
+  var client = null;
+  var state = { boot: null, route: null, cache: {} };
+
+  function toast(msg) {
+    var t = $("cs-toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.hidden = true; }, 2600);
+  }
+
+  async function token() {
+    var res = await client.auth.getSession();
+    return res && res.data && res.data.session ? res.data.session.access_token : null;
+  }
+
+  async function api(op, params, method, payload) {
+    var tok = await token();
+    if (!tok) { showGate("signin"); throw new Error("signed_out"); }
+    var url = API + "?op=" + encodeURIComponent(op);
+    Object.keys(params || {}).forEach(function (k) { if (params[k] != null) url += "&" + encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); });
+    var opts = { method: method || "GET", headers: { Authorization: "Bearer " + tok } };
+    if (method === "POST") {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(Object.assign({ op: op }, payload || {}));
+      url = API;
+    }
+    var r = await fetch(url, opts);
+    var data = null;
+    try { data = await r.json(); } catch (e) { data = null; }
+    if (r.status === 401) { showGate("signin"); throw new Error("signed_out"); }
+    if (!r.ok) { var err = new Error((data && data.error) || "Something went wrong."); err.status = r.status; throw err; }
+    return data;
+  }
+  function post(op, payload) { return api(op, null, "POST", payload); }
+
+  async function replyToReport(athleteId, sessionId, reply) {
+    var tok = await token();
+    var r = await fetch("/api/providers?action=coaching_dashboard_report_respond", {
+      method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+      body: JSON.stringify({ athlete_id: athleteId, session_id: sessionId, reply: reply, mark_reviewed: true })
+    });
+    var data = await r.json().catch(function () { return null; });
+    if (!r.ok) throw new Error((data && data.error) || "The reply could not be sent.");
+    return data;
+  }
+
+  function showGate(mode) {
+    $("cs-shell").hidden = true;
+    $("cs-gate").hidden = false;
+    $("cs-signin").hidden = mode !== "signin";
+    $("cs-denied").hidden = mode !== "denied";
+    $("cs-gate-status").textContent = mode === "signin" ? "Sign in to continue." : mode === "denied" ? "This account does not have Coach Studio access." : mode === "error" ? "Coach Studio could not load. Refresh to try again." : "Checking your sign-in…";
+  }
+
+  /* ─────────────────────────────── navigation ─────────────────────────────── */
+  var NAV = [
+    { key: "overview", label: "Overview" },
+    { key: "athletes", label: "Athletes" },
+    { key: "actions", label: "Priority Actions", count: "actions" },
+    { key: "reports", label: "Training Reports", count: "reports" },
+    { key: "checkins", label: "Check-ins" },
+    { key: "renewals", label: "Renewals" },
+    { key: "onboarding", label: "Onboarding" },
+    { sep: true },
+    { key: "hub", label: "Coaching Hub", soon: true },
+    { key: "analytics", label: "Analytics" },
+    { key: "settings", label: "Settings" }
+  ];
+  var counts = {};
+  function renderNav() {
+    var nav = clear($("cs-nav"));
+    NAV.forEach(function (n) {
+      if (n.sep) { nav.appendChild(h("div", { class: "cs-nav-sep" })); return; }
+      var current = state.route && (state.route.page === n.key || (n.key === "athletes" && state.route.page === "athlete"));
+      nav.appendChild(h("a", { href: "#/" + n.key, "aria-current": current ? "page" : null, "aria-disabled": n.soon ? "true" : null },
+        h("span", null, n.label),
+        n.soon ? h("span", { class: "cs-soon" }, "Later") : (n.count && counts[n.count] ? h("span", { class: "cs-count" }, String(counts[n.count])) : null)));
+    });
+  }
+  function parseRoute() {
+    var hash = String(global.location.hash || "").replace(/^#\/?/, "");
+    var parts = hash.split("/");
+    var page = parts[0] || "overview";
+    return { page: page, id: parts[1] || null, tab: parts[2] || null };
+  }
+  function go(path) { global.location.hash = "#/" + path; }
+
+  function setTitle(t, actions) {
+    $("cs-title").textContent = t;
+    doc.title = t + " | Athlevo Coach Studio";
+    var box = clear($("cs-top-actions"));
+    append(box, actions || null);
+  }
+  function banner(msg) {
+    var b = $("cs-banner");
+    if (!msg) { b.hidden = true; return; }
+    b.textContent = msg; b.hidden = false;
+  }
+  function loading(main) {
+    clear(main).appendChild(h("div", { class: "cs-empty" }, "Loading…"));
+  }
+  function failure(main, err) {
+    clear(main).appendChild(h("div", { class: "cs-card cs-empty" }, h("b", null, err.status === 403 ? "Not available to you" : "Could not load this page"), String(err.message || err)));
+  }
+  function schemaNote(data) {
+    if (data && data.schema_ready === false) {
+      banner("Coach Studio's database update has not been applied to this environment yet. You can view athletes, reports and attention indicators; recording actions, check-ins, renewals and onboarding is switched off until it is applied.");
+    } else if (data && data.data_warnings && data.data_warnings.length) {
+      banner("Some data could not be read (" + data.data_warnings.join(", ") + "). Indicators that depend on it may be incomplete.");
+    } else banner(null);
+  }
+
+  async function router() {
+    var route = parseRoute();
+    state.route = route;
+    renderNav();
+    $("cs-shell").classList.remove("nav-open");
+    $("cs-scrim").hidden = true;
+    var main = $("cs-main");
+    loading(main);
+    var pages = { overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
+    var fn = pages[route.page] || pageOverview;
+    try { await fn(main, route); }
+    catch (err) { if (err.message !== "signed_out") failure(main, err); }
+    main.focus({ preventScroll: true });
+  }
+
+  /* ─────────────────────────────── shared pieces ─────────────────────────────── */
+  function kpi(label, value, sub, opts) {
+    var o = opts || {};
+    return h("div", { class: "cs-card cs-kpi" + (o.alert ? " is-alert" : "") },
+      h("div", { class: "cs-kpi-label" }, h("span", null, label), info(o.def)),
+      o.unavailable ? h("div", { class: "cs-unavailable" }, o.unavailable) : h("div", { class: "cs-kpi-value" }, value),
+      h("div", { class: "cs-kpi-sub" }, sub || ""));
+  }
+
+  function actionItem(a, onChange, opts) {
+    var o = opts || {};
+    var tools = h("div", { class: "cs-action-tools" });
+    var resolved = a.status === "resolved";
+    if (!o.hideProfile) tools.appendChild(h("a", { class: "cs-btn cs-btn-sm", href: "#/athlete/" + a.athlete_id }, "Open profile"));
+    if (!resolved) {
+      tools.appendChild(h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { checkinModal({ athlete_id: a.athlete_id, athlete_name: a.athlete_name, action_id: a.id, reason: suggestFromRule(a.rule_key) }, onChange); } }, "Record check-in"));
+      tools.appendChild(h("button", { class: "cs-btn cs-btn-sm cs-btn-primary", type: "button", onclick: function () { resolveModal(a, onChange); } }, "Resolve"));
+      var more = h("details", { class: "cs-more" }, h("summary", { class: "cs-btn cs-btn-sm" }, "More ▾"));
+      var menu = h("div", { class: "cs-more-menu" },
+        h("button", { type: "button", onclick: function () { more.open = false; actionNoteModal(a, onChange); } }, "Add note"),
+        h("button", { type: "button", onclick: function () { more.open = false; followUpModal(a, onChange); } }, "Schedule follow-up"),
+        h("button", { type: "button", onclick: function () { more.open = false; assignModal(a, onChange); } }, state.boot.me.role === "coach" ? "Assign / escalate" : "Assign"),
+        a.status === "open" ? h("button", { type: "button", onclick: function () { more.open = false; updateAction(a, { status: "in_progress" }, onChange); } }, "Mark in progress") : null);
+      more.appendChild(menu);
+      tools.appendChild(more);
+    } else {
+      tools.appendChild(h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { updateAction(a, { status: "open", note: "Reopened" }, onChange); } }, "Reopen"));
+    }
+    var meta = h("div", { class: "cs-action-meta" },
+      h("span", null, "Detected " + fmtDateTime(a.detected_at)),
+      a.coach_name ? h("span", null, "Coach: " + a.coach_name) : null,
+      a.tier ? h("span", null, "Tier: " + (TIER_LABEL[a.tier] || a.tier)) : null,
+      a.assigned_to_name ? h("span", null, "Assigned to " + a.assigned_to_name) : null,
+      a.follow_up_on ? h("span", null, "Follow up " + fmtDate(a.follow_up_on)) : null,
+      resolved ? h("span", null, "Resolved " + fmtDateTime(a.resolved_at) + (a.resolution ? " · " + a.resolution.replace(/_/g, " ") : "") + (a.resolution_note ? " · " + a.resolution_note : "")) : null);
+    return h("div", { class: "cs-action" },
+      h("div", { class: "cs-action-bar lvl-" + a.attention_level }),
+      h("div", null,
+        h("div", { class: "cs-action-top" },
+          o.hideProfile ? null : h("a", { class: "cs-name", href: "#/athlete/" + a.athlete_id }, a.athlete_name),
+          priPill(a.priority), h("span", { class: "cs-tag" }, RULE_LABEL[a.rule_key] || a.rule_key)),
+        h("div", { class: "cs-action-reason" }, a.reason),
+        a.recommended_action ? h("div", { class: "cs-action-next" }, h("b", null, "Next: "), a.recommended_action) : null,
+        a.rule_key === "pain_reported" ? h("div", { class: "cs-action-next cs-small" }, "For a coach to assess. Coach Studio does not diagnose or recommend treatment.") : null,
+        meta, tools),
+      h("div", { class: "cs-action-side" }, h("span", { class: "cs-pill" + (a.status === "resolved" ? " lvl-green" : "") }, STATUS_LABEL[a.status] || a.status)));
+  }
+  function suggestFromRule(rule) {
+    return { pain_reported: "discomfort", fatigue: "fatigue", skipped_sessions: "training_inconsistency", missing_reports: "training_inconsistency",
+      declining_participation: "motivation", renewal_upcoming: "renewal", renewal_expired: "renewal", onboarding_incomplete: "new_athlete",
+      race_upcoming: "race_preparation", post_race: "post_race_recovery", milestone: "personal_record", followup_overdue: "commitment" }[rule] || "routine";
+  }
+  async function updateAction(a, patch, onChange) {
+    try { await post("action_update", Object.assign({ action_id: a.id }, patch)); toast("Saved"); if (onChange) onChange(); }
+    catch (err) { toast(err.message); }
+  }
+
+  /* ─────────────────────────────── modals ─────────────────────────────── */
+  function openModal(title, content) {
+    $("cs-modal-title").textContent = title;
+    append(clear($("cs-modal-body")), content);
+    $("cs-modal").hidden = false;
+    var first = $("cs-modal-body").querySelector("input, select, textarea, button");
+    if (first) first.focus();
+  }
+  function closeModal() { $("cs-modal").hidden = true; clear($("cs-modal-body")); }
+  function field(label, control) { return h("label", { class: "cs-field" }, h("span", null, label), control); }
+  function select(options, value, attrs) {
+    var s = h("select", attrs || {});
+    options.forEach(function (o) { s.appendChild(h("option", { value: o.key, selected: o.key === value ? true : null }, o.label)); });
+    return s;
+  }
+  function formModal(title, build, submitLabel, submit) {
+    var err = h("p", { class: "cs-error", role: "alert" });
+    var btn = h("button", { class: "cs-btn cs-btn-primary", type: "submit" }, submitLabel);
+    var form = h("form", { class: "cs-form", novalidate: true });
+    append(form, build());
+    form.appendChild(err);
+    form.appendChild(h("div", { class: "cs-row" }, btn, h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: closeModal }, "Cancel")));
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      err.textContent = ""; btn.disabled = true;
+      try { await submit(form); closeModal(); }
+      catch (ex) { err.textContent = ex.message; }
+      finally { btn.disabled = false; }
+    });
+    openModal(title, form);
+  }
+  function todayKey(offset) {
+    var d = new Date(Date.now() + (offset || 0) * 86400000);
+    return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  }
+  function opts(name) { return (state.boot && state.boot.options && state.boot.options[name]) || []; }
+
+  function checkinModal(ctx, onChange) {
+    var reason, channel, summary, note, concern, concernLevel, followUp, mode, due, plan, draft;
+    formModal("Check-in · " + (ctx.athlete_name || "Athlete"), function () {
+      mode = select([{ key: "completed", label: "I completed a check-in" }, { key: "scheduled", label: "Schedule a check-in or follow-up" }], ctx.mode || "completed");
+      reason = select(opts("checkin_reasons"), ctx.reason || "routine");
+      channel = select([{ key: "", label: "—" }].concat(opts("checkin_channels")), "message");
+      summary = h("textarea", { maxlength: 4000, placeholder: "What you discussed and agreed" });
+      note = h("textarea", { maxlength: 4000, placeholder: "Internal only. Never shown to the athlete." });
+      concern = h("input", { type: "text", maxlength: 2000, placeholder: "Anything the athlete is unhappy or worried about" });
+      concernLevel = select([{ key: "none", label: "No concern" }, { key: "minor", label: "Minor concern" }, { key: "serious", label: "Serious concern (flags urgent)" }], "none");
+      followUp = h("input", { type: "date", min: todayKey(1) });
+      due = h("input", { type: "date", min: todayKey(0), value: todayKey(2) });
+      plan = h("textarea", { maxlength: 4000, placeholder: "What to cover" });
+      draft = h("textarea", { maxlength: 4000, placeholder: "Optional: draft the message you will send yourself. Coach Studio never sends it." });
+      var completedOnly = h("div", { class: "cs-form" },
+        h("div", { class: "cs-row" }, field("Channel", channel)),
+        field("Summary", summary), field("Athlete concern", concern), field("Concern level", concernLevel),
+        field("Internal note", note), field("Follow up on (optional)", followUp));
+      var scheduledOnly = h("div", { class: "cs-form" }, field("Due on", due), field("What to cover", plan), field("Message draft", draft));
+      var sync = function () { var sch = mode.value === "scheduled"; completedOnly.hidden = sch; scheduledOnly.hidden = !sch; };
+      mode.addEventListener("change", sync);
+      sync();
+      return [h("div", { class: "cs-row" }, field("Type", mode), field("Reason", reason)), completedOnly, scheduledOnly,
+        h("p", { class: "cs-muted cs-small" }, "Coach Studio records the check-in. It never contacts the athlete for you.")];
+    }, "Save", async function () {
+      var scheduled = mode.value === "scheduled";
+      if (!scheduled && !summary.value.trim()) throw new Error("Add a short summary of the check-in.");
+      var reasonLabel = (reason.options[reason.selectedIndex] || {}).text || "Check-in";
+      await post("checkin_save", scheduled ? {
+        athlete_id: ctx.athlete_id, action_id: ctx.action_id || null, reason: reason.value, status: "scheduled",
+        kind: ctx.action_id ? "follow_up" : "check_in", due_on: due.value, summary: plan.value.trim() || reasonLabel, draft_message: draft.value || null
+      } : {
+        athlete_id: ctx.athlete_id, action_id: ctx.action_id || null, reason: reason.value, status: "completed", kind: "check_in",
+        channel: channel.value || null, summary: summary.value, internal_note: note.value, athlete_concern: concern.value,
+        concern_level: concernLevel.value, follow_up_on: followUp.value || null
+      });
+      toast(scheduled ? "Check-in scheduled" : "Check-in saved");
+      if (onChange) onChange();
+    });
+  }
+  function actionNoteModal(a, onChange) {
+    var t;
+    formModal("Note on this action", function () { t = h("textarea", { maxlength: 2000, required: true }); return [field("Note (internal)", t)]; }, "Add note", async function () {
+      if (!t.value.trim()) throw new Error("Write a note first.");
+      await post("action_update", { action_id: a.id, note: t.value }); toast("Note added"); if (onChange) onChange();
+    });
+  }
+  function followUpModal(a, onChange) {
+    var d, n;
+    formModal("Schedule a follow-up", function () {
+      d = h("input", { type: "date", min: todayKey(1), value: todayKey(2), required: true });
+      n = h("textarea", { maxlength: 2000, placeholder: "Optional note" });
+      return [field("Follow up on", d), field("Note", n), h("p", { class: "cs-muted cs-small" }, "The action moves out of the open list until that date, then comes back.")];
+    }, "Schedule", async function () {
+      await post("action_update", { action_id: a.id, follow_up_on: d.value, note: n.value || null, status: "snoozed" }); toast("Follow-up scheduled"); if (onChange) onChange();
+    });
+  }
+  function assignModal(a, onChange) {
+    var s;
+    var staff = (state.boot.staff || []).map(function (p) { return { key: p.id, label: p.name + (p.role === "admin" ? " (admin)" : "") }; });
+    formModal("Assign action", function () {
+      s = select([{ key: "", label: "Unassigned" }].concat(staff), a.assigned_to || "");
+      return [field("Assign to", s), state.boot.me.role === "coach" ? h("p", { class: "cs-muted cs-small" }, "Coaches can take an action themselves or escalate it to an administrator.") : null];
+    }, "Assign", async function () {
+      await post("action_update", { action_id: a.id, assigned_to: s.value || null }); toast("Assigned"); if (onChange) onChange();
+    });
+  }
+  function resolveModal(a, onChange) {
+    var r, n;
+    formModal("Resolve action", function () {
+      r = select([{ key: "handled", label: "Handled" }, { key: "no_action_needed", label: "No action needed" }, { key: "escalated", label: "Escalated" }, { key: "duplicate", label: "Duplicate" }], "handled");
+      n = h("textarea", { maxlength: 2000, placeholder: "What was done (kept in the athlete's action history)" });
+      return [h("div", { class: "cs-note-box" }, a.reason), field("Outcome", r), field("Resolution note", n)];
+    }, "Resolve", async function () {
+      if (a.rule_key === "pain_reported" && !n.value.trim()) throw new Error("Pain reports need a short note on how they were handled.");
+      await post("action_update", { action_id: a.id, status: "resolved", resolution: r.value, note: n.value || null }); toast("Resolved"); if (onChange) onChange();
+    });
+  }
+
+  /* ─────────────────────────────── pages ─────────────────────────────── */
+  async function pageOverview(main) {
+    setTitle("Overview", h("button", { class: "cs-btn", type: "button", onclick: router }, "Refresh"));
+    var d = await api("overview");
+    schemaNote(d);
+    counts.actions = d.open_actions; renderNav();
+    var m = d.metrics, admin = state.boot.me.role === "admin";
+    var k = h("div", { class: "cs-grid cs-kpis" },
+      kpi("Active athletes", m.active_athletes.value, (m.new_athletes.value || 0) + " new in 30 days", { def: m.active_athletes.definition }),
+      kpi("Need attention", m.needs_attention.value, (m.urgent.value || 0) + " urgent", { alert: m.urgent.value > 0, def: m.needs_attention.definition }),
+      kpi("Unreviewed reports", m.unreviewed_reports.value, "last 14 days", { def: m.unreviewed_reports.definition }),
+      kpi("Outstanding check-ins", m.outstanding_checkins.value, "past tier commitment", { def: m.outstanding_checkins.definition }),
+      kpi("Upcoming expirations", m.upcoming_expirations.value, "no decision yet", { def: m.upcoming_expirations.definition }),
+      kpi("Renewal rate", pct(m.renewal_rate.value), m.renewal_rate.period + (m.renewal_rate.cohort && m.renewal_rate.cohort.pending ? " · " + m.renewal_rate.cohort.pending + " pending" : ""), { def: m.renewal_rate.definition, unavailable: m.renewal_rate.unavailable }),
+      admin && m.mrr ? kpi("Monthly recurring revenue", peso(m.mrr.value_cents), m.mrr.inferred_count ? m.mrr.inferred_count + " from payment records" : "recorded enrollments", { def: m.mrr.definition }) : null);
+    var queue = h("div", { class: "cs-card" },
+      h("div", { class: "cs-card-head" }, h("h2", null, "Priority action queue"), h("a", { class: "cs-btn cs-btn-sm", href: "#/actions" }, "All " + d.open_actions + " open")),
+      d.queue.length ? h("div", { class: "cs-queue" }, d.queue.map(function (a) { return actionItem(a, router); }))
+        : h("div", { class: "cs-empty" }, h("b", null, "Nothing needs intervention right now"), "New pain reports, missed training, renewals and other signals appear here automatically."));
+    var dist = h("div", { class: "cs-grid" },
+      distributionCard("Active athletes by tier", m.tier_distribution.value, TIER_LABEL),
+      coachCard(m.coach_distribution.value),
+      h("div", { class: "cs-card cs-card-pad" },
+        h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Attention"),
+        h("div", { class: "cs-bars" }, ["red", "amber", "green", "gray"].map(function (l) {
+          var total = Object.keys(d.attention_counts).reduce(function (n, x) { return n + d.attention_counts[x]; }, 0) || 1;
+          return h("div", { class: "cs-bar-row" }, h("span", null, h("span", { class: "cs-dot lvl-" + l }), " ", { red: "Urgent", amber: "Needs attention", green: "No concerns", gray: "Insufficient data" }[l]),
+            h("div", { class: "cs-bar" }, h("i", { style: "width:" + Math.round(d.attention_counts[l] / total * 100) + "%" })), h("span", { class: "cs-num" }, String(d.attention_counts[l])));
+        }))));
+    clear(main);
+    append(main, [k, h("div", { class: "cs-grid cs-two", style: "margin-top:16px" }, queue, dist)]);
+  }
+  function distributionCard(title, obj, labels) {
+    var keys = Object.keys(obj || {});
+    var total = keys.reduce(function (n, k) { return n + obj[k]; }, 0);
+    return h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, title),
+      keys.length ? h("div", { class: "cs-bars" }, keys.sort(function (a, b) { return obj[b] - obj[a]; }).map(function (k) {
+        return h("div", { class: "cs-bar-row" }, h("span", null, labels[k] || k), h("div", { class: "cs-bar" }, h("i", { style: "width:" + Math.round(obj[k] / (total || 1) * 100) + "%" })), h("span", { class: "cs-num" }, String(obj[k])));
+      })) : h("p", { class: "cs-muted cs-small" }, "No active enrollments recorded yet. Record enrollments in Renewals or on an athlete's Subscription tab."));
+  }
+  function coachCard(rows) {
+    return h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Athletes by coach")),
+      rows && rows.length ? h("div", { class: "cs-table-wrap" }, h("table", { class: "cs-table" },
+        h("thead", null, h("tr", null, h("th", null, "Coach"), h("th", null, "Athletes"), h("th", null, "Urgent"), h("th", null, "Attention"), h("th", null, "Open actions"))),
+        h("tbody", null, rows.map(function (r) {
+          return h("tr", null, h("td", { class: "cs-name" }, r.coach_name), h("td", { class: "cs-num" }, String(r.athletes)), h("td", { class: "cs-num" }, String(r.urgent)), h("td", { class: "cs-num" }, String(r.needs_attention)), h("td", { class: "cs-num" }, String(r.open_actions)));
+        })))) : h("div", { class: "cs-empty" }, "No athletes in scope."));
+  }
+
+  var dirFilters = { q: "", status: "all", tier: "", coach: "", race: false };
+  async function pageAthletes(main) {
+    setTitle("Athletes");
+    var d = await api("athletes");
+    schemaNote(d);
+    var list = d.athletes;
+    var coaches = {};
+    list.forEach(function (a) { if (a.coach_id) coaches[a.coach_id] = a.coach_name; });
+    var tbody = h("tbody");
+    var countNode = h("span", { class: "cs-muted cs-small" });
+    function matches(a) {
+      var f = dirFilters;
+      if (f.q && (a.name + " " + (a.email || "") + " " + (a.objective || "")).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
+      if (f.status === "active" && a.enrollment_state !== "active") return false;
+      if (f.status === "inactive" && ["active"].indexOf(a.enrollment_state) >= 0) return false;
+      if (f.status === "new" && !a.newly_enrolled) return false;
+      if (f.status === "attention" && ["red", "amber"].indexOf(a.attention.level) < 0) return false;
+      if (f.status === "renewals" && !(a.days_to_expiry != null && a.days_to_expiry >= -14 && a.days_to_expiry <= 14)) return false;
+      if (f.tier && (!a.enrollment || a.enrollment.tier !== f.tier)) return false;
+      if (f.coach && a.coach_id !== f.coach) return false;
+      if (f.race && !(a.next_race && a.next_race.days <= 42)) return false;
+      return true;
+    }
+    var order = { red: 0, amber: 1, gray: 2, green: 3 };
+    function draw() {
+      clear(tbody);
+      var rows = list.filter(matches).sort(function (x, y) { return (order[x.attention.level] - order[y.attention.level]) || x.name.localeCompare(y.name); });
+      countNode.textContent = rows.length + " of " + list.length + " athletes";
+      if (!rows.length) { tbody.appendChild(h("tr", null, h("td", { colspan: 9 }, h("div", { class: "cs-empty" }, list.length ? "No athletes match these filters." : "No coached athletes yet. Athletes appear here once they are assigned to a coach or have an enrollment.")))); return; }
+      rows.forEach(function (a) {
+        tbody.appendChild(h("tr", { class: "is-link", tabindex: 0, onclick: function () { go("athlete/" + a.id); }, onkeydown: function (e) { if (e.key === "Enter") go("athlete/" + a.id); } },
+          h("td", { "data-label": "Athlete" }, h("div", null, h("div", { class: "cs-name" }, a.name), h("div", { class: "cs-sub" }, [a.location, a.primary_sport].filter(Boolean).join(" · ") || ""))),
+          h("td", { "data-label": "Attention" }, levelPill(a.attention)),
+          h("td", { "data-label": "Tier" }, tierTag(a.enrollment)),
+          h("td", { "data-label": "Coach" }, a.coach_name || h("span", { class: "cs-sub" }, "Unassigned")),
+          h("td", { "data-label": "Subscription" }, h("div", null, h("div", null, ({ active: "Active", recently_expired: "Recently expired", expired: "Expired", paused: "Paused", ended: "Ended", none: "—", unknown: "—" })[a.enrollment_state] || "—"),
+            a.enrollment ? h("div", { class: "cs-sub" }, "Ends " + fmtDate(a.enrollment.period_end, true)) : null)),
+          h("td", { "data-label": "Objective" }, h("div", { class: "cs-sub", style: "max-width:200px;color:var(--ink)" }, a.objective || "—")),
+          h("td", { "data-label": "Next race" }, a.next_race ? h("div", null, h("div", null, a.next_race.name), h("div", { class: "cs-sub" }, fmtDate(a.next_race.date) + " · " + a.next_race.days + "d")) : "—"),
+          h("td", { "data-label": "Last report" }, ago(a.last_report_at)),
+          h("td", { "data-label": "Last interaction" }, ago(a.last_coach_interaction_at))));
+      });
+    }
+    var search = h("input", { class: "cs-input cs-search", type: "search", placeholder: "Search name, email or objective", value: dirFilters.q, "aria-label": "Search athletes", oninput: function (e) { dirFilters.q = e.target.value; draw(); } });
+    var seg = h("div", { class: "cs-seg", role: "group", "aria-label": "Status" });
+    [["all", "All"], ["active", "Active"], ["inactive", "Inactive"], ["new", "New"], ["attention", "Needs attention"], ["renewals", "Renewals"]].forEach(function (p) {
+      seg.appendChild(h("button", { type: "button", "aria-pressed": dirFilters.status === p[0] ? "true" : "false", onclick: function () { dirFilters.status = p[0]; seg.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.textContent === p[1] ? "true" : "false"); }); draw(); } }, p[1]));
+    });
+    var tierSel = select([{ key: "", label: "All tiers" }].concat(opts("tiers")), dirFilters.tier, { class: "cs-input", "aria-label": "Tier", onchange: function (e) { dirFilters.tier = e.target.value; draw(); } });
+    var coachSel = select([{ key: "", label: "All coaches" }].concat(Object.keys(coaches).map(function (k) { return { key: k, label: coaches[k] }; })), dirFilters.coach, { class: "cs-input", "aria-label": "Coach", onchange: function (e) { dirFilters.coach = e.target.value; draw(); } });
+    var race = h("label", { class: "cs-check" }, h("input", { type: "checkbox", checked: dirFilters.race ? true : null, onchange: function (e) { dirFilters.race = e.target.checked; draw(); } }), "Race within 6 weeks");
+    clear(main);
+    append(main, [
+      h("div", { class: "cs-toolbar" }, search, seg),
+      h("div", { class: "cs-toolbar" }, tierSel, state.boot.me.role === "admin" ? coachSel : null, race, h("span", { style: "flex:1" }), countNode),
+      h("div", { class: "cs-card cs-table-wrap" }, h("table", { class: "cs-table cs-responsive" },
+        h("thead", null, h("tr", null, ["Athlete", "Attention", "Tier", "Coach", "Subscription", "Objective", "Next race", "Last report", "Last interaction"].map(function (t) { return h("th", null, t); }))), tbody)),
+      h("p", { class: "cs-muted cs-small" }, "* Tier read from a payment record, not yet confirmed as an enrollment.")]);
+    draw();
+  }
+
+  async function pageAthlete(main, route) {
+    var d = await api("athlete", { athlete_id: route.id });
+    schemaNote(d);
+    var a = d.athlete;
+    var reload = function () { router(); };
+    setTitle(a.name, [
+      a.can_write ? h("button", { class: "cs-btn", type: "button", onclick: function () { checkinModal({ athlete_id: a.id, athlete_name: a.name }, reload); } }, "Record check-in") : null,
+      a.can_write ? h("button", { class: "cs-btn", type: "button", onclick: function () { noteModal(a, reload); } }, "Add note") : null
+    ]);
+    var tab = route.tab || "overview";
+    var head = h("div", { class: "cs-card cs-profile-head" },
+      h("div", { class: "cs-avatar" }, initials(a.name)),
+      h("div", { style: "flex:1;min-width:220px" },
+        h("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, h("h2", { class: "cs-profile-name" }, a.name), levelPill(a.attention)),
+        h("div", { class: "cs-profile-facts" },
+          h("span", null, "Tier: ", tierTag(a.enrollment)),
+          h("span", null, "Coach: " + (a.coach_name || "Unassigned")),
+          a.enrollment ? h("span", null, "Ends " + fmtDate(a.enrollment.period_end, true) + (a.days_to_expiry != null ? " (" + (a.days_to_expiry >= 0 ? a.days_to_expiry + " days" : Math.abs(a.days_to_expiry) + " days ago") + ")" : "")) : null,
+          a.next_race ? h("span", null, "Race: " + a.next_race.name + " · " + fmtDate(a.next_race.date)) : null,
+          a.email ? h("span", null, a.email) : null,
+          !a.can_write ? h("span", { class: "cs-tag" }, "Read-only") : null)));
+    var tabs = h("div", { class: "cs-tabs", role: "tablist" });
+    [["overview", "Overview"], ["training", "Training"], ["relationship", "Relationship"], ["progress", "Progress"], ["subscription", "Subscription"]].forEach(function (t) {
+      tabs.appendChild(h("button", { type: "button", role: "tab", "aria-selected": tab === t[0] ? "true" : "false", onclick: function () { go("athlete/" + a.id + "/" + t[0]); } }, t[1]));
+    });
+    var body = h("div");
+    if (tab === "overview") body = profileOverview(a, reload);
+    else if (tab === "training") body = profileTraining(a, reload);
+    else if (tab === "relationship") body = profileRelationship(a, reload);
+    else if (tab === "progress") body = profileProgress(a);
+    else body = profileSubscription(a, reload);
+    clear(main);
+    append(main, [h("a", { class: "cs-btn cs-btn-ghost cs-btn-sm", href: "#/athletes", style: "margin-bottom:10px" }, "← Athletes"), head, tabs, body]);
+  }
+  function dl(pairs) {
+    return h("dl", { class: "cs-dl" }, pairs.filter(Boolean).map(function (p) { return [h("dt", null, p[0]), h("dd", null, p[1] == null || p[1] === "" ? "—" : p[1])]; }));
+  }
+  function profileOverview(a, reload) {
+    var p = a.profile, f = a.facts;
+    var open = a.actions.filter(function (x) { return x.status !== "resolved"; });
+    return h("div", { class: "cs-grid cs-two" },
+      h("div", { class: "cs-grid" },
+        h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Why this status"),
+          h("ul", { class: "cs-reasons" }, a.attention.reasons.map(function (r) { return h("li", null, h("span", { class: "cs-dot lvl-" + r.level }), h("span", null, r.text)); }))),
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Open actions (" + open.length + ")")),
+          open.length ? h("div", { class: "cs-queue" }, open.map(function (x) { return actionItem(x, reload, { hideProfile: true }); })) : h("div", { class: "cs-empty" }, "No open actions."))),
+      h("div", { class: "cs-grid" },
+        h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Goals and background"),
+          dl([["Current goal", p.goal], ["Target race", p.target_race ? p.target_race + (p.race_date ? " · " + fmtDate(p.race_date, true) : "") : null], ["Sport", p.primary_sport],
+            ["Experience", p.experience_years != null ? p.experience_years + " years" : null], ["Weekly volume (stated)", p.weekly_distance != null ? p.weekly_distance + " km" : null],
+            ["Training days", p.training_days], ["Location", p.location], ["App onboarding", p.onboarding_complete ? "Finished" : "Not finished"]])),
+        h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "At a glance"),
+          dl([["Adherence (" + f.adherence.window_days + "d)", f.adherence.planned ? f.adherence.completed + " of " + f.adherence.planned + " completed" + (f.adherence.skipped ? ", " + f.adherence.skipped + " skipped" : "") : "No planned sessions"],
+            ["Last training report", ago(f.last_report_at)], ["Last coach interaction", ago(f.last_coach_interaction_at)],
+            ["Next check-in due", f.checkin_due_on ? fmtDate(f.checkin_due_on, true) + " (every " + f.checkin_cadence_days + " days)" : "—"],
+            ["Unanswered message", f.unanswered_since ? "since " + fmtDateTime(f.unanswered_since) : "None"], ["Unreviewed reports", String(f.unreviewed_reports)]]))));
+  }
+  function reportRow(r) {
+    var bits = [];
+    if (r.rpe != null) bits.push("RPE " + r.rpe);
+    if (r.feeling) bits.push({ easier: "Easier than expected", as_expected: "As expected", harder: "Harder than expected" }[r.feeling] || r.feeling);
+    if (r.duration_minutes != null) bits.push(r.duration_minutes + " min");
+    if (r.distance_km != null) bits.push(r.distance_km + " km");
+    return h("li", null,
+      h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" }, h("b", null, fmtDate(r.date) + " · " + r.title),
+        h("span", { class: "cs-pill" + (r.status === "skipped" ? " lvl-amber" : r.status === "completed" ? " lvl-green" : "") }, r.status),
+        r.pain_present ? h("span", { class: "cs-pill lvl-red" }, "Pain" + (r.pain_severity ? " " + r.pain_severity + "/10" : "") + (r.pain_location ? " · " + r.pain_location : "")) : null,
+        r.reviewed ? h("span", { class: "cs-tag" }, "Reviewed") : h("span", { class: "cs-tag" }, "Not reviewed")),
+      bits.length ? h("div", { class: "cs-sub" }, bits.join(" · ")) : null,
+      r.skip_reason ? h("div", { class: "cs-small" }, "Skip reason: " + r.skip_reason) : null,
+      r.modification_reason ? h("div", { class: "cs-small" }, "Modified: " + r.modification_reason) : null,
+      r.notes ? h("div", { class: "cs-note-box", style: "margin-top:6px" }, r.notes) : null);
+  }
+  function profileTraining(a) {
+    var maxKm = Math.max.apply(null, a.weeks.map(function (w) { return w.km; }).concat([1]));
+    var pain = a.readiness.filter(function (r) { return r.pain_present; });
+    return h("div", { class: "cs-grid cs-two" },
+      h("div", { class: "cs-grid" },
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Recent workouts and feedback"), h("a", { class: "cs-btn cs-btn-sm", href: "/", title: "The plan is edited in the Athlevo coach workspace" }, "Open plan in coach workspace")),
+          a.reports.length ? h("ul", { class: "cs-list" }, a.reports.map(reportRow)) : h("div", { class: "cs-empty" }, "No workout reports in the last 5 weeks.")),
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Upcoming sessions")),
+          a.upcoming_sessions.length ? h("ul", { class: "cs-list" }, a.upcoming_sessions.map(function (s) { return h("li", null, h("b", null, fmtDate(s.date) + " · " + s.title), h("div", { class: "cs-sub" }, [s.session_type, s.duration_minutes ? s.duration_minutes + " min" : null, s.distance_km ? s.distance_km + " km" : null].filter(Boolean).join(" · "))); }))
+            : h("div", { class: "cs-empty" }, "No published sessions ahead. The athlete may need a plan."))),
+      h("div", { class: "cs-grid" },
+        h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Weekly volume (synced activities) and adherence"),
+          h("div", { class: "cs-weeks" }, a.weeks.map(function (w) { return h("div", { class: "cs-week", title: w.completed + " of " + w.planned + " planned sessions completed" }, h("span", null, w.km + " km"), h("i", { style: "height:" + Math.round(w.km / maxKm * 80) + "px" }), h("span", null, fmtDate(w.start)), h("span", null, w.planned ? w.completed + "/" + w.planned : "—")); }))),
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Daily check-ins (readiness)")),
+          pain.length ? h("div", { class: "cs-safety", style: "margin:12px 18px 0" }, "Pain reported in " + pain.length + " recent check-in" + (pain.length > 1 ? "s" : "") + ". For a coach to assess; refer to a qualified professional if it sounds serious.") : null,
+          a.readiness.length ? h("div", { class: "cs-table-wrap" }, h("table", { class: "cs-table" }, h("thead", null, h("tr", null, ["Date", "Energy", "Soreness", "Sleep", "Pain"].map(function (t) { return h("th", null, t); }))),
+            h("tbody", null, a.readiness.map(function (r) { return h("tr", null, h("td", null, fmtDate(r.date)), h("td", null, r.energy != null ? r.energy + "/10" : "—"), h("td", null, r.soreness != null ? r.soreness + "/10" : "—"), h("td", null, r.sleep != null ? r.sleep + "/5" : "—"), h("td", null, r.pain_present ? h("span", { class: "cs-pill lvl-red" }, (r.pain_severity ? r.pain_severity + "/10" : "Yes") + (r.pain_location ? " · " + r.pain_location : "")) : "No")); }))))
+            : h("div", { class: "cs-empty" }, "No daily check-ins in the last 5 weeks."))));
+  }
+  function profileRelationship(a, reload) {
+    var notes = a.notes;
+    var concerns = a.checkins.filter(function (c) { return c.concern_level && c.concern_level !== "none"; });
+    var scheduled = a.checkins.filter(function (c) { return c.status === "scheduled"; });
+    var done = a.checkins.filter(function (c) { return c.status === "completed"; });
+    return h("div", { class: "cs-grid cs-two" },
+      h("div", { class: "cs-grid" },
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Check-ins"), a.can_write ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { checkinModal({ athlete_id: a.id, athlete_name: a.name }, reload); } }, "Record check-in") : null),
+          done.length ? h("ul", { class: "cs-list" }, done.map(function (c) {
+            return h("li", null, h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" }, h("b", null, fmtDate(c.completed_at, true)), h("span", { class: "cs-tag" }, (opts("checkin_reasons").find(function (o) { return o.key === c.reason; }) || {}).label || c.reason), c.channel ? h("span", { class: "cs-sub" }, c.channel) : null, c.coach_name ? h("span", { class: "cs-sub" }, "by " + c.coach_name) : null),
+              c.summary ? h("div", { style: "margin-top:4px" }, c.summary) : null,
+              c.internal_note ? h("div", { class: "cs-note-box", style: "margin-top:6px" }, "Internal: " + c.internal_note) : null);
+          })) : h("div", { class: "cs-empty" }, "No personal check-ins recorded yet.")),
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Internal coach notes"), a.can_write ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { noteModal(a, reload); } }, "Add note") : null),
+          notes == null ? h("div", { class: "cs-empty" }, "Notes could not be loaded.") : notes.length ? h("ul", { class: "cs-list" }, notes.map(function (n) { return h("li", null, h("div", { class: "cs-sub" }, n.author + " · " + fmtDateTime(n.created_at) + (n.pinned ? " · Pinned" : "")), h("div", { style: "white-space:pre-wrap;margin-top:3px" }, n.body)); })) : h("div", { class: "cs-empty" }, "No notes yet."))),
+      h("div", { class: "cs-grid" },
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Scheduled follow-ups and commitments")),
+          scheduled.length ? h("ul", { class: "cs-list" }, scheduled.map(function (c) { return h("li", null, h("b", null, "Due " + fmtDate(c.due_on, true)), " · ", c.summary || c.reason, a.can_write ? h("div", { class: "cs-action-tools" }, h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { completeScheduled(a, c, reload); } }, "Mark done"), h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function () { await post("checkin_save", { athlete_id: a.id, checkin_id: c.id, status: "cancelled" }); toast("Cancelled"); reload(); } }, "Cancel")) : null, c.draft_message ? h("div", { class: "cs-note-box", style: "margin-top:6px" }, "Draft (not sent): " + c.draft_message) : null); })) : h("div", { class: "cs-empty" }, "Nothing scheduled.")),
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Athlete concerns")),
+          concerns.length ? h("ul", { class: "cs-list" }, concerns.map(function (c) { return h("li", null, h("span", { class: "cs-pill " + (c.concern_level === "serious" ? "lvl-red" : "lvl-amber") }, c.concern_level), " ", c.athlete_concern || "(no detail)", h("div", { class: "cs-sub" }, fmtDate(c.completed_at || c.created_at, true) + (c.concern_resolved_at ? " · resolved " + fmtDate(c.concern_resolved_at) : "")), !c.concern_resolved_at && a.can_write ? h("button", { class: "cs-btn cs-btn-sm", type: "button", style: "margin-top:6px", onclick: async function () { await post("checkin_save", { athlete_id: a.id, checkin_id: c.id, concern_resolved: true }); toast("Concern marked resolved"); reload(); } }, "Mark concern resolved") : null); })) : h("div", { class: "cs-empty" }, "No concerns recorded. That does not mean the athlete is satisfied.")),
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Interaction history")),
+          h("ul", { class: "cs-list" }, a.recent_messages.slice(0, 8).map(function (m) { return h("li", null, h("div", { class: "cs-sub" }, (m.sender_role === "coach" ? "Coach" : "Athlete") + " · " + fmtDateTime(m.created_at)), h("div", { style: "white-space:pre-wrap" }, String(m.body || "").slice(0, 280))); }).concat(
+            a.action_history.slice(0, 12).map(function (e) { return h("li", null, h("div", { class: "cs-sub" }, e.actor + " · " + fmtDateTime(e.created_at)), (e.event_type || "").replace(/_/g, " ") + (e.note ? ": " + e.note : "")); }))))));
+  }
+  async function completeScheduled(a, c, reload) {
+    var s;
+    formModal("Complete follow-up", function () { s = h("textarea", { maxlength: 4000, required: true }); return [h("div", { class: "cs-note-box" }, c.summary || ""), field("What happened", s)]; }, "Mark done", async function () {
+      if (!s.value.trim()) throw new Error("Add a short summary.");
+      await post("checkin_save", { athlete_id: a.id, checkin_id: c.id, status: "completed", summary: s.value }); toast("Done"); reload();
+    });
+  }
+  function noteModal(a, reload) {
+    var t;
+    formModal("Internal note · " + a.name, function () { t = h("textarea", { maxlength: 4000, required: true }); return [field("Note (coaches only)", t)]; }, "Save note", async function () {
+      if (!t.value.trim()) throw new Error("Write a note first.");
+      await post("note_add", { athlete_id: a.id, body: t.value }); toast("Note saved"); reload();
+    });
+  }
+  function profileProgress(a) {
+    var o = a.onboarding;
+    var completedWeeks = a.weeks.filter(function (w) { return w.planned && w.completed === w.planned; }).length;
+    return h("div", { class: "cs-grid cs-two" },
+      h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Training trend (last 5 weeks)"),
+        dl([["Weeks with every planned session done", completedWeeks + " of " + a.weeks.length],
+          ["Volume, latest week", (a.weeks[a.weeks.length - 1] || {}).km + " km"],
+          ["Volume, 5 weeks ago", (a.weeks[0] || {}).km + " km"]]),
+        h("p", { class: "cs-def" }, "Personal records, completed training blocks and comparable-workout trends are not yet tracked reliably enough to show here. They are planned for the automated progress reports phase.")),
+      h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Onboarding milestones"),
+        h("div", { class: "cs-milestones" }, o.milestones.map(function (m) { return h("div", { class: "cs-ms" + (m.done ? " done" : "") }, h("span", { class: "cs-ms-box" }, m.done ? "✓" : ""), h("span", null, m.label, h("span", { class: "cs-sub" }, " · " + m.source))); }))));
+  }
+  function profileSubscription(a, reload) {
+    var e = a.enrollment, admin = state.boot.me.role === "admin";
+    var hist = a.enrollment_history || [];
+    return h("div", { class: "cs-grid cs-two" },
+      h("div", { class: "cs-grid" },
+        h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Current subscription"),
+          e ? dl([["Tier", (TIER_LABEL[e.tier] || e.tier) + (e.is_legacy_pricing ? " (legacy pricing)" : "")], ["Billing", e.billing_period], ["Period", fmtDate(e.period_start, true) + " – " + fmtDate(e.period_end, true)],
+            ["Renewal status", e.renewal_status_label], e.non_renewal_reason ? ["Reason not renewing", (opts("non_renewal_reasons").find(function (r) { return r.key === e.non_renewal_reason; }) || {}).label] : null,
+            admin ? ["Price", peso(e.price_cents) + (e.billing_period === "quarterly" ? " / quarter" : e.billing_period === "monthly" ? " / month" : "")] : null,
+            ["Source", e.inferred ? "Payment record (not yet confirmed)" : "Recorded enrollment"]]) : h("p", { class: "cs-muted" }, "No enrollment recorded and no matching payment found."),
+          h("div", { class: "cs-action-tools" },
+            e && a.can_write ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { renewalModal(a.id, a.name, e, reload); } }, "Update renewal status") : null,
+            admin ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { enrollmentModal(a.id, a.name, e && !e.inferred ? e : null, reload, e && !e.inferred ? e : null); } }, e && !e.inferred ? "Edit enrollment" : "Record enrollment") : null,
+            admin && e && !e.inferred ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { enrollmentModal(a.id, a.name, null, reload, e); } }, "Record next period (renewal)") : null),
+          h("p", { class: "cs-def" }, "Recording an enrollment here does not change what the athlete pays or can use in the app.")),
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Enrollment history")),
+          hist.length ? h("ul", { class: "cs-list" }, hist.map(function (x) { return h("li", null, h("b", null, (TIER_LABEL[x.tier] || x.tier) + " · " + x.billing_period), h("div", { class: "cs-sub" }, fmtDate(x.period_start, true) + " – " + fmtDate(x.period_end, true) + " · " + x.renewal_status_label + (x.inferred ? " · from payment" : "") + (admin && x.price_cents != null ? " · " + peso(x.price_cents) : ""))); })) : h("div", { class: "cs-empty" }, "No history."))),
+      admin ? h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Payments (admin only)")),
+        a.payments && a.payments.length ? h("ul", { class: "cs-list" }, a.payments.map(function (p) { return h("li", null, h("b", null, peso(p.amount_cents) + " · " + p.product_id), h("div", { class: "cs-sub" }, "Paid " + fmtDate(p.paid_at, true) + " · covers to " + fmtDate(p.paid_through, true) + " · " + p.status + (p.livemode === false ? " · test" : ""))); })) : h("div", { class: "cs-empty" }, "No checkout payments matched to this athlete's email. Manual or GCash payments are not visible here.")) : null);
+  }
+  function renewalModal(athleteId, name, e, reload) {
+    var s, r, n;
+    formModal("Renewal · " + name, function () {
+      s = select(opts("renewal_statuses"), e.renewal_status);
+      r = select(opts("non_renewal_reasons"), e.non_renewal_reason || "not_provided");
+      n = h("textarea", { maxlength: 2000, placeholder: "Anything worth remembering about their decision" });
+      if (e.non_renewal_note) n.value = e.non_renewal_note;
+      var why = h("div", { class: "cs-form" }, field("Why are they not renewing?", r), field("Note", n));
+      var sync = function () { why.hidden = s.value !== "not_renewing"; };
+      s.addEventListener("change", sync); setTimeout(sync, 0);
+      return [field("Renewal status", s), why, e.inferred ? h("p", { class: "cs-muted cs-small" }, "This enrollment was read from a payment. Saving records it as an enrollment so the decision is kept.") : null];
+    }, "Save", async function () {
+      await post("enrollment_save", { athlete_id: athleteId, enrollment_id: e.id, renewal_status: s.value, non_renewal_reason: s.value === "not_renewing" ? r.value : null, non_renewal_note: s.value === "not_renewing" ? n.value : null });
+      toast("Renewal updated"); reload();
+    });
+  }
+  function enrollmentModal(athleteId, name, existing, reload, previous) {
+    var tier, period, price, start, end, legacy;
+    var e = existing || {};
+    formModal((existing ? "Edit enrollment · " : previous ? "Record renewal · " : "Record enrollment · ") + name, function () {
+      tier = select(opts("tiers"), e.tier || (previous && previous.tier) || "guided");
+      period = select(opts("billing_periods"), e.billing_period || (previous && previous.billing_period) || "monthly");
+      price = h("input", { type: "number", min: 0, step: 1, placeholder: "Leave blank for the published price" });
+      if (e.price_cents != null) price.value = String(e.price_cents / 100);
+      var startDefault = e.period_start || (previous ? previous.period_end : todayKey(0));
+      start = h("input", { type: "date", value: startDefault, required: true });
+      end = h("input", { type: "date", value: e.period_end || "", required: true });
+      legacy = h("input", { type: "checkbox", checked: e.is_legacy_pricing ? true : null });
+      var autoEnd = function () {
+        if (existing || !start.value) return;
+        var d = new Date(start.value + "T00:00:00Z");
+        d.setUTCMonth(d.getUTCMonth() + (period.value === "quarterly" ? 3 : 1));
+        end.value = d.toISOString().slice(0, 10);
+      };
+      period.addEventListener("change", autoEnd); start.addEventListener("change", autoEnd); setTimeout(autoEnd, 0);
+      return [h("div", { class: "cs-row" }, field("Tier", tier), field("Billing", period)),
+        h("div", { class: "cs-row" }, field("Period start", start), field("Period end", end)),
+        field("Price for this athlete (₱)", price), h("label", { class: "cs-check" }, legacy, "Legacy pricing arrangement"),
+        h("p", { class: "cs-muted cs-small" }, "Published prices: Plan ₱999/mo or ₱2,500/qtr · Guided ₱1,998/mo or ₱5,000/qtr · Performance ₱4,998/mo or ₱12,000/qtr. Recording this changes nothing the athlete pays or can use.")];
+    }, "Save", async function () {
+      var payload = { athlete_id: athleteId, tier: tier.value, billing_period: period.value, period_start: start.value, period_end: end.value, is_legacy_pricing: legacy.checked };
+      if (price.value !== "") payload.price_cents = Math.round(Number(price.value) * 100);
+      if (existing) payload.enrollment_id = existing.id;
+      if (!existing && previous && !previous.inferred) payload.previous_enrollment_id = previous.id;
+      await post("enrollment_save", payload); toast("Enrollment saved"); reload();
+    });
+  }
+
+  var actionFilter = "open";
+  async function pageActions(main) {
+    setTitle("Priority Actions", h("button", { class: "cs-btn", type: "button", onclick: router }, "Refresh"));
+    var d = await api("actions", { status: actionFilter });
+    schemaNote(d);
+    if (actionFilter === "open") { counts.actions = d.actions.length; renderNav(); }
+    var seg = h("div", { class: "cs-seg", role: "group", "aria-label": "Show" });
+    [["open", "Open"], ["resolved", "Resolved (30 days)"]].forEach(function (p) {
+      seg.appendChild(h("button", { type: "button", "aria-pressed": actionFilter === p[0] ? "true" : "false", onclick: function () { actionFilter = p[0]; router(); } }, p[1]));
+    });
+    var pri = { urgent: 0, high: 0, medium: 0, low: 0 };
+    d.actions.forEach(function (a) { pri[a.priority]++; });
+    clear(main);
+    append(main, [
+      h("div", { class: "cs-toolbar" }, seg, h("span", { style: "flex:1" }), actionFilter === "open" ? h("span", { class: "cs-muted cs-small" }, pri.urgent + " urgent · " + pri.high + " high · " + pri.medium + " medium · " + pri.low + " low") : null),
+      h("div", { class: "cs-card" }, d.actions.length ? h("div", { class: "cs-queue" }, d.actions.map(function (a) { return actionItem(a, router); }))
+        : h("div", { class: "cs-empty" }, h("b", null, actionFilter === "open" ? "No open actions" : "Nothing resolved in the last 30 days"), "Each signal creates one action, never duplicates. Actions whose condition disappears (a message answered, a renewal recorded) close themselves; pain reports always need a person to resolve them.")),
+      h("p", { class: "cs-def" }, "Follow-ups scheduled for a later date are listed after the actions that need attention today.")]);
+  }
+
+  var reportFilter = "unreviewed";
+  async function pageReports(main) {
+    setTitle("Training Reports");
+    var d = await api("reports", { filter: reportFilter });
+    counts.reports = d.counts.unreviewed; renderNav();
+    var seg = h("div", { class: "cs-seg", role: "group" });
+    [["unreviewed", "Unreviewed (" + d.counts.unreviewed + ")"], ["reviewed", "Reviewed"], ["all", "All (14 days)"]].forEach(function (p) {
+      seg.appendChild(h("button", { type: "button", "aria-pressed": reportFilter === p[0] ? "true" : "false", onclick: function () { reportFilter = p[0]; router(); } }, p[1]));
+    });
+    var list = h("ul", { class: "cs-list" });
+    d.reports.forEach(function (r) {
+      var reply = h("textarea", { class: "cs-input", maxlength: 1500, placeholder: "Reply to the athlete (sent as your message)", style: "min-height:60px" });
+      var replyBox = h("div", { hidden: true, style: "margin-top:8px" }, reply, h("div", { class: "cs-action-tools" },
+        h("button", { class: "cs-btn cs-btn-sm cs-btn-primary", type: "button", onclick: async function () {
+          if (!reply.value.trim()) return toast("Write a reply first.");
+          try { await replyToReport(r.athlete_id, r.training_session_id, reply.value); toast("Reply sent"); router(); } catch (e) { toast(e.message); }
+        } }, "Send reply"), h("button", { class: "cs-btn cs-btn-sm cs-btn-ghost", type: "button", onclick: function () { replyBox.hidden = true; } }, "Cancel")));
+      var item = reportRow(Object.assign({}, r, { title: r.title }));
+      item.insertBefore(h("div", { style: "display:flex;gap:8px;align-items:center;margin-bottom:4px" }, h("a", { class: "cs-name", href: "#/athlete/" + r.athlete_id + "/training" }, r.athlete_name), r.coach_name ? h("span", { class: "cs-sub" }, "Coach: " + r.coach_name) : null, r.concern ? h("span", { class: "cs-pill lvl-amber" }, "Needs a look") : null), item.firstChild);
+      if (r.can_write) {
+        item.appendChild(h("div", { class: "cs-action-tools" },
+          !r.reviewed ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function () { try { await post("report_review", { athlete_id: r.athlete_id, training_session_id: r.training_session_id }); toast("Marked reviewed"); router(); } catch (e) { toast(e.message); } } }, "Mark reviewed") : null,
+          r.is_my_athlete ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { replyBox.hidden = false; reply.focus(); } }, "Reply") : null,
+          h("a", { class: "cs-btn cs-btn-sm", href: "/" }, "Adjust plan in coach workspace")));
+        item.appendChild(replyBox);
+      }
+      list.appendChild(item);
+    });
+    clear(main);
+    append(main, [h("div", { class: "cs-toolbar" }, seg, h("span", { style: "flex:1" }), h("span", { class: "cs-muted cs-small" }, d.counts.concerns + " unreviewed with pain, illness or hard-effort signals, listed first")),
+      h("div", { class: "cs-card" }, d.reports.length ? list : h("div", { class: "cs-empty" }, h("b", null, reportFilter === "unreviewed" ? "Inbox zero" : "No reports"), "Reports appear when athletes mark workouts done, modified or skipped in the app.")),
+      h("p", { class: "cs-def" }, "Replies are sent only by the athlete's assigned coach, in their own words. Images attached to reports are viewed in the coach workspace.")]);
+  }
+
+  async function pageCheckins(main) {
+    setTitle("Check-ins");
+    var d = await api("checkins");
+    schemaNote(d);
+    var reload = router;
+    function dueRow(x) {
+      return h("tr", null,
+        h("td", { "data-label": "Athlete" }, h("a", { class: "cs-name", href: "#/athlete/" + x.athlete_id + "/relationship" }, x.athlete_name), h("div", { class: "cs-sub" }, x.coach_name || "")),
+        h("td", { "data-label": "Tier" }, x.tier ? TIER_LABEL[x.tier] : "—", h("div", { class: "cs-sub" }, "every " + x.cadence_days + " days")),
+        h("td", { "data-label": "Due" }, h("span", { class: "cs-pill " + (x.days_overdue > 0 ? "lvl-amber" : "") }, x.days_overdue > 0 ? x.days_overdue + " days overdue" : x.days_overdue === 0 ? "Due today" : "Due " + fmtDate(x.due_on))),
+        h("td", { "data-label": "Last check-in" }, ago(x.last_checkin_at)),
+        h("td", { "data-label": "Context" }, h("div", { class: "cs-small" }, x.context.length ? x.context.join(" ") : "Routine relationship check-in.")),
+        h("td", null, x.can_write ? h("button", { class: "cs-btn cs-btn-sm cs-btn-primary", type: "button", onclick: function () { checkinModal({ athlete_id: x.athlete_id, athlete_name: x.athlete_name, reason: x.suggested_reason }, reload); } }, "Record") : null));
+    }
+    function schedRow(c) {
+      return h("li", null, h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" }, h("a", { class: "cs-name", href: "#/athlete/" + c.athlete_id + "/relationship" }, c.athlete_name),
+        h("span", { class: "cs-pill " + (c.due_on < todayKey(0) ? "lvl-amber" : "") }, "Due " + fmtDate(c.due_on, true)), h("span", { class: "cs-tag" }, c.kind === "follow_up" ? "Follow-up" : "Check-in"), c.coach_name ? h("span", { class: "cs-sub" }, c.coach_name) : null),
+        h("div", { style: "margin-top:3px" }, c.summary || ""),
+        c.draft_message ? h("div", { class: "cs-note-box", style: "margin-top:6px" }, "Draft (not sent): " + c.draft_message) : null,
+        c.can_write ? h("div", { class: "cs-action-tools" }, h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { completeScheduled({ id: c.athlete_id }, c, reload); } }, "Mark done"),
+          h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function () { await post("checkin_save", { athlete_id: c.athlete_id, checkin_id: c.id, status: "cancelled" }); toast("Cancelled"); reload(); } }, "Cancel")) : null);
+    }
+    clear(main);
+    append(main, [
+      h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h2", null, "Due for a personal check-in (" + d.due.length + ")"), h("span", { class: "cs-sub" }, "Cadence follows each tier's commitment (Settings)")),
+        d.due.length ? h("div", { class: "cs-table-wrap" }, h("table", { class: "cs-table cs-responsive" }, h("thead", null, h("tr", null, ["Athlete", "Tier", "Due", "Last check-in", "Why now", ""].map(function (t) { return h("th", null, t); }))), h("tbody", null, d.due.map(dueRow))))
+          : h("div", { class: "cs-empty" }, "No check-ins due in the next 3 days.")),
+      h("div", { class: "cs-grid cs-two", style: "margin-top:16px" },
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h2", null, "Scheduled follow-ups (" + d.scheduled.length + ")"), d.overdue.length ? h("span", { class: "cs-pill lvl-amber" }, d.overdue.length + " overdue") : null),
+          d.scheduled.length ? h("ul", { class: "cs-list" }, d.scheduled.map(schedRow)) : h("div", { class: "cs-empty" }, "Nothing scheduled.")),
+        h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h2", null, "Recent check-ins")),
+          d.recent.length ? h("ul", { class: "cs-list" }, d.recent.slice(0, 20).map(function (c) { return h("li", null, h("a", { class: "cs-name", href: "#/athlete/" + c.athlete_id + "/relationship" }, c.athlete_name), h("span", { class: "cs-sub" }, " · " + fmtDate(c.completed_at, true) + (c.coach_name ? " · " + c.coach_name : "")), h("div", { class: "cs-small" }, c.summary || "")); })) : h("div", { class: "cs-empty" }, "No check-ins recorded yet."))),
+      h("p", { class: "cs-def" }, "Message drafts are kept for the coach to send personally. Coach Studio never sends messages or writes as a coach. AI-assisted drafting can be added to this same draft field later.")]);
+  }
+
+  async function pageRenewals(main) {
+    setTitle("Renewals");
+    var d = await api("renewals");
+    schemaNote(d);
+    var admin = state.boot.me.role === "admin";
+    function card(x) {
+      var e = x.enrollment;
+      var statusSel = x.can_write ? select(opts("renewal_statuses"), e.renewal_status, { class: "cs-input", "aria-label": "Renewal status for " + x.athlete_name, onchange: function (ev) {
+        if (ev.target.value === "not_renewing") { renewalModal(x.athlete_id, x.athlete_name, Object.assign({}, e, { renewal_status: "not_renewing" }), router); ev.target.value = e.renewal_status; return; }
+        post("enrollment_save", { athlete_id: x.athlete_id, enrollment_id: e.id, renewal_status: ev.target.value }).then(function () { toast("Updated"); router(); }).catch(function (er) { toast(er.message); });
+      } }) : h("span", { class: "cs-tag" }, e.renewal_status_label);
+      return h("div", { class: "cs-rcard" },
+        h("div", { style: "display:flex;justify-content:space-between;gap:6px" }, h("a", { class: "cs-name", href: "#/athlete/" + x.athlete_id + "/subscription" }, x.athlete_name), tierTag(e)),
+        h("div", { class: "cs-sub" }, "Ends " + fmtDate(e.period_end, true) + (x.coach_name ? " · " + x.coach_name : "")),
+        h("div", { class: "cs-small" }, "Adherence: " + (x.adherence.planned ? x.adherence.completed + "/" + x.adherence.planned : "—") + " · Last contact " + ago(x.last_interaction_at)),
+        x.concerns.length ? h("div", { class: "cs-small", style: "color:var(--amber)" }, x.concerns[0]) : null,
+        admin && x.last_payment ? h("div", { class: "cs-sub" }, "Last payment " + peso(x.last_payment.amount_cents) + " · " + fmtDate(x.last_payment.paid_at, true)) : null,
+        statusSel);
+    }
+    var board = h("div", { class: "cs-board" }, d.buckets.map(function (b) {
+      var rows = d.groups[b.key] || [];
+      return h("div", { class: "cs-col" }, h("h3", null, h("span", null, b.label), h("span", null, String(rows.length))), rows.length ? rows.map(card) : h("p", { class: "cs-sub", style: "margin:4px" }, "None"));
+    }));
+    clear(main);
+    append(main, [
+      h("div", { class: "cs-card cs-card-pad", style: "margin-bottom:14px" }, h("div", { class: "cs-small" }, h("b", null, "Timeline: "), "14 days before: review progress and satisfaction · 7 days: discuss the next block · 3 days: send renewal options · expiry day: courteous reminder · after: understand their decision. Each step appears in Priority Actions on time.")),
+      board,
+      d.later.length ? h("div", null, h("h3", { class: "cs-section-title" }, "Next 15–45 days"), h("div", { class: "cs-card" }, h("ul", { class: "cs-list" }, d.later.map(function (x) { return h("li", null, h("a", { class: "cs-name", href: "#/athlete/" + x.athlete_id + "/subscription" }, x.athlete_name), h("span", { class: "cs-sub" }, " · ends " + fmtDate(x.enrollment.period_end, true) + " (" + x.days_to_expiry + " days) · " + (TIER_LABEL[x.enrollment.tier] || ""))); })))) : null,
+      admin && d.no_enrollment.length ? h("div", null, h("h3", { class: "cs-section-title" }, "Coached athletes without an enrollment record (" + d.no_enrollment.length + ")"),
+        h("div", { class: "cs-card" }, h("ul", { class: "cs-list" }, d.no_enrollment.map(function (x) { return h("li", { style: "display:flex;justify-content:space-between;gap:8px;align-items:center" }, h("span", null, h("a", { class: "cs-name", href: "#/athlete/" + x.athlete_id + "/subscription" }, x.athlete_name), h("span", { class: "cs-sub" }, x.coach_name ? " · " + x.coach_name : "")), h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { enrollmentModal(x.athlete_id, x.athlete_name, null, router, null); } }, "Record enrollment")); }))),
+        h("p", { class: "cs-def" }, "Renewal tracking needs each athlete's period. Payments through public checkout are read automatically; manual and GCash arrangements need to be recorded once.")) : null,
+      h("p", { class: "cs-def" }, "* Read from a payment record. Prices and access are never changed from here.")]);
+  }
+
+  async function pageOnboarding(main) {
+    setTitle("Onboarding");
+    var d = await api("onboarding");
+    schemaNote(d);
+    var ms = opts("onboarding_milestones");
+    clear(main);
+    if (!d.athletes.length) {
+      append(main, h("div", { class: "cs-card cs-empty" }, h("b", null, "No athletes in their first weeks"), "Athletes appear here for their first 14 days, or until onboarding is complete."));
+      return;
+    }
+    var legend = h("div", { class: "cs-small cs-muted", style: "margin-bottom:10px" }, ms.map(function (m, i) { return (i + 1) + ". " + m.label; }).join(" · "));
+    var rows = d.athletes.map(function (x) {
+      var cells = h("div", { class: "cs-ob-grid" }, x.onboarding.milestones.map(function (m, i) {
+        var auto = m.done && m.source !== "Confirmed by coach";
+        return h("button", { type: "button", class: "cs-ob-cell" + (m.done ? " done" : "") + (auto ? " auto" : ""), title: (i + 1) + ". " + m.label + " — " + (m.done ? "Done · " + m.source : m.source) + (x.can_write && !auto ? (m.done ? " (click to undo)" : " (click to confirm)") : ""),
+          "aria-label": m.label + (m.done ? ", done" : ", not done"), disabled: !x.can_write || auto ? true : null,
+          onclick: async function () { try { await post("onboarding_mark", { athlete_id: x.athlete_id, milestone_key: m.key, done: !m.done }); toast("Updated"); router(); } catch (e) { toast(e.message); } } }, m.done ? "✓" : "");
+      }));
+      return h("tr", null,
+        h("td", { "data-label": "Athlete" }, h("a", { class: "cs-name", href: "#/athlete/" + x.athlete_id + "/progress" }, x.athlete_name), h("div", { class: "cs-sub" }, (x.coach_name || "Unassigned") + (x.tier ? " · " + TIER_LABEL[x.tier] : ""))),
+        h("td", { "data-label": "Day" }, x.onboarding.day != null ? "Day " + x.onboarding.day : "—"),
+        h("td", { "data-label": "Progress" }, h("div", { style: "display:flex;gap:8px;align-items:center" }, h("div", { class: "cs-progress" }, h("i", { style: "width:" + Math.round(x.onboarding.completed / x.onboarding.total * 100) + "%" })), h("span", { class: "cs-num cs-small" }, x.onboarding.completed + "/" + x.onboarding.total))),
+        h("td", { "data-label": "Milestones" }, cells));
+    });
+    append(main, [legend, h("div", { class: "cs-card cs-table-wrap" }, h("table", { class: "cs-table cs-responsive" }, h("thead", null, h("tr", null, ["Athlete", "Day", "Progress", "Milestones"].map(function (t) { return h("th", null, t); }))), h("tbody", null, rows))),
+      h("p", { class: "cs-def" }, "Milestones seen in app data tick themselves (account, payment, profile, goals, coach, published plan, first completed workout, reviewed report, first-week check-in). The personal welcome, and anything the data cannot see, is confirmed by the coach.")]);
+  }
+
+  async function pageHub(main) {
+    setTitle("Coaching Hub");
+    banner(null);
+    clear(main);
+    append(main, h("div", { class: "cs-card cs-card-pad cs-placeholder" }, h("h2", null, "Planned for a later phase"),
+      h("p", { class: "cs-muted" }, "The Coaching Hub (group calls, educational resources, announcements and recordings) is not built yet. Nothing on this page is live."),
+      h("p", { class: "cs-muted" }, "Phase 1 focuses on athlete attention, check-ins, renewals, onboarding and training reports.")));
+  }
+
+  async function pageAnalytics(main) {
+    setTitle("Analytics");
+    var d = await api("analytics");
+    schemaNote(d);
+    var m = d.metrics;
+    function metric(label, obj, fmt) {
+      return kpi(label, obj.value == null ? "—" : fmt(obj.value), obj.period || (obj.sample ? "n = " + obj.sample : ""), { def: obj.definition, unavailable: obj.unavailable });
+    }
+    var tiles = h("div", { class: "cs-grid cs-kpis" },
+      metric("Renewal rate", m.renewal_rate, pct), metric("Renewal rate, last month", m.renewal_rate_previous, pct), metric("Churn rate", m.churn_rate, pct),
+      metric("Average subscription duration", m.average_duration, function (v) { return v.toFixed(1) + " mo"; }),
+      metric("Onboarding completion", m.onboarding_completion, pct), metric("Check-in completion", m.checkin_completion, pct),
+      kpi("Unresolved concerns", m.unresolved_concerns.value, "", { def: m.unresolved_concerns.definition, alert: m.unresolved_concerns.value > 0 }),
+      d.financial ? kpi("Monthly recurring revenue", peso(m.mrr.value_cents), m.mrr.unknown_price_count ? m.mrr.unknown_price_count + " without a price" : "", { def: m.mrr.definition }) : null,
+      d.financial ? kpi("Cash collected", peso(m.cash_collected.value_cents), m.cash_collected.period + " · " + m.cash_collected.count + " payments", { def: m.cash_collected.definition }) : null,
+      kpi("Lifetime value", "—", "", { unavailable: m.lifetime_value.unavailable }));
+    var revenue = d.financial ? h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Recurring revenue by tier"),
+      Object.keys(m.revenue_by_tier.value_cents).length ? h("div", { class: "cs-bars" }, Object.keys(m.revenue_by_tier.value_cents).map(function (k) {
+        var v = m.revenue_by_tier.value_cents[k];
+        return h("div", { class: "cs-bar-row" }, h("span", null, TIER_LABEL[k] || k), h("div", { class: "cs-bar" }, h("i", { style: "width:" + Math.round(v / (m.mrr.value_cents || 1) * 100) + "%" })), h("span", { class: "cs-num cs-small" }, peso(v)));
+      })) : h("p", { class: "cs-muted cs-small" }, "No priced active enrollments yet."), h("p", { class: "cs-def" }, m.revenue_by_tier.definition)) : null;
+    var reasons = h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Why athletes did not renew"),
+      m.cancellation_reasons.value.length ? h("div", { class: "cs-bars" }, m.cancellation_reasons.value.map(function (r) { return h("div", { class: "cs-bar-row" }, h("span", null, r.label), h("div", { class: "cs-bar" }, h("i", { style: "width:" + Math.round(r.count / m.cancellation_reasons.value[0].count * 100) + "%" })), h("span", { class: "cs-num" }, String(r.count))); }))
+        : h("p", { class: "cs-muted cs-small" }, "No non-renewals recorded yet. Reasons are collected from Renewals from now on."));
+    var perf = h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Coach performance and workload")),
+      h("div", { class: "cs-table-wrap" }, h("table", { class: "cs-table cs-responsive" }, h("thead", null, h("tr", null, ["Coach", "Athletes", "Urgent", "Open actions", "Overdue check-ins", "Median reply", "Median action resolution", "Check-ins (30d)"].map(function (t) { return h("th", null, t); }))),
+        h("tbody", null, d.coach_performance.map(function (c) {
+          var hrs = function (v) { return v == null ? "—" : v < 48 ? Math.round(v) + " h" : Math.round(v / 24) + " d"; };
+          return h("tr", null, h("td", { "data-label": "Coach", class: "cs-name" }, c.coach_name), h("td", { "data-label": "Athletes" }, String(c.athletes)), h("td", { "data-label": "Urgent" }, String(c.urgent)), h("td", { "data-label": "Open actions" }, String(c.open_actions)), h("td", { "data-label": "Overdue check-ins" }, String(c.overdue_checkins)),
+            h("td", { "data-label": "Median reply" }, hrs(c.median_reply_hours) + (c.reply_sample ? " (" + c.reply_sample + ")" : "")), h("td", { "data-label": "Median resolution" }, hrs(c.median_action_resolution_hours)), h("td", { "data-label": "Check-ins (30d)" }, String(c.checkins_30d)));
+        })))), h("p", { class: "cs-def", style: "padding:0 18px 12px" }, "Reply time: hours from an athlete's first unanswered message to the coach's next message (last 60 days). Resolution time excludes actions that closed themselves."));
+    clear(main);
+    append(main, [tiles, h("div", { class: "cs-grid cs-two", style: "margin-top:16px" }, perf, h("div", { class: "cs-grid" }, revenue, reasons)),
+      h("p", { class: "cs-def" }, "Retention is measured on renewal cohorts: enrollments whose period ended in the month, using each athlete's real monthly or quarterly period, not by comparing active-athlete totals. Quarterly prices count as one third per month in recurring revenue. Metrics without enough history say so instead of showing a number.")]);
+  }
+
+  async function pageSettings(main) {
+    setTitle("Settings");
+    clear(main);
+    if (state.boot.me.role !== "admin") {
+      append(main, h("div", { class: "cs-card cs-card-pad cs-placeholder" }, h("h2", null, "Settings are managed by an administrator"), h("p", { class: "cs-muted" }, "Attention thresholds and check-in cadence apply to every coach. Ask the founder to change them.")));
+      return;
+    }
+    var boot = await api("bootstrap");
+    state.boot = boot;
+    var defs = boot.setting_defs || {};
+    var inputs = {};
+    var form = h("form", { class: "cs-form" });
+    Object.keys(defs).forEach(function (k) {
+      inputs[k] = h("input", { type: "number", min: defs[k].min, max: defs[k].max, step: 1, value: boot.settings[k] });
+      form.appendChild(h("div", { class: "cs-row" }, field(defs[k].label + " (default " + defs[k].default + ")", inputs[k])));
+    });
+    var err = h("p", { class: "cs-error" });
+    form.appendChild(err);
+    form.appendChild(h("div", null, h("button", { class: "cs-btn cs-btn-primary", type: "submit", disabled: boot.schema_ready ? null : true }, "Save thresholds")));
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault(); err.textContent = "";
+      var changed = {};
+      Object.keys(inputs).forEach(function (k) { if (Number(inputs[k].value) !== boot.settings[k]) changed[k] = Number(inputs[k].value); });
+      if (!Object.keys(changed).length) { toast("Nothing changed"); return; }
+      try { await post("settings_save", { settings: changed }); toast("Settings saved"); router(); } catch (ex) { err.textContent = ex.message; }
+    });
+    var auditBox = h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Audit trail")), h("div", { class: "cs-empty" }, "Loading…"));
+    append(main, h("div", { class: "cs-grid cs-two" }, h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Attention thresholds"), form), auditBox));
+    try {
+      var a = await api("audit");
+      clear(auditBox).appendChild(h("div", { class: "cs-card-head" }, h("h3", null, "Audit trail")));
+      auditBox.appendChild(a.entries.length ? h("ul", { class: "cs-list" }, a.entries.map(function (x) { return h("li", null, h("div", { class: "cs-sub" }, fmtDateTime(x.created_at) + " · " + x.actor + " (" + (x.actor_role || "") + ")"), h("div", null, x.action.replace(/_/g, " ") + (x.athlete ? " · " + x.athlete : ""))); })) : h("div", { class: "cs-empty" }, "No administrative changes recorded yet."));
+    } catch (e) { clear(auditBox).appendChild(h("div", { class: "cs-empty" }, e.message)); }
+  }
+
+  /* ─────────────────────────────── boot ─────────────────────────────── */
+  async function start() {
+    if (!DEPLOY || !DEPLOY.ok || !global.supabase) { showGate("error"); return; }
+        client = global.supabase.createClient(DEPLOY.supabaseUrl, DEPLOY.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+    $("cs-signin").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var btn = $("cs-signin-button"), errNode = $("cs-signin-error");
+      errNode.textContent = ""; btn.disabled = true;
+      var res = await client.auth.signInWithPassword({ email: $("cs-email").value.trim(), password: $("cs-password").value });
+      btn.disabled = false;
+      if (res.error) { errNode.textContent = "Those details did not work."; return; }
+      boot();
+    });
+    var signOut = async function () { await client.auth.signOut(); global.location.hash = ""; showGate("signin"); };
+    $("cs-signout").addEventListener("click", signOut);
+    $("cs-denied-signout").addEventListener("click", signOut);
+    $("cs-modal-close").addEventListener("click", closeModal);
+    $("cs-modal").addEventListener("click", function (e) { if (e.target === $("cs-modal")) closeModal(); });
+    doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("cs-modal").hidden) closeModal(); });
+    $("cs-menu").addEventListener("click", function () { var open = $("cs-shell").classList.toggle("nav-open"); $("cs-scrim").hidden = !open; $("cs-menu").setAttribute("aria-expanded", open ? "true" : "false"); });
+    $("cs-scrim").addEventListener("click", function () { $("cs-shell").classList.remove("nav-open"); $("cs-scrim").hidden = true; });
+    global.addEventListener("hashchange", function () { if (state.boot) router(); });
+    boot();
+  }
+  async function boot() {
+    showGate("checking");
+    var tok = await token();
+    if (!tok) { showGate("signin"); return; }
+    try {
+      state.boot = await api("bootstrap");
+    } catch (err) {
+      if (err.status === 403) { showGate("denied"); return; }
+      if (err.message !== "signed_out") showGate("error");
+      return;
+    }
+    $("cs-gate").hidden = true;
+    $("cs-shell").hidden = false;
+    var me = clear($("cs-me"));
+    append(me, [h("b", null, state.boot.me.name), state.boot.me.role === "admin" ? "Administrator" : "Coach"]);
+    router();
+  }
+
+  global.AthlevoCoachStudio = { fmtDate: fmtDate, peso: peso, pct: pct };
+  if (doc && doc.getElementById("cs-shell")) start();
+})(typeof window !== "undefined" ? window : globalThis);
