@@ -53,6 +53,9 @@
   var _seenMessageIds = {};        // ids already drawn: only new ones animate in
   var _seenReady = false;          // false until the first thread render
   var _pollTimer = null;
+  var _pendingPhotos = [];   // photos uploaded for the next message: { path, bytes, preview, uploading }
+  var _unreadTimer = null;
+  var _unreadCount = 0;
   var _requestGeneration = 0;
   var MODE_STALE_MS = 2 * 60 * 1000;
 
@@ -512,6 +515,7 @@
   function renderHumanThread(options) {
     var log = document.getElementById("amHumanCoachThread");
     if (!log) return;
+    syncHumanPhotoButton();
     options = options || {};
     var hadContent = Boolean(log.children.length);
     var priorTop = hadContent ? log.scrollTop : _threadScroll.top;
@@ -550,6 +554,9 @@
     var previousDay = "";
     var previousRole = "";
     var animateNew = _seenReady;
+    // "Read" under the athlete's latest message once the coach has opened it (delivery status).
+    var lastAthlete = messages.filter(function (m) { return m.sender_role === "athlete" && !m.pending; }).pop();
+    var lastReadAthleteId = lastAthlete && lastAthlete.read_at ? lastAthlete.id : null;
     log.innerHTML = messages.map(function (message, index) {
       var athlete = message.sender_role === "athlete";
       var day = humanDayKey(message.created_at);
@@ -566,9 +573,10 @@
       return separator + '<article class="am-human-message ' + (athlete ? "is-athlete" : "is-coach") +
         (first ? " is-first" : "") + (sameRunAsNext ? "" : " is-last") +
         (isNew ? " is-new" : "") + (message.pending ? " is-pending" : "") + '">' +
-        '<div class="am-bubble">' + esc(message.body) +
+        '<div class="am-bubble">' + humanPhotosHtml(message) + (message.photo_only ? "" : esc(message.body)) +
         '<time datetime="' + esc(message.created_at || "") + '">' +
           (message.pending ? "Sending…" : esc(humanClock(message.created_at))) + '</time></div>' +
+        (athlete && message.id === lastReadAthleteId ? '<p class="am-human-receipt">Read</p>' : "") +
       '</article>';
     }).join("");
     markMessagesSeen(messages);
@@ -590,14 +598,29 @@
     });
   }
 
-  async function athleteMessageRequest(method, message) {
+  function humanPhotosHtml(message) {
+    var list = Array.isArray(message.attachments) ? message.attachments : [];
+    if (!list.length) return "";
+    return '<span class="am-msg-photos">' + list.map(function (a) {
+      if (a.preview || a.url) {
+        var src = esc(a.preview || a.url);
+        return a.url ? '<a href="' + src + '" target="_blank" rel="noopener"><img src="' + src + '" alt="Photo" loading="lazy"></a>'
+          : '<img src="' + src + '" alt="Photo">';
+      }
+      return '<span class="am-msg-photo-missing">Photo unavailable</span>';
+    }).join("") + '</span>';
+  }
+
+  async function athleteMessageRequest(method, message, attachments) {
     var t = await token();
     if (!t) throw new Error("auth");
     var options = { method: method, cache: "no-store", headers: { Authorization: "Bearer " + t } };
     if (method === "POST") {
       options.headers["Content-Type"] = "application/json";
-      // The server validates { message: { body } } (same shape the coach side sends).
-      options.body = JSON.stringify({ message: { body: message } });
+      // The server validates { message: { body, attachments } } (same shape the coach side sends).
+      var payload = { body: message };
+      if (attachments && attachments.length) payload.attachments = attachments;
+      options.body = JSON.stringify({ message: payload });
     }
     var response = await fetch("/api/providers?action=athlete_messages", options);
     var data = await response.json().catch(function () { return {}; });
@@ -606,7 +629,98 @@
       error.status = response.status;
       throw error;
     }
-    return data.thread || { messages: [], can_send: true };
+    var thread = data.thread || { messages: [], can_send: true };
+    setUnreadBadge(0); // loading the thread marks the coach's messages read
+    return thread;
+  }
+
+  /* Unread coach messages: a dot on the Coach tab while the athlete is elsewhere in the app. */
+  function setUnreadBadge(n) {
+    _unreadCount = Math.max(0, Number(n) || 0);
+    var tab = document.querySelector('#tabbar .tab[data-screen="screen-coachai"]');
+    if (!tab) return;
+    tab.classList.toggle("has-unread", _unreadCount > 0);
+    tab.setAttribute("aria-label", _unreadCount > 0 ? "Coach, " + _unreadCount + " unread message" + (_unreadCount === 1 ? "" : "s") : "Coach");
+  }
+
+  async function peekUnread() {
+    var screen = coachScreen();
+    if (_mode !== "human_coached" || (typeof document.hidden === "boolean" && document.hidden)) return;
+    if (screen && screen.classList.contains("active")) return; // the open thread keeps itself read
+    try {
+      var t = await token();
+      if (!t) return;
+      var r = await fetch("/api/providers?action=athlete_messages&peek=1", { cache: "no-store", headers: { Authorization: "Bearer " + t } });
+      if (!r.ok) return;
+      var data = await r.json().catch(function () { return {}; });
+      if (_mode === "human_coached") setUnreadBadge(data.unread);
+    } catch (e) { /* quiet */ }
+  }
+
+  function ensureUnreadPolling() {
+    if (_unreadTimer !== null || typeof setInterval !== "function") return;
+    peekUnread();
+    _unreadTimer = setInterval(peekUnread, 60000);
+  }
+
+  function stopUnreadPolling() {
+    if (_unreadTimer !== null) clearInterval(_unreadTimer);
+    _unreadTimer = null;
+    setUnreadBadge(0);
+  }
+
+  /* Photos: shrunk on the phone (same code as workout screenshots), uploaded to a one-time link
+     inside this conversation's private folder, then sent with the message. */
+  async function attachHumanPhoto(file) {
+    var status = document.getElementById("amHumanCoachStatus");
+    if (_pendingPhotos.length >= 4) { if (status) status.textContent = "You can attach up to 4 photos."; return; }
+    var shots = window.AthlevoScreenshots;
+    var slot = { uploading: true };
+    _pendingPhotos.push(slot);
+    renderPendingPhotos();
+    try {
+      if (!shots || !shots.shrink) throw new Error("Photos are not available in this version. Refresh the app.");
+      var problem = shots.validateFile(file, 0);
+      if (problem) throw new Error(problem.replace(/screenshots?/g, "photo"));
+      var blob = await shots.shrink(file);
+      var t = await token();
+      if (!t) throw new Error("Sign in again to send photos.");
+      var r = await fetch("/api/providers?action=athlete_message_upload", {
+        method: "POST", cache: "no-store",
+        headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+        body: JSON.stringify({ type: blob.type || "image/jpeg" })
+      });
+      var link = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(link.error || "The photo could not be uploaded.");
+      var up = await fetch(link.upload_url, { method: "PUT", headers: { "Content-Type": blob.type || "image/jpeg", "x-upsert": "false" }, body: blob });
+      if (!up.ok) throw new Error("The photo could not be uploaded. Try again.");
+      slot.path = link.path;
+      slot.bytes = blob.size;
+      slot.preview = URL.createObjectURL(blob);
+      slot.uploading = false;
+    } catch (error) {
+      _pendingPhotos = _pendingPhotos.filter(function (p) { return p !== slot; });
+      if (status) status.textContent = error && error.message ? error.message : "The photo could not be attached.";
+    }
+    renderPendingPhotos();
+  }
+
+  function renderPendingPhotos() {
+    var box = document.getElementById("amHumanCoachPhotos");
+    if (!box) return;
+    box.hidden = !_pendingPhotos.length;
+    box.innerHTML = _pendingPhotos.map(function (p, i) {
+      return '<span class="am-photo-chip">' +
+        (p.uploading ? '<span class="am-photo-chip-wait">Uploading…</span>' : '<img src="' + esc(p.preview || "") + '" alt="Photo to send">') +
+        '<button type="button" data-am-photo-remove="' + i + '" aria-label="Remove photo">×</button></span>';
+    }).join("");
+    box.querySelectorAll("[data-am-photo-remove]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        _pendingPhotos.splice(Number(btn.getAttribute("data-am-photo-remove")), 1);
+        renderPendingPhotos();
+      });
+    });
+    syncHumanSendState();
   }
 
   /* New coach messages arrive while the tab is open: refresh quietly, no loading state. */
@@ -618,9 +732,11 @@
     try {
       var nextThread = await athleteMessageRequest("GET");
       if (requestGeneration !== _requestGeneration || _mode !== "human_coached" || _sendInFlight) return;
-      var before = _thread && Array.isArray(_thread.messages) ? _thread.messages.length : 0;
-      var after = nextThread && Array.isArray(nextThread.messages) ? nextThread.messages.length : 0;
-      if (after === before) return;
+      // New messages, or a "Read" receipt that changed.
+      var signature = function (th) {
+        return (th && Array.isArray(th.messages) ? th.messages : []).map(function (m) { return m.id + ":" + (m.read_at || ""); }).join(",");
+      };
+      if (signature(nextThread) === signature(_thread)) return;
       _thread = nextThread;
       renderHumanThread();
     } catch (error) { /* quiet by design */ }
@@ -651,6 +767,7 @@
     if (requestGeneration === _requestGeneration && _mode === "human_coached") {
       renderHumanThread();
       ensureMessagePolling();
+      ensureUnreadPolling();
     }
   }
 
@@ -661,7 +778,15 @@
    */
   async function sendHumanMessage(message) {
     var clean = String(message || "").trim();
-    if (_mode !== "human_coached" || !clean || _sendInFlight) return;
+    if (_pendingPhotos.some(function (p) { return p.uploading; })) {
+      var waitStatus = document.getElementById("amHumanCoachStatus");
+      if (waitStatus) waitStatus.textContent = "Wait for the photo to finish uploading.";
+      return;
+    }
+    var photos = _pendingPhotos.map(function (p) { return { path: p.path, bytes: p.bytes, preview: p.preview }; });
+    if (_mode !== "human_coached" || (!clean && !photos.length) || _sendInFlight) return;
+    _pendingPhotos = [];
+    renderPendingPhotos();
     var input = document.getElementById("amHumanCoachInput");
     var button = document.getElementById("amHumanCoachSend");
     var status = document.getElementById("amHumanCoachStatus");
@@ -672,7 +797,8 @@
     var base = _thread && Array.isArray(_thread.messages) ? _thread : { messages: [], can_send: true };
     _thread = Object.assign({}, base, {
       messages: base.messages.concat([{
-        id: pendingId, sender_role: "athlete", body: clean, created_at: new Date().toISOString(), pending: true
+        id: pendingId, sender_role: "athlete", body: clean || "Photo", photo_only: !clean && photos.length > 0,
+        attachments: photos, created_at: new Date().toISOString(), pending: true
       }])
     });
     if (input) {
@@ -690,7 +816,7 @@
     renderHumanThread({ forceLatest: true });
 
     try {
-      var nextThread = await athleteMessageRequest("POST", clean);
+      var nextThread = await athleteMessageRequest("POST", clean, photos.map(function (p) { return { path: p.path, bytes: p.bytes }; }));
       if (requestGeneration !== _requestGeneration || _mode !== "human_coached") return;
       markMessagesSeen(nextThread.messages); // the confirmed bubble must not animate in a second time
       _thread = nextThread;
@@ -706,6 +832,7 @@
           field.value = clean;
           field.dispatchEvent(new Event("input", { bubbles: true }));
         }
+        if (photos.length && !_pendingPhotos.length) { _pendingPhotos = photos; renderPendingPhotos(); }
       }
       var failedStatus = document.getElementById("amHumanCoachStatus");
       if (failedStatus) failedStatus.textContent = error && error.message ? error.message : "The message could not be sent.";
@@ -721,7 +848,8 @@
   function syncHumanSendState() {
     var input = document.getElementById("amHumanCoachInput");
     var button = document.getElementById("amHumanCoachSend");
-    if (button) button.disabled = _sendInFlight || !input || !input.value.trim();
+    var hasPhotos = _pendingPhotos.length > 0 && !_pendingPhotos.some(function (p) { return p.uploading; });
+    if (button) button.disabled = _sendInFlight || !input || (!input.value.trim() && !hasPhotos);
   }
 
   function renderCoachTab() {
@@ -755,10 +883,16 @@
         '<span class="am-human-coach-title"><strong>' + coachName + '</strong><small>Your coach</small></span>' +
         coachAvatarHtml(who, "am-human-coach-avatar") +
       '</header>' +
+      '<div class="am-push-cta" id="amPushCta" hidden></div>' +
       '<div class="am-human-coach-thread" id="amHumanCoachThread" aria-label="Conversation with ' + coachName + '"></div>' +
       '<button class="am-human-coach-latest" id="amHumanCoachLatest" type="button" hidden>Jump to latest</button>' +
       '<form class="am-human-coach-composer" id="amHumanCoachComposer">' +
+        '<div class="am-photo-chips" id="amHumanCoachPhotos" hidden></div>' +
         '<div class="composer am-human-compose-box">' +
+          '<button type="button" class="am-photo-attach" id="amHumanCoachAttach" aria-label="Attach a photo" hidden>' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M21 16l-5-5-8 8"></path></svg>' +
+          '</button>' +
+          '<input type="file" id="amHumanCoachFile" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden>' +
           '<label class="sr-only" for="amHumanCoachInput">Message ' + coachName + '</label>' +
           '<textarea id="amHumanCoachInput" maxlength="4000" rows="1" placeholder="Message ' + coachName + '…"></textarea>' +
           '<button type="submit" class="send" id="amHumanCoachSend" aria-label="Send message" disabled>' +
@@ -802,7 +936,62 @@
     if (latest) latest.addEventListener("click", function () {
       scrollHumanThreadToLatest({ immediate: false });
     });
+    var attach = document.getElementById("amHumanCoachAttach");
+    var fileInput = document.getElementById("amHumanCoachFile");
+    if (attach && fileInput) {
+      attach.addEventListener("click", function () { fileInput.click(); });
+      fileInput.addEventListener("change", async function () {
+        var files = Array.prototype.slice.call(fileInput.files || []);
+        fileInput.value = "";
+        for (var i = 0; i < files.length; i += 1) await attachHumanPhoto(files[i]);
+      });
+    }
+    syncHumanPhotoButton();
+    renderPendingPhotos();
     renderHumanThread();
+    renderPushCta();
+  }
+
+  /* Message notifications on this phone (js/messagePush.js). Asked only after a tap. */
+  var PUSH_DISMISS_KEY = "athlevo.pushCtaDismissed";
+  async function renderPushCta() {
+    var box = document.getElementById("amPushCta");
+    var push = window.AthlevoMessagePush;
+    if (!box || !push || _mode !== "human_coached") return;
+    var state;
+    try { state = await push.state(); } catch (e) { return; }
+    if (state === "on") { push.sync("athlete", token); box.hidden = true; return; }
+    var dismissed = false;
+    try { dismissed = localStorage.getItem(PUSH_DISMISS_KEY) === "1"; } catch (e) {}
+    if (dismissed || (state !== "off" && state !== "needs-install")) { box.hidden = true; return; }
+    var who = coachIdentity();
+    box.innerHTML = state === "needs-install"
+      ? '<p>To get a notification when ' + esc(who.label) + ' replies, add Athlevo to your Home Screen: tap Share, then Add to Home Screen, and open Athlevo from there.</p>' +
+        '<button type="button" class="am-push-later" data-am-push="later">Not now</button>'
+      : '<p>Get a notification when ' + esc(who.label) + ' replies.</p>' +
+        '<button type="button" class="am-push-on" data-am-push="on">Turn on</button>' +
+        '<button type="button" class="am-push-later" data-am-push="later">Not now</button>';
+    box.hidden = false;
+    var on = box.querySelector('[data-am-push="on"]');
+    if (on) on.addEventListener("click", async function () {
+      on.disabled = true;
+      var result;
+      try { result = await push.enable("athlete", token); } catch (e) { result = "error"; }
+      if (result === "on") { box.innerHTML = "<p>Notifications are on.</p>"; setTimeout(function () { box.hidden = true; }, 2500); }
+      else if (result === "denied") box.innerHTML = "<p>Notifications are blocked. You can allow them for Athlevo in your phone's settings.</p>";
+      else { on.disabled = false; var status = document.getElementById("amHumanCoachStatus"); if (status) status.textContent = "Notifications could not be turned on. Try again."; }
+    });
+    var later = box.querySelector('[data-am-push="later"]');
+    if (later) later.addEventListener("click", function () {
+      try { localStorage.setItem(PUSH_DISMISS_KEY, "1"); } catch (e) {}
+      box.hidden = true;
+    });
+  }
+
+  // The photo button appears once the server says photo messages are set up for this thread.
+  function syncHumanPhotoButton() {
+    var attach = document.getElementById("amHumanCoachAttach");
+    if (attach) attach.hidden = !(_thread && _thread.photos_enabled === true && window.AthlevoScreenshots);
   }
 
   // ─── Train: read-only state + request adjustment ─────────────────────
@@ -938,12 +1127,14 @@
     hideUnknownNotice();
     restoreSuppressedControls();
     if (_mode === "self_guided") {
+      stopUnreadPolling();
       setManagedAdviceHidden(false);
       return;
     }
     setManagedAdviceHidden(true);
     applyTodayLabels();
     applyTrainPermissions();
+    ensureUnreadPolling();
   }
 
   async function revalidateMode() {
@@ -1017,6 +1208,10 @@
     _cacheKey = null;
     _lastError = null;
     _thread = null;
+    _pendingPhotos = [];
+    stopUnreadPolling();
+    // A shared phone must not keep receiving the previous athlete's notifications.
+    if (window.AthlevoMessagePush) window.AthlevoMessagePush.disable(null);
     resetMessageAnimationState();
     _threadLoading = false;
     _sendInFlight = false;

@@ -141,10 +141,9 @@ section("Free onboarding and plan journey");
 
   const w = browser({ profile: { name: "Dean", goal: "10K" } });
   await w.sandbox.AthlevoPlan.start();
-  test("free user sees paywall instead of plan setup",
-    !w.screens.includes("screen-plansetup") &&
-    w.mounts.performanceUpgradeModal &&
-    w.mounts.performanceUpgradeModal.classList.contains("show"));
+  test("a free user never sees a paywall (the app is free)",
+    !(w.mounts.performanceUpgradeModal &&
+      w.mounts.performanceUpgradeModal.classList.contains("show")));
   test("plan setup does not open Whop for free users", w.opened.length === 0);
 }
 
@@ -153,20 +152,11 @@ section("Explicit paid upgrade");
   const w = browser();
   test("nothing opens before an explicit upgrade click", w.assigned.length === 0);
   await w.sandbox.AthlevoAccessGuard.checkout();
-  test("one explicit click navigates to Whop once",
-    w.assigned.length === 1 && /whop\.com/.test(w.assigned[0]));
-  test("web checkout uses deterministic same-page navigation",
-    w.opened.length === 0 && w.assigned.length === 1);
-  test("checkout return preserves the current preview origin",
-    /athlevo-preview\.vercel\.app/.test(decodeURIComponent(w.assigned[0])));
-  test("upgrade click is tracked",
-    w.product.some(event => event.name === "upgrade_clicked"));
-  test("confirmed checkout handoff is tracked",
-    w.product.some(event => event.name === "checkout_started"));
-  test("checkout goes directly to the configured paid Whop plan",
-    /whop\.com\/checkout\/plan_/.test(w.assigned[0]));
-  test("checkout sends no timed-trial parameter",
-    !/trial|free_period|defer/i.test(w.assigned[0]));
+  test("checkout goes nowhere: the app is free",
+    w.assigned.length === 0 && w.opened.length === 0);
+  test("no checkout is reported as started",
+    !w.product.some(event => event.name === "checkout_started"));
+  test("checkout sends no timed-trial parameter", w.assigned.length === 0);
   test("locked Trends CTA invokes checkout directly",
     /AthlevoAccessGuard\.checkout\(\{feature:'trends',surface:'trends'\}\)[^>]*>Unlock Athlevo Pro — ₱597\/month/.test(indexSource));
   test("paid users render Trends content with the locked CTA hidden",
@@ -178,8 +168,8 @@ section("Native checkout handoff");
 {
   const w = browser({ native: true });
   await w.sandbox.AthlevoAccessGuard.checkout({ feature: "trends", surface: "trends" });
-  test("native checkout uses the existing external-browser helper",
-    w.external.length === 1 && /whop\.com\/checkout\/plan_/.test(w.external[0]));
+  test("native checkout opens no external browser (the app is free)",
+    w.external.length === 0);
   test("native checkout never navigates the local WebView",
     w.assigned.length === 0 && w.opened.length === 0);
 }

@@ -182,21 +182,30 @@ t.P.openWelcome("u1", () => {});
 const root = t.byId.programsRoot;
 const allText = root.textContent;
 test("welcome mode shows the screen and the post-signup heading", t.shown.includes("screen-programs") && /Pick how you want to train/.test(allText));
-test("all four priced programs render with their prices", ["Athlevo Plan", "Athlevo Guided", "Athlevo Coaching", "Athlevo VIP Coaching", "₱999", "₱2,997", "₱4,998", "₱7,998"].every(x => allText.includes(x)));
-test("the retired offers are gone: no Elite, no Hybrid Programming, no ₱1,998, nothing 'not available yet'",
-  !/Elite/.test(allText) && !/Hybrid Programming/.test(allText) && !/1,998/.test(allText) && !/Not available yet/.test(allText));
+test("the three programs render with their monthly and quarterly prices (js/offerCatalog.js)", ["Athlevo Plan", "Athlevo Guided", "Athlevo Performance", "₱999", "₱2,500", "₱1,998", "₱5,000", "₱4,998", "₱12,000"].every(x => allText.includes(x)));
+test("the retired and discontinued offers are gone: no Elite, VIP, Hybrid Programming, legacy ₱2,997 or ₱7,998, nothing 'not available yet'",
+  !/Elite|VIP/.test(allText) && !/Hybrid Programming/.test(allText) && !/2,997|7,998/.test(allText) && !/Not available yet/.test(allText));
 test("athlete feedback, the three coaches and the FAQs are on the screen",
   /From Athlevo athletes/.test(allText) && ["Dean Vincent Castro", "Christian Francia", "Louie Agawa"].every(x => allText.includes(x)) && /Can I buy a program today\?/.test(allText) && /Do you coach runners outside Pampanga\?/.test(allText));
 test("payment, renewal and non-refundable terms are shown with each Sign Up", (allText.match(/non-refundable/g) || []).length === 3);
 test("no internal coach-support terms leak onto the screen", !/Support terms for this offer are not decided/.test(allText));
 const buttons = root.all(n => n.tag === "button" && n.textContent === "Sign Up");
-test("three Sign Up buttons (Plan, Guided, Coaching); VIP Coaching is locked for now and says it is not open; codes only on Guided and Coaching",
+test("three Sign Up buttons (Plan, Guided, Performance), each with a monthly/quarterly choice; codes only on Guided and Performance",
   buttons.length === 3 && root.all(n => n.className === "prg-code").length === 2 &&
-  root.all(n => n.className === "prg-soon").length === 1 && /Not open for sign-up yet\./.test(allText));
+  root.all(n => n.className === "prg-billing").length === 3 && root.all(n => n.className === "prg-soon").length === 0);
 await buttons[0].listeners.click[0]();
 await new Promise(r => setTimeout(r, 10));
 test("Sign Up posts to the same checkout endpoint as the website and opens the hosted checkout externally",
   t.posts[0] && t.posts[0].url === "/api/plan-signup/checkout" && t.opened[0] === "https://checkout.paymongo.com/abc");
+{
+  const quarterly = root.all(n => n.tag === "button" && /^Quarterly /.test(n.textContent))[0];
+  await quarterly.listeners.click[0]();
+  await buttons[0].listeners.click[0]();
+  await new Promise(r => setTimeout(r, 10));
+  const last = t.posts[t.posts.length - 1];
+  test("choosing quarterly sends only the period; the first post was monthly",
+    last.body.period === "quarterly" && JSON.stringify(Object.keys(last.body)) === '["period"]' && t.posts[0].body.period === "monthly");
+}
 const cont = root.all(n => n.attrs && "data-programs-continue" in n.attrs)[0];
 test("Continue is offered in welcome mode", !!cont);
 let routed = 0;
@@ -260,7 +269,7 @@ section("Sending a message to the coach");
   const { validateCoachMessage } = await import("../lib/server/coachMessaging.js");
   const gateway = read("./api/providers/index.js");
   test("the server reads {message:{body}}; a bare string is not a message", validateCoachMessage({ body: "hi" }).ok !== false && validateCoachMessage("hi").ok === false);
-  test("the client sends the shape the server validates ({ message: { body } })", /JSON\.stringify\(\{ message: \{ body: message \} \}\)/.test(am));
+  test("the client sends the shape the server validates ({ message: { body } })", /var payload = \{ body: message \}/.test(am) && /JSON\.stringify\(\{ message: payload \}\)/.test(am));
   test("the athlete POST accepts either the object or a bare string", /typeof incoming === "string" \? \{ body: incoming \} : incoming/.test(gateway));
 }
 test("sending is optimistic: the bubble appears at once as pending, and is removed with the text restored if the send fails",
@@ -277,7 +286,7 @@ test("incoming coach replies appear without reopening the tab (quiet polling, on
 
 section("Scripts are cache-busted");
 test("service-worker cache and script versions were raised together (stale JS can no longer pair with new HTML)",
-  /athlevo-shell-v115/.test(read("./service-worker.js")) && existsSync("./tests/js-version-lock.test.mjs") && existsSync("./scripts/js-version-lock.json"));
+  /athlevo-shell-v116/.test(read("./service-worker.js")) && existsSync("./tests/js-version-lock.test.mjs") && existsSync("./scripts/js-version-lock.json"));
 
 section("Coach Home and navigation");
 {

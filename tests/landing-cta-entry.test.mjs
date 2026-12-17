@@ -75,8 +75,8 @@ test("Train With Athlevo is the primary self-serve /ai CTA",
 test("Train With Athlevo does not use a JS popup or Open App handler",
   !/<(?:button|a)[^>]*onclick="landingOpenApp\(\)"[^>]*>Train With Athlevo/.test(landing) &&
   !/window\.open\(/.test(landingStart));
-test("Start Training remains approved offer copy and signup location",
-  /cta: "Start Training"[\s\S]*?href: "\/ai"[\s\S]*?appEntry: true,[\s\S]*?ctaLocation: "ai_product"/.test(content));
+test("Start Free is the free app's offer copy and signup location",
+  /cta: "Start Free"[\s\S]*?href: "\/ai"[\s\S]*?appEntry: true,[\s\S]*?ctaLocation: "ai_product"/.test(content));
 test("Athlevo AI Start Training renders as a same-tab /ai anchor",
   /node\("a", "lp-btn lp-offer-cta", offer\.cta\)/.test(content) &&
   /cta\.href = offer\.href/.test(content) &&
@@ -86,7 +86,7 @@ test("Athlevo AI Start Training still uses the shared analytics handler",
 test("human coaching offer CTAs open Facebook in a new tab",
   /cta: "Get My Plan",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content) &&
   /cta: "Start Coaching",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content) &&
-  /cta: "Apply for Elite",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content) &&
+  /cta: "Get Guided",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content) &&
   /cta\.target = "_blank"/.test(content) &&
   /cta\.rel = "noopener noreferrer"/.test(content));
 test("Explore Coaching is a human-coaching Facebook CTA",
@@ -125,7 +125,7 @@ test("Start Training is an approved analytics cta_text",
   /APPROVED_CTA_TEXT = \{ "Build My Training Plan": true, "Start Training": true \}/.test(analytics) &&
   /APPROVED_CTA_TEXT = \{ "Build My Training Plan": true, "Start Training": true \}/.test(registry));
 test("cache-busted landing script prevents the stale fragment-link renderer from surviving deployment",
-  /<script src="js\/landingContent\.js\?v=79"><\/script>/.test(html));
+  /<script src="js\/landingContent\.js\?v=82"><\/script>/.test(html));
 
 console.log("\n──── Executable CTA routing ────");
 {

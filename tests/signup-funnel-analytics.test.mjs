@@ -83,9 +83,9 @@ test("legacy signup_started/signup_completed calls are absent",
 section("Landing and auth intent");
 
 const ctaTag = landingContent.match(
-  /cta: "Start Training",[\s\S]*?appEntry: true,[\s\S]*?ctaLocation: "([^"]+)"/
+  /cta: "Start Free",[\s\S]*?appEntry: true,[\s\S]*?ctaLocation: "([^"]+)"/
 );
-test("the dedicated Athlevo AI signup CTA carries an explicit location",
+test("the free app's signup CTA carries an explicit location",
   ctaTag && ctaTag[1] === "ai_product");
 test("Train With Athlevo is the primary self-serve /ai CTA without a second analytics location",
   /Train With Athlevo/.test(html) &&
@@ -134,7 +134,7 @@ test("Google new-account proof compares creation, sign-in, and pending-intent ti
   /Math\.abs\(signedIn - created\) <= 120000/.test(analytics) &&
   /created >= started - 120000/.test(analytics));
 
-const saveIndex = onboarding.indexOf("await obSaveProgress(lastStep)");
+const saveIndex = onboarding.indexOf("await obSaveProgress(finishing)");
 const finishIndex = onboarding.indexOf("await obFinish()", saveIndex);
 const completedIndex = onboarding.indexOf('"onboarding_completed"', finishIndex);
 test("onboarding completion follows the confirmed required-profile save",

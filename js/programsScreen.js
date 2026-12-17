@@ -38,7 +38,7 @@
     if (!catalogLoading) {
       catalogLoading = new Promise(function (resolve) {
         var tag = root.document.createElement("script");
-        tag.src = "js/storeCatalog.js?v=1";
+        tag.src = "js/storeCatalog.js?v=2";
         tag.onload = resolve;
         tag.onerror = resolve;
         root.document.head.appendChild(tag);
@@ -136,7 +136,7 @@
       renderDiscount();
       return { ok: ok, message: message };
     }
-    return postJson(cfg.checkoutEndpoint, { code: code, check: true }).then(function (res) {
+    return postJson(cfg.checkoutEndpoint, { code: code, check: true, period: periodOf(cfg) }).then(function (res) {
       var body = res.body || {};
       if (res.ok && body.valid === true && Number(body.price_cents) > 0) {
         discount.code = code;
@@ -231,6 +231,11 @@
     return Promise.resolve({ ok: true });
   }
 
+  // Monthly or quarterly: the only billing choice the app sends. The server prices the checkout.
+  function periodOf(cfg) {
+    return (cfg && cfg.billing && cfg.billing.period) || "monthly";
+  }
+
   function startCheckout(button, status, cfg) {
     if (button.disabled) return;
     var label = button.textContent;
@@ -246,7 +251,7 @@
     status.textContent = "";
     codeForCheckout(cfg).then(function (chosen) {
       if (!chosen.ok) { reset(chosen.message); return null; }
-      return postJson(cfg.checkoutEndpoint, chosen.code ? { code: chosen.code } : {}).then(function (res) {
+      return postJson(cfg.checkoutEndpoint, chosen.code ? { code: chosen.code, period: periodOf(cfg) } : { period: periodOf(cfg) }).then(function (res) {
         var target = res.body && res.body.checkout_url;
         if (res.ok && typeof target === "string" && /^https:\/\//i.test(target)) {
           return openCheckout(target).then(function (opened) {
@@ -285,10 +290,40 @@
     if (hero) card.appendChild(hero);
     var body = el("div", "prg-card-body");
     body.appendChild(el("h3", "prg-card-name", product.name));
+    var billing = { period: "monthly" };
     var price = el("p", "prg-price");
-    price.appendChild(el("span", "prg-price-amount", page.price.amount));
-    price.appendChild(el("span", "prg-price-period", page.price.period));
+    var amount = el("span", "prg-price-amount", page.price.amount);
+    var per = el("span", "prg-price-period", page.price.period);
+    price.appendChild(amount);
+    price.appendChild(per);
     body.appendChild(price);
+    if (page.prices && page.prices.quarterly) {
+      var toggle = el("div", "prg-billing");
+      toggle.setAttribute("role", "radiogroup");
+      toggle.setAttribute("aria-label", "Billing period");
+      var options = [];
+      ["monthly", "quarterly"].forEach(function (period) {
+        var p = page.prices[period];
+        var opt = el("button", "prg-billing-option", (period === "monthly" ? "Monthly " : "Quarterly ") + p.amount + p.period);
+        opt.type = "button";
+        opt.setAttribute("role", "radio");
+        options.push([period, opt]);
+        opt.addEventListener("click", function () {
+          billing.period = period;
+          amount.textContent = p.amount;
+          per.textContent = p.period;
+          options.forEach(function (pair) {
+            pair[1].setAttribute("aria-checked", pair[0] === period ? "true" : "false");
+            pair[1].className = "prg-billing-option" + (pair[0] === period ? " is-on" : "");
+          });
+          if (discount.code) { discount.code = ""; discount.message = "Billing changed. Apply your code again to see the new price."; discount.tone = ""; renderDiscount(); }
+        });
+        opt.setAttribute("aria-checked", period === "monthly" ? "true" : "false");
+        if (period === "monthly") opt.className = "prg-billing-option is-on";
+        toggle.appendChild(opt);
+      });
+      body.appendChild(toggle);
+    }
     body.appendChild(el("p", "prg-card-desc", page.description));
     if (page.overview && page.overview.includes) {
       body.appendChild(el("p", "prg-sub", page.overview.includesTitle || "What is included"));
@@ -301,7 +336,7 @@
       page.getStarted.steps.forEach(function (text) { ol.appendChild(el("li", null, text)); });
       body.appendChild(ol);
     }
-    var cfg = page.signUp;
+    var cfg = page.signUp ? Object.assign({}, page.signUp, { billing: billing }) : null;
     if (cfg && cfg.open === true) {
       var wrap = el("div", "prg-signup");
       var button = el("button", "prg-btn prg-btn-red prg-btn-lg", cfg.label || "Sign Up");

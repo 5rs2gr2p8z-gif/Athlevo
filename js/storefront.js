@@ -471,10 +471,8 @@
     copy.appendChild($("h1", "", product.name));
     copy.appendChild($("p", "offer-headline", data.headline));
     copy.appendChild($("p", "offer-description", data.description));
-    var price = $("p", "offer-price");
-    price.appendChild($("span", "offer-price-amount", data.price.amount));
-    if (data.price.period) price.appendChild($("span", "offer-price-period", data.price.period));
-    copy.appendChild(price);
+    copy.appendChild(priceLine(data));
+    if (data.prices && data.prices.quarterly) copy.appendChild(billingToggle(data));
     // Optional: what the monthly price buys (under the price) and what happens after Sign Up (under the button).
     if (data.cadence) copy.appendChild($("p", "offer-cadence", data.cadence));
     copy.appendChild(offerSignUp(data));
@@ -515,10 +513,8 @@
     // 4. Pricing
     var pricing = offerSection("plan-pricing", "Pricing");
     var card = $("div", "offer-pricing-card");
-    var cardPrice = $("p", "offer-price");
-    cardPrice.appendChild($("span", "offer-price-amount", data.price.amount));
-    if (data.price.period) cardPrice.appendChild($("span", "offer-price-period", data.price.period));
-    card.appendChild(cardPrice);
+    card.appendChild(priceLine(data));
+    if (data.prices && data.prices.quarterly) card.appendChild(billingToggle(data));
     card.appendChild(offerList(data.pricing.includes));
     card.appendChild($("p", "offer-terms", data.pricing.terms));
     if (signUpOpen(data)) {
@@ -591,6 +587,59 @@
   function resetDiscount() {
     discount = { typed: "", code: "", message: "", tone: "", busy: false };
     codeViews = [];
+    billing = { period: "monthly", views: [] };
+  }
+
+  // Monthly or quarterly. Prices come from the catalog (js/offerCatalog.js via js/storeCatalog.js);
+  // the browser only says which period it wants, and the server prices the checkout itself.
+  var billing = { period: "monthly", views: [] };
+
+  function priceFor(data, period) {
+    return (data.prices && data.prices[period]) || data.price;
+  }
+
+  function priceLine(data) {
+    var el = $("p", "offer-price");
+    var amount = $("span", "offer-price-amount", data.price.amount);
+    var per = $("span", "offer-price-period", data.price.period || "");
+    el.appendChild(amount);
+    el.appendChild(per);
+    billing.views.push(function () {
+      var p = priceFor(data, billing.period);
+      amount.textContent = p.amount;
+      per.textContent = p.period || "";
+    });
+    return el;
+  }
+
+  function billingToggle(data) {
+    var wrap = $("div", "billing-toggle");
+    if (!(data.prices && data.prices.quarterly)) return wrap;
+    wrap.setAttribute("role", "radiogroup");
+    wrap.setAttribute("aria-label", "Billing period");
+    ["monthly", "quarterly"].forEach(function (period) {
+      var p = data.prices[period];
+      var b = $("button", "billing-option", period === "monthly" ? "Monthly" : "Quarterly");
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.appendChild($("span", "billing-option-price", p.amount + p.period));
+      function sync() {
+        var on = billing.period === period;
+        b.setAttribute("aria-checked", on ? "true" : "false");
+        b.className = "billing-option" + (on ? " is-on" : "");
+      }
+      billing.views.push(sync);
+      sync();
+      b.addEventListener("click", function () {
+        if (billing.period === period) return;
+        billing.period = period;
+        billing.views.forEach(function (fn) { fn(); });
+        // A code already applied was priced for the other period: check it again.
+        if (discount.code) { discount.code = ""; discount.message = "Billing changed. Apply your code again to see the new price."; discount.tone = ""; renderDiscount(); }
+      });
+      wrap.appendChild(b);
+    });
+    return wrap;
   }
 
   function formatPeso(cents) {
@@ -639,7 +688,7 @@
       renderDiscount();
       return { ok: ok, message: message };
     }
-    return postJson(cfg.checkoutEndpoint, { code: code, check: true }).then(function (res) {
+    return postJson(cfg.checkoutEndpoint, { code: code, check: true, period: billing.period }).then(function (res) {
       var body = res.body || {};
       if (res.ok && body.valid === true && Number(body.price_cents) > 0) {
         discount.code = code;
@@ -774,7 +823,7 @@
     status.textContent = "";
     codeForCheckout(cfg).then(function (chosen) {
       if (!chosen.ok) { reset(chosen.message); return null; }
-      return postJson(cfg.checkoutEndpoint, chosen.code ? { code: chosen.code } : {}).then(function (res) {
+      return postJson(cfg.checkoutEndpoint, chosen.code ? { code: chosen.code, period: billing.period } : { period: billing.period }).then(function (res) {
         var target = res.body && res.body.checkout_url;
         if (res.ok && typeof target === "string" && /^https:\/\//i.test(target)) {
           status.textContent = "Taking you to secure checkout\u2026";

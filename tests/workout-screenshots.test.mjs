@@ -210,8 +210,10 @@ section("Never sent to AI, analytics or Community");
   test("the gateway never adds screenshots to AI, community or analytics actions",
     !/community[\s\S]{0,200}screenshot/i.test(gateway) && !/screenshot[\s\S]{0,200}(anthropic|openai|claude-)/i.test(gateway));
   const client = readdirSync("js").filter(f => f.endsWith(".js") && /screenshot|AthlevoScreenshots/i.test(read(`js/${f}`))).sort();
-  test("only the upload module, the report sheet, athlete mode and the coach sheet know about screenshots",
-    client.join() === ["athleteMode.js", "coachMode.js", "screenshotUpload.js", "train.js"].join(), client.join(", "));
+  // Coach Studio: the training view shows report screenshots (signed by the server) and the
+  // messages view reuses the upload module's in-browser shrinking for message photos.
+  test("only the upload module, the report sheet, athlete mode and the coach views know about screenshots",
+    client.join() === ["athleteMode.js", "coachMode.js", "coachStudioMessages.js", "coachStudioTraining.js", "screenshotUpload.js", "train.js"].join(), client.join(", "));
   test("community code never mentions screenshots", readdirSync("js").filter(f => /community/i.test(f)).every(f => !/screenshot/i.test(read(`js/${f}`))));
 }
 

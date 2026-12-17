@@ -119,23 +119,13 @@ section("Upgrade and safety");
 {
   const { sandbox, analytics, opened, assigned } = browser(null);
   await sandbox.AthlevoAccessGuard.checkout();
-  test("upgrade click is tracked", analytics.some(e =>
-    e.name === "upgrade_clicked" && e.props.surface === "upgrade_sheet"));
-  test("explicit upgrade click opens Whop once",
-    opened.length === 0 && assigned.length === 1 && /whop\.com/.test(assigned[0]));
-  test("confirmed checkout handoff is tracked",
-    analytics.some(e => e.name === "checkout_started"));
-  test("card checkout is Whop with method=card and ₱597",
-    analytics.some(e =>
-      e.name === "checkout_started" &&
-      e.props.provider === "whop" &&
-      e.props.method === "card" &&
-      e.props.price_php === 597));
-  test("upgrade UI shows the exact price",
-    /Athlevo Pro/.test(guardSource) && /₱597\/month/.test(indexSource));
-  test("checkout keeps a current-origin return URL",
-    /redirect_url/.test(guardSource) &&
-    /preview\.vercel\.app/.test(decodeURIComponent(assigned[0])));
+  // The Athlevo app is free: checkout refuses and goes nowhere (no Whop, no PayMongo).
+  test("checkout refuses: the app is free", /const APP_IS_FREE = true;/.test(guardSource));
+  test("checkout never navigates or opens a browser",
+    opened.length === 0 && assigned.length === 0);
+  test("no checkout is reported as started",
+    !analytics.some(e => e.name === "checkout_started"));
+  test("no Whop checkout link remains in client code", !/whop\.com\/checkout/.test(guardSource + indexSource));
   test("app navigation still invokes the access guard",
     /AthlevoAccessGuard.*guardTab/.test(indexSource));
   test("obsolete paywall screen and bundle are removed",

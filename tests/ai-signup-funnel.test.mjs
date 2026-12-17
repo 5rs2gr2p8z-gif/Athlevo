@@ -299,8 +299,8 @@ section("Payment identity and PayMongo stay authenticated");
 {
   t("Whop checkout can prefill the Athlevo email",
     /checkoutUrl\(prefillEmail\)/.test(guard) && /user\.email/.test(guard));
-  t("PayMongo checkout still requires a bearer session",
-    /401/.test(paymongoCheckout) && /Authorization/.test(guard));
+  t("the app's PayMongo checkout refuses everyone: the app is free",
+    /status\(410\)/.test(paymongoCheckout) && /APP_IS_FREE/.test(paymongoCheckout));
   t("anonymous PayMongo is still not implemented from /ai",
     /if \(method === "local" && !root\.athlevoSessionUserId\) return/.test(ui) ||
     /QRPh · Maya · GrabPay/.test(ui));
@@ -938,9 +938,9 @@ section("Authenticated payment screen is an Athlevo AI pricing offer");
     !/GCash|bank transfer|Bank transfer/i.test(paywall));
   t("no diagnostic-handoff copy on the offer page",
     !/Your diagnostic is saved|Start training with Athlevo|Let Athlevo build the training around it/.test(paywall));
-  t("monthly checkout still uses the existing Whop plan",
+  t("the funnel's checkout goes through the access guard, which refuses (the app is free)",
     /function checkout\(method\)[\s\S]{0,1600}AthlevoAccessGuard/.test(acq) &&
-    /WHOP_CHECKOUT_URL = "https:\/\/whop\.com\/checkout\/plan_F5PftzWCJCQVw"/.test(guard));
+    /const APP_IS_FREE = true;/.test(guard) && !/whop\.com\/checkout/.test(guard));
   t("unavailable state still hides checkout actions",
     /is-unavailable[\s\S]{0,180}diagnostic-paywall-actions/.test(paywallCss));
 }

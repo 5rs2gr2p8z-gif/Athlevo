@@ -41,16 +41,16 @@ test("no offer in landing content routes to the dead #coaching anchor",
   !/href:\s*"#coaching"/.test(content));
 test("Athlevo Plan CTA routes to the human-coaching Facebook profile",
   /cta: "Get My Plan",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content));
-test("Athlevo Coaching CTA routes to the human-coaching Facebook profile",
+test("Athlevo Performance CTA routes to the human-coaching Facebook profile",
   /cta: "Start Coaching",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content));
-test("Athlevo Elite CTA routes to the human-coaching Facebook profile",
-  /cta: "Apply for Elite",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content));
-test("the AI tier still enters through /ai, not Facebook or checkout", (() => {
+test("Athlevo Guided CTA routes to the human-coaching Facebook profile; the discontinued Elite/VIP offer is gone",
+  /cta: "Get Guided",\s*href: "https:\/\/www\.facebook\.com\/profile\.php\?id=61574957235305"/.test(content) && !/Elite|VIP/.test(content));
+test("the free app card still enters through /ai, not Facebook or checkout", (() => {
   const aiOffer = content.slice(
-    content.indexOf('name: "Athlevo AI"'),
+    content.indexOf('name: "Athlevo App"'),
     content.indexOf('name: "Athlevo Plan"')
   );
-  return /cta: "Start Training",\s*href: "\/ai",\s*appEntry: true,\s*ctaLocation: "ai_product"/.test(aiOffer) &&
+  return /price: "Free"[\s\S]*cta: "Start Free",\s*href: "\/ai",\s*appEntry: true,\s*ctaLocation: "ai_product"/.test(aiOffer) &&
     !/facebook\.com|checkout|\/ai-signup/.test(aiOffer);
 })());
 
@@ -89,10 +89,10 @@ test("offer reassurance no longer points beginners past the true entry tier",
   /Want a human from day one\? Start with Plan\./.test(landing) &&
   !/Not sure which one fits\? Start with Plan and upgrade anytime\./.test(landing));
 test("each tier states its support level as a concise contrast line",
-  /supportLevel: "Self-guided adaptive app\."/.test(content) &&
-  /supportLevel: "Built for you, run independently\."/.test(content) &&
-  /supportLevel: "A coach with you every week\."/.test(content) &&
-  /supportLevel: "Founder-led, highest touch\."/.test(content));
+  /supportLevel: "Free training app\."/.test(content) &&
+  /supportLevel: "Structured and personalized\."/.test(content) &&
+  /supportLevel: "Continuous guidance from a coach\."/.test(content) &&
+  /supportLevel: "Comprehensive, proactive coaching\."/.test(content));
 test("the support-level line is rendered under the offer name",
   /article\.append\(node\("p", "lp-offer-name", offer\.name\)\);\s*if \(offer\.supportLevel\) article\.append\(node\("p", "lp-offer-support", offer\.supportLevel\)\)/.test(content));
 
@@ -145,8 +145,9 @@ test("FAQPage JSON-LD is present and valid JSON",
   })());
 test("no fabricated rating/review schema was introduced",
   !/AggregateRating|ratingValue|reviewCount|"@type":\s*"Review"/.test(html));
-test("Organization offer schema and prices are preserved",
-  ["597", "1998", "4998", "7998"].every(p => html.includes(`"price": "${p}"`)));
+test("Organization offer schema: the app is free and only coaching is paid",
+  ["0", "999", "1998", "4998"].every(p => html.includes(`"price": "${p}"`)) &&
+  !html.includes(`"price": "597"`) && !html.includes(`"price": "7998"`));
 
 console.log("\n──── 16. Accessibility / heading structure ────");
 test("landing keeps a single H1",

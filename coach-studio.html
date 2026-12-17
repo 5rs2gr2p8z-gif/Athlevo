@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Coach Studio | Athlevo</title>
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#141416">
+  <link rel="icon" type="image/png" href="/assets/athlevo-ae-icon.png">
+  <link rel="stylesheet" href="/coach-studio.css?v=cs3">
+  <script src="/js/appEnvironment.js?v=f22ae5e6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="cs">
+  <a class="cs-skip" href="#cs-main">Skip to content</a>
+
+  <div class="cs-gate" id="cs-gate">
+    <div class="cs-gate-card">
+      <div class="cs-brand"><span class="cs-brand-mark">A</span><span>Athlevo <b>Coach Studio</b></span></div>
+      <p class="cs-gate-status" id="cs-gate-status" role="status" aria-live="polite">Checking your sign-in…</p>
+      <form id="cs-signin" class="cs-form" hidden novalidate>
+        <label class="cs-field"><span>Email</span><input id="cs-email" type="email" autocomplete="username" required></label>
+        <label class="cs-field"><span>Password</span><input id="cs-password" type="password" autocomplete="current-password" required></label>
+        <p class="cs-error" id="cs-signin-error" role="alert"></p>
+        <button class="cs-btn cs-btn-primary" type="submit" id="cs-signin-button">Sign in</button>
+        <p class="cs-muted">Use your Athlevo coach or administrator account. If you are signed in to the Athlevo app in this browser, you are signed in here too.</p>
+      </form>
+      <div id="cs-denied" hidden>
+        <p class="cs-muted">Coach Studio is for Athlevo coaches and administrators.</p>
+        <p><a class="cs-btn" href="/">Back to Athlevo</a> <button class="cs-btn cs-btn-ghost" type="button" id="cs-denied-signout">Sign out</button></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="cs-shell" id="cs-shell" hidden>
+    <aside class="cs-sidebar" id="cs-sidebar" aria-label="Coach Studio">
+      <div class="cs-brand"><span class="cs-brand-mark">A</span><span>Athlevo <b>Coach Studio</b></span></div>
+      <nav class="cs-nav" id="cs-nav"></nav>
+      <div class="cs-sidebar-foot">
+        <div class="cs-me" id="cs-me"></div>
+        <button class="cs-link" type="button" id="cs-signout">Sign out</button>
+      </div>
+    </aside>
+    <div class="cs-scrim" id="cs-scrim" hidden></div>
+    <div class="cs-main-wrap">
+      <header class="cs-topbar">
+        <button class="cs-menu" type="button" id="cs-menu" aria-label="Open navigation" aria-controls="cs-sidebar" aria-expanded="false"><span></span><span></span><span></span></button>
+        <h1 class="cs-title" id="cs-title">Overview</h1>
+        <div class="cs-top-actions" id="cs-top-actions"></div>
+      </header>
+      <div class="cs-banner" id="cs-banner" hidden role="status"></div>
+      <main class="cs-main" id="cs-main" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div class="cs-modal" id="cs-modal" hidden role="dialog" aria-modal="true" aria-labelledby="cs-modal-title">
+    <div class="cs-modal-card">
+      <div class="cs-modal-head"><h2 id="cs-modal-title"></h2><button class="cs-icon-btn" type="button" id="cs-modal-close" aria-label="Close">×</button></div>
+      <div class="cs-modal-body" id="cs-modal-body"></div>
+    </div>
+  </div>
+  <div class="cs-toast" id="cs-toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- The app's own workout editors, reused as they are (same versions as the app). -->
+  <script src="/js/structuredWorkout.js?v=2"></script>
+  <script src="/js/strengthWorkout.js?v=1"></script>
+  <script src="/js/coachWorkoutBuilder.js?v=2"></script>
+  <script src="/js/coachStrengthBuilder.js?v=1"></script>
+  <script src="/js/coachPlanTools.js?v=2"></script>
+  <script src="/js/coachStudioTraining.js?v=cs2"></script>
+  <script src="/js/screenshotUpload.js?v=cs1"></script>
+  <script src="/js/messagePush.js?v=1"></script>
+  <script src="/js/coachStudioMessages.js?v=cs1"></script>
+  <script src="/js/coachStudio.js?v=cs7"></script>
+</body>
+</html>

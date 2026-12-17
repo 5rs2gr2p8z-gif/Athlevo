@@ -126,8 +126,8 @@ t("no oversized promotional trial banner was added (only the existing compact tr
 section("H — Existing Pro checkout is untouched");
 t("Pro CTA still wires to the existing beginOfferCheckout() handler",
   /data-tier="pro"[\s\S]{0,900}beginOfferCheckout\(\)/.test(paywall));
-t("Whop monthly checkout URL/plan is unchanged",
-  guard.includes('const WHOP_CHECKOUT_URL = "https://whop.com/checkout/plan_F5PftzWCJCQVw"'));
+t("no Whop Pro checkout remains: the app is free",
+  !/whop\.com\/checkout/.test(guard) && guard.includes("const APP_IS_FREE = true;"));
 t("no new/second Whop or PayMongo checkout URL was introduced by this change",
   (acq.match(/whop\.com\/checkout/gi) || []).length === 0);
 

@@ -85,7 +85,8 @@ import {
   validateCoachNoteCreate,
   validateCoachNotePatch
 } from "../../lib/server/coachNotes.js";
-import { buildCoachThread, validateCoachMessage } from "../../lib/server/coachMessaging.js";
+import { validateCoachMessage, makeMessageStore, makeMessageStorage } from "../../lib/server/coachMessaging.js";
+import { makePushService, messageNotification, PUSH_APPS } from "../../lib/server/pushNotifications.js";
 import {
   REPORT_EXECUTION_COLUMNS,
   REPORT_INBOX_DAYS,
@@ -143,6 +144,7 @@ import {
 } from "../../lib/server/coachTraining.js";
 import { resolveAthletePaces } from "../../lib/server/coachPaces.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
+import { makeCoachStudioHandler } from "../../lib/server/coachStudio/endpoint.js";
 import { requireAiConsent as requireAssessmentAiConsent } from "../../lib/server/aiConsent.js";
 import { sanitizeLibraryItem, shapeLibraryRow } from "../../lib/server/coachWorkoutLibrary.js";
 import { mapIntervals, normalizeIntervalLaps, toActivityRow, buildRecognitionFromRow, RECOGNITION_VERSION, isCurrentRecognitionVersion } from "../../lib/server/wearable/normalizer.js";
@@ -2048,13 +2050,70 @@ async function loadCoachNotesForAthlete(athleteId, viewerId, canWrite) {
   return buildCoachNotes(notesResult.rows, { viewerId, canWrite, authorNames });
 }
 
-async function loadCoachMessageThread(coachId, athleteId, canSend) {
-  const result = await sbCoachRead(
-    `coach_messages?coach_id=eq.${enc(coachId)}&athlete_id=eq.${enc(athleteId)}` +
-      `&select=id,sender_role,body,created_at&order=created_at.asc&limit=200`
-  );
-  if (!result.ok) throw new Error("coach_messages_read_failed");
-  return buildCoachThread(result.rows, { canSend });
+// Native coach ↔ athlete messaging (lib/server/coachMessaging.js). Callers check the assignment
+// first; the store only reads, marks read and signs files for the pair it is given.
+function coachMessageStore() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return makeMessageStore({
+    read: sbCoachRead,
+    write: sbCoachWrite,
+    storage: url && key ? makeMessageStorage({ url, key }) : null
+  });
+}
+
+// Phone/desktop notification for a message a person just sent. Fixed text, never the message
+// itself. Waits for the push services (at most a few seconds) because a serverless function may
+// stop once the response is sent; a failure never affects the message.
+function pushService() {
+  return makePushService({ read: sbCoachRead, write: sbCoachWrite });
+}
+async function notifyNewMessage({ coachId, athleteId, senderRole }) {
+  try {
+    const push = pushService();
+    if (!push.config.enabled) return;
+    const senderId = senderRole === "coach" ? coachId : athleteId;
+    const rows = await sbSelect(`profiles?id=eq.${enc(senderId)}&select=full_name`);
+    let name = (rows[0] && rows[0].full_name) || "";
+    if (senderRole === "coach") {
+      name = name && !/^coach\b/i.test(name) ? `Coach ${name}` : name;
+      await push.notify(athleteId, "athlete", messageNotification({ toApp: "athlete", fromName: name }));
+    } else {
+      await push.notify(coachId, "studio", messageNotification({ toApp: "studio", fromName: name, athleteId }));
+    }
+  } catch {
+    // Notifications are best effort.
+  }
+}
+
+async function actionPush(request, response, action) {
+  const push = pushService();
+  if (action === "push_config") {
+    return sendJson(response, 200, { enabled: push.config.enabled, public_key: push.config.enabled ? push.config.publicKey : null });
+  }
+  if (request.method !== "POST") { response.setHeader("Allow", "POST"); return sendJson(response, 405, { error: "Method not allowed." }); }
+  const tok = bearer(request);
+  if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
+  const user = await getCoachingUser(tok);
+  if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
+  const body = request.body || {};
+  if (action === "push_unsubscribe") {
+    const out = await push.remove(user.id, body.endpoint);
+    return sendJson(response, out.ok ? 200 : out.status, out.ok ? { ok: true } : { error: out.error });
+  }
+  const app = String(body.app || "");
+  if (!PUSH_APPS.includes(app)) return sendJson(response, 400, { error: "Unknown app." });
+  if (app === "studio") {
+    const profile = await loadCoachProfile(user.id);
+    if (!canAccessCoachDashboard(profile)) return sendJson(response, 403, { error: "Coach access is required." });
+  }
+  const ua = request.headers && request.headers["user-agent"];
+  const out = await push.save(user.id, app, body.subscription, ua);
+  return sendJson(response, out.ok ? 200 : out.status, out.ok ? { ok: true } : { error: out.error });
+}
+
+async function loadCoachMessageThread(coachId, athleteId, canSend, viewerRole = null) {
+  return coachMessageStore().thread(coachId, athleteId, { canSend, viewerRole });
 }
 
 async function loadAthleteBundle(athleteId, nowIso, options = {}) {
@@ -3374,20 +3433,15 @@ async function actionCoachingDashboardMessages(request, response) {
       if (!canSend) {
         return sendJson(response, 403, { error: "This assignment is view-only." });
       }
-      const validated = validateCoachMessage(request.body && request.body.message);
+      const validated = validateCoachMessage(request.body && request.body.message, { coachId: user.id, athleteId });
       if (!validated.ok) return sendJson(response, 400, { error: validated.error });
-      const saved = await sbCoachWrite("coach_messages", "POST", {
-        coach_id: user.id,
-        athlete_id: athleteId,
-        sender_user_id: user.id,
-        sender_role: "coach",
-        body: validated.value.body
+      const saved = await coachMessageStore().send({
+        coachId: user.id, athleteId, senderId: user.id, senderRole: "coach", value: validated.value
       });
-      if (!saved.ok || !saved.rows[0]) {
-        return sendJson(response, 500, { error: "The message could not be sent." });
-      }
+      if (!saved.ok) return sendJson(response, 500, { error: saved.error });
+      await notifyNewMessage({ coachId: user.id, athleteId, senderRole: "coach" });
     }
-    const thread = await loadCoachMessageThread(user.id, athleteId, canSend);
+    const thread = await loadCoachMessageThread(user.id, athleteId, canSend, "coach");
     return sendJson(response, 200, { thread });
   } catch {
     return sendJson(response, 500, { error: "Messages are unavailable right now." });
@@ -3516,6 +3570,7 @@ async function actionCoachingDashboardReportRespond(request, response) {
       });
       if (!saved.ok || !saved.rows[0]) return sendJson(response, 500, { error: "The reply could not be sent." });
       sent = true;
+      await notifyNewMessage({ coachId: user.id, athleteId, senderRole: "coach" });
     }
 
     let reviewed = false;
@@ -4217,6 +4272,15 @@ const handleAssessmentAction = makeAssessmentHandler({
   requireAiConsent: requireAssessmentAiConsent
 });
 
+/* Athlevo Coach Studio (lib/server/coachStudio/endpoint.js): /athlevo-coach-studio's API.
+ * Role from the caller's own profile, coaches scoped to ACTIVE assignments, admin-only finances. */
+const handleCoachStudio = makeCoachStudioHandler({
+  sbRead: sbCoachRead,
+  sbWrite: sbCoachWrite,
+  getUser: getCoachingUser,
+  onMessageSent: notifyNewMessage
+});
+
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";
 
 async function actionCoachingLibraryList(request, response) {
@@ -4346,6 +4410,49 @@ async function actionAthleteCoachingMode(request, response) {
   }
 }
 
+/*
+ * Photo upload links for messages. The caller gets a one-time signed upload URL for a fresh,
+ * random file name inside its OWN thread's folder (coach id / athlete id). The file only becomes
+ * part of the conversation when a message naming that path is sent, and the database refuses a
+ * path from any other thread. Viewing is always through 10-minute signed links.
+ */
+async function actionCoachingMessageUpload(request, response) {
+  const tok = bearer(request);
+  if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
+  const user = await getCoachingUser(tok);
+  if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
+  const profile = await loadCoachProfile(user.id);
+  if (!canAccessCoachDashboard(profile)) return sendJson(response, 403, { error: "Coach access is required." });
+  const athleteId = request.body && request.body.athlete_id;
+  if (!athleteId) return sendJson(response, 400, { error: "athlete_id is required." });
+  const assignments = await loadActiveAssignments(user.id);
+  if (!canCoachManageAthlete(assignments, user.id, athleteId)) {
+    return sendJson(response, 403, { error: "You can only send photos to athletes you actively coach." });
+  }
+  const link = await coachMessageStore().uploadLink(user.id, athleteId, request.body && request.body.type);
+  if (!link.ok) return sendJson(response, link.status, { error: link.error });
+  return sendJson(response, 200, link);
+}
+
+async function actionAthleteMessageUpload(request, response) {
+  const tok = bearer(request);
+  if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
+  const user = await getCoachingUser(tok);
+  if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
+  const assignmentResult = await sbCoachRead(
+    `coach_athlete_assignments?athlete_id=eq.${enc(user.id)}` +
+      `&select=id,coach_id,athlete_id,status,permission_level,assigned_at`
+  );
+  if (!assignmentResult.ok) return sendJson(response, 503, { error: "Could not verify your coaching setup." });
+  const resolved = resolveCoachingMode(assignmentResult.rows, user.id);
+  if (resolved.mode !== "human_coached" || !resolved.coachId) {
+    return sendJson(response, 403, { code: "HUMAN_COACH_REQUIRED", error: "Messaging is available when a coach is actively managing your training." });
+  }
+  const link = await coachMessageStore().uploadLink(resolved.coachId, user.id, request.body && request.body.type);
+  if (!link.ok) return sendJson(response, link.status, { error: link.error });
+  return sendJson(response, 200, link);
+}
+
 async function actionAthleteMessages(request, response) {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -4381,21 +4488,24 @@ async function actionAthleteMessages(request, response) {
     if (request.method === "POST") {
       // { message: { body } } is the contract; a bare string is accepted from older clients.
       const incoming = request.body && request.body.message;
-      const validated = validateCoachMessage(typeof incoming === "string" ? { body: incoming } : incoming);
+      const validated = validateCoachMessage(
+        typeof incoming === "string" ? { body: incoming } : incoming,
+        { coachId: resolved.coachId, athleteId: user.id }
+      );
       if (!validated.ok) return sendJson(response, 400, { error: validated.error });
-      const saved = await sbCoachWrite("coach_messages", "POST", {
-        coach_id: resolved.coachId,
-        athlete_id: user.id,
-        sender_user_id: user.id,
-        sender_role: "athlete",
-        body: validated.value.body
+      const saved = await coachMessageStore().send({
+        coachId: resolved.coachId, athleteId: user.id, senderId: user.id, senderRole: "athlete", value: validated.value
       });
-      if (!saved.ok || !saved.rows[0]) {
-        return sendJson(response, 500, { error: "The message could not be sent." });
-      }
+      if (!saved.ok) return sendJson(response, 500, { error: saved.error });
+      await notifyNewMessage({ coachId: resolved.coachId, athleteId: user.id, senderRole: "athlete" });
     }
 
-    const thread = await loadCoachMessageThread(resolved.coachId, user.id, true);
+    // ?peek=1 returns only the unread count (the Coach tab badge) without marking anything read.
+    if (request.method === "GET" && request.query && request.query.peek === "1") {
+      const counts = await coachMessageStore().unread({ coachId: resolved.coachId, athleteId: user.id, toRole: "athlete" });
+      return sendJson(response, 200, { unread: counts.total, read_state: counts.supported });
+    }
+    const thread = await loadCoachMessageThread(resolved.coachId, user.id, true, "athlete");
     return sendJson(response, 200, { thread });
   } catch {
     return sendJson(response, 500, { error: "Messages are unavailable right now." });
@@ -4689,6 +4799,16 @@ async function actionDeleteAccount(request, response) {
 
   // coach_messages: participant and sender references all cascade, but explicit
   // cleanup keeps the account-deletion audit deterministic across environments.
+  // Message photos first (the rows name the files), then the rows themselves.
+  try {
+    const store = coachMessageStore();
+    const photoPaths = await store.attachmentPathsFor(userId);
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (photoPaths.length && url && key) await makeMessageStorage({ url, key }).remove(photoPaths);
+  } catch {
+    // Best effort, like workout screenshots: the rows are still removed below.
+  }
   await deleteFrom("coach_messages", "athlete_id", userId);
   await deleteFrom("coach_messages", "coach_id", userId);
   await deleteFrom("coach_messages", "sender_user_id", userId);
@@ -4936,6 +5056,11 @@ export default async function handler(request, response) {
       return actionActivityStreams(request, response);
     }
 
+    if (action === "coach_studio") {
+      if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); return response.status(405).json({ error: "Method not allowed." }); }
+      return handleCoachStudio(request, response);
+    }
+
     // Coach Dashboard actions (consolidated from api/coach-dashboard.js).
     if (action === "coaching_dashboard_roster") {
       if (request.method !== "GET") { response.setHeader("Allow", "GET"); return response.status(405).json({ error: "Method not allowed." }); }
@@ -5037,6 +5162,15 @@ export default async function handler(request, response) {
     if (action === "athlete_messages") {
       return actionAthleteMessages(request, response);
     }
+    if (action === "push_config" || action === "push_subscribe" || action === "push_unsubscribe") {
+      return actionPush(request, response, action);
+    }
+    if (action === "athlete_message_upload" || action === "coaching_message_upload") {
+      if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }
+      return action === "athlete_message_upload"
+        ? actionAthleteMessageUpload(request, response)
+        : actionCoachingMessageUpload(request, response);
+    }
     if (action === "athlete_request_adjustment") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }
       return actionAthleteRequestAdjustment(request, response);
@@ -5095,7 +5229,9 @@ export default async function handler(request, response) {
         "coaching_invite_create", "coaching_invite_list", "coaching_invite_accept",
         "coaching_invite_resend", "coaching_invite_revoke",
         "coaching_join_link", "coaching_join_accept", "coaching_grant_coach",
-        "athlete_messages", "athlete_request_adjustment", "delete_account",
+        "athlete_messages", "athlete_message_upload", "coaching_message_upload",
+        "push_config", "push_subscribe", "push_unsubscribe",
+        "athlete_request_adjustment", "delete_account",
         "fuel_analyze_meal", "fuel_meals"
       ].includes(action) ? action : "unsupported"
     });
