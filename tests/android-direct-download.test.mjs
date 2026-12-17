@@ -90,7 +90,7 @@ section("4. Landing CTA");
   t('CTA label is "Download for Android" (desktop is told it is the Android app)',
     (body.match(/>Download for Android</g) || []).length === 2 && /downloads the Android app/i.test(body));
   t('download section copy present', /Download the latest version directly\./.test(body) &&
-    /Android may ask you to allow app installation from your browser\./.test(body) && /Version 1\.0\.0/.test(body));
+    /Android may ask you to allow app installation from your browser\./.test(body) && /Version 2\.0\.0/.test(body));
   t("SHA-256 / size live in an expandable technical-details block",
     /<details class="dl-tech">[\s\S]*data-apk-sha256[\s\S]*<\/details>/.test(body) && /data-apk-size/.test(body));
   t("does not tell users to disable Play Protect or global security",
