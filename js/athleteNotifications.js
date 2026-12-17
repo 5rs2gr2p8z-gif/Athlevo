@@ -6,7 +6,8 @@
  *                      then asks the system only after "Enable notifications" is tapped.
  *                      Always resolves (never throws, never blocks onboarding).
  *   renderSettings()   the "Alerts from your coach" block in Settings
- *   refresh()          re-reads unread notifications (dots on the Calendar and Coach tabs)
+ *   refresh()          re-reads unread notifications (the Calendar tab dot; the Coach tab keeps its
+ *                      own unread message count badge from js/athleteMode.js)
  *   open(url)          routes the app to a notification's destination (?open=coach|calendar&date=)
  *
  * Push itself is js/messagePush.js (Web Push). Where push cannot work (iPhone browser tab, the
@@ -64,11 +65,10 @@
   function paintDots() {
     var unread = state.items.filter(function (n) { return !n.read_at; });
     var plan = unread.filter(function (n) { return PLAN_KINDS.indexOf(n.kind) >= 0; }).length;
-    var coach = unread.filter(function (n) { return COACH_KINDS.indexOf(n.kind) >= 0; }).length;
     var cal = tab("screen-train");
     if (cal) cal.classList.toggle("has-notif", plan > 0);
-    var co = tab("screen-coachai");
-    if (co) co.classList.toggle("has-notif", coach > 0);
+    // Coach messages and workout feedback are coach_messages rows, so the Coach tab's existing
+    // unread count badge (js/athleteMode.js) already shows them: one badge, not two.
     var count = doc.getElementById("athNotifCount");
     if (count) count.textContent = state.unread ? String(state.unread) : "";
   }

@@ -2813,9 +2813,14 @@ body.layout-tablet .am-coach-mode-mount,body.layout-desktop .am-coach-mode-mount
 .am-push-on{background:var(--red,#c0272d);color:#fff}
 .am-push-later{background:transparent;color:var(--ink2,#5f6268)}
 #tabbar .tab.has-unread{position:relative}
-#tabbar .tab.has-unread::after{content:"";position:absolute;top:6px;left:calc(50% + 8px);width:9px;height:9px;border-radius:50%;background:#c0272d;box-shadow:0 0 0 2px var(--bg,#fff)}
+#tabbar .tab.has-unread::after{content:attr(data-unread);position:absolute;top:3px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#e0262f;color:#fff;font:700 11px/18px var(--sans);letter-spacing:0;text-align:center;box-shadow:0 0 0 2px var(--paper,#fff);pointer-events:none;z-index:2}
+/* Inactive tabs are faded with opacity, which would also fade the badge: fade the icon and label instead. */
+#tabbar .tab.has-unread:not(.on){opacity:1}
+#tabbar .tab.has-unread:not(.on) svg,#tabbar .tab.has-unread:not(.on) span{opacity:.58}
 /* Notifications (js/athleteNotifications.js): unread dots, post-onboarding opt-in, Settings list */
 #tabbar .tab.has-notif{position:relative}
+#tabbar .tab.has-notif:not(.on){opacity:1}
+#tabbar .tab.has-notif:not(.on) svg,#tabbar .tab.has-notif:not(.on) span{opacity:.58}
 #tabbar .tab.has-notif::after{content:"";position:absolute;top:6px;left:calc(50% + 8px);width:9px;height:9px;border-radius:50%;background:#c0272d;box-shadow:0 0 0 2px var(--bg,#fff)}
 .ath-optin{position:fixed;inset:0;z-index:10050;display:flex;align-items:flex-end;justify-content:center;background:rgba(10,10,12,.55);padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
 .ath-optin-card{width:100%;max-width:420px;background:var(--bg,#fff);color:var(--text,#141414);border-radius:22px;padding:26px 22px 18px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
@@ -13725,8 +13730,8 @@ setTimeout(function () {
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
-<script src="js/athleteNotifications.js?v=1"></script>
-<script src="js/athleteMode.js?v=89"></script>
+<script src="js/athleteNotifications.js?v=2"></script>
+<script src="js/athleteMode.js?v=90"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/strengthWorkout.js?v=1"></script>
