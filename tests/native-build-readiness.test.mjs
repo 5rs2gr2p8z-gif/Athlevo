@@ -43,8 +43,8 @@ test("native identities and release versions are coherent", () => {
   assert.match(appGradle, /applicationId "org\.athlevo\.app"/);
   assert.match(read("android/app/src/main/java/org/athlevo/app/MainActivity.java"), /package org\.athlevo\.app;/);
   assert.match(read("android/app/src/androidTest/java/org/athlevo/app/ExampleInstrumentedTest.java"), /org\.athlevo\.app/);
-  assert.match(appGradle, /versionCode 7/);
-  assert.match(appGradle, /versionName "1\.0\.0"/);
+  assert.match(appGradle, /versionCode 8/);
+  assert.match(appGradle, /versionName "2\.0\.0"/);
   assert.equal((project.match(/MARKETING_VERSION = 0\.6\.0;/g) || []).length, 2);
   assert.equal((project.match(/CURRENT_PROJECT_VERSION = 1;/g) || []).length, 2);
 });
@@ -69,7 +69,8 @@ test("Android manifest exposes only the launcher and exact OAuth callbacks", () 
 test("Android permissions are foreground-only and cleartext/backup are disabled", () => {
   assert.match(manifest, /android\.permission\.INTERNET/);
   assert.match(manifest, /android\.permission\.ACCESS_COARSE_LOCATION/);
-  assert.match(manifest, /android\.permission\.ACCESS_FINE_LOCATION/);
+  // Approximate location only: local weather never needs precise location.
+  assert.doesNotMatch(manifest, /android\.permission\.ACCESS_FINE_LOCATION/);
   assert.doesNotMatch(manifest, /BACKGROUND_LOCATION|CAMERA|RECORD_AUDIO|READ_|WRITE_/);
   assert.match(manifest, /android:allowBackup="false"/);
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
@@ -83,7 +84,7 @@ test("adaptive, round, themed, and density launcher assets use Athlevo resources
   }
   assert.match(read("android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"), /adaptive-icon/);
   assert.match(read("android/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml"), /<monochrome/);
-  assert.ok(existsSync("android/app/src/main/res/drawable/ic_launcher_monochrome.xml"));
+  assert.ok(existsSync("android/app/src/main/res/drawable-xxxhdpi/ic_launcher_monochrome.png"));
 });
 
 test("Android 12 splash uses existing branding and the post-splash app theme", () => {
