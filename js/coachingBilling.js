@@ -145,12 +145,17 @@
     chooseOffer(main, state);
   }
 
+  function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
+
   function chooseOffer(main, state) {
     steps(1);
     var inv = state.invite;
     clear(main);
-    main.appendChild(h("h1", null, (inv.invitee_first_name ? inv.invitee_first_name + ", your" : "Your") + " 7-day free trial"));
-    main.appendChild(h("p", { class: "cb-sub" }, inv.coach_name + " invited you to train with Athlevo. Choose your coaching. You pay nothing for 7 days and can cancel any time."));
+    var d0 = (inv.offers[0] && inv.offers[0].disclosure) || {};
+    var trialLabel = d0.trial_label || "7 days";
+    main.appendChild(h("h1", null, (inv.invitee_first_name ? inv.invitee_first_name + ", your" : "Your") + " " + trialLabel.replace(" days", "-day").replace(" day", "-day") + " free trial"));
+    main.appendChild(h("p", { class: "cb-sub" }, inv.coach_name + " invited you to train with Athlevo. Choose your coaching. You pay nothing for " + trialLabel + " and can cancel any time."));
+    if (d0.test_cycle) main.appendChild(h("p", { class: "cb-note" }, "Staging test: shortened trial and billing period."));
     var list = h("div", { role: "radiogroup", "aria-label": "Coaching offer" });
     inv.offers.forEach(function (o) {
       var input = h("input", { type: "radio", name: "tier", value: o.tier });
@@ -191,9 +196,9 @@
       h("dl", { class: "cb-key" }, [
         h("dt", null, "Coaching"), h("dd", null, offer.name),
         h("dt", null, "Price"), h("dd", null, d.price_display),
-        h("dt", null, "Free trial"), h("dd", null, "7 days, starting today"),
+        h("dt", null, "Free trial"), h("dd", null, (d.trial_label || "7 days") + ", starting today"),
         h("dt", null, "First charge"), h("dd", null, d.first_billing_date_display),
-        h("dt", null, "Then"), h("dd", null, "Every 30 days, until you cancel")
+        h("dt", null, "Then"), h("dd", null, cap(d.period_phrase || "every 30 days") + ", until you cancel")
       ]),
       h("ul", { class: "cb-terms" }, d.terms.map(function (t) { return h("li", null, t); }))
     ]));
@@ -201,7 +206,7 @@
     var go = h("button", { class: "cb-btn", type: "button", disabled: true }, "Start my free trial");
     var err = h("p", { class: "cb-error", role: "alert" });
     agree.addEventListener("change", function () { go.disabled = !agree.checked; });
-    main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, h("span", null, "I understand that " + offer.display + "/month will be charged automatically on " + d.first_billing_date_display + " and every 30 days after that, unless I cancel before then.")]));
+    main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, h("span", null, "I understand that " + offer.display + "/month will be charged automatically on " + d.first_billing_date_display + " and " + (d.period_phrase || "every 30 days") + " after that, unless I cancel before then.")]));
     main.appendChild(err);
     main.appendChild(go);
     main.appendChild(h("p", { style: "text-align:center" }, h("button", { class: "cb-link", type: "button", onclick: function () { chooseOffer(main, state); } }, "Change coaching")));

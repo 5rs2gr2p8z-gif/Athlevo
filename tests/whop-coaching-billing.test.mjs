@@ -12,7 +12,7 @@
 import crypto from "node:crypto";
 import {
   coachingBillingConfig, checkoutDisclosure, buildCoachingEvent, sanitizePayload, athleteSubscriptionView,
-  trialReminderEmail, newInviteCode, validInviteCode, moneyCents
+  trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms
 } from "../lib/server/whopCoachingBilling.js";
 import { handleCoachingWebhook, makeCoachingBillingHandler } from "../lib/server/whopCoachingEndpoint.js";
 import { inviteStage, funnelBucket, followUps, conversionStats } from "../lib/server/coachStudio/trials.js";
@@ -72,6 +72,16 @@ section("Disclosure before payment authorization");
   t("Plan is ₱999/month", d.price_cents === 99900 && /999/.test(d.price_display) && /month/.test(d.price_display));
   t("Guided is ₱1,998/month", checkoutDisclosure("guided", NOW).price_cents === 199800);
   t("Performance cannot be bought", checkoutDisclosure("performance", NOW) === null);
+  {
+    const prodT = billingTerms({ ATHLEVO_ENV: "production", WHOP_COACHING_TEST_TRIAL_DAYS: "1", WHOP_COACHING_TEST_PERIOD_DAYS: "1" });
+    t("production ignores test-cycle overrides", prodT.trialDays === 7 && prodT.periodDays === 30 && !prodT.testCycle);
+    const stgT = billingTerms({ ATHLEVO_ENV: "staging", WHOP_COACHING_TEST_TRIAL_DAYS: "1", WHOP_COACHING_TEST_PERIOD_DAYS: "1" });
+    t("staging honours a 1-day test cycle", stgT.trialDays === 1 && stgT.periodDays === 1 && stgT.testCycle);
+    const dd = checkoutDisclosure("plan", NOW, stgT);
+    t("test-cycle disclosure says 1 day and every day", dd.trial_label === "1 day" && dd.period_phrase === "every day" && dd.terms.some(x => /every day \(staging test cycle\)/.test(x)));
+    t("test-cycle first charge is 1 day out", Date.parse(dd.first_billing_date) - NOW === 86400000);
+    t("staging without overrides keeps 7/30", billingTerms({ ATHLEVO_ENV: "staging" }).trialDays === 7 && billingTerms({ ATHLEVO_ENV: "staging", WHOP_COACHING_TEST_TRIAL_DAYS: "0" }).trialDays === 7);
+  }
   t("first billing date is 7 days after today", d.first_billing_date === new Date(NOW + 7 * DAY).toISOString());
   const text = d.terms.join(" ");
   t("states the first billing date (Manila)", text.includes(d.first_billing_date_display) && /December 25, 2026/.test(d.first_billing_date_display), d.first_billing_date_display);
