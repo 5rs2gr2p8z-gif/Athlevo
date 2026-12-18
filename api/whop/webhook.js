@@ -39,6 +39,7 @@ import {
 } from "../../lib/server/whopPending.js";
 import paymongoWebhookHandler from "../../lib/server/paymongoWebhookEndpoint.js";
 import { handleCors } from "../../lib/server/cors.js";
+import { handleCoachingWebhook, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
 
 // Disable Vercel's body parser so we receive the exact bytes Whop signed.
 export const config = { api: { bodyParser: false } };
@@ -176,6 +177,21 @@ export default async function handler(req, res) {
 
   const event = parseWhopEvent(raw);
   if (!event) return send(res, 400, { error: "Unparseable event." });
+
+  // Athlevo Plan / Guided subscriptions bought through a Coach Studio trial invitation are handled
+  // by their own idempotent path (lib/server/whopCoachingEndpoint.js). Every other delivery returns
+  // null there and continues below exactly as before.
+  try {
+    const coaching = await handleCoachingWebhook({
+      event,
+      webhookId: String(req.headers["webhook-id"] || event.id || ""),
+      db: makeSupabaseService()
+    });
+    if (coaching) return send(res, coaching[0], coaching[1]);
+  } catch (err) {
+    console.error("[whop] coaching routing failed:", err && err.message);
+    return send(res, 500, { error: "Processing failed." });
+  }
 
   try {
     // 3. Reconcile against Whop's authoritative API (best-effort).

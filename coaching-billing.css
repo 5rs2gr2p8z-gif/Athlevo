@@ -1,0 +1,61 @@
+/* Athlevo coaching trial + subscription pages. Same palette as the app and Coach Studio. */
+:root {
+  --bg: #f3f3f1; --paper: #fff; --line: #e6e6e2; --ink: #141416; --ink2: #5f6268; --ink3: #8e9197;
+  --red: #c0272d; --red-soft: #faeeee; --amber: #b7791f; --amber-soft: #fbf3e2; --green: #1f8a55; --green-soft: #eaf6ef;
+  --r: 14px; --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.cb-env { background: #2f3a8f; color: #fff; text-align: center; font-size: 12px; font-weight: 600; padding: 5px 8px; }
+.cb-wrap { max-width: 560px; margin: 0 auto; padding: 24px 18px 64px; }
+.cb-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; margin-bottom: 22px; }
+.cb-mark { width: 30px; height: 30px; border-radius: 8px; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 14px; }
+h1 { font-size: 24px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+h2 { font-size: 17px; margin: 0 0 10px; }
+.cb-sub { color: var(--ink2); margin: 0 0 20px; }
+.cb-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; margin-bottom: 14px; }
+.cb-offer { display: block; cursor: pointer; position: relative; }
+.cb-offer input { position: absolute; opacity: 0; }
+.cb-offer .cb-card { transition: border-color .15s, box-shadow .15s; }
+.cb-offer input:checked + .cb-card { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
+.cb-offer input:focus-visible + .cb-card { outline: 3px solid #9bb4e6; }
+.cb-offer-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.cb-price { font-weight: 700; font-size: 18px; white-space: nowrap; }
+.cb-price small { font-weight: 500; color: var(--ink2); font-size: 13px; }
+.cb-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; background: var(--green-soft); color: var(--green); border-radius: 99px; padding: 2px 8px; margin-bottom: 6px; }
+.cb-list { margin: 10px 0 0; padding-left: 18px; color: var(--ink2); }
+.cb-list li { margin: 2px 0; }
+.cb-terms { margin: 0; padding-left: 18px; }
+.cb-terms li { margin: 6px 0; }
+.cb-key { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; }
+.cb-key dt { color: var(--ink2); }
+.cb-key dd { margin: 0; font-weight: 600; }
+.cb-field { display: block; margin: 0 0 12px; }
+.cb-field span { display: block; font-size: 13px; color: var(--ink2); margin-bottom: 4px; }
+.cb-field input { width: 100%; padding: 11px 12px; border: 1px solid #d4d4cf; border-radius: 10px; background: #fff; }
+.cb-check { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; }
+.cb-check input { margin-top: 4px; width: 18px; height: 18px; }
+.cb-btn { display: inline-flex; justify-content: center; align-items: center; gap: 8px; width: 100%; padding: 13px 16px; border-radius: 12px; border: 1px solid var(--ink); background: var(--ink); color: #fff; font-weight: 600; cursor: pointer; text-decoration: none; }
+.cb-btn[disabled] { opacity: .45; cursor: not-allowed; }
+.cb-btn-ghost { background: transparent; color: var(--ink); border-color: #d4d4cf; }
+.cb-btn-danger { background: #fff; color: var(--red); border-color: #e7b9bb; }
+.cb-row { display: grid; gap: 10px; }
+.cb-link { background: none; border: 0; color: var(--ink); text-decoration: underline; cursor: pointer; padding: 0; }
+.cb-error { color: var(--red); min-height: 1.2em; margin: 6px 0; }
+.cb-note { color: var(--ink2); font-size: 13px; }
+.cb-alert { border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.cb-alert-warn { background: var(--amber-soft); color: #6b4a12; }
+.cb-alert-bad { background: var(--red-soft); color: #7a1d21; }
+.cb-alert-ok { background: var(--green-soft); color: #14563a; }
+.cb-status { display: inline-block; font-weight: 700; font-size: 12px; border-radius: 99px; padding: 3px 10px; background: var(--green-soft); color: var(--green); }
+.cb-status.warn { background: var(--amber-soft); color: var(--amber); }
+.cb-status.bad { background: var(--red-soft); color: var(--red); }
+.cb-status.off { background: #efeff0; color: #6b6f76; }
+#cb-checkout { min-height: 420px; }
+.cb-steps { display: flex; gap: 6px; margin-bottom: 18px; }
+.cb-steps span { flex: 1; height: 4px; border-radius: 4px; background: #dcdcd7; }
+.cb-steps span.on { background: var(--ink); }
+.cb-modal { position: fixed; inset: 0; background: rgba(20,20,22,.45); display: grid; place-items: center; padding: 18px; z-index: 10; }
+.cb-modal .cb-card { max-width: 440px; width: 100%; margin: 0; }

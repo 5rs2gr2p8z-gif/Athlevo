@@ -1,0 +1,375 @@
+/*
+ * Athlevo coaching trial (/trial?invite=…) and subscription management (/subscription).
+ *
+ * The athlete creates their account (or signs in), chooses Athlevo Plan or Athlevo Guided, reads
+ * the price, first billing date, renewal terms and cancellation instructions, confirms them, then
+ * authorizes recurring payment in Whop's embedded checkout. Card details are typed into Whop's
+ * frame only; this page never sees them. Access is granted from Whop's signed webhook on the
+ * server, never from this page.
+ *
+ * Text from the server is always inserted with textContent.
+ */
+(function (global) {
+  "use strict";
+  var DEPLOY = global.AthlevoDeploy;
+  var API = "/api/providers?action=coaching_billing";
+  var WHOP_ELEMENTS = "https://cdn.whop.com/elements/amber/elements.js";
+  var client = null;
+
+  function $(id) { return document.getElementById(id); }
+  function h(tag, attrs, children) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k];
+      if (v == null || v === false) return;
+      if (k === "class") el.className = v;
+      else if (k.slice(0, 2) === "on" && typeof v === "function") el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    });
+    [].concat(children == null ? [] : children).forEach(function (c) {
+      if (c == null || c === false) return;
+      el.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+    });
+    return el;
+  }
+  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+  function fmtDate(iso) {
+    if (!iso) return "";
+    return new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", weekday: "short", month: "long", day: "numeric", year: "numeric" }).format(new Date(iso));
+  }
+
+  function supabaseClient() {
+    if (client) return client;
+    if (!DEPLOY || !DEPLOY.ok || !global.supabase) return null;
+    client = global.supabase.createClient(DEPLOY.supabaseUrl, DEPLOY.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    return client;
+  }
+  async function session() {
+    var c = supabaseClient();
+    if (!c) return null;
+    var r = await c.auth.getSession();
+    return r && r.data ? r.data.session : null;
+  }
+  async function call(op, method, payload, params) {
+    var url = API + "&op=" + encodeURIComponent(op);
+    Object.keys(params || {}).forEach(function (k) { url += "&" + encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); });
+    var headers = {};
+    var s = await session();
+    if (s) headers.Authorization = "Bearer " + s.access_token;
+    var opts = { method: method || "GET", headers: headers };
+    if (method === "POST") { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(Object.assign({ op: op }, payload || {})); url = API; }
+    var r = await fetch(url, opts);
+    var data = null;
+    try { data = await r.json(); } catch (e) { data = null; }
+    if (!r.ok) { var err = new Error((data && data.error) || "Something went wrong. Please try again."); err.status = r.status; err.body = data; throw err; }
+    return data || {};
+  }
+  function envBanner() {
+    if (DEPLOY && !DEPLOY.isProduction) {
+      document.body.insertBefore(h("div", { class: "cb-env" }, "STAGING · Whop sandbox · test cards only, no real money"), document.body.firstChild);
+    }
+  }
+  function steps(n) {
+    var s = $("cb-steps"); if (!s) return;
+    clear(s);
+    for (var i = 1; i <= 4; i++) s.appendChild(h("span", { class: i <= n ? "on" : "" }));
+  }
+
+  /* ─────────────────────────────── account form ─────────────────────────────── */
+  function accountForm(main, onDone, intro) {
+    var mode = "signup";
+    var err = h("p", { class: "cb-error", role: "alert" });
+    var name = h("input", { type: "text", autocomplete: "name", required: true });
+    var email = h("input", { type: "email", autocomplete: "email", required: true });
+    var pass = h("input", { type: "password", autocomplete: "new-password", minlength: "8", required: true });
+    var nameField = h("label", { class: "cb-field" }, [h("span", null, "Your name"), name]);
+    var submit = h("button", { class: "cb-btn", type: "submit" }, "Create my account");
+    var toggle = h("button", { class: "cb-link", type: "button" }, "I already have an Athlevo account");
+    function render() {
+      nameField.hidden = mode !== "signup";
+      pass.setAttribute("autocomplete", mode === "signup" ? "new-password" : "current-password");
+      submit.textContent = mode === "signup" ? "Create my account" : "Sign in";
+      toggle.textContent = mode === "signup" ? "I already have an Athlevo account" : "I'm new to Athlevo";
+    }
+    toggle.addEventListener("click", function () { mode = mode === "signup" ? "signin" : "signup"; err.textContent = ""; render(); });
+    var form = h("form", { class: "cb-card", novalidate: true }, [
+      h("h2", null, "Your Athlevo account"),
+      intro ? h("p", { class: "cb-note" }, intro) : null,
+      nameField,
+      h("label", { class: "cb-field" }, [h("span", null, "Email"), email]),
+      h("label", { class: "cb-field" }, [h("span", null, "Password (at least 8 characters)"), pass]),
+      err, submit, h("p", { class: "cb-note", style: "text-align:center;margin-top:12px" }, toggle)
+    ]);
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      err.textContent = "";
+      var c = supabaseClient();
+      if (!c) { err.textContent = "Athlevo could not start. Refresh the page."; return; }
+      if (!email.value.trim() || pass.value.length < 8 || (mode === "signup" && !name.value.trim())) { err.textContent = "Please fill in every field."; return; }
+      submit.disabled = true;
+      try {
+        var res = mode === "signup"
+          ? await c.auth.signUp({ email: email.value.trim(), password: pass.value, options: { data: { full_name: name.value.trim() }, emailRedirectTo: global.location.href } })
+          : await c.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
+        if (res.error) throw res.error;
+        if (!res.data.session) {
+          clear(form).appendChild(h("div", null, [h("h2", null, "Check your email"), h("p", null, "We sent a confirmation link to " + email.value.trim() + ". Open it on this device, and you'll come straight back here to finish.")]));
+          return;
+        }
+        onDone(res.data.session);
+      } catch (e) {
+        err.textContent = (e && e.message) || "That did not work. Please try again.";
+      } finally { submit.disabled = false; }
+    });
+    render();
+    main.appendChild(form);
+  }
+
+  /* ─────────────────────────────── trial page ─────────────────────────────── */
+  async function trialPage() {
+    var main = $("cb-main");
+    var params = new URLSearchParams(global.location.search);
+    if (/\/trial\/complete\/?$/.test(global.location.pathname)) return trialComplete(main, params);
+    var code = params.get("invite") || "";
+    var invite;
+    try { invite = await call("invite", "GET", null, { code: code }); }
+    catch (e) {
+      clear(main).appendChild(h("div", { class: "cb-card" }, [h("h1", null, "This link does not work"), h("p", null, e.message)]));
+      return;
+    }
+    var state = { tier: invite.recommended_tier, invite: invite, code: code };
+    if (invite.state === "expired" || invite.state === "revoked") {
+      clear(main).appendChild(h("div", { class: "cb-card" }, [h("h1", null, invite.state === "expired" ? "This invitation has expired" : "This invitation was withdrawn"), h("p", null, "Message " + invite.coach_name + " for a new link.")]));
+      return;
+    }
+    chooseOffer(main, state);
+  }
+
+  function chooseOffer(main, state) {
+    steps(1);
+    var inv = state.invite;
+    clear(main);
+    main.appendChild(h("h1", null, (inv.invitee_first_name ? inv.invitee_first_name + ", your" : "Your") + " 7-day free trial"));
+    main.appendChild(h("p", { class: "cb-sub" }, inv.coach_name + " invited you to train with Athlevo. Choose your coaching. You pay nothing for 7 days and can cancel any time."));
+    var list = h("div", { role: "radiogroup", "aria-label": "Coaching offer" });
+    inv.offers.forEach(function (o) {
+      var input = h("input", { type: "radio", name: "tier", value: o.tier });
+      if (o.tier === state.tier) input.checked = true;
+      input.addEventListener("change", function () { state.tier = o.tier; });
+      list.appendChild(h("label", { class: "cb-offer" }, [input, h("div", { class: "cb-card" }, [
+        o.tier === inv.recommended_tier ? h("span", { class: "cb-tag" }, "Recommended by " + inv.coach_name) : null,
+        h("div", { class: "cb-offer-head" }, [h("h2", { style: "margin:0" }, o.name), h("div", { class: "cb-price" }, [o.display, h("small", null, "/month")])]),
+        h("p", { class: "cb-note", style: "margin:4px 0 0" }, o.tagline),
+        h("ul", { class: "cb-list" }, o.includes.map(function (x) { return h("li", null, x); }))
+      ])]));
+    });
+    main.appendChild(list);
+    main.appendChild(h("button", { class: "cb-btn", type: "button", onclick: async function () {
+      var s = await session();
+      if (s) review(main, state); else account(main, state);
+    } }, "Continue"));
+    if (!inv.checkout_enabled) main.appendChild(h("p", { class: "cb-note", style: "margin-top:10px" }, "Sign-up opens soon. Your coach will tell you when."));
+  }
+
+  function account(main, state) {
+    steps(2);
+    clear(main);
+    main.appendChild(h("h1", null, "Create your account"));
+    main.appendChild(h("p", { class: "cb-sub" }, "This is your Athlevo app login. Your training plan and your coach live here."));
+    accountForm(main, function () { review(main, state); });
+    main.appendChild(h("button", { class: "cb-link", type: "button", onclick: function () { chooseOffer(main, state); } }, "Back"));
+  }
+
+  function review(main, state) {
+    steps(3);
+    var offer = state.invite.offers.filter(function (o) { return o.tier === state.tier; })[0];
+    var d = offer.disclosure;
+    clear(main);
+    main.appendChild(h("h1", null, "Before you start"));
+    main.appendChild(h("p", { class: "cb-sub" }, "Please read how your subscription works."));
+    main.appendChild(h("div", { class: "cb-card" }, [
+      h("dl", { class: "cb-key" }, [
+        h("dt", null, "Coaching"), h("dd", null, offer.name),
+        h("dt", null, "Price"), h("dd", null, d.price_display),
+        h("dt", null, "Free trial"), h("dd", null, "7 days, starting today"),
+        h("dt", null, "First charge"), h("dd", null, d.first_billing_date_display),
+        h("dt", null, "Then"), h("dd", null, "Every 30 days, until you cancel")
+      ]),
+      h("ul", { class: "cb-terms" }, d.terms.map(function (t) { return h("li", null, t); }))
+    ]));
+    var agree = h("input", { type: "checkbox", id: "cb-agree" });
+    var go = h("button", { class: "cb-btn", type: "button", disabled: true }, "Start my free trial");
+    var err = h("p", { class: "cb-error", role: "alert" });
+    agree.addEventListener("change", function () { go.disabled = !agree.checked; });
+    main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, h("span", null, "I understand that " + offer.display + "/month will be charged automatically on " + d.first_billing_date_display + " and every 30 days after that, unless I cancel before then.")]));
+    main.appendChild(err);
+    main.appendChild(go);
+    main.appendChild(h("p", { style: "text-align:center" }, h("button", { class: "cb-link", type: "button", onclick: function () { chooseOffer(main, state); } }, "Change coaching")));
+    go.addEventListener("click", async function () {
+      err.textContent = ""; go.disabled = true;
+      try {
+        var r = await call("start", "POST", { code: state.code, tier: state.tier, accepted_terms: true });
+        checkout(main, state, r);
+      } catch (e) {
+        err.textContent = e.message;
+        if (e.status === 401) { account(main, state); return; }
+        go.disabled = !agree.checked;
+      }
+    });
+  }
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      if (global.WhopElements) return resolve();
+      var s = document.createElement("script");
+      s.src = src; s.async = true; s.setAttribute("data-whop-elements", "");
+      s.onload = function () { resolve(); }; s.onerror = function () { reject(new Error("The payment form could not load.")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  async function checkout(main, state, start) {
+    steps(4);
+    clear(main);
+    main.appendChild(h("h1", null, "Authorize your subscription"));
+    main.appendChild(h("p", { class: "cb-sub" }, "₱0 today. " + start.disclosure.price_display + " from " + start.disclosure.first_billing_date_display + ". Your card is entered on Whop's secure form below; Athlevo never sees it."));
+    var box = h("div", { id: "cb-checkout", class: "cb-card" }, h("p", { class: "cb-note" }, "Loading the secure payment form…"));
+    main.appendChild(box);
+    var err = h("p", { class: "cb-error", role: "alert" });
+    main.appendChild(err);
+    try {
+      await loadScript(WHOP_ELEMENTS);
+      clear(box);
+      var whop = global.WhopElements(start.payments_environment === "sandbox" ? { environment: "sandbox" } : {});
+      var handle = whop.checkout.create({
+        checkoutConfiguration: start.checkout_configuration_id,
+        returnUrl: start.return_url,
+        onComplete: function () { global.location.href = start.return_url; }
+      });
+      handle.create("checkout").mount("#cb-checkout");
+    } catch (e) {
+      err.textContent = (e && e.message) || "The payment form could not load. Refresh to try again.";
+    }
+  }
+
+  async function trialComplete(main, params) {
+    steps(4);
+    var status = params.get("status");
+    clear(main);
+    if (status === "failed" || status === "canceled") {
+      main.appendChild(h("div", { class: "cb-card" }, [h("h1", null, "Your payment method was not saved"), h("p", null, "Nothing was charged. Go back to your invitation link to try again, or message your coach.")]));
+      return;
+    }
+    var card = h("div", { class: "cb-card" }, [h("h1", null, "Setting up your trial…"), h("p", { class: "cb-note" }, "This takes a few seconds.")]);
+    main.appendChild(card);
+    var s = await session();
+    if (!s) { clear(card).appendChild(h("p", null, "Sign in to the Athlevo app with the account you just created to see your trial.")); return; }
+    for (var i = 0; i < 20; i++) {
+      try {
+        var r = await call("status", "GET");
+        var sub = r.subscription;
+        if (sub && sub.live) {
+          clear(card);
+          card.appendChild(h("h1", null, "Your free trial has started"));
+          card.appendChild(h("dl", { class: "cb-key" }, [
+            h("dt", null, "Coaching"), h("dd", null, sub.tier_name),
+            h("dt", null, "Trial ends"), h("dd", null, fmtDate(sub.trial_ends_at)),
+            h("dt", null, "First charge"), h("dd", null, sub.next_billing_at ? fmtDate(sub.next_billing_at) + " · " + sub.price_display : "None (cancelled)")
+          ]));
+          card.appendChild(h("p", null, "Your coach has been notified and is preparing your first week. We'll email you at least 48 hours before your first charge."));
+          card.appendChild(h("a", { class: "cb-btn", href: "/" }, "Open the Athlevo app"));
+          card.appendChild(h("p", { class: "cb-note", style: "text-align:center" }, h("a", { href: "/subscription" }, "Manage your subscription")));
+          return;
+        }
+      } catch (e) { /* keep waiting */ }
+      await new Promise(function (r) { setTimeout(r, 1500); });
+    }
+    clear(card).appendChild(h("p", null, "Your trial is being confirmed. You'll see it in the app within a few minutes. If it does not appear, message your coach."));
+  }
+
+  /* ─────────────────────────────── subscription page ─────────────────────────────── */
+  async function subscriptionPage() {
+    var main = $("cb-main");
+    var s = await session();
+    if (!s) {
+      clear(main);
+      main.appendChild(h("h1", null, "Subscription"));
+      accountForm(main, function () { subscriptionPage(); }, "Sign in to see your subscription.");
+      main.querySelector(".cb-link").click(); // sign-in mode
+      return;
+    }
+    clear(main).appendChild(h("p", { class: "cb-note" }, "Loading…"));
+    var r;
+    try { r = await call("status", "GET"); }
+    catch (e) { clear(main).appendChild(h("div", { class: "cb-alert cb-alert-bad" }, e.message)); return; }
+    clear(main);
+    main.appendChild(h("h1", null, "Subscription"));
+    if (r.billing_mode !== "whop_managed") {
+      main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, "Managed by the Athlevo team"), h("p", null, r.message), h("p", { class: "cb-note" }, "Your free app features and training history are always yours.")]));
+      main.appendChild(h("a", { class: "cb-btn cb-btn-ghost", href: "/" }, "Back to the app"));
+      return;
+    }
+    var sub = r.subscription;
+    if (!sub) { main.appendChild(h("div", { class: "cb-card" }, h("p", null, "No subscription yet."))); return; }
+    var cls = sub.status === "past_due" ? "bad" : sub.status === "canceling" ? "warn" : sub.live ? "" : "off";
+    main.appendChild(h("div", { class: "cb-card" }, [
+      h("div", { class: "cb-offer-head" }, [h("h2", { style: "margin:0" }, sub.tier_name), h("span", { class: "cb-status " + cls }, sub.status_label)]),
+      h("dl", { class: "cb-key", style: "margin-top:14px" }, [
+        h("dt", null, "Price"), h("dd", null, sub.price_display || ""),
+        sub.in_trial ? h("dt", null, "Trial ends") : null, sub.in_trial ? h("dd", null, fmtDate(sub.trial_ends_at)) : null,
+        sub.next_billing_at ? h("dt", null, sub.in_trial ? "First charge" : "Next billing") : null,
+        sub.next_billing_at ? h("dd", null, fmtDate(sub.next_billing_at)) : null,
+        sub.access_ends_at ? h("dt", null, sub.live ? "Coaching until" : "Ended") : null,
+        sub.access_ends_at ? h("dd", null, fmtDate(sub.access_ends_at)) : null
+      ])
+    ]));
+    if (sub.payment_problem) main.appendChild(h("div", { class: "cb-alert cb-alert-bad" }, "Payment problem: " + sub.payment_problem + " Update your payment method below and Whop will retry."));
+    if (!sub.live) main.appendChild(h("div", { class: "cb-alert cb-alert-warn" }, "Your coaching subscription has ended. You keep the free Athlevo app and all of your training history."));
+    var err = h("p", { class: "cb-error", role: "alert" });
+    var actions = h("div", { class: "cb-row" });
+    if (sub.live) actions.appendChild(h("button", { class: "cb-btn cb-btn-ghost", type: "button", onclick: async function (ev) {
+      ev.target.disabled = true; err.textContent = "";
+      try { var m = await call("manage", "GET"); global.location.href = m.url; } catch (e) { err.textContent = e.message; ev.target.disabled = false; }
+    } }, "Manage payment method"));
+    if (sub.can_cancel) actions.appendChild(h("button", { class: "cb-btn cb-btn-danger", type: "button", onclick: function () { confirmCancel(sub); } }, "Cancel subscription"));
+    if (sub.can_resume) actions.appendChild(h("button", { class: "cb-btn", type: "button", onclick: async function (ev) {
+      ev.target.disabled = true; err.textContent = "";
+      try { await call("resume", "POST"); subscriptionPage(); } catch (e) { err.textContent = e.message; ev.target.disabled = false; }
+    } }, "Keep my subscription"));
+    main.appendChild(actions);
+    main.appendChild(err);
+    main.appendChild(h("p", { class: "cb-note", style: "margin-top:16px" }, "Payments are processed by Whop. Athlevo never stores your card details."));
+    main.appendChild(h("a", { class: "cb-btn cb-btn-ghost", style: "margin-top:8px", href: "/" }, "Back to the app"));
+  }
+
+  function confirmCancel(sub) {
+    var what = sub.in_trial
+      ? "You will not be charged. Your coaching continues until your trial ends on " + fmtDate(sub.trial_ends_at) + "."
+      : "You will not be charged again. Your coaching continues until " + fmtDate(sub.next_billing_at || sub.access_ends_at) + ", the end of the period you paid for.";
+    var err = h("p", { class: "cb-error", role: "alert" });
+    var yes = h("button", { class: "cb-btn cb-btn-danger", type: "button" }, "Cancel subscription");
+    var no = h("button", { class: "cb-btn cb-btn-ghost", type: "button" }, "Keep it");
+    var modal = h("div", { class: "cb-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "cb-cancel-title" }, h("div", { class: "cb-card" }, [
+      h("h2", { id: "cb-cancel-title" }, "Cancel your subscription?"), h("p", null, what),
+      h("p", { class: "cb-note" }, "You keep the free Athlevo app and all of your training history."), err,
+      h("div", { class: "cb-row" }, [yes, no])
+    ]));
+    no.addEventListener("click", function () { modal.remove(); });
+    yes.addEventListener("click", async function () {
+      yes.disabled = true; err.textContent = "";
+      try { await call("cancel", "POST"); modal.remove(); subscriptionPage(); } catch (e) { err.textContent = e.message; yes.disabled = false; }
+    });
+    document.body.appendChild(modal);
+    no.focus();
+  }
+
+  function boot() {
+    envBanner();
+    if (!supabaseClient()) { $("cb-main").textContent = "Athlevo could not start. Refresh the page."; return; }
+    var page = document.body.getAttribute("data-page");
+    (page === "subscription" ? subscriptionPage : trialPage)().catch(function () {
+      $("cb-main").textContent = "Something went wrong. Refresh the page.";
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})(window);
