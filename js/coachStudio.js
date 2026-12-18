@@ -1141,7 +1141,7 @@
                 catch (ex) { toast(ex.message); e.target.disabled = false; }
               } }, "Revoke")) : (i.athlete_id ? h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () { go("athlete/" + i.athlete_id); } }, "Open athlete") : null)));
         })))))
-      : h("div", { class: "cs-card cs-empty" }, h("b", null, "No trial invitations yet"), "Create a link for a qualified Messenger lead. They choose Athlevo Plan or Guided, start a 7-day free trial, and Whop bills monthly from day 8 unless they cancel.");
+      : h("div", { class: "cs-card cs-empty" }, h("b", null, "No trial invitations yet"), "Create a link for a qualified Messenger lead. They choose Athlevo Plan or Guided, start a 7-day free trial, and Whop bills every 30 days from day 8 unless they cancel.");
     append(clear(main), [tiles, billing, table]);
   }
 

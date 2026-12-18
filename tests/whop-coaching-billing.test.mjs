@@ -77,7 +77,7 @@ section("Disclosure before payment authorization");
   t("states the first billing date (Manila)", text.includes(d.first_billing_date_display) && /December 25, 2026/.test(d.first_billing_date_display), d.first_billing_date_display);
   t("states automatic monthly renewal", /charged automatically/.test(text) && /every 30 days/.test(text));
   t("states nothing is charged during the trial", /pay nothing during the trial/.test(text));
-  t("states how to cancel, and what cancelling does", /Cancel any time from Subscription/.test(text) && /never charged/.test(text) && /end of the month you paid for/.test(text));
+  t("states how to cancel, and what cancelling does", /Cancel any time from Subscription/.test(text) && /never charged/.test(text) && /end of the 30-day period you paid for/.test(text));
   t("states that Whop, not Athlevo, holds the card", /Athlevo never sees or stores your card/.test(text));
   const mail = trialReminderEmail({ to: "a@test", name: "Ana Reyes", tier: "guided", trialEndsAt: d.trial_ends_at, appUrl: "https://staging.athlevo.test" });
   t("reminder email names the charge, the date and how to cancel", /1,998/.test(mail.text) && mail.text.includes(d.first_billing_date_display) && /Cancel subscription/.test(mail.text));
