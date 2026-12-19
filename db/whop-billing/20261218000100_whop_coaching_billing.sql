@@ -557,7 +557,9 @@ begin
   on conflict (webhook_id) do nothing;
   if not found then
     select * into v_existing from public.whop_webhook_events where webhook_id = v_id for update;
-    if v_existing.status in ('processed', 'ignored') then
+    -- A delivery that matched nothing had no effect, so replaying it from Whop may try again.
+    if v_existing.status = 'processed'
+       or (v_existing.status = 'ignored' and v_existing.outcome is distinct from 'not_an_athlevo_coaching_subscription') then
       return jsonb_build_object('ok', true, 'duplicate', true, 'outcome', v_existing.outcome);
     end if;
     update public.whop_webhook_events set attempts = attempts + 1, error = null where webhook_id = v_id;
@@ -576,8 +578,44 @@ begin
     end;
     if v_ref is not null then
       select * into s from public.coaching_subscriptions
-       where checkout_ref = v_ref and (whop_membership_id is null or whop_membership_id = v_mid)
+       where checkout_ref = v_ref
+         and (whop_membership_id is null or whop_membership_id = v_mid
+              or (trial_started_at is null and first_paid_at is null))
        for update;
+      -- Whop opens a new membership for every attempt at the same checkout. While nothing has
+      -- started, the latest attempt wins: a declined card must not hide the one that worked.
+      if s.id is not null and s.whop_membership_id is not null and v_mid is not null
+         and s.whop_membership_id <> v_mid then
+        s.whop_membership_id := v_mid;
+        s.status := 'pending_checkout';
+        s.whop_updated_at := null;
+        s.current_period_start := null;
+        s.current_period_end := null;
+        s.cancel_at_period_end := false;
+        s.canceled_at := null;
+        s.canceled_during_trial := false;
+        s.access_ends_at := null;
+        s.ended_at := null;
+      end if;
+    end if;
+  end if;
+
+  -- A second LIVE membership from a checkout that already started one would bill the athlete twice.
+  -- Nothing is changed automatically: a person has to cancel the extra one in Whop.
+  if s.id is null and v_ref is not null and v_mid is not null
+     and lower(coalesce(m ->> 'status', '')) in ('trialing', 'active', 'past_due') then
+    select * into s from public.coaching_subscriptions
+     where checkout_ref = v_ref and status in ('trialing', 'active', 'past_due', 'canceling');
+    if s.id is not null then
+      perform public.athlevo_whop_action(s.athlete_id, 'whop_duplicate:' || v_mid, 'duplicate_subscription', 'high', 'red',
+        'This athlete has a second live Whop membership (' || v_mid || ') from the same checkout and may be billed twice.',
+        'Cancel the extra membership in Whop and refund it if it was charged.',
+        jsonb_build_object('subscription_id', s.id, 'membership_id', v_mid), p_now);
+      update public.whop_webhook_events
+         set status = 'ignored', outcome = 'duplicate_membership', athlete_id = s.athlete_id,
+             subscription_id = s.id, processed_at = p_now
+       where webhook_id = v_id;
+      return jsonb_build_object('ok', true, 'ignored', true, 'outcome', 'duplicate_membership');
     end if;
   end if;
 
@@ -713,8 +751,12 @@ begin
   end if;
   if v_type = 'payment.failed' then
     perform public.athlevo_whop_action(s.athlete_id, 'whop_payment_failed:' || coalesce(pay ->> 'id', v_id), 'payment_failed', 'high', 'red',
-      'A subscription payment failed' || coalesce(': ' || left(pay ->> 'failure_message', 120), '.') ,
-      'Check in personally and ask the athlete to update their payment method from their Subscription page.',
+      case when s.trial_started_at is null and s.first_paid_at is null
+           then 'A card was declined while starting the free trial' else 'A subscription payment failed' end
+        || coalesce(': ' || left(pay ->> 'failure_message', 120), '.'),
+      case when s.trial_started_at is null and s.first_paid_at is null
+           then 'Offer help: the athlete can try another card from the same invitation link.'
+           else 'Check in personally and ask the athlete to update their payment method from their Subscription page.' end,
       jsonb_build_object('subscription_id', s.id, 'payment_id', pay ->> 'id'), p_now);
   end if;
   if s.canceled_during_trial and v_prev_status in ('trialing', 'pending_checkout') and v_status = 'canceling' then

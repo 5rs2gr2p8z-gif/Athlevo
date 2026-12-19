@@ -83,7 +83,7 @@ const SNAPSHOT_AFTER_MIGRATION = await legacySnapshot();
 
 // Accounts created AFTER the migration (new Messenger leads).
 const N = {};
-for (const k of ["a", "b", "c", "d", "e", "f"]) {
+for (const k of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
   const r = await one(`insert into auth.users (email, created_at) values ($1, now() + interval '1 minute') returning id`, [`new-${k}@test`]);
   N[k] = r.id;
 }
@@ -280,6 +280,50 @@ await test("the daily cron's 72-hour window still gives at least 48 hours' notic
   const due = (await sql(q, [iso(T0 + 7 * DAY - 70 * 3600e3)])).rows;
   assert.ok(due.some(r => r.athlete_id === N.e), "claimed at 70 hours");
   await sql(`update public.coaching_subscriptions set status = 'expired', ended_at = now() where athlete_id = $1`, [N.e]);
+});
+
+// ── Declined card, then one that works (Whop opens a new membership per attempt) ──
+const declined = (ref, mid) => ({
+  membership: { id: mid, status: "drafted", checkout_ref: ref, updated_at: iso(T0 + 5000) },
+  payment: { id: "pay_" + mid, status: "failed", total_cents: 0, membership_id: mid, checkout_ref: ref, failure_message: "Card declined" }
+});
+await test("a declined card followed by one that works starts the trial on the new membership", async () => {
+  const r = await redeem(await invite("plan"), N.g, "plan");
+  await apply("payment.failed", declined(r.checkout_ref, "mem_G1"));
+  assert.equal((await sub(N.g)).status, "pending_checkout");
+  assert.equal((await enrollments(N.g)).length, 0, "no coaching from a declined card");
+  // updated_at is older than the failed attempt's: the new membership must not look stale.
+  const ok = await apply("membership.activated", { membership: trialMembership(r.checkout_ref, "mem_G2") });
+  assert.equal(ok.status, "trialing");
+  const s = await sub(N.g);
+  assert.equal(s.whop_membership_id, "mem_G2"); assert.equal(s.trial_ends_at.toISOString(), iso(T0 + 7 * DAY));
+  assert.equal((await enrollments(N.g))[0].source_ref, "mem_G2:trial");
+  assert.equal((await assignment(N.g)).status, "active");
+  // Late news about the failed attempt changes nothing.
+  const late = await apply("membership.updated", { membership: { id: "mem_G1", status: "expired", checkout_ref: r.checkout_ref, updated_at: iso(T0 + 9 * DAY) } });
+  assert.equal(late.ignored, true); assert.equal((await sub(N.g)).status, "trialing");
+});
+await test("the failed attempt expiring first does not block the card that works", async () => {
+  const r = await redeem(await invite("plan"), N.h, "plan");
+  await apply("payment.failed", declined(r.checkout_ref, "mem_H1"));
+  await apply("membership.deactivated", { membership: { id: "mem_H1", status: "expired", checkout_ref: r.checkout_ref, updated_at: iso(T0 + 6000) } });
+  assert.equal((await sub(N.h)).status, "expired");
+  await apply("membership.activated", { membership: trialMembership(r.checkout_ref, "mem_H2") });
+  const s = await sub(N.h);
+  assert.equal(s.status, "trialing"); assert.equal(s.ended_at, null); assert.equal(s.access_ends_at, null); assert.equal(s.canceled_during_trial, false);
+});
+await test("a second live membership from one checkout is flagged, never adopted", async () => {
+  const ref = (await sub(N.h)).checkout_ref;
+  const r = await apply("membership.activated", { membership: trialMembership(ref, "mem_H3") });
+  assert.equal(r.outcome, "duplicate_membership");
+  assert.equal((await sub(N.h)).whop_membership_id, "mem_H2");
+  assert.ok((await actions(N.h)).includes("duplicate_subscription"));
+});
+await test("a delivery that matched nothing can be replayed from Whop", async () => {
+  const id = "msg_replay_1";
+  assert.equal((await apply("membership.updated", { id, membership: { id: "mem_UNKNOWN", status: "active" } })).ignored, true);
+  const again = await apply("membership.updated", { id, membership: { id: "mem_UNKNOWN", status: "active" } });
+  assert.ok(!again.duplicate); assert.equal(again.outcome, "not_an_athlevo_coaching_subscription");
 });
 
 // ── Conversion and renewal ──────────────────────────────────────────────────

@@ -85,7 +85,7 @@
     checkin_overdue: "Check-in due", followup_overdue: "Follow-up overdue", race_upcoming: "Upcoming race",
     post_race: "Post-race", milestone: "Milestone",
     trial_started: "New trial", trial_canceled: "Trial cancelled", trial_converted: "Now paying",
-    payment_failed: "Payment failed", payment_refunded: "Refund"
+    payment_failed: "Payment failed", payment_refunded: "Refund", duplicate_subscription: "Billed twice?"
   };
   var STATUS_LABEL = { open: "Open", in_progress: "In progress", snoozed: "Follow-up scheduled", resolved: "Resolved" };
   function levelPill(att) {
