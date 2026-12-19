@@ -1,6 +1,6 @@
 # Whop coaching subscriptions: Athlevo Plan and Athlevo Guided
 
-Status: **built and tested locally, not deployed.** Production stays off until Dean approves.
+Status: **on staging with the Whop sandbox, lifecycle test in progress.** Production stays off until Dean approves the results.
 
 ## What it does
 
@@ -61,9 +61,28 @@ Status: **built and tested locally, not deployed.** Production stays off until D
    6. Replay a webhook from Whop's dashboard and check that nothing changes.
    7. Sign in as an existing athlete and check that the page says "Managed by the Athlevo team".
 
-## Going live (only after approval)
+## Production release (only after Dean approves the staging results)
 
-Create the two plans in live Whop, run the migration on production, set the production env vars with `WHOP_ENVIRONMENT=production`, and only then set `WHOP_COACHING_BILLING_ENABLED=true`. Add the coaching events to the existing live webhook. Do not create a second live webhook.
+Each step is safe on its own: nobody can start a subscription until step 6. Steps marked **Dean** involve a secret or an identity check.
+
+| # | Step | Who | Undo |
+|---|---|---|---|
+| 1 | Run `20261218000100_whop_coaching_billing.sql` on production Supabase (`hqwdehqsllyvrcnlcytj`), **once**. This moment becomes the cut-off: every account that exists then is protected as `legacy_manual`. Do not re-run it later, because the backfill would also protect accounts created since. | Claude, after approval | `.rollback.sql` |
+| 2 | Check that protected accounts = all accounts, with 0 `whop_managed`. | Claude | none needed |
+| 3 | Merge `feat/whop-coaching-subscriptions` into `main`. Billing stays off without the variables below, and existing Whop Pro deliveries go to the original handler unchanged. | Claude, after approval | Vercel Instant Rollback |
+| 4 | In live Whop, create two **hidden** plans: PHP, ₱0 initial, 7-day trial, every 30 days, ₱999 (Plan) and ₱1,998 (Guided), cards and Apple Pay. Change no existing product or plan. Add the 10 payment, refund, dispute and membership events used on staging to the **existing** live webhook. | Claude, after approval | Archive the plans |
+| 5 | Vercel `athlevo-ai`, Production only: `WHOP_ENVIRONMENT=production`, `WHOP_COACHING_VARIANT_PLAN`, `WHOP_COACHING_VARIANT_GUIDED`, `WHOP_ACCOUNT_ID`. | Claude | Remove them |
+| 5b | Same place: `WHOP_COACHING_API_KEY` (live key that can read memberships, payments and plans, create checkout configurations and update memberships) and `CRON_SECRET` (new random value). | **Dean** | Remove them |
+| 6 | Set `WHOP_COACHING_BILLING_ENABLED=true` and redeploy. | Claude, on Dean's go | Set to `false` and redeploy |
+| 7 | One real trial with Dean's own new account and card. Check the amount, dates, Coach Studio and the reminder email, then cancel before the first charge. | **Dean** | Cancel |
+
+Never set `WHOP_COACHING_TEST_TRIAL_DAYS` or `WHOP_COACHING_TEST_PERIOD_DAYS` in production. The code ignores them there anyway.
+
+**Switching off after real athletes subscribed:** `WHOP_COACHING_BILLING_ENABLED=false` stops new checkouts only. Renewals, cancellations and webhooks keep working. Do not run the database rollback while real memberships are live, because Whop would keep charging them.
+
+**Read-only production check, 2026-12-19:** the tables this migration builds on exist, none of its new tables do yet, and the enrollment source rule matches the one it replaces. `RESEND_API_KEY`, `ATHLEVO_INVITE_FROM_EMAIL`, `APP_URL` and `WHOP_WEBHOOK_SECRET` are set. No `CRON_SECRET` or coaching variable was listed.
+
+**Not provable on staging:** sign-up with email confirmation (staging refuses made-up addresses) and delivery of the reminder email (no email key there). Step 7 covers both.
 
 ## Tests
 
