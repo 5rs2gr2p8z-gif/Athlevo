@@ -136,7 +136,10 @@
     if (!item) return;
     if (act === "open") { goTo("screen-train"); return; }
     if (typeof window.openFeedbackSheet !== "function") return;
-    var session = Object.assign({}, item.session, { matched_activity: null });
+    // Link the report to the imported activity of the day when there is one (as the Calendar does).
+    var HA = window.AthlevoHomeActivity;
+    var matched = HA && typeof HA.matchForSession === "function" ? HA.matchForSession(item.session) : null;
+    var session = Object.assign({}, item.session, { matched_activity: matched });
     var mode = act === "skip" ? "skip" : "complete";
     window.openFeedbackSheet(session, mode, item.execution || null);
   }

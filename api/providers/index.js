@@ -56,6 +56,9 @@ import {
   buildFunnel, computeRetention, activeUsers, classifySegments, topline, recentFailures
 } from "../../lib/server/analyticsAggregation.js";
 
+import { deriveActivitySyncStatus } from "../../lib/server/activitySyncStatus.js";
+import { linkLateReports } from "../../lib/server/linkLateReports.js";
+
 /* ──────────────────── Coach Dashboard imports ─────────────────────────
  * Consolidated from the former api/coach-dashboard.js (removed to stay
  * within the Vercel Hobby 12-function limit). Actions are namespaced as
@@ -1293,7 +1296,14 @@ async function actionSync(request, response, cid) {
 
     // Chunk the range into bounded windows, newest first.
     const ranges = [];
-    let cursorEnd = new Date(now);
+    /*
+     * Intervals.icu filters by the athlete's LOCAL calendar date, but `now` is
+     * UTC. In the Philippines (UTC+8) a 6 AM run is dated today locally while
+     * the UTC date is still yesterday, so a newest=<UTC today> window excluded
+     * every run done before 8 AM until later in the day. Ask up to tomorrow
+     * (UTC), which covers every time zone; a future date returns nothing extra.
+     */
+    let cursorEnd = new Date(now.getTime() + 86400000);
     while (cursorEnd > startFrom && ranges.length < MAX_WINDOWS) {
       const cursorStart = new Date(Math.max(
         startFrom.getTime(),
@@ -1312,12 +1322,14 @@ async function actionSync(request, response, cid) {
      * (analyzedAt included) rather than re-running recognition on every sync.
      */
     const existingRecognition = new Map();
+    const knownIds = new Set();
     try {
       if (ranges.length) {
         const oldestIso = ranges[ranges.length - 1].oldest;
-        const newestIso = ranges[0].newest;
+        const newestIso = ranges[0].newest + "T23:59:59Z";
         const prior = await loadNeighbourActivities(user.id, oldestIso, newestIso);
         for (const row of prior) {
+          if (row && row.source === "intervals" && row.external_activity_id) knownIds.add(String(row.external_activity_id));
           if (row && row.source === "intervals" && row.external_activity_id &&
               row.raw_data && row.raw_data.recognition) {
             existingRecognition.set(String(row.external_activity_id), row.raw_data.recognition);
@@ -1433,8 +1445,10 @@ async function actionSync(request, response, cid) {
     for (const row of allRows) byKey.set(`${row.source}:${row.external_activity_id}`, row);
     const uniqueRows = Array.from(byKey.values());
 
+    // Which of these are genuinely new (the upsert re-saves the overlap window too).
     const savedRows = uniqueRows.length ? await saveActivities(uniqueRows) : [];
     imported = savedRows.length;
+    const newActivities = uniqueRows.filter(r => !knownIds.has(String(r.external_activity_id))).length;
 
     /*
      * Cross-provider deduplication, AFTER the rows exist so both copies are
@@ -1487,9 +1501,15 @@ async function actionSync(request, response, cid) {
      *   unparseableWindows > 0                → response shape mismatch
      *   returnedByApi > 0 but imported 0      → our normalization dropped them
      */
+    // Reports the athlete sent before these activities arrived get linked to them now.
+    const lateLinked = newActivities > 0
+      ? await linkLateReports(user.id, uniqueRows.filter(r => !knownIds.has(String(r.external_activity_id))))
+      : 0;
+    await writeProviderSyncLog(user.id, "intervals", failed > 0 ? "partial" : "success", newActivities, null);
+
     return response.status(200).json({
       success: true, provider: "intervals",
-      imported, failed, withLaps, duplicatesMarked,
+      imported, newActivities, lateLinked, syncedAt: new Date().toISOString(), failed, withLaps, duplicatesMarked,
       status: failed > 0 ? "partial" : "success",
       diagnostics: { returnedByApi, unparseableWindows, windows, windowReports }
     });
@@ -1508,6 +1528,7 @@ async function actionSync(request, response, cid) {
       status: authExpired ? "reconnect_required" : account.status,
       last_sync_status: "failed"
     });
+    await writeProviderSyncLog(user.id, "intervals", "failed", 0, authExpired ? "reconnect required" : "sync failed");
     const mapped = mapProviderError("intervals", error);
     log("intervals_sync_failure", { correlationId: cid, provider: "intervals", code: authExpired ? "AUTH_EXPIRED" : mapped.code, imported, failed });
     return response.status(authExpired ? 409 : 502).json({
@@ -2431,6 +2452,45 @@ async function fetchIntervalsActivityStreams(externalId, accessToken) {
   const err = lastError || new Error("intervals_streams_failed");
   err.meta = lastMeta;
   throw err;
+}
+
+/*
+ * The signed-in athlete's own sync status: which service feeds Athlevo, when
+ * the last sync really finished, and whether it worked. Identity comes only
+ * from the bearer token; no token or credential column is ever selected.
+ */
+async function actionActivitySyncStatus(request, response) {
+  const user = await requireUser(request);
+  if (!user?.id) return response.status(401).json({ error: "Authentication is required." });
+  const idf = enc(user.id);
+  const [strava, providers, logs, latest] = await Promise.all([
+    sbSelect(`strava_accounts?user_id=eq.${idf}&select=user_id`),
+    sbSelect(`provider_accounts?user_id=eq.${idf}&access_token=not.is.null&select=provider,status,last_sync_status,sync_started_at,updated_at`),
+    sbSelect(`activity_sync_logs?user_id=eq.${idf}&select=source,status,activities_imported,error_message,completed_at&order=completed_at.desc&limit=10`),
+    sbSelect(`activities?user_id=eq.${idf}&raw_data->superseded=is.null&select=start_date&order=start_date.desc&limit=1`)
+  ]);
+  response.setHeader("Cache-Control", "private, no-store");
+  return response.status(200).json(deriveActivitySyncStatus({
+    stravaAccount: strava[0] || null,
+    providerAccounts: providers,
+    syncLogs: logs,
+    latestActivity: latest[0] || null
+  }));
+}
+
+async function writeProviderSyncLog(userId, source, status, imported, errorMessage) {
+  // Best effort: the status card reads these rows. A failed write never fails a sync.
+  try {
+    const url = process.env.SUPABASE_URL;
+    await fetch(`${url}/rest/v1/activity_sync_logs`, {
+      method: "POST",
+      headers: { ...sbHeaders(), Prefer: "return=minimal" },
+      body: JSON.stringify({
+        user_id: userId, source, status, activities_imported: imported,
+        error_message: errorMessage || null, completed_at: new Date().toISOString()
+      })
+    });
+  } catch (e) { /* ignored on purpose */ }
 }
 
 async function actionActivityStreams(request, response) {
@@ -5050,6 +5110,11 @@ export default async function handler(request, response) {
     if (action === "weather_context") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }
       return actionWeatherContext(request, response);
+    }
+
+    if (action === "activity_sync_status") {
+      if (request.method !== "GET") { response.setHeader("Allow", "GET"); return response.status(405).json({ error: "Method not allowed." }); }
+      return actionActivitySyncStatus(request, response);
     }
 
     if (action === "activity_streams") {

@@ -139,11 +139,16 @@
 
     const [sessRes, actRes] = await Promise.all([
       base("training_sessions").gte("session_date", start).lte("session_date", end),
-      base("activities").gte("start_date", actStart + "T00:00:00").lte("start_date", actEnd + "T23:59:59.999")
+      // Rows flagged as duplicates (raw_data.superseded) are excluded, as everywhere else in the app.
+      base("activities").is("raw_data->superseded", null).gte("start_date", actStart + "T00:00:00").lte("start_date", actEnd + "T23:59:59.999")
     ].map(p => p.then(r => r).catch(() => ({ data: [] }))));
 
     const sessions = (sessRes && sessRes.data) || [];
-    const acts = (actRes && actRes.data) || [];
+    let acts = (actRes && actRes.data) || [];
+    // The same session imported from two services is shown once.
+    if (window.AthlevoHomeActivity && typeof window.AthlevoHomeActivity.dedupeActivities === "function") {
+      acts = window.AthlevoHomeActivity.dedupeActivities(acts);
+    }
     if (sessions.length) hasAnyPlan = true;
 
     let execs = [];
@@ -1164,6 +1169,7 @@
       ${figs.length ? `<span class="af-icu-figs">${figs.join("")}</span>` : ""}
       ${icuChartHtml(a, model)}
       ${foot ? `<span class="af-icu-foot">${foot}</span>` : ""}
+      <span class="af-icu-src">Imported from ${esc(({ strava: "Strava", intervals: "Intervals.icu" })[String(a.source || "").toLowerCase()] || "your watch")}${opts && opts.session ? "" : " · not linked to a planned workout"}</span>
       ${planNote}
       ${analyze}
     </button>`;
@@ -2463,6 +2469,16 @@
       .finally(() => { _loadWeekInFlight = false; });
   }
   try { document.addEventListener("visibilitychange", onVisibilityReturn); } catch (e) {}
+  // A finished sync that brought new activities redraws the week the athlete is looking at.
+  try {
+    window.addEventListener("athlevo:activity-sync", e => {
+      const d = e && e.detail;
+      if (!d || d.state !== "success" || !(Number(d.newActivities) > 0) || !weekStart || _loadWeekInFlight) return;
+      const savedSelected = selected;
+      _loadWeekInFlight = true;
+      loadWeek(weekStart).then(() => { selected = savedSelected; render(); }).catch(() => {}).finally(() => { _loadWeekInFlight = false; });
+    });
+  } catch (e) {}
 
   async function open(planData) {
     hasAnyPlan = !!(planData && planData.hasPlan);

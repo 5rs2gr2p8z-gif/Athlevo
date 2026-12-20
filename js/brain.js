@@ -1574,9 +1574,12 @@ async function syncStravaActivities() {
     const result = await response.json();
 
     if (!response.ok) {
-      throw new Error(
+      const syncError = new Error(
         result.error || "Could not synchronize Strava activities."
       );
+      syncError.code = result.code || null;
+      syncError.status = response.status;
+      throw syncError;
     }
 
     console.log("Strava synchronization complete:", result);

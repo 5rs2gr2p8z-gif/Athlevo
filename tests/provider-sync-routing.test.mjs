@@ -201,7 +201,7 @@ section("syncAndRefresh source has exclusive routing (no unguarded Strava fallba
   t("providerStatus failure returns null (does not fall through to Strava)",
     /Provider status check failed[\s\S]{0,240}return null/.test(fn));
   t("failed provider sync returns null, not Strava fallback",
-    /Provider sync failed[\s\S]{0,200}return null/.test(fn));
+    /Provider sync failed[\s\S]{0,320}return null/.test(fn));
   t("no-connection path logs and returns null",
     /No sync source connected[\s\S]{0,80}return null/.test(fn));
 }

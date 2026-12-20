@@ -255,10 +255,23 @@
     reflectManualSync(model && model.key);
   }
 
+  // Server record of finished syncs (which service, when it last really succeeded).
+  // Read through the Home activity module, so this card stays presentation-only.
+  async function loadSyncRecord() {
+    var HA = root.AthlevoHomeActivity;
+    try { return HA && HA.loadSyncStatus ? await HA.loadSyncStatus(true) : null; } catch (e) { return null; }
+  }
+
   async function loadInputs() {
-    var status = null, activities = [];
+    var status = null, activities = [], record = null;
+    var recordPromise = loadSyncRecord();
     try { if (root.AthlevoDataSource && root.AthlevoDataSource.status) status = await root.AthlevoDataSource.status(); }
     catch (e) { status = { error: true }; }
+    record = await recordPromise;
+    // Strava-only athletes: the Intervals status says "not connected", but they are.
+    if (record && record.provider === "strava" && (!status || !status.connected)) {
+      status = { available: true, connected: true, status: record.needsReconnect ? "reconnect_required" : "connected", provider: "Strava" };
+    }
     try { if (root.AthlevoBrain && root.AthlevoBrain.loadAthleteActivities) activities = await root.AthlevoBrain.loadAthleteActivities(); }
     catch (e) { activities = []; }
     activities = Array.isArray(activities) ? activities : [];
@@ -273,7 +286,10 @@
       syncing: state.syncing,
       count: activities.length,
       usable: activities.filter(function (a) { return (num(a.distance_meters) || 0) > 0 || (num(a.moving_time_seconds) || 0) > 0; }).length,
-      lastSyncTs: status && status.lastSync ? Date.parse(status.lastSync) : (activities.length ? Date.now() : null),
+      // Only a recorded, finished sync counts. (This used to show the newest
+      // activity's start time, or "Just now" when there was no record at all.)
+      lastSyncTs: record && record.lastSuccessAt ? Date.parse(record.lastSuccessAt) : null,
+      provider: (record && record.providerLabel) || (status && status.provider) || undefined,
       latest: newest,
       _activities: activities
     };
@@ -335,7 +351,18 @@
      */
     try {
       var B = root.AthlevoBrain || {};
-      if (B.syncIntervals) {
+      if (typeof root.athlevoSyncActivitiesNow === "function") {
+        // The app's own sync: picks Intervals.icu or Strava, and reports the truth.
+        var outcome = await root.athlevoSyncActivitiesNow();
+        var ev = root.__athlevoActivitySync || {};
+        state.syncing = false;
+        if (!outcome || ev.state === "failed") {
+          state.lastCheckResult = ev.code === "RECONNECT_REQUIRED" ? "Your connection needs to be re-authorized" : "Sync failed. Try again";
+        } else {
+          var n = Number(ev.newActivities) || 0;
+          state.lastCheckResult = n > 0 ? "Imported " + n + " new activit" + (n === 1 ? "y" : "ies") : "Synced. No new activities";
+        }
+      } else if (B.syncIntervals) {
         var result = await B.syncIntervals();
         var imported = (result && result.imported) || 0;
         state.syncing = false;

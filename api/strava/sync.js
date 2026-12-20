@@ -1,6 +1,12 @@
 import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
 import { mapStrava, toActivityRow } from "../../lib/server/wearable/normalizer.js";
 import { handleCors } from "../../lib/server/cors.js";
+import { linkLateReports } from "../../lib/server/linkLateReports.js";
+
+// A routine sync is now one short incremental request, but the first import of a
+// long history (200 activities plus laps) can take longer than the platform's
+// 10-second default. Without this, that first sync was cut off before it saved.
+export const maxDuration = 60;
 
 async function getAuthenticatedUser(accessToken) {
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -70,8 +76,14 @@ async function refreshStravaToken(account) {
   const tokenData = await response.json();
 
   if (!response.ok) {
-    console.error("Strava token refresh failed:", tokenData);
-    throw new Error("The Strava session could not be refreshed.");
+    console.error("Strava token refresh failed:", response.status);
+    const error = new Error("Strava needs to be reconnected.");
+    // 400/401: the athlete revoked access or the grant expired. Only a reconnect fixes it.
+    if (response.status === 400 || response.status === 401) {
+      error.code = "RECONNECT_REQUIRED";
+      error.status = 409;
+    }
+    throw error;
   }
 
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -133,7 +145,7 @@ async function fetchActivityLaps(activityId, accessToken) {
 // Attach laps to recent RUN activities so the workout-recognition engine can
 // classify structure. Bounded (rate-limit friendly) and throttled; each fetch
 // is best-effort. Repeated syncs backfill more of the history over time.
-async function attachActivityLaps(activities, accessToken, cap) {
+async function attachActivityLaps(activities, accessToken, cap, stored) {
   const limit = Number.isFinite(cap) ? cap : 20;
   let budget = limit;
   for (const a of activities) {
@@ -141,6 +153,9 @@ async function attachActivityLaps(activities, accessToken, cap) {
     const isRun = /run/i.test(a.type || a.sport_type || "");
     if (!isRun) continue;
     if (a.laps) continue;
+    // Already stored and already lap-checked: asking Strava again is wasted time.
+    const known = stored && stored.get(String(a.id));
+    if (known && (known.laps != null || known.laps_checked != null)) continue;
     // Very short runs are unlikely to be structured quality work.
     if (Number(a.moving_time || 0) < 15 * 60) continue;
     const laps = await fetchActivityLaps(a.id, accessToken);
@@ -298,11 +313,44 @@ async function runLapBackfill(userId, accessToken, batchSize) {
   };
 }
 
-async function fetchStravaActivities(accessToken) {
+/*
+ * Download the athlete's activities from Strava.
+ *
+ * Incremental: once we hold Strava activities for this athlete, only ask for
+ * the ones that started after our newest stored activity minus an overlap
+ * (late uploads and edits are re-checked). The first sync, or an athlete with
+ * no stored Strava rows, still imports up to the latest 200.
+ */
+const INCREMENTAL_OVERLAP_SECONDS = 3 * 86400;
+
+async function newestStoredStravaStart(userId) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/activities?user_id=eq.${encodeURIComponent(userId)}` +
+        `&source=eq.strava&select=start_date&order=start_date.desc&limit=1`,
+      { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    const t = Array.isArray(rows) && rows[0] ? Date.parse(rows[0].start_date) : NaN;
+    return Number.isFinite(t) ? Math.floor(t / 1000) : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+export function stravaAfterParam(newestStartEpoch) {
+  if (!Number.isFinite(newestStartEpoch)) return null;
+  return Math.max(0, newestStartEpoch - INCREMENTAL_OVERLAP_SECONDS);
+}
+
+async function fetchStravaActivities(accessToken, afterEpoch) {
   const activities = [];
   const pageSize = 100;
 
-  // Initial MVP import: up to the latest 200 activities.
+  // Up to the latest 200 activities (fewer when incremental).
   for (let page = 1; page <= 2; page += 1) {
     const url = new URL(
       "https://www.strava.com/api/v3/athlete/activities"
@@ -310,6 +358,7 @@ async function fetchStravaActivities(accessToken) {
 
     url.searchParams.set("page", String(page));
     url.searchParams.set("per_page", String(pageSize));
+    if (Number.isFinite(afterEpoch)) url.searchParams.set("after", String(afterEpoch));
 
     const response = await fetch(url, {
       headers: {
@@ -320,8 +369,12 @@ async function fetchStravaActivities(accessToken) {
     const pageData = await response.json();
 
     if (!response.ok) {
-      console.error("Strava activity request failed:", pageData);
-      throw new Error("Could not download activities from Strava.");
+      console.error("Strava activity request failed:", response.status);
+      const error = new Error(response.status === 429
+        ? "Strava is busy right now. Try again in 15 minutes."
+        : "Could not download activities from Strava.");
+      error.status = response.status;
+      throw error;
     }
 
     activities.push(...pageData);
@@ -334,12 +387,56 @@ async function fetchStravaActivities(accessToken) {
   return activities;
 }
 
+/*
+ * What we already store for the activities in this batch. Used to:
+ *   · count genuinely NEW activities (the old count was every row re-saved),
+ *   · skip lap requests for runs whose laps we already have,
+ *   · carry forward raw_data keys the upsert would otherwise wipe: stored laps,
+ *     the lap-backfill marker, the duplicate (superseded) flag and recognition.
+ */
+const PRESERVED_RAW_KEYS = ["laps", "laps_checked", "superseded", "superseded_by", "superseded_reason"];
+
+async function loadStoredStravaRows(userId, externalIds) {
+  const out = new Map();
+  if (!externalIds.length) return out;
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  for (let i = 0; i < externalIds.length; i += 100) {
+    const chunk = externalIds.slice(i, i + 100).map(id => encodeURIComponent(String(id)));
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/activities?user_id=eq.${encodeURIComponent(userId)}` +
+        `&source=eq.strava&external_activity_id=in.(${chunk.join(",")})` +
+        `&select=external_activity_id,laps:raw_data->laps,laps_checked:raw_data->laps_checked,` +
+        `superseded:raw_data->superseded,superseded_by:raw_data->superseded_by,` +
+        `superseded_reason:raw_data->superseded_reason,recognition:raw_data->recognition`,
+      { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
+    );
+    if (!res.ok) throw new Error("Could not read stored activities before saving.");
+    const rows = await res.json();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      out.set(String(row.external_activity_id), row);
+    }
+  }
+  return out;
+}
+
+export function preserveStoredRawData(row, stored) {
+  if (!stored) return row;
+  row.raw_data = row.raw_data || {};
+  for (const key of PRESERVED_RAW_KEYS) {
+    if (row.raw_data[key] == null && stored[key] != null) row.raw_data[key] = stored[key];
+  }
+  return row;
+}
+
 // Strava now flows through the SHARED wearable normalization layer, exactly
 // like Terra and any future provider — one internal workout format. The
 // activity_type/sport_type and Strava-only columns are preserved so this is
 // fully backward compatible with the existing `activities` rows.
-function mapStravaActivity(userId, activity) {
-  const row = toActivityRow(userId, mapStrava(activity), activity);
+function mapStravaActivity(userId, activity, stored) {
+  const row = toActivityRow(userId, mapStrava(activity), activity, {
+    existingRecognition: (stored && stored.recognition) || null
+  });
   // Preserve Strava-specific columns previously written (coaching doesn't
   // read them, but we keep column parity).
   row.activity_type = activity.type || row.activity_type;
@@ -360,8 +457,9 @@ function mapStravaActivity(userId, activity) {
       average_heartrate: l.average_heartrate,
       lap_index: l.lap_index
     }));
+    row.raw_data.laps_checked = true;
   }
-  return row;
+  return preserveStoredRawData(row, stored);
 }
 
 /*
@@ -466,6 +564,7 @@ export default async function handler(request, response) {
   }
 
   let authenticatedUser = null;
+  const started = Date.now();
 
   try {
     const authorizationHeader = request.headers.authorization || "";
@@ -528,20 +627,27 @@ export default async function handler(request, response) {
       return response.status(200).json({ success: true, mode: "backfill", ...result });
     }
 
+    const afterEpoch = stravaAfterParam(await newestStoredStravaStart(authenticatedUser.id));
     const stravaActivities = await fetchStravaActivities(
-      activeAccount.access_token
+      activeAccount.access_token,
+      afterEpoch
     );
 
-    // Best-effort: enrich recent runs with lap structure for workout
+    const stored = await loadStoredStravaRows(
+      authenticatedUser.id,
+      stravaActivities.map(a => a.id).filter(id => id != null)
+    );
+
+    // Best-effort: enrich NEW runs with lap structure for workout
     // recognition. Never fatal — a lap-fetch failure must not fail the sync.
     try {
-      await attachActivityLaps(stravaActivities, activeAccount.access_token, 20);
+      await attachActivityLaps(stravaActivities, activeAccount.access_token, 10, stored);
     } catch (lapError) {
       console.warn("Lap enrichment skipped:", lapError && lapError.message);
     }
 
     const mappedActivities = stravaActivities.map(activity =>
-      mapStravaActivity(authenticatedUser.id, activity)
+      mapStravaActivity(authenticatedUser.id, activity, stored.get(String(activity.id)))
     );
 
     // Privacy-safe categorical classification analytics. Aggregates by
@@ -551,20 +657,39 @@ export default async function handler(request, response) {
     logClassificationSummary("strava", mappedActivities);
 
     const savedActivities = await saveActivities(mappedActivities);
+    const newActivities = stravaActivities.filter(a => !stored.has(String(a.id))).length;
+
+    // Reports the athlete sent before this activity arrived get linked to it now.
+    const lateLinked = newActivities > 0
+      ? await linkLateReports(authenticatedUser.id, mappedActivities.filter(r => !stored.has(String(r.external_activity_id))))
+      : 0;
 
     await writeSyncLog(
       authenticatedUser.id,
       "success",
-      savedActivities.length
+      newActivities
     );
+
+    console.log(JSON.stringify({
+      event: "strava_sync_success",
+      incremental: afterEpoch != null,
+      downloaded: stravaActivities.length,
+      new_activities: newActivities,
+      late_reports_linked: lateLinked,
+      duration_ms: Date.now() - started
+    }));
 
     return response.status(200).json({
       success: true,
       activitiesDownloaded: stravaActivities.length,
-      activitiesSaved: savedActivities.length
+      activitiesSaved: savedActivities.length,
+      newActivities,
+      syncedAt: new Date().toISOString()
     });
   } catch (error) {
-    console.error("Strava synchronization failed:", error);
+    console.error("Strava synchronization failed:", error && error.message, JSON.stringify({
+      event: "strava_sync_failure", status: error && error.status || null, duration_ms: Date.now() - started
+    }));
 
     if (authenticatedUser?.id) {
       await writeSyncLog(
@@ -575,8 +700,10 @@ export default async function handler(request, response) {
       );
     }
 
-    return response.status(500).json({
-      error: error.message || "Could not synchronize Strava."
+    const status = error && (error.status === 429 || error.status === 409) ? error.status : 500;
+    return response.status(status).json({
+      error: error.message || "Could not synchronize Strava.",
+      code: (error && error.code) || null
     });
   }
 }
