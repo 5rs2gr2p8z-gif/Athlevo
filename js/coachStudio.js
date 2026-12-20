@@ -115,11 +115,102 @@
     return res && res.data && res.data.session ? res.data.session.access_token : null;
   }
 
+  /*
+   * Page data cache (stale-while-revalidate).
+   *
+   * A page already seen in this tab renders at once from memory, then refreshes in the
+   * background and redraws only if something changed. Privacy: memory only (never
+   * localStorage or sessionStorage), keyed by the signed-in user, emptied on sign-out
+   * and on any change of user. Every write empties it, and for 20 seconds after a write
+   * GETs ask the server to bypass its own short cache too, so nobody sees their own
+   * change undone. Messages, unread counts and searches are never cached here.
+   */
+  var CACHEABLE = { overview: 1, athletes: 1, athlete: 1, actions: 1, reports: 1, checkins: 1, renewals: 1, onboarding: 1, analytics: 1 };
+  var REVALIDATE_AFTER_MS = 4000;
+  var pageCache = { user: null, map: {} };
+  var freshUntil = 0;
+  var timing = global.__csTiming = global.__csTiming || [];
+
+  function cacheFor(userId) {
+    if (pageCache.user !== userId) pageCache = { user: userId, map: {} };
+    return pageCache.map;
+  }
+  function clearPageCache() { pageCache = { user: null, map: {} }; }
+  // The Refresh button: skip both caches and read the database now.
+  function hardRefresh() { clearPageCache(); freshUntil = Date.now() + 5000; router(); }
+  function cacheKey(op, params) {
+    return op + "?" + Object.keys(params || {}).sort().filter(function (k) { return params[k] != null; })
+      .map(function (k) { return k + "=" + params[k]; }).join("&");
+  }
+
+  async function currentUserId() {
+    var res = await client.auth.getSession();
+    return res && res.data && res.data.session && res.data.session.user ? res.data.session.user.id : null;
+  }
+
   async function api(op, params, method, payload) {
+    if ((method || "GET") === "GET" && CACHEABLE[op]) {
+      var uid = await currentUserId();
+      var map = cacheFor(uid);
+      var key = cacheKey(op, params);
+      if (state.renderKeys) state.renderKeys[key] = true;
+      var hit = map[key];
+      if (hit && uid) {
+        if (Date.now() - hit.at > REVALIDATE_AFTER_MS && !hit.pending) {
+          hit.pending = true;
+          fetchApi(op, params).then(function (fresh) {
+            hit.pending = false;
+            if (pageCache.user !== uid) return;
+            var changed = JSON.stringify(fresh) !== hit.json;
+            map[key] = { data: fresh, json: JSON.stringify(fresh), at: Date.now() };
+            if (changed) redrawIfShowing(key);
+          }).catch(function () { hit.pending = false; });
+        }
+        return JSON.parse(hit.json);
+      }
+      var data = await fetchApi(op, params);
+      if (uid && pageCache.user === uid) map[key] = { data: data, json: JSON.stringify(data), at: Date.now() };
+      return data;
+    }
+    if (method === "POST") {
+      var out = await fetchApi(op, params, method, payload);
+      clearPageCache();
+      freshUntil = Date.now() + 20000;
+      return out;
+    }
+    return fetchApi(op, params, method, payload);
+  }
+
+  // Background refresh found new data for the page on screen: redraw it in place, unless the
+  // coach is typing, has a dialog open or a menu expanded. Scroll position is kept.
+  function redrawIfShowing(key) {
+    if (!state.renderKeys || !state.renderKeys[key]) return;
+    var active = doc.activeElement;
+    if (!$("cs-modal").hidden) return;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && $("cs-main").contains(active)) return;
+    if ($("cs-main").querySelector("details[open]")) return;
+    router({ silent: true });
+  }
+
+  // Warm the pages a coach opens most, one at a time, once the first page is on screen.
+  function prefetch() {
+    var list = [["athletes"], ["reports", { filter: "unreviewed" }], ["actions", { status: "open" }]];
+    var i = 0;
+    (function next() {
+      if (i >= list.length || !state.boot) return;
+      var item = list[i++];
+      var idle = global.requestIdleCallback || function (fn) { return setTimeout(fn, 300); };
+      idle(function () { api(item[0], item[1]).catch(function () {}).then(next); });
+    })();
+  }
+
+  async function fetchApi(op, params, method, payload) {
+    var started = (global.performance && performance.now()) || Date.now();
     var tok = await token();
     if (!tok) { showGate("signin"); throw new Error("signed_out"); }
     var url = API + "?op=" + encodeURIComponent(op);
     Object.keys(params || {}).forEach(function (k) { if (params[k] != null) url += "&" + encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); });
+    if ((method || "GET") === "GET" && Date.now() < freshUntil) url += "&fresh=1";
     var opts = { method: method || "GET", headers: { Authorization: "Bearer " + tok } };
     if (method === "POST") {
       opts.headers["Content-Type"] = "application/json";
@@ -129,6 +220,10 @@
     var r = await fetch(url, opts);
     var data = null;
     try { data = await r.json(); } catch (e) { data = null; }
+    try {
+      timing.push({ op: op, ms: Math.round(((global.performance && performance.now()) || Date.now()) - started), server: r.headers.get("Server-Timing") || null });
+      if (timing.length > 200) timing.shift();
+    } catch (e) {}
     if (r.status === 401) { showGate("signin"); throw new Error("signed_out"); }
     if (!r.ok) { var err = new Error((data && data.error) || "Something went wrong."); err.status = r.status; throw err; }
     return data;
@@ -149,6 +244,7 @@
     try { data = await r.json(); } catch (e) { data = null; }
     if (r.status === 401) { showGate("signin"); throw new Error("signed_out"); }
     if (!r.ok) { var err = new Error((data && data.error) || "Something went wrong."); err.status = r.status; err.body = data; throw err; }
+    if ((method || "GET") !== "GET") { clearPageCache(); freshUntil = Date.now() + 20000; }
     return data || {};
   }
 
@@ -225,20 +321,50 @@
     } else banner(null);
   }
 
-  async function router() {
+  /*
+   * Navigation never blanks the screen. The previous page stays visible (dimmed) with a
+   * thin progress bar until the next page is ready; a page with cached data draws at once.
+   * A background refresh that finds new data redraws "silently", keeping scroll position.
+   */
+  var routeSeq = 0;
+  async function router(opts) {
+    var silent = !!(opts && opts.silent === true);
+    var seq = ++routeSeq;
     var route = parseRoute();
+    var samePage = state.route && state.route.page === route.page && state.route.id === route.id && state.route.tab === route.tab;
     state.route = route;
+    state.renderKeys = {};
     renderNav();
     $("cs-shell").classList.remove("nav-open");
     $("cs-scrim").hidden = true;
     var main = $("cs-main");
-    loading(main);
+    var scrollY = global.scrollY || 0, mainScroll = main.scrollTop;
+    var started = (global.performance && performance.now()) || Date.now();
+    var busyTimer = null;
+    if (!silent) {
+      if (!main.firstChild) loading(main);
+      else busyTimer = setTimeout(function () { if (seq === routeSeq) doc.body.classList.add("cs-busy"); }, 80);
+    }
     if (state.messages && route.page !== "messages") { state.messages.destroy(); state.messages = null; }
+    if (route.page === "messages" && state.messages && silent) return;
     var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
     var fn = pages[route.page] || pageOverview;
-    try { await fn(main, route); }
-    catch (err) { if (err.message !== "signed_out") failure(main, err); }
-    main.focus({ preventScroll: true });
+    // Pages draw into a detached box, swapped in when ready, so a slow page never shows half-drawn.
+    // Messages mount a live, scrolling module: it draws straight into the page.
+    var box = route.page === "messages" ? clear(main) : doc.createElement("div");
+    if (box !== main) box.className = "cs-page";
+    var stale = false;
+    try { await fn(box, route); }
+    catch (err) { if (err.message !== "signed_out") failure(box, err); }
+    stale = seq !== routeSeq;
+    clearTimeout(busyTimer);
+    if (stale) return;
+    doc.body.classList.remove("cs-busy");
+    if (box !== main) clear(main).appendChild(box);
+    if (silent || samePage) { main.scrollTop = mainScroll; if (silent) global.scrollTo(0, scrollY); }
+    else { global.scrollTo(0, 0); main.focus({ preventScroll: true }); }
+    try { timing.push({ route: route.page, ms: Math.round(((global.performance && performance.now()) || Date.now()) - started), silent: silent }); } catch (e) {}
+    if (!state.prefetched && !silent) { state.prefetched = true; prefetch(); }
   }
 
   /* ─────────────────────────────── shared pieces ─────────────────────────────── */
@@ -416,7 +542,7 @@
 
   /* ─────────────────────────────── pages ─────────────────────────────── */
   async function pageOverview(main) {
-    setTitle("Overview", h("button", { class: "cs-btn", type: "button", onclick: router }, "Refresh"));
+    setTitle("Overview", h("button", { class: "cs-btn", type: "button", onclick: hardRefresh }, "Refresh"));
     var d = await api("overview");
     schemaNote(d);
     counts.actions = d.open_actions; renderNav();
@@ -858,7 +984,7 @@
 
   var actionFilter = "open";
   async function pageActions(main) {
-    setTitle("Priority Actions", h("button", { class: "cs-btn", type: "button", onclick: router }, "Refresh"));
+    setTitle("Priority Actions", h("button", { class: "cs-btn", type: "button", onclick: hardRefresh }, "Refresh"));
     var d = await api("actions", { status: actionFilter });
     schemaNote(d);
     if (actionFilter === "open") { counts.actions = d.actions.length; renderNav(); }
@@ -1158,7 +1284,8 @@
       if (res.error) { errNode.textContent = "Those details did not work."; return; }
       boot();
     });
-    var signOut = async function () { if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); await client.auth.signOut(); global.location.hash = ""; showGate("signin"); };
+    var signOut = async function () { if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); clearPageCache(); state.prefetched = false; await client.auth.signOut(); global.location.hash = ""; showGate("signin"); };
+    client.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT" || event === "USER_UPDATED") clearPageCache(); });
     $("cs-signout").addEventListener("click", signOut);
     $("cs-denied-signout").addEventListener("click", signOut);
     $("cs-modal-close").addEventListener("click", closeModal);

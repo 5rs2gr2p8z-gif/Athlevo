@@ -337,3 +337,10 @@ body:has(#athlevoEnvBanner) .cs-sidebar { height: calc(100vh - 20px); }
   .csm-pane { min-height: 520px; }
   .csm-msg { max-width: 88%; }
 }
+
+/* Navigation feedback: the previous page stays readable while the next one loads. */
+.cs-main{transition:opacity .15s ease}
+body.cs-busy .cs-main{opacity:.55;pointer-events:none}
+body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:200;background:linear-gradient(90deg,transparent,#c0272d,transparent);background-size:40% 100%;background-repeat:no-repeat;animation:cs-progress 1s linear infinite}
+@keyframes cs-progress{from{background-position:-40% 0}to{background-position:140% 0}}
+@media (prefers-reduced-motion:reduce){body.cs-busy::before{animation:none;background:#c0272d;opacity:.6}}
