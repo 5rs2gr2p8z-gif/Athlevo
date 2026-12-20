@@ -1,6 +1,6 @@
 # Whop coaching subscriptions: Athlevo Plan and Athlevo Guided
 
-Status: **on staging with the Whop sandbox, lifecycle test in progress.** Production stays off until Dean approves the results.
+Status: **merged and live on athlevo.org with billing OFF (Dean approved "billing off", 2026-12-20).** Nobody can start a subscription. Steps 1 to 5 below are done; 5b, 6 and 7 are left.
 
 ## What it does
 
@@ -81,6 +81,8 @@ Never set `WHOP_COACHING_TEST_TRIAL_DAYS` or `WHOP_COACHING_TEST_PERIOD_DAYS` in
 **Switching off after real athletes subscribed:** `WHOP_COACHING_BILLING_ENABLED=false` stops new checkouts only. Renewals, cancellations and webhooks keep working. Do not run the database rollback while real memberships are live, because Whop would keep charging them.
 
 **Read-only production check, 2026-12-19:** the tables this migration builds on exist, none of its new tables do yet, and the enrollment source rule matches the one it replaces. `RESEND_API_KEY`, `ATHLEVO_INVITE_FROM_EMAIL`, `APP_URL` and `WHOP_WEBHOOK_SECRET` are set. No `CRON_SECRET` or coaching variable was listed.
+
+**Done in production, 2026-12-20:** migration run once (15 accounts, all protected, 0 Whop rows, legacy fingerprints unchanged). Merged as fe16f0f and 1142182. Live hidden product `prod_IEIQDP4lpYSb4` with Plan `plan_BD4OWrHE7IjQD` and Guided `plan_goKNRLwmns8Bz`. The existing live webhook went from 5 to 10 events; `api/whop/webhook.js` ignores the added ones for non-coaching members. The four step 5 settings are saved.
 
 **Not provable on staging:** sign-up with email confirmation (staging refuses made-up addresses) and delivery of the reminder email (no email key there). Step 7 covers both.
 
