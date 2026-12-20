@@ -164,6 +164,7 @@
       list.appendChild(h("label", { class: "cb-offer" }, [input, h("div", { class: "cb-card" }, [
         o.tier === inv.recommended_tier ? h("span", { class: "cb-tag" }, "Recommended by " + inv.coach_name) : null,
         h("div", { class: "cb-offer-head" }, [h("h2", { style: "margin:0" }, o.name), h("div", { class: "cb-price" }, [o.display, h("small", null, "/month")])]),
+        h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + o.disclosure.tax_display + " tax: " + o.disclosure.total_display + "/month in total"),
         h("p", { class: "cb-note", style: "margin:4px 0 0" }, o.tagline),
         h("ul", { class: "cb-list" }, o.includes.map(function (x) { return h("li", null, x); }))
       ])]));
@@ -196,6 +197,9 @@
       h("dl", { class: "cb-key" }, [
         h("dt", null, "Coaching"), h("dd", null, offer.name),
         h("dt", null, "Price"), h("dd", null, d.price_display),
+        h("dt", null, "Tax"), h("dd", null, d.tax_display),
+        h("dt", null, "Total charge"), h("dd", null, h("b", null, d.total_display + "/month")),
+        h("dt", null, "Due today"), h("dd", null, "₱0"),
         h("dt", null, "Free trial"), h("dd", null, (d.trial_label || "7 days") + ", starting today"),
         h("dt", null, "First charge"), h("dd", null, d.first_billing_date_display),
         h("dt", null, "Then"), h("dd", null, cap(d.period_phrase || "every 30 days") + ", until you cancel")
@@ -206,7 +210,7 @@
     var go = h("button", { class: "cb-btn", type: "button", disabled: true }, "Start my free trial");
     var err = h("p", { class: "cb-error", role: "alert" });
     agree.addEventListener("change", function () { go.disabled = !agree.checked; });
-    main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, h("span", null, "I understand that " + offer.display + "/month will be charged automatically on " + d.first_billing_date_display + " and " + (d.period_phrase || "every 30 days") + " after that, unless I cancel before then.")]));
+    main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, h("span", null, "I understand that " + d.total_display + " (tax included) will be charged automatically on " + d.first_billing_date_display + " and " + (d.period_phrase || "every 30 days") + " after that, unless I cancel before then.")]));
     main.appendChild(err);
     main.appendChild(go);
     main.appendChild(h("p", { style: "text-align:center" }, h("button", { class: "cb-link", type: "button", onclick: function () { chooseOffer(main, state); } }, "Change coaching")));
@@ -237,7 +241,7 @@
     steps(4);
     clear(main);
     main.appendChild(h("h1", null, "Authorize your subscription"));
-    main.appendChild(h("p", { class: "cb-sub" }, "₱0 today. " + start.disclosure.price_display + " from " + start.disclosure.first_billing_date_display + ". Your card is entered on Whop's secure form below; Athlevo never sees it."));
+    main.appendChild(h("p", { class: "cb-sub" }, "₱0 today. From " + start.disclosure.first_billing_date_display + ": " + start.disclosure.price_display + " plus " + start.disclosure.tax_display + " tax, " + start.disclosure.total_display + " in total. Whop's form may show the price before tax. Your card is entered on Whop's secure form below; Athlevo never sees it."));
     var box = h("div", { id: "cb-checkout", class: "cb-card" }, h("p", { class: "cb-note" }, "Loading the secure payment form…"));
     main.appendChild(box);
     var err = h("p", { class: "cb-error", role: "alert" });
@@ -279,7 +283,7 @@
           card.appendChild(h("dl", { class: "cb-key" }, [
             h("dt", null, "Coaching"), h("dd", null, sub.tier_name),
             h("dt", null, "Trial ends"), h("dd", null, fmtDate(sub.trial_ends_at)),
-            h("dt", null, "First charge"), h("dd", null, sub.next_billing_at ? fmtDate(sub.next_billing_at) + " · " + sub.price_display : "None (cancelled)")
+            h("dt", null, "First charge"), h("dd", null, sub.next_billing_at ? fmtDate(sub.next_billing_at) + " · " + sub.total_display + " including tax" : "None (cancelled)")
           ]));
           card.appendChild(h("p", null, "Your coach has been notified and is preparing your first week. We'll email you at least 48 hours before your first charge."));
           card.appendChild(h("a", { class: "cb-btn", href: "/" }, "Open the Athlevo app"));
@@ -321,6 +325,8 @@
       h("div", { class: "cb-offer-head" }, [h("h2", { style: "margin:0" }, sub.tier_name), h("span", { class: "cb-status " + cls }, sub.status_label)]),
       h("dl", { class: "cb-key", style: "margin-top:14px" }, [
         h("dt", null, "Price"), h("dd", null, sub.price_display || ""),
+        sub.live && sub.total_display ? h("dt", null, "Tax") : null, sub.live && sub.total_display ? h("dd", null, sub.tax_display) : null,
+        sub.live && sub.total_display ? h("dt", null, "Total charge") : null, sub.live && sub.total_display ? h("dd", null, sub.total_display + "/month") : null,
         sub.in_trial ? h("dt", null, "Trial ends") : null, sub.in_trial ? h("dd", null, fmtDate(sub.trial_ends_at)) : null,
         sub.next_billing_at ? h("dt", null, sub.in_trial ? "First charge" : "Next billing") : null,
         sub.next_billing_at ? h("dd", null, fmtDate(sub.next_billing_at)) : null,

@@ -71,6 +71,9 @@ section("Disclosure before payment authorization");
   const d = checkoutDisclosure("plan", NOW);
   t("Plan is ₱999/month", d.price_cents === 99900 && /999/.test(d.price_display) && /month/.test(d.price_display));
   t("Guided is ₱1,998/month", checkoutDisclosure("guided", NOW).price_cents === 199800);
+  const g = checkoutDisclosure("guided", NOW);
+  t("tax and total match what Whop charged on staging", d.tax_cents === 11988 && d.total_display === "₱1,118.88" && g.tax_cents === 23976 && g.total_display === "₱2,237.76");
+  t("terms state the total, the base price and the tax", /₱1,118\.88 \(₱999 plus ₱119\.88 tax\) is charged automatically/.test(d.terms.join(" ")));
   t("Performance cannot be bought", checkoutDisclosure("performance", NOW) === null);
   {
     const prodT = billingTerms({ ATHLEVO_ENV: "production", WHOP_COACHING_TEST_TRIAL_DAYS: "1", WHOP_COACHING_TEST_PERIOD_DAYS: "1" });
@@ -90,7 +93,7 @@ section("Disclosure before payment authorization");
   t("states how to cancel, and what cancelling does", /Cancel any time from Subscription/.test(text) && /never charged/.test(text) && /end of the 30-day period you paid for/.test(text));
   t("states that Whop, not Athlevo, holds the card", /Athlevo never sees or stores your card/.test(text));
   const mail = trialReminderEmail({ to: "a@test", name: "Ana Reyes", tier: "guided", trialEndsAt: d.trial_ends_at, appUrl: "https://staging.athlevo.test" });
-  t("reminder email names the charge, the date and how to cancel", /1,998/.test(mail.text) && mail.text.includes(d.first_billing_date_display) && /Cancel subscription/.test(mail.text));
+  t("reminder email names the charge, the date and how to cancel", /1,998/.test(mail.text) && /2,237\.76/.test(mail.text) && /2,237\.76/.test(mail.html) && mail.text.includes(d.first_billing_date_display) && /Cancel subscription/.test(mail.text));
   t("reminder email escapes names", !trialReminderEmail({ to: "a@test", name: "<b>x</b>", tier: "plan", trialEndsAt: d.trial_ends_at }).html.includes("<b>x</b>"));
 }
 
