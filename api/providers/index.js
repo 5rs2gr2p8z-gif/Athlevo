@@ -48,6 +48,8 @@ import diagnosticChatHandler from "../../lib/server/diagnosticChatEndpoint.js";
 import coachAnonymousHandler from "../../lib/server/coachAnonymousEndpoint.js";
 import anonymousHandoffHandler from "../../lib/server/anonymousHandoffEndpoint.js";
 import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
+import { makeCoachingBillingHandler } from "../../lib/server/whopCoachingEndpoint.js";
+import { sendEmail as sendTransactionalEmail } from "../../lib/server/signupNotifications.js";
 import { fuelAnalyzeMealHandler, fuelMealsHandler } from "../../lib/server/fuelEndpoint.js";
 // Beta analytics aggregation (admin_analytics action). Folded into this
 // gateway so the founder dashboard does not consume a separate Vercel
@@ -4334,6 +4336,8 @@ const handleAssessmentAction = makeAssessmentHandler({
 
 /* Athlevo Coach Studio (lib/server/coachStudio/endpoint.js): /athlevo-coach-studio's API.
  * Role from the caller's own profile, coaches scoped to ACTIVE assignments, admin-only finances. */
+const handleCoachingBilling = makeCoachingBillingHandler({ sendEmail: sendTransactionalEmail });
+
 const handleCoachStudio = makeCoachStudioHandler({
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
@@ -5119,6 +5123,13 @@ export default async function handler(request, response) {
 
     if (action === "activity_streams") {
       return actionActivityStreams(request, response);
+    }
+
+    // Whop-managed coaching subscriptions (trial invitations, checkout, subscription management,
+    // 48-hour reminders). See lib/server/whopCoachingEndpoint.js.
+    if (action === "coaching_billing") {
+      if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); return response.status(405).json({ error: "Method not allowed." }); }
+      return handleCoachingBilling(request, response);
     }
 
     if (action === "coach_studio") {

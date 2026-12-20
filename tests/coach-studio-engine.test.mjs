@@ -300,3 +300,20 @@ test("coach sees only ACTIVE assignments; writes need read_write", () => {
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
+
+test("athletes billed automatically by Whop raise no renewal action unless a payment is missing", () => {
+  const e = { ...base().enrollment, source: "whop" };
+  for (const n of [0, 1, 3, 7, 14]) {
+    const r = ev(base({ enrollment: { ...e, period_end: d(n) } }));
+    assert.ok(!keys(r).includes("renewal_upcoming"), `no renewal prompt ${n} days out`);
+    assert.equal(r.facts.renewal.bucket, null);
+    assert.ok(r.facts.renewal.auto_renews);
+  }
+  const missed = ev(base({ enrollment: { ...e, period_end: d(-1) } }));
+  const c = missed.candidates.find(x => x.rule_key === "renewal_expired");
+  assert.match(c.reason, /automatic payment due .* has not been recorded/);
+  const cancelled = ev(base({ enrollment: { ...e, period_end: d(3), renewal_status: "not_renewing" } }));
+  assert.equal(cancelled.facts.renewal.bucket, "3", "a cancelled subscription still shows its end date");
+  const manual = ev(base({ enrollment: { ...base().enrollment, period_end: d(3) } }));
+  assert.ok(keys(manual).includes("renewal_upcoming"), "manually managed athletes are unchanged");
+});

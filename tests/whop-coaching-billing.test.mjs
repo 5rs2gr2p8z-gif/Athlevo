@@ -1,0 +1,402 @@
+/*
+ * Athlevo — Whop coaching subscriptions (Plan / Guided): server logic.
+ *
+ * Drives the REAL webhook endpoint (api/whop/webhook.js), the REAL coaching handlers
+ * (lib/server/whopCoachingEndpoint.js) and the REAL environment guard, with an in-memory
+ * Supabase and a fake Whop. The database rules themselves (legacy protection, idempotency,
+ * entitlement sync) are tested against real Postgres in whop-coaching-billing-db.test.mjs.
+ *
+ * Run: node tests/whop-coaching-billing.test.mjs
+ */
+
+import crypto from "node:crypto";
+import {
+  coachingBillingConfig, checkoutDisclosure, buildCoachingEvent, sanitizePayload, athleteSubscriptionView,
+  trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms
+} from "../lib/server/whopCoachingBilling.js";
+import { handleCoachingWebhook, makeCoachingBillingHandler } from "../lib/server/whopCoachingEndpoint.js";
+import { inviteStage, funnelBucket, followUps, conversionStats } from "../lib/server/coachStudio/trials.js";
+import { guardedFetch } from "../lib/server/environmentGuard.js";
+
+let p = 0, f = 0;
+const t = (n, c, e) => { c ? (p++, console.log("PASS — " + n)) : (f++, console.log("FAIL — " + n + (e ? "  [" + e + "]" : ""))); };
+const section = s => console.log(`\n──── ${s} ────`);
+const DAY = 86400000;
+const NOW = Date.parse("2026-12-18T02:00:00Z"); // 10:00 Manila
+const REF = "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f";
+
+const STAGING = {
+  ATHLEVO_ENV: "staging", WHOP_ENVIRONMENT: "sandbox", WHOP_COACHING_API_KEY: "test_key",
+  WHOP_COACHING_VARIANT_PLAN: "plan_sbx_PLAN", WHOP_COACHING_VARIANT_GUIDED: "plan_sbx_GUIDED",
+  WHOP_COACHING_BILLING_ENABLED: "true", APP_URL: "https://staging.athlevo.test", CRON_SECRET: "cron_test_secret",
+  SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "svc"
+};
+
+/* ══════ Configuration: staging is sandbox-only, production is off ══════ */
+section("Configuration");
+{
+  const c = coachingBillingConfig(STAGING);
+  t("staging uses the Whop sandbox API", c.apiBase === "https://sandbox-api.whop.com/api/v1");
+  t("staging with everything set can open checkout", c.checkoutEnabled === true);
+  const live = coachingBillingConfig({ ...STAGING, WHOP_ENVIRONMENT: "production" });
+  t("staging pointed at live Whop is refused", !live.configured && !live.checkoutEnabled);
+  const prod = coachingBillingConfig({ ATHLEVO_ENV: "production" });
+  t("production with no coaching settings: checkout is off", prod.checkoutEnabled === false);
+  const prodSwitchOff = coachingBillingConfig({ ...STAGING, ATHLEVO_ENV: "production", WHOP_ENVIRONMENT: "production", WHOP_COACHING_BILLING_ENABLED: "" });
+  t("production fully configured but switch unset: checkout stays off", prodSwitchOff.configured && !prodSwitchOff.checkoutEnabled);
+  const prodSandbox = coachingBillingConfig({ ...STAGING, ATHLEVO_ENV: "production" });
+  t("production pointed at the sandbox is refused", !prodSandbox.configured);
+}
+
+section("Environment guard");
+{
+  const calls = [];
+  const base = async (u) => { calls.push(String(u)); return { ok: true, status: 200, text: async () => "{}" }; };
+  const stagingEnv = { ATHLEVO_ENV: "staging", SUPABASE_URL: "https://qozxrczcnicegqcvsgyl.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "x" };
+  const prodEnv = { ATHLEVO_ENV: "production", SUPABASE_URL: "https://hqwdehqsllyvrcnlcytj.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "x" };
+  const quiet = { warn() {}, error() {}, log() {}, info() {} };
+  const gs = guardedFetch(base, stagingEnv, quiet);
+  const gp = guardedFetch(base, prodEnv, quiet);
+  let ok = true; try { await gs("https://sandbox-api.whop.com/api/v1/memberships/mem_1"); } catch { ok = false; }
+  t("staging may call the Whop sandbox", ok);
+  let blockedLive = false; try { await gs("https://api.whop.com/api/v1/memberships/mem_1"); } catch { blockedLive = true; }
+  t("staging can never call live Whop", blockedLive);
+  let blockedSbx = false; try { await gp("https://sandbox-api.whop.com/api/v1/memberships/mem_1"); } catch { blockedSbx = true; }
+  t("production can never call the Whop sandbox", blockedSbx);
+}
+
+/* ══════ Disclosure shown before authorization ══════ */
+section("Disclosure before payment authorization");
+{
+  const d = checkoutDisclosure("plan", NOW);
+  t("Plan is ₱999/month", d.price_cents === 99900 && /999/.test(d.price_display) && /month/.test(d.price_display));
+  t("Guided is ₱1,998/month", checkoutDisclosure("guided", NOW).price_cents === 199800);
+  const g = checkoutDisclosure("guided", NOW);
+  t("tax and total match what Whop charged on staging", d.tax_cents === 11988 && d.total_display === "₱1,118.88" && g.tax_cents === 23976 && g.total_display === "₱2,237.76");
+  t("terms state the total, the base price and the tax", /₱1,118\.88 \(₱999 plus ₱119\.88 tax\) is charged automatically/.test(d.terms.join(" ")));
+  t("Performance cannot be bought", checkoutDisclosure("performance", NOW) === null);
+  {
+    const prodT = billingTerms({ ATHLEVO_ENV: "production", WHOP_COACHING_TEST_TRIAL_DAYS: "1", WHOP_COACHING_TEST_PERIOD_DAYS: "1" });
+    t("production ignores test-cycle overrides", prodT.trialDays === 7 && prodT.periodDays === 30 && !prodT.testCycle);
+    const stgT = billingTerms({ ATHLEVO_ENV: "staging", WHOP_COACHING_TEST_TRIAL_DAYS: "1", WHOP_COACHING_TEST_PERIOD_DAYS: "1" });
+    t("staging honours a 1-day test cycle", stgT.trialDays === 1 && stgT.periodDays === 1 && stgT.testCycle);
+    const dd = checkoutDisclosure("plan", NOW, stgT);
+    t("test-cycle disclosure says 1 day and every day", dd.trial_label === "1 day" && dd.period_phrase === "every day" && dd.terms.some(x => /every day \(staging test cycle\)/.test(x)));
+    t("test-cycle first charge is 1 day out", Date.parse(dd.first_billing_date) - NOW === 86400000);
+    t("staging without overrides keeps 7/30", billingTerms({ ATHLEVO_ENV: "staging" }).trialDays === 7 && billingTerms({ ATHLEVO_ENV: "staging", WHOP_COACHING_TEST_TRIAL_DAYS: "0" }).trialDays === 7);
+  }
+  t("first billing date is 7 days after today", d.first_billing_date === new Date(NOW + 7 * DAY).toISOString());
+  const text = d.terms.join(" ");
+  t("states the first billing date (Manila)", text.includes(d.first_billing_date_display) && /December 25, 2026/.test(d.first_billing_date_display), d.first_billing_date_display);
+  t("states automatic monthly renewal", /charged automatically/.test(text) && /every 30 days/.test(text));
+  t("states nothing is charged during the trial", /pay nothing during the trial/.test(text));
+  t("states how to cancel, and what cancelling does", /Cancel any time from Subscription/.test(text) && /never charged/.test(text) && /end of the 30-day period you paid for/.test(text));
+  t("states that Whop, not Athlevo, holds the card", /Athlevo never sees or stores your card/.test(text));
+  const mail = trialReminderEmail({ to: "a@test", name: "Ana Reyes", tier: "guided", trialEndsAt: d.trial_ends_at, appUrl: "https://staging.athlevo.test" });
+  t("reminder email names the charge, the date and how to cancel", /1,998/.test(mail.text) && /2,237\.76/.test(mail.text) && /2,237\.76/.test(mail.html) && mail.text.includes(d.first_billing_date_display) && /Cancel subscription/.test(mail.text));
+  t("reminder email escapes names", !trialReminderEmail({ to: "a@test", name: "<b>x</b>", tier: "plan", trialEndsAt: d.trial_ends_at }).html.includes("<b>x</b>"));
+}
+
+section("Invitation codes");
+{
+  const codes = new Set(Array.from({ length: 200 }, newInviteCode));
+  t("codes are unique and well-formed", codes.size === 200 && [...codes].every(validInviteCode));
+  t("junk codes are rejected before any database read", !validInviteCode("abc") && !validInviteCode("x'; drop table--aaaaaaaaaa") && !validInviteCode(null));
+}
+
+/* ══════ Payload handling ══════ */
+section("Payloads: no card data is kept");
+{
+  const s = sanitizePayload({ id: "pay_1", payment_method_details: { card: { last4: "4242", brand: "visa" } }, card: { number: "4242" }, billing_address: { line1: "x" }, ip_address: "1.2.3.4", total: { amount: "999.00", currency: "php" }, nested: { card_last4: "4242", ok: 1 } });
+  const j = JSON.stringify(s);
+  t("card, address and IP fields are stripped", !/4242/.test(j) && !/line1/.test(j) && !/1\.2\.3\.4/.test(j));
+  t("amounts survive", /999\.00/.test(j));
+  t("money parses to centavos", moneyCents({ amount: "1998.00", currency: "php" }) === 199800 && moneyCents(999) === 99900);
+}
+
+/* ══════ Webhook routing through the real endpoint ══════ */
+process.env.SUPABASE_URL = "https://db.test";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "svc-secret";
+process.env.WHOP_WEBHOOK_SECRET = "ws_test_secret_123";
+delete process.env.WHOP_API_KEY;
+delete process.env.WHOP_COACHING_API_KEY;
+delete process.env.WHOP_COACHING_VARIANT_PLAN;
+delete process.env.WHOP_COACHING_VARIANT_GUIDED;
+
+function headersFor(raw, id) {
+  const ts = String(Math.floor(Date.now() / 1000));
+  const sig = crypto.createHmac("sha256", process.env.WHOP_WEBHOOK_SECRET).update(`${id}.${ts}.${raw}`).digest("base64");
+  return { "webhook-id": id, "webhook-timestamp": ts, "webhook-signature": `v1,${sig}` };
+}
+function resObj() { const r = { code: null, body: null }; r.status = c => (r.code = c, r); r.json = b => (r.body = b, r); r.setHeader = () => {}; r.end = () => r; return r; }
+async function callWebhook(handler, event, id) {
+  const raw = JSON.stringify(event);
+  const r = resObj();
+  await handler({ method: "POST", headers: headersFor(raw, id), body: Buffer.from(raw) }, r);
+  return r;
+}
+function fakeSupabase(opts = {}) {
+  const log = { rpc: [], rest: [] };
+  globalThis.fetch = async (u, i = {}) => {
+    const s = String(u), m = (i.method || "GET").toUpperCase();
+    const J = (code, body) => ({ ok: code >= 200 && code < 300, status: code, json: async () => body, text: async () => JSON.stringify(body) });
+    if (s.includes("whop.com")) { log.rest.push(["WHOP", m, s]); return J(200, null); }
+    const rpc = s.match(/\/rest\/v1\/rpc\/([a-z_]+)/);
+    if (rpc) {
+      log.rpc.push([rpc[1], JSON.parse(i.body || "{}")]);
+      if (opts.failApply && rpc[1] === "athlevo_apply_whop_coaching_event") return J(500, { message: "boom" });
+      return J(200, { status: "trialing" });
+    }
+    log.rest.push([m, s]);
+    if (s.includes("/auth/v1/admin/users")) return J(200, { users: [] });
+    return J(200, []);
+  };
+  return log;
+}
+
+section("Webhook routing");
+{
+  const handler = (await import("../api/whop/webhook.js")).default;
+
+  const bad = resObj();
+  const raw = JSON.stringify({ type: "membership.activated", data: { id: "mem_x" } });
+  fakeSupabase();
+  await handler({ method: "POST", headers: { "webhook-id": "msg_bad", "webhook-timestamp": String(Math.floor(Date.now() / 1000)), "webhook-signature": "v1,AAAA" }, body: Buffer.from(raw) }, bad);
+  t("a bad signature is rejected 401", bad.code === 401);
+
+  // A coaching trial: the membership carries the checkout reference Athlevo put in metadata.
+  const log1 = fakeSupabase();
+  const coachingEvent = { type: "membership.activated", data: { id: "mem_C1", status: "trialing", metadata: { athlevo_checkout_ref: REF }, plan: { id: "plan_sbx_PLAN" }, current_period_start: "2026-12-18T02:00:00Z", current_period_end: "2026-12-25T02:00:00Z", payment_method: { card: { last4: "4242" } } } };
+  const r1 = await callWebhook(handler, coachingEvent, "msg_coach_1");
+  const applied = log1.rpc.find(x => x[0] === "athlevo_apply_whop_coaching_event");
+  t("a coaching delivery goes to the coaching path", r1.code === 200 && r1.body.coaching === true && Boolean(applied), JSON.stringify(r1.body));
+  t("the ledger key is Whop's webhook-id (retries dedupe)", applied && applied[1].p_event.webhook_id === "msg_coach_1");
+  t("the checkout reference is passed through", applied && applied[1].p_event.membership.checkout_ref === REF);
+  t("no card data reaches the database", applied && !JSON.stringify(applied[1]).includes("4242"));
+  t("the legacy Pro tables are not touched", !log1.rest.some(x => /subscriptions\?|subscription_events|pending_whop/.test(x[1] || "")));
+
+  // An old Pro-plan event: no Athlevo reference, no coaching variants configured.
+  const log2 = fakeSupabase();
+  const legacyEvent = { type: "membership.activated", data: { id: "mem_P1", email: "pro@example.com", plan_id: "plan_pro_old", status: "active", valid: true } };
+  const r2 = await callWebhook(handler, legacyEvent, "msg_legacy_1");
+  t("a legacy Pro delivery skips the coaching path entirely", !log2.rpc.some(x => /whop_coaching|whop_event_failed/.test(x[0])));
+  t("...and is handled by the original code as before", r2.code === 200 && log2.rest.some(x => /subscription_events|pending_whop|profiles/.test(x[1] || "")), JSON.stringify(r2.body));
+  t("...with no Whop API call", !log2.rest.some(x => x[0] === "WHOP"));
+
+  // Events added to the live webhook for coaching must not change an existing Pro member.
+  for (const type of ["payment.failed", "payment.pending", "payment.created", "membership.updated", "membership.cancel_at_period_end_changed", "refund.updated", "dispute.updated"]) {
+    const log = fakeSupabase();
+    const r = await callWebhook(handler, { type, data: { id: "x_P1", membership_id: "mem_P1", email: "pro@example.com", plan_id: "plan_pro_old", status: "past_due" } }, "msg_legacy_" + type);
+    t(`${type} for an existing Pro member changes nothing`, r.code === 200 && r.body.ignored === true && !log.rest.length && !log.rpc.length, JSON.stringify([r.body, log]));
+  }
+
+  // A processing error returns 500 so Whop retries, and is recorded.
+  const log3 = fakeSupabase({ failApply: true });
+  const r3 = await callWebhook(handler, coachingEvent, "msg_coach_2");
+  t("a processing failure returns 500 so Whop retries", r3.code === 500);
+  t("...and the failure is recorded in the ledger", log3.rpc.some(x => x[0] === "athlevo_whop_event_failed" && x[1].p_webhook_id === "msg_coach_2"));
+}
+
+section("Coaching event building");
+{
+  const cfg = coachingBillingConfig(STAGING);
+  const whop = {
+    getMembership: async id => ({ id, status: "active", plan: { id: "plan_sbx_GUIDED" }, metadata: {}, current_period_start: "2026-12-25T02:00:00Z", current_period_end: "2027-01-24T02:00:00Z", updated_at: "2026-12-25T02:00:05Z" }),
+    getPayment: async id => ({ id, status: "succeeded", membership_id: "mem_G", total: { amount: "1998.00" }, metadata: { athlevo_checkout_ref: REF } })
+  };
+  const paid = await buildCoachingEvent({ type: "payment.succeeded", data: { id: "pay_1", membership_id: "mem_G", total: { amount: "1998.00", currency: "php" }, metadata: { athlevo_checkout_ref: REF } } }, "msg_p1", cfg, whop);
+  t("a renewal payment is coaching and carries Whop's fresh membership state", paid.coaching && paid.input.membership.status === "active" && paid.input.payment.total_cents === 199800);
+  t("the payload's checkout reference is kept when the API read has no metadata", paid.input.membership.checkout_ref === REF);
+  const refund = await buildCoachingEvent({ type: "refund.created", data: { id: "rf_1", payment_id: "pay_1", amount: { amount: "1998.00" } } }, "msg_r1", cfg, whop);
+  t("a refund is matched through its payment", refund.coaching && refund.input.payment.id === "pay_1" && refund.input.payment.refunded_cents === 199800);
+  const other = await buildCoachingEvent({ type: "membership.updated", data: { id: "mem_O", plan: { id: "plan_other" }, status: "active" } }, "msg_o", cfg, { getMembership: async id => ({ id, status: "active", plan: { id: "plan_other" } }) });
+  t("a membership on another product is not coaching", other.coaching === false);
+  const slow = await buildCoachingEvent(coachingEventOf("mem_S"), "msg_s", cfg, { getMembership: async () => { throw new Error("timeout"); } });
+  t("if Whop's API is down the signed payload is still used", slow.coaching && slow.input.membership.status === "trialing");
+}
+function coachingEventOf(id) { return { type: "membership.activated", data: { id, status: "trialing", metadata: { athlevo_checkout_ref: REF } } }; }
+
+section("Webhook handler without a database");
+{
+  const r = await handleCoachingWebhook({ event: coachingEventOf("mem_Z"), webhookId: "m", env: STAGING, db: { configured: false }, whop: null });
+  t("a coaching event with no database configured is 500 (retried later)", r && r[0] === 500);
+  const n = await handleCoachingWebhook({ event: { type: "payment.succeeded", data: { id: "pay_old" } }, webhookId: "m", env: { ATHLEVO_ENV: "production" }, db: { configured: false } });
+  t("production with coaching unconfigured never claims a delivery", n === null);
+}
+
+/* ══════ Athlete endpoint ══════ */
+function mockDb(state) {
+  const calls = [];
+  return {
+    calls, configured: true,
+    async user(tok) { return state.users[tok] || null; },
+    async adminUser(id) { return { id, email: `${id}@test` }; },
+    async rpc(fn, args) {
+      calls.push([fn, args]);
+      if (fn === "athlevo_redeem_trial_invite") return state.redeem;
+      if (fn === "athlevo_claim_trial_reminders") return state.due || [];
+      if (fn === "athlevo_apply_whop_coaching_event") { if (state.sub) Object.assign(state.sub, { status: args.p_event.membership.cancel_at_period_end ? "canceling" : state.sub.first_paid_at ? "active" : "trialing", cancel_at_period_end: args.p_event.membership.cancel_at_period_end }); return { ok: true }; }
+      return null;
+    },
+    async read(path) {
+      calls.push(["read", path]);
+      if (path.startsWith("athlete_billing_accounts")) return { ok: true, rows: [{ billing_mode: state.mode || "legacy_manual" }] };
+      if (path.startsWith("coaching_subscriptions")) return { ok: true, rows: state.sub ? [state.sub] : [] };
+      if (path.startsWith("coaching_trial_invites")) return { ok: true, rows: state.invite ? [state.invite] : [] };
+      if (path.startsWith("profiles")) return { ok: true, rows: [{ full_name: "Coach Dean" }] };
+      return { ok: true, rows: [] };
+    },
+    async write(path, method, body) { calls.push(["write", path, method, body]); return { ok: true, rows: [] }; }
+  };
+}
+function mockWhop(log, over = {}) {
+  return () => ({
+    createCheckoutConfiguration: async b => { log.push(["checkout", b]); return { id: "ch_test_1" }; },
+    setCancelAtPeriodEnd: async (id, v) => { log.push(["cancel", id, v]); return { id, status: v ? "canceling" : "trialing", cancel_at_period_end: v, updated_at: new Date(NOW).toISOString() }; },
+    getMembership: async id => over.membership || { id, manage_url: "https://whop.com/billing/manage/abc" }
+  });
+}
+async function run(handler, req) { const r = resObj(); await handler(Object.assign({ headers: {}, query: {} }, req), r); return r; }
+const CODE = newInviteCode();
+
+section("Athlete endpoint: starting a trial");
+{
+  const state = { users: { tok: { id: "ath_new" } }, mode: "whop_managed", redeem: { state: "ok", subscription_id: "sub_1", checkout_ref: REF }, sub: { id: "sub_1", status: "pending_checkout" } };
+  const whopLog = [];
+  const db = mockDb(state);
+  const off = makeCoachingBillingHandler({ env: { ...STAGING, WHOP_COACHING_BILLING_ENABLED: "" }, db, now: () => NOW, whopFor: mockWhop(whopLog) });
+  const r0 = await run(off, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "plan", accepted_terms: true } });
+  t("with the switch off, no checkout can start (503)", r0.code === 503 && whopLog.length === 0);
+
+  const on = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor: mockWhop(whopLog) });
+  const anon = await run(on, { method: "POST", body: { op: "start", code: CODE, tier: "plan", accepted_terms: true } });
+  t("starting requires sign-in", anon.code === 401);
+  const noTerms = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "plan" } });
+  t("starting requires the terms to be confirmed", noTerms.code === 400 && whopLog.length === 0);
+  const r1 = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "guided", accepted_terms: true } });
+  const ck = whopLog.find(x => x[0] === "checkout");
+  t("a valid start creates one Whop checkout configuration", r1.code === 200 && r1.body.checkout_configuration_id === "ch_test_1" && Boolean(ck), JSON.stringify(r1.body));
+  t("...for the chosen tier's sandbox plan", ck && ck[1].variant_id === "plan_sbx_GUIDED");
+  t("...tagged with the Athlevo checkout reference", ck && ck[1].metadata.athlevo_checkout_ref === REF);
+  t("...returning to /trial/complete", ck && ck[1].redirect_url === `https://staging.athlevo.test/trial/complete?ref=${REF}`);
+  t("the response carries the disclosure", r1.body.disclosure && r1.body.disclosure.first_billing_date === new Date(NOW + 7 * DAY).toISOString());
+
+  state.sub.whop_checkout_config_id = "ch_test_1";
+  whopLog.length = 0;
+  const again = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "guided", accepted_terms: true } });
+  t("a double-click reuses the same checkout", again.code === 200 && again.body.checkout_configuration_id === "ch_test_1" && whopLog.length === 0);
+
+  for (const [st, code] of [["legacy_account", 409], ["used", 409], ["expired", 410], ["revoked", 410], ["trial_used", 409], ["already_subscribed", 409]]) {
+    state.redeem = { state: st };
+    const r = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "plan", accepted_terms: true } });
+    t(`redeem state "${st}" is refused with ${code} and no checkout`, r.code === code && !whopLog.length, `${r.code}`);
+  }
+}
+
+section("Athlete endpoint: legacy athletes see nothing to pay");
+{
+  const state = { users: { tok: { id: "ath_legacy" } }, mode: "legacy_manual", sub: null };
+  const whopLog = [];
+  const h = makeCoachingBillingHandler({ env: STAGING, db: mockDb(state), now: () => NOW, whopFor: mockWhop(whopLog) });
+  const s = await run(h, { method: "GET", headers: { authorization: "Bearer tok" }, query: { op: "status" } });
+  t("status says the coaching is managed by the team", s.code === 200 && s.body.billing_mode === "legacy_manual" && !s.body.subscription);
+  const c = await run(h, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "cancel" } });
+  const m = await run(h, { method: "GET", headers: { authorization: "Bearer tok" }, query: { op: "manage" } });
+  t("legacy athletes cannot cancel or be sent to Whop", c.code === 409 && m.code === 409 && whopLog.length === 0);
+}
+
+section("Athlete endpoint: cancel, resume, manage");
+{
+  const state = { users: { tok: { id: "ath_w" } }, mode: "whop_managed", sub: { id: "sub_w", tier: "plan", status: "trialing", whop_membership_id: "mem_W", trial_ends_at: new Date(NOW + 5 * DAY).toISOString(), first_paid_at: null } };
+  const whopLog = [];
+  const db = mockDb(state);
+  const h = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor: mockWhop(whopLog) });
+  const c = await run(h, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "cancel" } });
+  t("cancel during the trial schedules cancellation at the trial end on Whop", c.code === 200 && whopLog.some(x => x[0] === "cancel" && x[1] === "mem_W" && x[2] === true));
+  t("...Whop's answer is applied at once through the same SQL function", db.calls.some(x => x[0] === "athlevo_apply_whop_coaching_event" && x[1].p_event.membership.cancel_at_period_end === true));
+  t("...the athlete sees no next billing date", c.body.subscription.next_billing_at === null && c.body.subscription.can_resume === true);
+  const r = await run(h, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "resume" } });
+  t("resume undoes the cancellation", r.code === 200 && whopLog.some(x => x[0] === "cancel" && x[2] === false));
+  const m = await run(h, { method: "GET", headers: { authorization: "Bearer tok" }, query: { op: "manage" } });
+  t("manage returns Whop's billing page", m.code === 200 && m.body.url === "https://whop.com/billing/manage/abc");
+  const evil = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor: mockWhop([], { membership: { manage_url: "https://evil.example/whop.com/x" } }) });
+  const em = await run(evil, { method: "GET", headers: { authorization: "Bearer tok" }, query: { op: "manage" } });
+  t("a manage link that is not on whop.com is never returned", em.code === 502);
+}
+
+section("Subscription view: cancellation timing");
+{
+  const trialCancel = athleteSubscriptionView({ tier: "plan", status: "canceling", cancel_at_period_end: true, trial_ends_at: "2026-12-25T02:00:00Z", access_ends_at: "2026-12-25T02:00:00Z", first_paid_at: null }, NOW);
+  t("cancelled in trial: no billing date, access to trial end", trialCancel.in_trial && trialCancel.next_billing_at === null && trialCancel.access_ends_at === "2026-12-25T02:00:00Z");
+  const paidCancel = athleteSubscriptionView({ tier: "guided", status: "canceling", cancel_at_period_end: true, current_period_end: "2027-01-24T02:00:00Z", access_ends_at: "2027-01-24T02:00:00Z", first_paid_at: "2026-12-25T02:00:00Z" }, NOW);
+  t("cancelled after paying: access kept to the period end", !paidCancel.in_trial && paidCancel.access_ends_at === "2027-01-24T02:00:00Z" && /period ends/.test(paidCancel.status_label));
+  const active = athleteSubscriptionView({ tier: "guided", status: "active", current_period_end: "2027-01-24T02:00:00Z", first_paid_at: "2026-12-25T02:00:00Z" }, NOW);
+  t("active: next billing is the period end", active.next_billing_at === "2027-01-24T02:00:00Z" && active.can_cancel);
+  const failed = athleteSubscriptionView({ tier: "plan", status: "past_due", last_failure_message: "Card declined" }, NOW);
+  t("failed payment is shown with a reason", failed.payment_problem === "Card declined");
+}
+
+section("Reminder cron");
+{
+  const sent = [];
+  const state = { users: {}, due: [{ id: "sub_r", athlete_id: "ath_r", tier: "plan", trial_ends_at: new Date(NOW + 60 * 3600e3).toISOString(), whop_membership_id: "mem_R" }] };
+  const db = mockDb(state);
+  const h = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor: mockWhop([]), sendEmail: async (msg, o) => { sent.push([msg, o]); return "sent"; } });
+  const no = await run(h, { method: "GET", query: { op: "reminders" } });
+  const wrong = await run(h, { method: "GET", headers: { authorization: "Bearer nope" }, query: { op: "reminders" } });
+  t("the cron needs CRON_SECRET", no.code === 401 && wrong.code === 401 && !sent.length);
+  const ok = await run(h, { method: "GET", headers: { authorization: "Bearer cron_test_secret" }, query: { op: "reminders" } });
+  t("due reminders are emailed once with an idempotency key", ok.code === 200 && ok.body.sent === 1 && sent[0][1].idempotencyKey === "trial-reminder-sub_r");
+  const claim = db.calls.find(x => x[0] === "athlevo_claim_trial_reminders");
+  t("the daily run claims a 72-hour window (always ≥ 48 hours' notice)", claim && claim[1].p_window_hours === 72);
+  t("the sent time is recorded", db.calls.some(x => x[0] === "write" && /coaching_subscriptions/.test(x[1]) && x[3].first_charge_reminder_sent_at));
+  const fail = makeCoachingBillingHandler({ env: STAGING, db: mockDb(state), now: () => NOW, whopFor: mockWhop([]), sendEmail: async () => "error" });
+  const fr = await run(fail, { method: "GET", headers: { authorization: "Bearer cron_test_secret" }, query: { op: "reminders" } });
+  t("a failed send is not marked sent (retried next run)", fr.body.failed === 1 && fr.body.sent === 0);
+  const prodDb = mockDb(state);
+  const prod = makeCoachingBillingHandler({ env: { ATHLEVO_ENV: "production", CRON_SECRET: "cron_test_secret" }, db: prodDb, now: () => NOW, sendEmail: async () => "sent" });
+  const pr = await run(prod, { method: "GET", headers: { authorization: "Bearer cron_test_secret" }, query: { op: "reminders" } });
+  t("in production (not configured) the cron does nothing", pr.code === 200 && pr.body.skipped && !prodDb.calls.length);
+}
+
+/* ══════ Coach Studio funnel ══════ */
+section("Coach Studio funnel");
+{
+  const inv = (o = {}) => Object.assign({ status: "active", expires_at: new Date(NOW + 10 * DAY).toISOString(), opened_at: null, redeemed_by: null }, o);
+  const red = { status: "redeemed", redeemed_by: "a", redeemed_at: new Date(NOW - DAY).toISOString(), expires_at: new Date(NOW + DAY).toISOString() };
+  const cases = [
+    [inv(), null, "invited", "invited"],
+    [inv({ opened_at: new Date(NOW - 3 * DAY).toISOString() }), null, "opened", "invited"],
+    [inv({ expires_at: new Date(NOW - DAY).toISOString() }), null, "expired", "expired"],
+    [inv(red), { status: "trialing", trial_started_at: new Date(NOW - DAY).toISOString() }, "trial_active", "activated"],
+    [inv(red), { status: "active", first_paid_at: new Date(NOW).toISOString(), trial_started_at: "x" }, "converted", "converted"],
+    [inv(red), { status: "canceling", canceled_during_trial: true, trial_started_at: "x" }, "cancelled", "cancelled"],
+    [inv(red), { status: "canceled", canceled_during_trial: true, trial_started_at: "x" }, "cancelled", "cancelled"],
+    [inv(red), { status: "expired", trial_started_at: "x" }, "expired", "expired"]
+  ];
+  for (const [i, s, stage, bucket] of cases) {
+    const st = inviteStage(i, s, NOW);
+    t(`stage ${stage} → bucket ${bucket}`, st === stage && funnelBucket(st) === bucket, `${st}/${funnelBucket(st)}`);
+  }
+  const fu = followUps(inv(red), { status: "trialing", trial_ends_at: new Date(NOW + 30 * 3600e3).toISOString(), trial_started_at: new Date(NOW - 5 * DAY).toISOString() }, NOW);
+  t("a trial ending within 48 hours asks for a personal check-in", fu.some(x => /48 hours/.test(x)));
+  t("a failed payment asks for follow-up", followUps(inv(red), { status: "past_due" }, NOW).length > 0);
+  const stats = conversionStats([
+    { sub: { trial_started_at: "x", first_paid_at: "y", status: "active" } },
+    { sub: { trial_started_at: "x", status: "canceled", canceled_during_trial: true } },
+    { sub: { trial_started_at: "x", status: "trialing" } },
+    { sub: null }
+  ]);
+  t("trial-to-paid counts only decided trials", stats.conversion_rate === 50 && stats.conversion_rate_all === 33.3 && stats.decided === 2, JSON.stringify(stats));
+}
+
+section("Coach Studio page functions");
+{
+  const src = (await import("node:fs")).readFileSync(new URL("../js/coachStudio.js", import.meta.url), "utf8");
+  const names = [...src.matchAll(/^  (?:async )?function (\w+)/gm)].map(m => m[1]);
+  const dupes = names.filter((n, i) => names.indexOf(n) !== i);
+  t("no two page functions share a name (a later one silently replaces the first)", names.length > 50 && !dupes.length, dupes.join(", "));
+}
+
+console.log(`\n${p} passed, ${f} failed`);
+process.exit(f ? 1 : 0);
