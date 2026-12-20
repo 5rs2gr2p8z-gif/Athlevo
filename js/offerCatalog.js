@@ -8,10 +8,16 @@
  * which also refreshes the copy of these offers inside js/storeCatalog.js. A test
  * (tests/offer-catalog.test.mjs) fails if any of those places disagrees with this file.
  *
- * Owner-confirmed structure, 2026-12-16:
- *   Athlevo Plan         ₱999/month  · ₱2,500/quarter
- *   Athlevo Guided       ₱1,998/month · ₱5,000/quarter
- *   Athlevo Performance  ₱4,998/month · ₱12,000/quarter
+ * Owner-confirmed structure, 2026-12-20. One public service, Athlevo Coaching (tier "coaching"),
+ * the same coaching whichever way it is billed. Monthly is the default selection:
+ *   ₱599/week · ₱1,999/month · ₱4,599/3 months
+ * Two private alternatives, offered by a coach and never shown on public pages or an ordinary checkout:
+ *   Personalized Training Plan  ₱999/month    (tier "plan", for a price objection)
+ *   Dedicated 1-on-1 Coaching   ₱4,998/month  (tier "performance", on request)
+ *
+ * The earlier public tiers (Plan, Guided, Performance, sold 2026-12-16 to 2026-12-20) stay here as
+ * internal labels for the athletes already on them. `public: true` marks what may be advertised;
+ * `selling` lists the billing options that can still start a new subscription.
  *
  * Product ids are stored on every payment (public.plan_signups.product_id) and in partner codes,
  * so an id never changes when an offer is renamed or re-priced. The price actually paid is kept
@@ -25,6 +31,7 @@
  *                              new sales; existing arrangements are kept and reported under
  *                              the Performance tier.
  *   · *_QUARTERLY              the quarterly prices, new on 2026-12-16.
+ *   · ATHLEVO_COACHING_V2_*    today's Athlevo Coaching. (ATHLEVO_COACHING_MONTHLY was already taken.)
  *
  * Existing athletes are never migrated, re-priced, downgraded or charged differently by any of
  * this. Legacy prices only describe what someone already pays.
@@ -41,18 +48,29 @@
     return "₱" + (cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 });
   }
 
+  // Sales tax added on top of every Athlevo Coaching price (owner decision, 2026-12-20). Whop works
+  // out the real amount from the billing address; this is what it charges in the Philippines.
+  var TAX_PERCENT = 12;
+  function withTax(cents) { return cents + Math.round(cents * TAX_PERCENT / 100); }
+  function pesoExact(cents) {
+    return "₱" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
   // Billing periods. `days` is the access one payment buys.
   var PERIODS = {
+    weekly: { key: "weekly", label: "Weekly", per: "/week", noun: "week", months: 12 / 52, days: 7 },
     monthly: { key: "monthly", label: "Monthly", per: "/month", noun: "month", months: 1, days: 30 },
-    quarterly: { key: "quarterly", label: "Quarterly", per: "/quarter", noun: "quarter", months: 3, days: 90 }
+    quarterly: { key: "quarterly", label: "3 months", per: "/3 months", noun: "quarter", months: 3, days: 90 }
   };
 
-  // The three coaching tiers, lowest first. `rank` orders them.
+  // Coaching tiers, lowest first. `rank` orders them.
   var TIERS = [
     {
       key: "plan",
       rank: 1,
       name: "Athlevo Plan",
+      privateName: "Personalized Training Plan",
+      selling: ["monthly"],
       tagline: "For independent runners who need structured, personalized training.",
       includes: [
         "Personalized running and strength training",
@@ -81,9 +99,35 @@
       }
     },
     {
-      key: "performance",
+      key: "coaching",
       rank: 3,
+      name: "Athlevo Coaching",
+      public: true,
+      defaultPeriod: "monthly",
+      selling: ["weekly", "monthly", "quarterly"],
+      tagline: "Personalized running and strength coaching, built around your goals and your schedule.",
+      includes: [
+        "Personalized running and strength training",
+        "Progressive programming based on your fitness, goals, and schedule",
+        "Weekly check-ins and training adjustments",
+        "Coach guidance and feedback",
+        "Coaching calls",
+        "Structured race preparation",
+        "Full Athlevo app access"
+      ],
+      prices: {
+        weekly: { productId: "ATHLEVO_COACHING_V2_WEEKLY", cents: 59900 },
+        monthly: { productId: "ATHLEVO_COACHING_V2_MONTHLY", cents: 199900 },
+        quarterly: { productId: "ATHLEVO_COACHING_V2_QUARTERLY", cents: 459900 }
+      }
+    },
+    {
+      key: "performance",
+      rank: 4,
       name: "Athlevo Performance",
+      privateName: "Dedicated 1-on-1 Coaching",
+      privateTagline: "Dedicated one-on-one coaching for athletes who want a coach closely involved in every decision.",
+      selling: ["monthly"],
       tagline: "For performance-driven athletes who require more comprehensive and proactive coaching.",
       includes: [
         "Individualized performance management",
@@ -141,8 +185,8 @@
       price.monthlyEquivalentCents = Math.round(price.cents / PERIODS[period].months);
       products[price.productId] = {
         productId: price.productId, tier: tier.key, tierName: tier.name, period: period,
-        listCents: price.cents, entitlementDays: PERIODS[period].days, onSale: true, discontinued: false,
-        name: tier.name + (period === "quarterly" ? " (Quarterly)" : ""),
+        listCents: price.cents, entitlementDays: PERIODS[period].days, onSale: true, selling: tier.selling ? tier.selling.indexOf(period) >= 0 : false, discontinued: false,
+        name: tier.name + (period === "quarterly" ? " (Quarterly)" : period === "weekly" ? " (Weekly)" : ""),
         description: tier.name + ", 1 " + PERIODS[period].noun
       };
     });
@@ -152,7 +196,7 @@
     if (!products[item.productId]) {
       products[item.productId] = {
         productId: item.productId, tier: item.tier, tierName: byTier[item.tier].name, period: item.period,
-        listCents: item.cents, entitlementDays: PERIODS[item.period].days, onSale: false, discontinued: Boolean(item.discontinued),
+        listCents: item.cents, entitlementDays: PERIODS[item.period].days, onSale: false, selling: false, discontinued: Boolean(item.discontinued),
         name: item.productName || item.name, description: (item.productName || item.name) + ", 1 " + PERIODS[item.period].noun
       };
     }
@@ -172,8 +216,8 @@
 
   /**
    * How a payment or enrollment relates to the current offers, kept separate on purpose:
-   *   tier          the coaching tier it is reported under (plan / guided / performance)
-   *   period        monthly / quarterly
+   *   tier          the coaching tier it is reported under (plan / guided / coaching / performance)
+   *   period        weekly / monthly / quarterly
    *   paidCents     what the athlete actually pays
    *   listCents     today's list price for that tier and period
    *   legacy        the arrangement differs from today's offer (older price or discontinued offer)
@@ -198,21 +242,25 @@
     };
   }
 
-  /** Monthly recurring value of one payment: quarterly divided by three. */
+  /** Monthly recurring value of one payment: quarterly divided by three, weekly times 52 / 12. */
   function monthlyRecurringCents(cents, period) {
     var months = (PERIODS[period] || PERIODS.monthly).months;
     return Math.round(Number(cents || 0) / months);
   }
 
   var catalog = {
-    version: "2026-12-16",
+    version: "2026-12-20",
     currency: "PHP",
     periods: PERIODS,
     tiers: TIERS,
     byTier: byTier,
+    publicTier: byTier.coaching,
     legacy: LEGACY,
     formerNames: FORMER_NAMES,
     peso: peso,
+    pesoExact: pesoExact,
+    taxPercent: TAX_PERCENT,
+    withTax: withTax,
     product: product,
     productIds: Object.keys(products),
     knownPrices: knownPrices,

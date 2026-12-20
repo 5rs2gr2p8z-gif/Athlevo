@@ -18,6 +18,26 @@
       "permanent": false
     },
     {
+      "source": "/athlevo-plan",
+      "destination": "https://programs.athlevo.org/athlevo-coaching",
+      "permanent": false
+    },
+    {
+      "source": "/programs/athlevo-plan",
+      "destination": "https://programs.athlevo.org/athlevo-coaching",
+      "permanent": false
+    },
+    {
+      "source": "/athlevo-guided",
+      "destination": "https://programs.athlevo.org/athlevo-coaching",
+      "permanent": false
+    },
+    {
+      "source": "/programs/athlevo-guided",
+      "destination": "https://programs.athlevo.org/athlevo-coaching",
+      "permanent": false
+    },
+    {
       "source": "/elite-coaching",
       "destination": "https://programs.athlevo.org/athlevo-coaching",
       "permanent": true
@@ -49,17 +69,6 @@
       "permanent": false
     },
     {
-      "source": "/programs/athlevo-plan",
-      "has": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ],
-      "destination": "/athlevo-plan",
-      "permanent": true
-    },
-    {
       "source": "/programs/athlevo-coaching",
       "has": [
         {
@@ -68,17 +77,6 @@
         }
       ],
       "destination": "/athlevo-coaching",
-      "permanent": true
-    },
-    {
-      "source": "/programs/athlevo-guided",
-      "has": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ],
-      "destination": "/athlevo-guided",
       "permanent": true
     },
     {
@@ -143,23 +141,6 @@
       "permanent": false
     },
     {
-      "source": "/programs/athlevo-plan",
-      "has": [
-        {
-          "type": "host",
-          "value": "athlevo.org"
-        }
-      ],
-      "missing": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ],
-      "destination": "https://programs.athlevo.org/athlevo-plan",
-      "permanent": false
-    },
-    {
       "source": "/programs/athlevo-coaching",
       "has": [
         {
@@ -174,23 +155,6 @@
         }
       ],
       "destination": "https://programs.athlevo.org/athlevo-coaching",
-      "permanent": false
-    },
-    {
-      "source": "/programs/athlevo-guided",
-      "has": [
-        {
-          "type": "host",
-          "value": "athlevo.org"
-        }
-      ],
-      "missing": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ],
-      "destination": "https://programs.athlevo.org/athlevo-guided",
       "permanent": false
     },
     {
@@ -263,7 +227,7 @@
     },
     {
       "source": "/store/first-5k",
-      "destination": "/programs/athlevo-plan",
+      "destination": "/programs/athlevo-coaching",
       "permanent": true
     },
     {
@@ -292,23 +256,6 @@
       "permanent": true
     },
     {
-      "source": "/athlevo-plan",
-      "has": [
-        {
-          "type": "host",
-          "value": "athlevo.org"
-        }
-      ],
-      "missing": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ],
-      "destination": "https://programs.athlevo.org/athlevo-plan",
-      "permanent": false
-    },
-    {
       "source": "/athlevo-coaching",
       "has": [
         {
@@ -323,23 +270,6 @@
         }
       ],
       "destination": "https://programs.athlevo.org/athlevo-coaching",
-      "permanent": false
-    },
-    {
-      "source": "/athlevo-guided",
-      "has": [
-        {
-          "type": "host",
-          "value": "athlevo.org"
-        }
-      ],
-      "missing": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ],
-      "destination": "https://programs.athlevo.org/athlevo-guided",
       "permanent": false
     },
     {
@@ -428,30 +358,8 @@
       "permanent": false
     },
     {
-      "source": "/athlevo-plan",
-      "destination": "/programs/athlevo-plan",
-      "permanent": false,
-      "missing": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ]
-    },
-    {
       "source": "/athlevo-coaching",
       "destination": "/programs/athlevo-coaching",
-      "permanent": false,
-      "missing": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ]
-    },
-    {
-      "source": "/athlevo-guided",
-      "destination": "/programs/athlevo-guided",
       "permanent": false,
       "missing": [
         {
@@ -624,30 +532,12 @@
       "destination": "/store.html"
     },
     {
-      "source": "/programs/athlevo-plan",
-      "destination": "/store-pages/athlevo-plan.html"
-    },
-    {
       "source": "/programs/athlevo-coaching",
       "destination": "/store-pages/athlevo-coaching.html"
     },
     {
-      "source": "/programs/athlevo-guided",
-      "destination": "/store-pages/athlevo-guided.html"
-    },
-    {
       "source": "/programs/athlevo-vip-coaching",
       "destination": "/store-pages/athlevo-coaching.html"
-    },
-    {
-      "source": "/athlevo-plan",
-      "has": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ],
-      "destination": "/store-pages/athlevo-plan.html"
     },
     {
       "source": "/athlevo-coaching",
@@ -658,16 +548,6 @@
         }
       ],
       "destination": "/store-pages/athlevo-coaching.html"
-    },
-    {
-      "source": "/athlevo-guided",
-      "has": [
-        {
-          "type": "host",
-          "value": "programs.athlevo.org"
-        }
-      ],
-      "destination": "/store-pages/athlevo-guided.html"
     },
     {
       "source": "/athlevo-vip-coaching",

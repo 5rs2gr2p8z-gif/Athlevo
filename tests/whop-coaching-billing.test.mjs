@@ -28,6 +28,7 @@ const REF = "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f";
 const STAGING = {
   ATHLEVO_ENV: "staging", WHOP_ENVIRONMENT: "sandbox", WHOP_COACHING_API_KEY: "test_key",
   WHOP_COACHING_VARIANT_PLAN: "plan_sbx_PLAN", WHOP_COACHING_VARIANT_GUIDED: "plan_sbx_GUIDED",
+  WHOP_COACHING_VARIANT_WEEKLY: "plan_sbx_WEEK", WHOP_COACHING_VARIANT_MONTHLY: "plan_sbx_MONTH", WHOP_COACHING_VARIANT_QUARTERLY: "plan_sbx_QUARTER", WHOP_COACHING_VARIANT_ONE_ON_ONE: "plan_sbx_ONE",
   WHOP_COACHING_BILLING_ENABLED: "true", APP_URL: "https://staging.athlevo.test", CRON_SECRET: "cron_test_secret",
   SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "svc"
 };
@@ -74,7 +75,13 @@ section("Disclosure before payment authorization");
   const g = checkoutDisclosure("guided", NOW);
   t("tax and total match what Whop charged on staging", d.tax_cents === 11988 && d.total_display === "₱1,118.88" && g.tax_cents === 23976 && g.total_display === "₱2,237.76");
   t("terms state the total, the base price and the tax", /₱1,118\.88 \(₱999 plus ₱119\.88 tax\) is charged automatically/.test(d.terms.join(" ")));
-  t("Performance cannot be bought", checkoutDisclosure("performance", NOW) === null);
+  t("the three Athlevo Coaching options disclose their own price, tax, total and period",
+    [["weekly", 59900, "₱670.88", /every 7 days/], ["monthly", 199900, "₱2,238.88", /every 30 days/], ["quarterly", 459900, "₱5,150.88", /every 90 days/]].every(([p, c, total, every]) => {
+      const x = checkoutDisclosure("coaching", NOW, undefined, p);
+      return x && x.price_cents === c && x.total_display === total && every.test(x.terms.join(" ")) && x.first_billing_date === new Date(NOW + 7 * DAY).toISOString();
+    }));
+  t("the private 1-on-1 option is ₱4,998/month, ₱5,597.76 with tax", checkoutDisclosure("performance", NOW).total_display === "₱5,597.76");
+  t("a period that is not sold has no disclosure", checkoutDisclosure("performance", NOW, undefined, "weekly") === null && checkoutDisclosure("coaching", NOW, undefined, "yearly") === null);
   {
     const prodT = billingTerms({ ATHLEVO_ENV: "production", WHOP_COACHING_TEST_TRIAL_DAYS: "1", WHOP_COACHING_TEST_PERIOD_DAYS: "1" });
     t("production ignores test-cycle overrides", prodT.trialDays === 7 && prodT.periodDays === 30 && !prodT.testCycle);
@@ -265,30 +272,31 @@ section("Athlete endpoint: starting a trial");
   const whopLog = [];
   const db = mockDb(state);
   const off = makeCoachingBillingHandler({ env: { ...STAGING, WHOP_COACHING_BILLING_ENABLED: "" }, db, now: () => NOW, whopFor: mockWhop(whopLog) });
-  const r0 = await run(off, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "plan", accepted_terms: true } });
+  const r0 = await run(off, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching", accepted_terms: true } });
   t("with the switch off, no checkout can start (503)", r0.code === 503 && whopLog.length === 0);
 
   const on = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor: mockWhop(whopLog) });
-  const anon = await run(on, { method: "POST", body: { op: "start", code: CODE, tier: "plan", accepted_terms: true } });
+  const anon = await run(on, { method: "POST", body: { op: "start", code: CODE, tier: "coaching", accepted_terms: true } });
   t("starting requires sign-in", anon.code === 401);
-  const noTerms = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "plan" } });
+  const noTerms = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching" } });
   t("starting requires the terms to be confirmed", noTerms.code === 400 && whopLog.length === 0);
-  const r1 = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "guided", accepted_terms: true } });
+  const r1 = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching", period: "quarterly", accepted_terms: true } });
   const ck = whopLog.find(x => x[0] === "checkout");
   t("a valid start creates one Whop checkout configuration", r1.code === 200 && r1.body.checkout_configuration_id === "ch_test_1" && Boolean(ck), JSON.stringify(r1.body));
-  t("...for the chosen tier's sandbox plan", ck && ck[1].variant_id === "plan_sbx_GUIDED");
+  t("...for the chosen billing option's sandbox plan", ck && ck[1].variant_id === "plan_sbx_QUARTER" && ck[1].metadata.athlevo_period === "quarterly");
+  t("...and the database is told the billing period", db.calls.some(x => x[0] === "athlevo_redeem_trial_invite" && x[1].p_tier === "coaching" && x[1].p_period === "quarterly"));
   t("...tagged with the Athlevo checkout reference", ck && ck[1].metadata.athlevo_checkout_ref === REF);
   t("...returning to /trial/complete", ck && ck[1].redirect_url === `https://staging.athlevo.test/trial/complete?ref=${REF}`);
   t("the response carries the disclosure", r1.body.disclosure && r1.body.disclosure.first_billing_date === new Date(NOW + 7 * DAY).toISOString());
 
   state.sub.whop_checkout_config_id = "ch_test_1";
   whopLog.length = 0;
-  const again = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "guided", accepted_terms: true } });
+  const again = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching", period: "quarterly", accepted_terms: true } });
   t("a double-click reuses the same checkout", again.code === 200 && again.body.checkout_configuration_id === "ch_test_1" && whopLog.length === 0);
 
   for (const [st, code] of [["legacy_account", 409], ["used", 409], ["expired", 410], ["revoked", 410], ["trial_used", 409], ["already_subscribed", 409]]) {
     state.redeem = { state: st };
-    const r = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "plan", accepted_terms: true } });
+    const r = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching", accepted_terms: true } });
     t(`redeem state "${st}" is refused with ${code} and no checkout`, r.code === code && !whopLog.length, `${r.code}`);
   }
 }

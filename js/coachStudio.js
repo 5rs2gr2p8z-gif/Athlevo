@@ -76,7 +76,7 @@
   function initials(name) {
     return String(name || "?").replace(/\(.*?\)/g, "").trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0).toUpperCase(); }).join("") || "?";
   }
-  var TIER_LABEL = { plan: "Plan", guided: "Guided", performance: "Performance" };
+  var TIER_LABEL = { plan: "Plan", guided: "Guided", coaching: "Coaching", performance: "Performance" };
   var RULE_LABEL = {
     pain_reported: "Pain report", serious_concern: "Serious concern", unanswered_message: "Unanswered message",
     skipped_sessions: "Skipped sessions", missing_reports: "Missing reports", fatigue: "Fatigue",
@@ -97,7 +97,7 @@
   function tierTag(enr) {
     if (!enr) return h("span", { class: "cs-sub" }, "No enrollment");
     return h("span", { class: "cs-tag", title: enr.inferred ? "Read from a payment record" : "" },
-      (TIER_LABEL[enr.tier] || "Unknown") + (enr.billing_period === "quarterly" ? " · Qtr" : enr.billing_period === "monthly" ? " · Mo" : "") + (enr.legacy_arrangement || enr.is_legacy_pricing ? " · Legacy" : "") + (enr.inferred ? " *" : ""));
+      (TIER_LABEL[enr.tier] || "Unknown") + (enr.billing_period === "quarterly" ? " · Qtr" : enr.billing_period === "monthly" ? " · Mo" : enr.billing_period === "weekly" ? " · Wk" : "") + (enr.legacy_arrangement || enr.is_legacy_pricing ? " · Legacy" : "") + (enr.inferred ? " *" : ""));
   }
   function info(textValue) { return textValue ? h("span", { class: "cs-info", title: textValue, "aria-label": textValue }, "i") : null; }
 
@@ -1005,7 +1005,7 @@
             e.is_legacy_pricing ? ["Legacy arrangement", (e.legacy_label || "Earlier pricing") + " · kept as agreed"] : ["Pricing", "Current offer"],
             e.entitlements_note ? ["Also includes", e.entitlements_note] : null,
             ["Renewal status", e.renewal_status_label], e.non_renewal_reason ? ["Reason not renewing", (opts("non_renewal_reasons").find(function (r) { return r.key === e.non_renewal_reason; }) || {}).label] : null,
-            admin ? ["Price paid", peso(e.price_cents) + (e.billing_period === "quarterly" ? " / quarter" : e.billing_period === "monthly" ? " / month" : "") + (e.discounted ? " (partner discount)" : "")] : null,
+            admin ? ["Price paid", peso(e.price_cents) + (e.billing_period === "quarterly" ? " / quarter" : e.billing_period === "monthly" ? " / month" : e.billing_period === "weekly" ? " / week" : "") + (e.discounted ? " (partner discount)" : "")] : null,
             admin && e.list_price_cents != null && e.list_price_cents !== e.price_cents ? ["Today's list price", peso(e.list_price_cents) + " (not applied: existing arrangements are never re-priced)"] : null,
             ["Source", e.inferred ? "Payment record (not yet confirmed)" : "Recorded enrollment"]]) : h("p", { class: "cs-muted" }, "No enrollment recorded and no matching payment found."),
           h("div", { class: "cs-action-tools" },
@@ -1038,7 +1038,7 @@
     var tier, period, price, start, end, legacy, arrangement, entitlements;
     var e = existing || {};
     formModal((existing ? "Edit enrollment · " : previous ? "Record renewal · " : "Record enrollment · ") + name, function () {
-      tier = select(opts("tiers"), e.tier || (previous && previous.tier) || "guided");
+      tier = select(opts("tiers"), e.tier || (previous && previous.tier) || "coaching");
       period = select(opts("billing_periods"), e.billing_period || (previous && previous.billing_period) || "monthly");
       price = h("input", { type: "number", min: 0, step: 1, placeholder: "Leave blank for the published price" });
       if (e.price_cents != null) price.value = String(e.price_cents / 100);
@@ -1053,7 +1053,8 @@
       var autoEnd = function () {
         if (existing || !start.value) return;
         var d = new Date(start.value + "T00:00:00Z");
-        d.setUTCMonth(d.getUTCMonth() + (period.value === "quarterly" ? 3 : 1));
+        if (period.value === "weekly") d.setUTCDate(d.getUTCDate() + 7);
+        else d.setUTCMonth(d.getUTCMonth() + (period.value === "quarterly" ? 3 : 1));
         end.value = d.toISOString().slice(0, 10);
       };
       period.addEventListener("change", autoEnd); start.addEventListener("change", autoEnd); setTimeout(autoEnd, 0);
@@ -1061,7 +1062,7 @@
         h("div", { class: "cs-row" }, field("Period start", start), field("Period end", end)),
         field("Price this athlete pays (₱)", price), h("label", { class: "cs-check" }, legacy, "Legacy pricing arrangement"),
         field("Legacy arrangement", arrangement), field("Benefits kept from the arrangement", entitlements),
-        h("p", { class: "cs-muted cs-small" }, "Today's list prices: " + opts("tiers").map(function (t) { return t.label + " " + peso(t.monthly_cents) + "/mo or " + peso(t.quarterly_cents) + "/qtr"; }).join(" · ") + ". The tier is the coaching delivered; the price is what this athlete pays. Recording this changes nothing the athlete pays or can use.")];
+        h("p", { class: "cs-muted cs-small" }, "Today's list prices: " + opts("tiers").map(function (t) { return t.label + " " + (t.weekly_cents ? peso(t.weekly_cents) + "/wk, " : "") + peso(t.monthly_cents) + "/mo or " + peso(t.quarterly_cents) + "/qtr"; }).join(" · ") + ". The tier is the coaching delivered; the price is what this athlete pays. Recording this changes nothing the athlete pays or can use.")];
     }, "Save", async function () {
       var payload = { athlete_id: athleteId, tier: tier.value, billing_period: period.value, period_start: start.value, period_end: end.value, is_legacy_pricing: legacy.checked,
         legacy_arrangement: arrangement.value || null, entitlements_note: entitlements.value };
@@ -1285,13 +1286,13 @@
     var name = h("input", { maxlength: 120, placeholder: "e.g. Ana Reyes" });
     var contact = h("input", { maxlength: 200, placeholder: "Messenger name, email or phone" });
     var note = h("textarea", { maxlength: 1000, placeholder: "Context from the Messenger conversation (coaches only)" });
-    var tier = select((d.offers || []).map(function (o) { return { key: o.tier, label: o.name + " · " + o.display + o.per }; }), "plan");
+    var tier = select((d.offers || []).map(function (o) { return { key: o.tier, label: (o.private ? "Private: " : "") + o.name + " · " + o.prices.join(", ") }; }), "coaching");
     var days = select([{ key: "7", label: "7 days" }, { key: "14", label: "14 days" }, { key: "30", label: "30 days" }], "14");
     var staff = (state.boot.staff || []).map(function (p) { return { key: p.id, label: p.name + (p.role === "admin" ? " (admin)" : "") }; });
     var coach = admin ? select([{ key: "", label: "Me" }].concat(staff), "") : null;
     var btn = h("button", { class: "cs-btn cs-btn-primary", type: "submit" }, "Create invitation link");
     var form = h("form", { class: "cs-form", novalidate: true },
-      field("Recommended offer", tier), field("Invitee name", name), field("Contact (optional)", contact),
+      field("Coaching", tier), h("p", { class: "cs-muted cs-small" }, "Athlevo Coaching lets the athlete choose how to pay. Private options are not on the website: use them only when the athlete raises price or asks for 1-on-1."), field("Invitee name", name), field("Contact (optional)", contact),
       admin ? field("Coach for this athlete", coach) : null, field("Link expires after", days), field("Note (optional)", note),
       h("p", { class: "cs-muted cs-small" }, "Each link is single-use and can only be redeemed by a new athlete. Existing athletes are never charged through it."),
       err, h("div", { class: "cs-row" }, btn, h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: closeModal }, "Cancel")));
@@ -1343,7 +1344,7 @@
           var active = !i.redeemed_at && i.stage !== "revoked" && i.stage !== "expired";
           return h("tr", null,
             h("td", { "data-label": "Invitee" }, h("div", null, h("div", { class: "cs-name" }, i.athlete_name || i.invitee_name || "Unnamed invite"), h("div", { class: "cs-sub" }, i.invitee_contact || ("Created " + fmtDate(i.created_at))))),
-            h("td", { "data-label": "Offer" }, sub && sub.tier_name ? sub.tier_name : (i.recommended_tier === "guided" ? "Athlevo Guided" : "Athlevo Plan")),
+            h("td", { "data-label": "Offer" }, i.offer_name, sub && sub.price ? h("div", { class: "cs-sub" }, sub.price) : null),
             h("td", { "data-label": "Stage" }, h("span", { class: "cs-pill lvl-" + (STAGE_LVL[i.stage] || "gray"), title: sub && sub.last_failure_message ? sub.last_failure_message : "" }, STAGE_LABEL[i.stage] || i.stage)),
             h("td", { "data-label": "Dates" }, dates),
             admin ? h("td", { "data-label": "Coach" }, i.coach_name || "—") : null,
@@ -1356,7 +1357,7 @@
                 catch (ex) { toast(ex.message); e.target.disabled = false; }
               } }, "Revoke")) : (i.athlete_id ? h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () { go("athlete/" + i.athlete_id); } }, "Open athlete") : null)));
         })))))
-      : h("div", { class: "cs-card cs-empty" }, h("b", null, "No trial invitations yet"), "Create a link for a qualified Messenger lead. They choose Athlevo Plan or Guided, start a 7-day free trial, and Whop bills every 30 days from day 8 unless they cancel.");
+      : h("div", { class: "cs-card cs-empty" }, h("b", null, "No trial invitations yet"), "Create a link for a qualified Messenger lead. They choose weekly, monthly or 3-month billing, start a 7-day free trial, and Whop bills from day 8 unless they cancel.");
     append(clear(main), [tiles, billing, table]);
   }
 

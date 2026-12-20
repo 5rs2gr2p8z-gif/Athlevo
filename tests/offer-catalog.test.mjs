@@ -16,17 +16,22 @@ const O = globalThis.AthlevoOffers;
 let pass = 0, fail = 0;
 const t = (name, ok, detail) => { if (ok) { pass++; console.log("PASS — " + name); } else { fail++; console.log("FAIL — " + name + (detail ? "  [" + detail + "]" : "")); } };
 
-// 1. The owner-confirmed structure (2026-12-16)
-const expected = {
-  plan: ["Athlevo Plan", 99900, 250000],
-  guided: ["Athlevo Guided", 199800, 500000],
-  performance: ["Athlevo Performance", 499800, 1200000]
-};
-t("three tiers, in order, with the confirmed monthly and quarterly prices",
-  JSON.stringify(O.tiers.map(x => [x.key, x.name, x.prices.monthly.cents, x.prices.quarterly.cents])) ===
-  JSON.stringify(Object.entries(expected).map(([k, v]) => [k, ...v])));
-t("display prices", O.tiers.map(x => x.prices.monthly.display + x.prices.monthly.per + " " + x.prices.quarterly.display + x.prices.quarterly.per).join(" | ") ===
-  "₱999/month ₱2,500/quarter | ₱1,998/month ₱5,000/quarter | ₱4,998/month ₱12,000/quarter");
+// 1. The owner-confirmed structure (2026-12-20): one public service, two private alternatives, and
+//    the earlier tiers kept for the athletes already on them.
+const C = O.byTier.coaching;
+t("Athlevo Coaching is the only public offer: ₱599/week, ₱1,999/month, ₱4,599/3 months, monthly first",
+  O.tiers.filter(x => x.public).map(x => x.key).join() === "coaching" && O.publicTier === C && C.name === "Athlevo Coaching" && C.defaultPeriod === "monthly" &&
+  Object.values(C.prices).map(p => p.display + p.per).join(" | ") === "₱599/week | ₱1,999/month | ₱4,599/3 months" && C.selling.join() === "weekly,monthly,quarterly");
+t("it includes exactly the seven confirmed things", JSON.stringify(C.includes) === JSON.stringify([
+  "Personalized running and strength training", "Progressive programming based on your fitness, goals, and schedule",
+  "Weekly check-ins and training adjustments", "Coach guidance and feedback", "Coaching calls", "Structured race preparation", "Full Athlevo app access"]));
+t("12% tax on top gives the confirmed totals",
+  [59900, 199900, 459900, 99900, 499800].map(c => O.pesoExact(O.withTax(c))).join(" ") === "₱670.88 ₱2,238.88 ₱5,150.88 ₱1,118.88 ₱5,597.76");
+t("the private alternatives are ₱999 and ₱4,998 a month, monthly only, and not public",
+  [["plan", "Personalized Training Plan", 99900], ["performance", "Dedicated 1-on-1 Coaching", 499800]].every(([k, n, c]) =>
+    O.byTier[k].privateName === n && O.byTier[k].prices.monthly.cents === c && O.byTier[k].selling.join() === "monthly" && !O.byTier[k].public));
+t("Guided can no longer be started, but its price stays for the athletes on it",
+  !O.byTier.guided.selling && O.byTier.guided.prices.monthly.cents === 199800 && O.product("ATHLEVO_PLAN_MONTHLY").selling === false);
 t("product ids never change: existing payments keep their meaning",
   O.product("ATHLEVO_TRAINING_PLAN").tier === "plan" && O.product("ATHLEVO_PLAN_MONTHLY").tier === "guided" &&
   O.product("ATHLEVO_COACHING_MONTHLY").tier === "performance" && O.product("ATHLEVO_ELITE_MONTHLY").tier === "performance");
@@ -62,28 +67,26 @@ t("js/storeCatalog.js's generated offers block matches the catalog (run node scr
 const sb = {}; sb.window = sb; sb.globalThis = sb;
 vm.runInNewContext(storeSrc, sb);
 const store = sb.AthlevoStoreCatalog;
-const slugTier = { "athlevo-plan": "plan", "athlevo-guided": "guided", "athlevo-coaching": "performance" };
-t("each store page shows its tier's name and both prices",
-  store.products.length === 3 && store.products.every(p => {
-    const tier = O.byTier[slugTier[p.slug]];
-    return p.name === tier.name && p.page.price.amount === tier.prices.monthly.display && p.page.prices.quarterly.amount === tier.prices.quarterly.display;
-  }));
+t("the store shows one offer, with its name and three prices, and names no private price",
+  store.products.length === 1 && store.products[0].slug === "athlevo-coaching" && store.products[0].name === C.name &&
+  Object.keys(C.prices).every(p => store.products[0].page.prices[p].amount === C.prices[p].display) && store.products[0].page.price.amount === "₱1,999" &&
+  !/₱999|4,998|1-on-1|Personalized Training Plan/.test(storeSrc));
 
 // 5. athlevo.org landing
 const landing = readFileSync("js/landingContent.js", "utf8");
 const index = readFileSync("index.html", "utf8");
-t("the landing's offer cards name the three tiers with the catalog's prices",
-  O.tiers.every(x => landing.includes(`name: "${x.name}"`) && landing.includes(`price: "${x.prices.monthly.display}/month"`) &&
-    landing.includes(`quarterlyPrice: "${x.prices.quarterly.display}/quarter"`)) && !/Athlevo Elite|7,998|2,997/.test(landing));
-t("the landing's inclusions are the catalog's, word for word", O.tiers.every(x => x.includes.every(line => landing.includes(`"${line}"`))));
-t("the homepage's search data lists the catalog's monthly prices",
-  O.tiers.every(x => index.includes(`{ "@type": "Offer", "name": "${x.name}", "price": "${x.prices.monthly.cents / 100}", "priceCurrency": "PHP" }`)) &&
-  !index.includes('"price": "7998"'));
+t("the landing shows Athlevo Coaching with the catalog's prices and inclusions, and no other tier or price",
+  landing.includes(`name: "${C.name}"`) && landing.includes('price: "₱1,999/month"') && landing.includes("₱599/week · ₱4,599/3 months, plus 12% tax") &&
+  C.includes.every(line => landing.includes(`"${line}"`)) && !/Athlevo (Plan|Guided|Performance|Elite)|₱999|1,998|4,998|7,998|2,997/.test(landing));
+t("the homepage's search data lists the three public prices only",
+  Object.values(C.prices).every(p => index.includes(`"price": "${p.cents / 100}", "priceCurrency": "PHP"`)) && !/"price": "(999|1998|4998|7998)"/.test(index));
+t("trial and subscription pages do not load the full catalog (it holds the private prices)",
+  ["trial.html", "subscription.html"].every(f => !readFileSync(f, "utf8").includes("offerCatalog")));
 
 // 6. Coach Studio
 const cs = await import("../lib/server/coachStudio/config.js");
 t("Coach Studio's tiers and list prices are the catalog's, and 'legacy' is not a tier",
-  JSON.stringify(cs.TIER_KEYS) === '["plan","guided","performance"]' &&
+  JSON.stringify(cs.TIER_KEYS) === '["plan","guided","coaching","performance"]' &&
   cs.TIER_KEYS.every(k => cs.TIERS[k].monthlyCents === O.byTier[k].prices.monthly.cents && cs.TIERS[k].quarterlyCents === O.byTier[k].prices.quarterly.cents));
 const { inferEnrollmentFromSignup } = await import("../lib/server/coachStudio/enrollments.js");
 const row = (o) => ({ id: "r1", status: "paid", paid_at: "2026-12-01T02:00:00Z", paid_through: "2026-12-31T02:00:00Z", currency: "PHP", ...o });

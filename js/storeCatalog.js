@@ -16,11 +16,12 @@
  * never add credentials or achievements of your own. Coach cards show credentials
  * only, not personal bests.
  *
- * Three offers have a built page (`page`): Athlevo Plan, Athlevo Guided and Athlevo Performance
- * (sold as "Athlevo Coaching" until 2026-12-16; its address is still /athlevo-coaching). Their names,
- * prices (monthly and quarterly) and what each includes come from js/offerCatalog.js, the single
- * source of truth for offers, through the generated OFFERS block below. VIP Coaching is
- * discontinued for new sales and has no page; its old addresses lead to Athlevo Performance.
+ * One offer is sold publicly: Athlevo Coaching (owner, 2026-12-20), weekly, monthly or every 3 months.
+ * Its name, prices and inclusions come from js/offerCatalog.js, the single source of truth for offers,
+ * through the generated OFFERS block below; the two private alternatives are left out of that block on
+ * purpose. Plan, Guided and Performance are no longer sold here: their old addresses lead to Athlevo
+ * Coaching, and `pastOffers` keeps the payment confirmation links of earlier buyers working.
+ * `trialCta` opens Messenger until the Whop checkout is switched on.
  */
 (function storeCatalogModule(global) {
   "use strict";
@@ -168,20 +169,7 @@
     ]
   };
 
-  // Checkout copy shown on every offer that opens sign-up. The payment line must match the
-  // methods the server offers (lib/server/paymongoClient.js); a test checks that.
-  var SIGNUP_COPY = {
-    payment: "Pay securely through PayMongo with QRPh, Maya, or GrabPay.",
-    renewal: "There is no automatic renewal. We will remind you when your next payment is due.",
-    // Wording from Section 6 of the Athlevo Coaching Agreement v2.0.
-    terms: "All payments to Athlevo are final and non-refundable, to the fullest extent allowed under Philippine law."
-  };
-
   var sharedFaqs = [
-    {
-      question: "Can I buy a program today?",
-      answer: "Not yet. Purchasing is not open, so this page is for browsing programs."
-    },
     {
       question: "Are race times guaranteed?",
       answer: "No. Athlevo does not guarantee race results. A plan organizes training; outcomes still depend on health, consistency, recovery, and race-day conditions."
@@ -214,265 +202,122 @@
     },
     {
       question: "How do I start?",
-      answer: "Pick a program on this page and tap Sign Up. If you would rather talk first, message \"PR\" on our Facebook or Instagram page."
+      answer: "Tap Start Your Free Trial to message the Athlevo team. We set up your 7-day free trial and your coach with you."
     }
   ];
 
-  // BEGIN GENERATED OFFERS from js/offerCatalog.js (catalog 2026-12-16) by scripts/sync-offer-catalog.mjs.
+  // BEGIN GENERATED OFFERS from js/offerCatalog.js (catalog 2026-12-20) by scripts/sync-offer-catalog.mjs.
   // Do not edit by hand: change js/offerCatalog.js and run node scripts/build-store-pages.mjs.
   var OFFERS = {
-    "plan": {
-      "name": "Athlevo Plan",
-      "tagline": "For independent runners who need structured, personalized training.",
+    "coaching": {
+      "name": "Athlevo Coaching",
+      "tagline": "Personalized running and strength coaching, built around your goals and your schedule.",
       "includes": [
         "Personalized running and strength training",
-        "Programming based on your fitness, goals, and schedule",
-        "Training feedback and necessary adjustments"
+        "Progressive programming based on your fitness, goals, and schedule",
+        "Weekly check-ins and training adjustments",
+        "Coach guidance and feedback",
+        "Coaching calls",
+        "Structured race preparation",
+        "Full Athlevo app access"
       ],
+      "taxPercent": 12,
       "prices": {
+        "weekly": {
+          "label": "Weekly",
+          "amount": "₱599",
+          "period": "/week",
+          "total": "₱670.88"
+        },
         "monthly": {
-          "amount": "₱999",
-          "period": "/month"
+          "label": "Monthly",
+          "amount": "₱1,999",
+          "period": "/month",
+          "total": "₱2,238.88"
         },
         "quarterly": {
-          "amount": "₱2,500",
-          "period": "/quarter"
-        }
-      }
-    },
-    "guided": {
-      "name": "Athlevo Guided",
-      "tagline": "For runners who want continuous guidance from a coach throughout their training.",
-      "includes": [
-        "Personalized and progressive training",
-        "Weekly training reviews and adjustments",
-        "Ongoing coaching support and feedback",
-        "Goal-specific training and race preparation"
-      ],
-      "prices": {
-        "monthly": {
-          "amount": "₱1,998",
-          "period": "/month"
-        },
-        "quarterly": {
-          "amount": "₱5,000",
-          "period": "/quarter"
-        }
-      }
-    },
-    "performance": {
-      "name": "Athlevo Performance",
-      "tagline": "For performance-driven athletes who require more comprehensive and proactive coaching.",
-      "includes": [
-        "Individualized performance management",
-        "In-depth training and performance analysis",
-        "Proactive workload and recovery management",
-        "Performance assessments and benchmarking",
-        "Individualized race strategy and long-term athletic development"
-      ],
-      "prices": {
-        "monthly": {
-          "amount": "₱4,998",
-          "period": "/month"
-        },
-        "quarterly": {
-          "amount": "₱12,000",
-          "period": "/quarter"
+          "label": "3 months",
+          "amount": "₱4,599",
+          "period": "/3 months",
+          "total": "₱5,150.88"
         }
       }
     }
   };
   // END GENERATED OFFERS
 
-  function offerPricing(key) {
-    var o = OFFERS[key];
-    return { price: o.prices.monthly, prices: o.prices };
-  }
+  // Athlevo's Facebook page in Messenger. TEMPORARY (owner decision, 2026-12-20): the public buttons
+  // open Messenger until automated billing is approved; then `trialCta` points at the trial checkout.
+  var MESSENGER_URL = "https://m.me/61574957235305";
 
-  // The three offers, in the order they are sold. Names, prices and inclusions come from
-  // js/offerCatalog.js (OFFERS above), which the server's checkout also uses. Each `signUp.refCode` is the
-  // code the server puts in that offer's payment reference (ATH-<code>-...); the browser uses it to
-  // open a returning buyer's confirmation under the right offer.
-  //   Athlevo Plan          a 4-week plan, month-to-month, no call step
-  //   Athlevo Guided        the plan plus a coach to answer questions (was "Athlevo Plan")
-  //   Athlevo Performance   comprehensive, proactive coaching (was "Athlevo Coaching")
+  var COACHING = OFFERS.coaching;
+
+  // The one public service. Its name, prices and inclusions come from js/offerCatalog.js (OFFERS above).
+  // The private alternatives are offered by a coach and are never named in this file.
   var products = [
     {
-      slug: "athlevo-plan",
-      name: OFFERS.plan.name,
-      hero: PHOTO.track,
-      page: {
-        seoTitle: "Athlevo Plan: Structured, Personalized Training",
-        headline: "Structured, personalized training.",
-        description: OFFERS.plan.tagline,
-        price: offerPricing("plan").price,
-        prices: offerPricing("plan").prices,
-        seoDescription: "Personalized running and strength training from Athlevo, built around your fitness, goals, and schedule.",
-        cta: { label: "Sign Up", target: "how-to-get-started" },
-        afterSignUp: "Sign up and pay, create your Athlevo account, and answer a few questions. Once you finish, your plan arrives in the app within 24 hours.",
-        supporting: "Pay monthly or quarterly. No lock-in.",
-        overview: {
-          intro: OFFERS.plan.tagline,
-          includesTitle: "What is included",
-          includes: OFFERS.plan.includes,
-          note: "Want regular training reviews and ongoing coaching support? See Athlevo Guided."
-        },
-        athleteFeedback: ATHLETE_FEEDBACK,
-        pricing: {
-          includes: OFFERS.plan.includes,
-          terms: "Monthly or quarterly, no lock-in."
-        },
-        // No coach profile on purpose: the page says "an Athlevo coach" and names no one.
-        // Athlevo Plan sign-up. `open` shows the Sign Up button; it needs the checkout and the
-        // sign-ups table set up (docs/plan-signup.md), and PLAN_SIGNUP_ENABLED on the server. Set it
-        // back to false to hide the button. A test keeps the store notice and FAQ in step with it.
-        // The price itself is owned by the server (lib/server/planSignup.js); a test checks the two
-        // agree. `call: false`: there is no call to schedule. After payment the buyer is sent to the
-        // Athlevo app sign-up (https://athlevo.org/signup), not a questionnaire. `takesCodes: false`
-        // keeps the code box off this page: codes cover Guided and Coaching only.
-        signUp: {
-          open: true,
-          label: "Sign Up",
-          refCode: "TP",
-          call: false,
-          checkoutEndpoint: "/api/plan-signup/checkout",
-          statusEndpoint: "/api/plan-signup/status",
-          takesCodes: false,
-          payment: SIGNUP_COPY.payment,
-          renewal: SIGNUP_COPY.renewal,
-          terms: SIGNUP_COPY.terms
-        },
-        getStarted: {
-          steps: [
-            "Sign up and complete payment.",
-            "You are taken straight to Athlevo to create your account.",
-            "Complete your onboarding in the Athlevo app.",
-            "Your 4-week training plan arrives in the app within 24 hours of finishing onboarding."
-          ],
-          notice: "Registration opening soon"
-        }
-      },
-      // INTERNAL ONLY: undecided terms. Never render these on the storefront.
-      coachSupport: {
-        status: "pending",
-        detail: "Support terms for this offer are not decided yet. They will be published before purchasing opens."
-      },
-      related: ["athlevo-guided", "athlevo-coaching"]
-    },
-    {
-      slug: "athlevo-guided",
-      name: OFFERS.guided.name,
-      hero: PHOTO.hybrid,
-      page: {
-        seoTitle: "Athlevo Guided: Continuous Guidance from a Coach",
-        headline: "Continuous guidance from a coach.",
-        description: OFFERS.guided.tagline,
-        price: offerPricing("guided").price,
-        prices: offerPricing("guided").prices,
-        cta: { label: "Sign Up", target: "how-to-get-started" },
-        supporting: "Pay monthly or quarterly. No lock-in.",
-        overview: {
-          intro: OFFERS.guided.tagline,
-          includesTitle: "What is included",
-          includes: OFFERS.guided.includes,
-          note: "For in-depth performance analysis and proactive workload and recovery management, see Athlevo Performance."
-        },
-        athleteFeedback: ATHLETE_FEEDBACK,
-        pricing: {
-          includes: OFFERS.guided.includes,
-          terms: "Monthly or quarterly, no lock-in."
-        },
-        // No coach profile on purpose: the page says "a coach" and names no one.
-        // Athlevo Guided is the offer that used to be called Athlevo Plan. Its sign-up works the
-        // same way, with its own switch (GUIDED_SIGNUP_ENABLED on the server; see
-        // docs/plan-signup.md). Set `open` back to false to hide the button. The price is owned by
-        // the server (lib/server/planSignup.js); a test checks the two agree.
-        signUp: {
-          open: true,
-          label: "Sign Up",
-          refCode: "PL",
-          call: true,
-          checkoutEndpoint: "/api/guided-signup/checkout",
-          statusEndpoint: "/api/guided-signup/status",
-          payment: SIGNUP_COPY.payment,
-          renewal: SIGNUP_COPY.renewal,
-          terms: SIGNUP_COPY.terms
-        },
-        getStarted: {
-          steps: [
-            "Sign up and complete payment.",
-            "Complete the Athlevo questionnaire about your fitness, goals, schedule, and equipment.",
-            "Schedule a call with the Athlevo team.",
-            "Receive your personalized plan and coach contact instructions.",
-            "Follow your plan and ask your coach when you have questions."
-          ],
-          notice: "Registration opening soon"
-        }
-      },
-      // INTERNAL ONLY: undecided terms. Never render these on the storefront.
-      coachSupport: {
-        status: "pending",
-        detail: "Support terms for this offer are not decided yet. They will be published before purchasing opens."
-      },
-      related: ["athlevo-plan", "athlevo-coaching"]
-    },
-    {
-      slug: "athlevo-coaching", // the address stayed when the offer was renamed Athlevo Performance
-      name: OFFERS.performance.name,
+      slug: "athlevo-coaching",
+      name: COACHING.name,
       hero: PHOTO.road,
       page: {
-        seoTitle: "Athlevo Performance: Comprehensive, Proactive Running Coaching",
-        headline: "Comprehensive, proactive coaching.",
-        description: OFFERS.performance.tagline,
-        price: offerPricing("performance").price,
-        prices: offerPricing("performance").prices,
-        cta: { label: "Sign Up", target: "how-to-get-started" },
-        supporting: "Pay monthly or quarterly. No lock-in.",
+        seoTitle: "Athlevo Coaching: Personalized Running and Strength Coaching",
+        headline: "Personalized running and strength coaching.",
+        description: COACHING.tagline,
+        price: COACHING.prices.monthly,
+        prices: COACHING.prices,
+        defaultPeriod: "monthly",
+        taxPercent: COACHING.taxPercent,
+        cta: { label: "Start Your Free Trial", target: "how-to-get-started" },
+        trialCta: {
+          label: "Start Your Free Trial",
+          url: MESSENGER_URL,
+          note: "Opens Messenger. The Athlevo team sets up your free trial with you."
+        },
+        supporting: "The same coaching whichever way you pay. 7-day free trial.",
         overview: {
-          intro: OFFERS.performance.tagline,
+          intro: COACHING.tagline,
           includesTitle: "What is included",
-          includes: OFFERS.performance.includes,
+          includes: COACHING.includes,
           note: "Coaching is delivered online."
         },
         athleteFeedback: ATHLETE_FEEDBACK,
         pricing: {
-          includes: OFFERS.performance.includes,
-          terms: "Monthly or quarterly, no lock-in."
+          includes: COACHING.includes,
+          terms: "7-day free trial. Pay weekly, monthly, or every 3 months."
         },
         // No coach profile on purpose: the page does not name or imply a coach.
-        // Athlevo Coaching sign-up works exactly like Athlevo Guided's, with its own switch
-        // (COACHING_SIGNUP_ENABLED on the server; see docs/plan-signup.md). Set `open` back to
-        // false to hide the button. The price is owned by the server
-        // (lib/server/planSignup.js); a test checks the two agree.
-        signUp: {
-          open: true,
-          label: "Sign Up",
-          refCode: "CO",
-          call: true,
-          checkoutEndpoint: "/api/coaching-signup/checkout",
-          statusEndpoint: "/api/coaching-signup/status",
-          payment: SIGNUP_COPY.payment,
-          renewal: SIGNUP_COPY.renewal,
-          terms: SIGNUP_COPY.terms
-        },
         getStarted: {
           steps: [
-            "Sign up and complete payment.",
-            "Complete the Athlevo questionnaire about your fitness, goals, schedule, and equipment.",
-            "Schedule your onboarding call.",
-            "Receive your personalized training plan.",
-            "Train with frequent adjustments from your hands-on coach."
+            "Tap Start Your Free Trial and message the Athlevo team.",
+            "Create your Athlevo account and tell us about your fitness, goals, and schedule.",
+            "Your coach builds your personalized running and strength training.",
+            "Train, report your sessions, and get weekly check-ins and adjustments."
           ],
-          notice: "Registration opening soon"
+          notice: "Message the Athlevo team to start your 7-day free trial"
         }
       },
-      // INTERNAL ONLY: undecided terms. Never render these on the storefront.
-      coachSupport: {
-        status: "pending",
-        detail: "Support terms for this offer are not decided yet. They will be published before purchasing opens."
-      },
-      related: ["athlevo-plan", "athlevo-guided"]
+      related: []
     }
+  ];
+
+  // Offers that are no longer sold on the site. They are never listed, linked or priced here: this is
+  // only what a past buyer's payment confirmation link (ATH-<refCode>-...) needs to keep working.
+  function pastOffer(name, refCode, call, api) {
+    return {
+      slug: "athlevo-coaching",
+      name: name,
+      page: {
+        signUp: {
+          open: false, refCode: refCode, call: call,
+          checkoutEndpoint: "/api/" + api + "/checkout", statusEndpoint: "/api/" + api + "/status"
+        }
+      }
+    };
+  }
+  var pastOffers = [
+    pastOffer("Athlevo Plan", "TP", false, "plan-signup"),
+    pastOffer("Athlevo Guided", "PL", true, "guided-signup"),
+    pastOffer("Athlevo Performance", "CO", true, "coaching-signup")
   ];
 
   // Pre-rename URLs. Old links resolve to the renamed offer. First 10K was removed from the
@@ -480,11 +325,13 @@
   // pointed at it) was dropped from the lineup and has no entry either; Vercel sends those
   // addresses to /programs (vercel.json).
   var legacySlugs = {
-    "first-5k": "athlevo-plan",
+    "athlevo-plan": "athlevo-coaching",
+    "athlevo-guided": "athlevo-coaching",
+    "first-5k": "athlevo-coaching",
     "faster-5k": "athlevo-coaching",
     "marathon": "athlevo-coaching",
     "elite-coaching": "athlevo-coaching",
-    // VIP Coaching was discontinued for new sales on 2026-12-16; its address leads to Performance.
+    // VIP Coaching was discontinued for new sales on 2026-12-16; its address leads to Coaching.
     "athlevo-vip-coaching": "athlevo-coaching",
     "athlevo-performance": "athlevo-coaching"
   };
@@ -564,40 +411,21 @@
     return meta;
   }
 
-  // Names of the offers whose sign-up switch is on, in catalog order.
-  function openOfferNames() {
-    return products.filter(function (product) {
-      return !!(product.page && product.page.signUp && product.page.signUp.open === true);
-    }).map(function (product) { return product.name; });
-  }
-
-  function openOffersPhrase(names) {
-    if (names.length > 2 && names.length === products.length) return "All programs are open for sign-up";
-    var list = names.length > 2 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names.join(" and ");
-    return list + (names.length === 1 ? " is" : " are") + " open for sign-up";
-  }
-
   // The banner at the top of every store page. scripts/build-store-pages.mjs writes
-  // it into the static HTML, so flipping the switch needs one rebuild, not a hand edit.
+  // it into the static HTML, so a change here needs one rebuild, not a hand edit.
   function notice() {
-    var names = openOfferNames();
-    return names.length ? openOffersPhrase(names) : "Purchasing is not yet available";
+    return "Start with a 7-day free trial";
   }
 
-  // The first FAQ answers "can I buy today?", so it follows the sign-up switches.
   function getFaqs() {
-    var names = openOfferNames();
-    if (!names.length) return sharedFaqs;
-    var rest = products.length - names.length;
     return [{
-      question: sharedFaqs[0].question,
-      answer: openOffersPhrase(names) + (rest === 0 ? "."
-        : rest === 1 ? ". The other program is not available to buy yet."
-        : ". The other programs are not available to buy yet.")
-    }].concat(sharedFaqs.slice(1));
+      question: "How much is Athlevo Coaching?",
+      answer: COACHING.prices.weekly.amount + " a week, " + COACHING.prices.monthly.amount + " a month, or " +
+        COACHING.prices.quarterly.amount + " for 3 months, plus " + COACHING.taxPercent + "% tax. The coaching is the same whichever you choose, and you start with a 7-day free trial."
+    }].concat(sharedFaqs);
   }
 
-  // What the /programs page shows: the shared FAQs (with the live "can I buy" answer) plus the hub-only ones.
+  // What the /programs page shows: the shared FAQs (with today's prices) plus the hub-only ones.
   function getHubFaqs() {
     return getFaqs().concat(hubFaqs);
   }
@@ -656,12 +484,13 @@
     },
     intro: "Athlevo Coaching is an online running coach service based in Pampanga and open to runners anywhere in the Philippines. Coach Dean Castro is a USATF Level 1 and STRYD certified coach. Your plan follows your schedule, your recovery and your race goal, from first 5K to marathon. You also learn why each workout is there, so you can train smarter on your own.",
     hub: {
-      primaryLabel: "See the programs",
-      messageLabel: "Message PR to start",
-      messageUrl: FACEBOOK_URL
+      primaryLabel: "See what is included",
+      messageLabel: "Start Your Free Trial",
+      messageUrl: MESSENGER_URL
     },
     coaches: [DEAN, CHRISTIAN, LOUIE],
     products: products,
+    pastOffers: pastOffers,
     faqs: sharedFaqs,
     getFaqs: getFaqs,
     getHubFaqs: getHubFaqs,

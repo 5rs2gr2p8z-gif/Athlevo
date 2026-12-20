@@ -22,6 +22,7 @@ h2 { font-size: 17px; margin: 0 0 10px; }
 .cb-offer input:checked + .cb-card { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
 .cb-offer input:focus-visible + .cb-card { outline: 3px solid #9bb4e6; }
 .cb-offer-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.cb-period { margin: 0; font-size: 16px; font-weight: 600; }
 .cb-price { font-weight: 700; font-size: 18px; white-space: nowrap; }
 .cb-price small { font-weight: 500; color: var(--ink2); font-size: 13px; }
 .cb-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; background: var(--green-soft); color: var(--green); border-radius: 99px; padding: 2px 8px; margin-bottom: 6px; }

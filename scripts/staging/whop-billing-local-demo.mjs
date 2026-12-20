@@ -50,6 +50,10 @@ Object.assign(process.env, {
   WHOP_COACHING_API_KEY: "local_demo_key",
   WHOP_COACHING_VARIANT_PLAN: "plan_DemoPlan999",
   WHOP_COACHING_VARIANT_GUIDED: "plan_DemoGuided1998",
+  WHOP_COACHING_VARIANT_WEEKLY: "plan_DemoWeekly599",
+  WHOP_COACHING_VARIANT_MONTHLY: "plan_DemoMonthly1999",
+  WHOP_COACHING_VARIANT_QUARTERLY: "plan_DemoQuarterly4599",
+  WHOP_COACHING_VARIANT_ONE_ON_ONE: "plan_DemoOneOnOne4998",
   WHOP_COACHING_BILLING_ENABLED: "true",
   APP_URL: ORIGIN,
   CRON_SECRET
@@ -79,6 +83,7 @@ passwords.set("coach.dean@athlevo-demo.test", "demo-coach-pass");
 passwords.set("carlo.mendoza@athlevo-demo.test", "demo-legacy-pass");
 // The billing migration: every account above becomes legacy/manual and protected.
 await db.exec(read("db/whop-billing/20261218000100_whop_coaching_billing.sql"));
+await db.exec(read("db/whop-billing/20261221000100_athlevo_coaching_offer.sql"));
 
 /* ── Supabase REST stand-in (the subset the code uses) ─────────────────── */
 const IDENT = /^[a-z_][a-z0-9_]*$/;
@@ -171,7 +176,8 @@ function session(user) {
 /* ── Whop sandbox stand-in ─────────────────────────────────────────────── */
 const whop = { configs: new Map(), memberships: new Map(), payments: new Map(), seq: 0 };
 const wid = p => `${p}_${(++whop.seq).toString(36)}${crypto.randomBytes(5).toString("hex")}`;
-const VARIANT_PRICE = { plan_DemoPlan999: "999.00", plan_DemoGuided1998: "1998.00" };
+const VARIANT_PRICE = { plan_DemoPlan999: "999.00", plan_DemoGuided1998: "1998.00",
+  plan_DemoWeekly599: "599.00", plan_DemoMonthly1999: "1999.00", plan_DemoQuarterly4599: "4599.00", plan_DemoOneOnOne4998: "4998.00" };
 function whopApi(method, path, body) {
   let m;
   if (method === "POST" && path === "/checkout_configurations") {

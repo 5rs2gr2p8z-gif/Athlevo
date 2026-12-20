@@ -108,7 +108,7 @@ section("2. Wording");
     "Training built around your fitness, your schedule and your race goal.",
     "Running coaches and a strength and conditioning coach, working on one team.",
     "Coach support with regular reviews, assessments and adjustments as you train.",
-    "Plans start at ₱1,998/month.",
+    "Athlevo Coaching is ₱1,999/month, or ₱599/week.",
     "Dean Castro",
     "Dean is a competitive runner and the founder of Athlevo Coaching. He has coached more than 300 runners online, with training built around each runner's fitness, schedule and race goal.",
     "USATF Level 1 coach", "STRYD Certified Running Coach",
@@ -140,7 +140,7 @@ section("2. Wording");
   t("the supplied landing-page copy is on the page word for word", off.length === 0, off[0]);
   t("the form failure message is word for word",
     has(landing, 'data-message="Something went wrong. Please try again, or message Athlevo Coaching on Instagram or Facebook."'));
-  t("the plain line under the cards is the only price on the page", (text.match(/₱/g) || []).length === 1);
+  t("the plain line under the cards is the only price on the page", (text.match(/₱/g) || []).length === 2);
 
   const contractThanks = [
     "Registration received", "You're in.", "Thank you. Here is what happens next.",

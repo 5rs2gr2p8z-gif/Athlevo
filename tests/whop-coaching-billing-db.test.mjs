@@ -12,6 +12,7 @@
  * Without it the test reports SKIP and exits 0.
  */
 import assert from "node:assert/strict";
+import vm from "node:vm";
 import { readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
@@ -45,6 +46,13 @@ async function rejects(q, p, pattern) {
   try { await db.query(q, p); } catch (e) { err = e; }
   assert.ok(err, "expected an error");
   if (pattern) assert.match(String(err.message), pattern);
+}
+
+async function rejectsExec(text, pattern) {
+  let err = null;
+  try { await db.exec(text); } catch (e) { err = e; }
+  await db.exec("rollback");
+  assert.ok(err, "expected an error"); assert.match(String(err.message), pattern);
 }
 
 // ── Schema ──────────────────────────────────────────────────────────────────
@@ -440,6 +448,106 @@ await test("the migration is safe to run twice and keeps the original legacy cut
   assert.equal((await one(`select value from public.athlevo_billing_settings where key = 'legacy_cutoff'`)).value, before);
   assert.equal(await legacySnapshot(), SNAPSHOT_AFTER_MIGRATION);
 });
+// ── One public offer (20261221000100), applied over live data as it will be ─────
+const OFFER = read("db/whop-billing/20261221000100_athlevo_coaching_offer.sql");
+const OFFER_BACK = read("db/whop-billing/20261221000100_athlevo_coaching_offer.rollback.sql");
+const X = {};
+for (const k of ["w", "q", "p", "o", "g", "m", "s", "t", "z"]) {
+  X[k] = (await one(`insert into auth.users (email, created_at) values ($1, now() + interval '1 minute') returning id`, [`offer-${k}@test`])).id;
+}
+const pick = async (code, athlete, tier, period) =>
+  (await one(`select public.athlevo_redeem_trial_invite(p_code => $1, p_athlete => $2, p_tier => $3, p_period => $4) as r`, [code, athlete, tier, period])).r;
+const everyWhopRow = async () => JSON.stringify([
+  (await sql(`select * from public.coaching_enrollments order by id`)).rows,
+  (await sql(`select * from public.coaching_trial_invites order by id`)).rows,
+  (await sql(`select * from public.coaching_subscriptions order by id`)).rows.map(({ billing_period, ...r }) => r)
+]);
+await test("the Athlevo Coaching update changes no existing row, and is safe to run twice", async () => {
+  const before = await everyWhopRow();
+  await db.exec(OFFER); await db.exec(OFFER);
+  assert.equal(await everyWhopRow(), before);
+  assert.equal(await legacySnapshot(), SNAPSHOT_AFTER_MIGRATION);
+  assert.equal((await one(`select count(*)::int as n from public.coaching_subscriptions where billing_period <> 'monthly'`)).n, 0);
+});
+await test("database prices are js/offerCatalog.js's, and nothing else is for sale", async () => {
+  const box = {}; box.globalThis = box;
+  vm.runInNewContext(read("js/offerCatalog.js"), box);
+  for (const tier of box.AthlevoOffers.tiers) for (const period of ["weekly", "monthly", "quarterly", "yearly"]) {
+    const want = (tier.selling || []).includes(period) ? tier.prices[period].cents : null;
+    assert.equal((await one(`select public.athlevo_coaching_price_cents($1, $2) as c`, [tier.key, period])).c, want, tier.key + ":" + period);
+  }
+});
+await test("existing athletes still cannot redeem any invitation", async () => {
+  for (const t of ["coaching", "plan", "performance"]) assert.equal((await pick(await invite(t), L1, t, "monthly")).state, "legacy_account");
+});
+await test("an invitation opens only its own service: private prices cannot be reached from a public one", async () => {
+  const pub = await invite("coaching");
+  for (const t of ["plan", "performance", "guided"]) assert.equal((await pick(pub, X.w, t, "monthly")).state, "invalid_tier");
+  assert.equal((await pick(pub, X.w, "coaching", "yearly")).state, "invalid_tier");
+  assert.equal((await pick(await invite("plan"), X.w, "coaching", "monthly")).state, "invalid_tier");
+  assert.equal((await pick(await invite("plan"), X.w, "plan", "weekly")).state, "invalid_tier");
+  assert.equal((await pick(await invite("guided"), X.g, "coaching", "monthly")).state, "ok", "an earlier Guided invitation opens Athlevo Coaching");
+});
+for (const [k, tier, period, cents, days] of [["w", "coaching", "weekly", 59900, 7], ["m", "coaching", "monthly", 199900, 30], ["q", "coaching", "quarterly", 459900, 90], ["p", "plan", "monthly", 99900, 30], ["o", "performance", "monthly", 499800, 30]]) {
+  await test(`${tier} ${period}: 7-day trial, first charge, renewal, each with its own period and price`, async () => {
+    const r = await pick(await invite(tier), X[k], tier, period), mid = "mem_OFFER_" + k;
+    assert.equal(r.state, "ok"); assert.equal(r.billing_period, period);
+    await apply("membership.activated", { membership: trialMembership(r.checkout_ref, mid) });
+    for (let n = 0; n < 2; n++) {
+      const from = T0 + 7 * DAY + n * days * DAY;
+      await apply("payment.succeeded", { now: from + 1000,
+        membership: trialMembership(r.checkout_ref, mid, { status: "active", current_period_start: iso(from), current_period_end: iso(from + days * DAY), updated_at: iso(from + 500) }),
+        payment: { id: `pay_${mid}_${n}`, status: "succeeded", total_cents: Math.round(cents * 1.12), membership_id: mid, paid_at: iso(from + 400) } });
+    }
+    const e = await enrollments(X[k]);
+    assert.deepEqual(e.map(x => [x.tier, x.billing_period, x.price_cents, Math.round((x.period_end - x.period_start) / DAY)]),
+      [[tier, period, cents, 7], [tier, period, cents, days], [tier, period, cents, days]]);
+    assert.equal((await sub(X[k])).status, "active");
+    assert.equal((await assignment(X[k])).status, "active");
+  });
+}
+await test("before paying, an athlete can change billing option or use a newer private invitation; the older link dies", async () => {
+  const first = await invite("coaching"), second = await invite("plan");
+  const a = await pick(first, X.s, "coaching", "weekly");
+  const b = await pick(first, X.s, "coaching", "quarterly");
+  assert.equal(b.checkout_ref, a.checkout_ref); assert.equal((await sub(X.s)).price_cents, 459900);
+  const c = await pick(second, X.s, "plan", "monthly");
+  assert.equal(c.state, "ok"); assert.equal(c.checkout_ref, a.checkout_ref);
+  const s = await sub(X.s);
+  assert.deepEqual([s.tier, s.billing_period, s.price_cents], ["plan", "monthly", 99900]);
+  assert.equal((await pick(first, X.t, "coaching", "monthly")).state, "revoked");
+  assert.equal((await pick(second, X.t, "plan", "monthly")).state, "used");
+});
+await test("if an older checkout tab is the one paid, the record follows the plan Whop really bills", async () => {
+  const ref = (await sub(X.s)).checkout_ref;
+  const align = async () => (await one(`select public.athlevo_align_subscription_offer($1, 'mem_OFFER_s', 'coaching', 'weekly', 59900) as x`, [ref])).x;
+  assert.equal(await align(), true); assert.equal(await align(), false);
+  await apply("membership.activated", { membership: trialMembership(ref, "mem_OFFER_s") });
+  assert.deepEqual((await enrollments(X.s)).map(x => [x.tier, x.billing_period, x.price_cents]), [["coaching", "weekly", 59900]]);
+});
+await test("the earlier server code's four-argument call still works, as monthly", async () => {
+  const r = (await one(`select public.athlevo_redeem_trial_invite(p_code => $1, p_athlete => $2, p_tier => 'plan', p_now => now()) as r`, [await invite("plan"), X.t])).r;
+  assert.equal(r.state, "ok"); assert.equal((await sub(X.t)).billing_period, "monthly");
+});
+await test("browser roles cannot call the new functions", async () => {
+  for (const f of ["athlevo_coaching_price_cents(text, text)", "athlevo_redeem_trial_invite(text, uuid, text, timestamptz, text)", "athlevo_align_subscription_offer(uuid, text, text, text, integer)"])
+    for (const role of ["anon", "authenticated"]) assert.equal((await one(`select has_function_privilege('${role}', 'public.${f}', 'execute') as x`)).x, false, f);
+});
+await test("legacy athletes are still byte-for-byte unchanged after the new offer's whole lifecycle", async () => {
+  assert.equal(await legacySnapshot(), SNAPSHOT_AFTER_MIGRATION);
+});
+await test("the offer rollback refuses while the new offer is in use, and works once it is not", async () => {
+  await rejectsExec(OFFER_BACK, /keep this migration/);
+  await sql(`delete from public.coaching_enrollments where athlete_id = any($1)`, [Object.values(X)]);
+  await sql(`delete from public.coaching_subscriptions where athlete_id = any($1)`, [Object.values(X)]);
+  await sql(`delete from public.coaching_trial_invites where recommended_tier in ('coaching', 'performance')`);
+  const before = await everyWhopRow();
+  await db.exec(OFFER_BACK);
+  assert.equal(await everyWhopRow(), before);
+  assert.equal((await redeem(await invite("plan"), X.z, "plan")).state, "ok");
+  await sql(`delete from public.coaching_subscriptions where athlete_id = $1`, [X.z]);
+});
+
 await test("the browser roles have no access to any billing table", async () => {
   for (const t of ["athlete_billing_accounts", "coaching_trial_invites", "coaching_subscriptions", "whop_webhook_events", "athlevo_billing_settings"]) {
     const r = await one(`select has_table_privilege('authenticated', 'public.${t}', 'select') as a, has_table_privilege('anon', 'public.${t}', 'select') as b`);

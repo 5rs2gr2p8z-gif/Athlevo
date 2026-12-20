@@ -29,58 +29,28 @@
         appEntry: true,
         ctaLocation: "ai_product"
       },
-      // The three coaching offers. Names, prices and inclusions must match js/offerCatalog.js, the
+      // The one coaching service. Its name, prices and inclusions must match js/offerCatalog.js, the
       // single source of truth for offers (tests/offer-catalog.test.mjs checks this file against it).
       {
-        name: "Athlevo Plan",
-        supportLevel: "Structured and personalized.",
-        headline: "Structured, personalized training.",
-        price: "₱999/month",
-        quarterlyPrice: "₱2,500/quarter",
-        description: "For independent runners who need structured, personalized training.",
-        bestFor: "Independent runners who want a coach-built plan they can follow on their own.",
+        name: "Athlevo Coaching",
+        supportLevel: "7-day free trial.",
+        headline: "A coach with you throughout your training.",
+        price: "₱1,999/month",
+        otherPrices: "or ₱599/week · ₱4,599/3 months, plus 12% tax",
+        description: "Personalized running and strength coaching, built around your goals and your schedule.",
+        bestFor: "Runners who want their training built, reviewed, and adjusted by a coach. The coaching is the same whichever way you pay.",
         features: [
           "Personalized running and strength training",
-          "Programming based on your fitness, goals, and schedule",
-          "Training feedback and necessary adjustments"
+          "Progressive programming based on your fitness, goals, and schedule",
+          "Weekly check-ins and training adjustments",
+          "Coach guidance and feedback",
+          "Coaching calls",
+          "Structured race preparation",
+          "Full Athlevo app access"
         ],
-        cta: "Get My Plan",
-        href: "https://www.facebook.com/profile.php?id=61574957235305"
-      },
-      {
-        name: "Athlevo Guided",
-        supportLevel: "Continuous guidance from a coach.",
-        headline: "A coach with you throughout your training.",
-        price: "₱1,998/month",
-        quarterlyPrice: "₱5,000/quarter",
-        description: "For runners who want continuous guidance from a coach throughout their training.",
-        bestFor: "Runners who want regular reviews, adjustments, and ongoing coaching support.",
-        features: [
-          "Personalized and progressive training",
-          "Weekly training reviews and adjustments",
-          "Ongoing coaching support and feedback",
-          "Goal-specific training and race preparation"
-        ],
-        cta: "Get Guided",
-        href: "https://www.facebook.com/profile.php?id=61574957235305"
-      },
-      {
-        name: "Athlevo Performance",
-        supportLevel: "Comprehensive, proactive coaching.",
-        headline: "Coaching built around your performance.",
-        price: "₱4,998/month",
-        quarterlyPrice: "₱12,000/quarter",
-        description: "For performance-driven athletes who require more comprehensive and proactive coaching.",
-        bestFor: "Performance-driven athletes who want their training, workload, and recovery actively managed.",
-        features: [
-          "Individualized performance management",
-          "In-depth training and performance analysis",
-          "Proactive workload and recovery management",
-          "Performance assessments and benchmarking",
-          "Individualized race strategy and long-term athletic development"
-        ],
-        cta: "Start Coaching",
-        href: "https://www.facebook.com/profile.php?id=61574957235305"
+        // TEMPORARY: opens Messenger until automated billing is approved (owner decision, 2026-12-20).
+        cta: "Start Your Free Trial",
+        href: "https://m.me/61574957235305"
       }
     ],
     // Approved athlete feedback and photography recovered from the original
@@ -151,7 +121,7 @@
       { question: "Can Athlevo account for tennis, cycling, hybrid training, or another sport?", answer: "Yes, when that activity and schedule context are available. Athlevo considers the work around your running instead of treating every session in isolation." },
       { question: "What is the difference between Athlevo AI and Human Coaching?", answer: "Athlevo AI is an adaptive system for independent athletes. Human Coaching adds a dedicated person reviewing progress, making adjustments, and guiding the process." },
       { question: "Can I move from AI to Human Coaching later?", answer: "Yes. You can start independently and speak with Athlevo when you want closer human support." },
-      { question: "What happens after I sign up?", answer: "You start with a short onboarding covering your goal, schedule, training history, and current fitness. With Athlevo AI, an adaptive plan is built from that so you know what to train next, and it keeps adjusting as you log sessions. With Plan, Guided, and Performance, a coach uses your onboarding to build your program, then reviews and adjusts it over your training block." },
+      { question: "What happens after I sign up?", answer: "You start with a short onboarding covering your goal, schedule, training history, and current fitness. With Athlevo AI, an adaptive plan is built from that so you know what to train next, and it keeps adjusting as you log sessions. With Athlevo Coaching, a coach uses your onboarding to build your program, then reviews and adjusts it over your training block." },
       { question: "Is Human Coaching online?", answer: "Yes. Athlevo Human Coaching is delivered remotely, so review and guidance can continue wherever you train." },
       { question: "Is strength training included?", answer: "Human Coaching can include personalized running and strength structure. Athlevo AI can also account for strength activity when that context is available." },
       { question: "Can I cancel anytime?", answer: "Yes. You can cancel to stop future recurring charges. Cancelling prevents further billing; it does not automatically refund previous payments unless required by applicable law or Athlevo’s refund policy." },
@@ -184,7 +154,7 @@
           }
         });
       } else if (typeof offer.href === "string" &&
-          offer.href.indexOf("https://www.facebook.com/") === 0) {
+          /^https:\/\/(www\.facebook\.com|m\.me)\//.test(offer.href)) {
         cta.target = "_blank";
         cta.rel = "noopener noreferrer";
       }
@@ -195,7 +165,7 @@
       article.append(
         node("h3", "", offer.headline),
         node("p", "lp-offer-price", offer.price),
-        node("p", "lp-offer-quarterly", offer.quarterlyPrice ? "or " + offer.quarterlyPrice : ""),
+        node("p", "lp-offer-quarterly", offer.otherPrices || ""),
         node("p", "lp-offer-description", offer.description),
         bestFor,
         cta,

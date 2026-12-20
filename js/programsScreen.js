@@ -231,7 +231,7 @@
     return Promise.resolve({ ok: true });
   }
 
-  // Monthly or quarterly: the only billing choice the app sends. The server prices the checkout.
+  // The billing period: the only billing choice the app sends. The server prices the checkout.
   function periodOf(cfg) {
     return (cfg && cfg.billing && cfg.billing.period) || "monthly";
   }
@@ -297,14 +297,14 @@
     price.appendChild(amount);
     price.appendChild(per);
     body.appendChild(price);
-    if (page.prices && page.prices.quarterly) {
+    if (page.prices && Object.keys(page.prices).length > 1) {
       var toggle = el("div", "prg-billing");
       toggle.setAttribute("role", "radiogroup");
       toggle.setAttribute("aria-label", "Billing period");
       var options = [];
-      ["monthly", "quarterly"].forEach(function (period) {
+      Object.keys(page.prices).forEach(function (period) {
         var p = page.prices[period];
-        var opt = el("button", "prg-billing-option", (period === "monthly" ? "Monthly " : "Quarterly ") + p.amount + p.period);
+        var opt = el("button", "prg-billing-option", p.label + " " + p.amount + p.period);
         opt.type = "button";
         opt.setAttribute("role", "radio");
         options.push([period, opt]);

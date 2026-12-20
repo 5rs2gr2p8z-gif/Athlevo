@@ -29,12 +29,16 @@ export function loadOfferCatalog(dir = root) {
 
 export function offerBlock(catalog) {
   const offers = {};
-  for (const tier of catalog.tiers) {
+  // Only advertised offers: the store file is public, so private alternatives never appear in it.
+  for (const tier of catalog.tiers.filter(t => t.public)) {
     const prices = {};
     for (const period of Object.keys(tier.prices)) {
-      prices[period] = { amount: tier.prices[period].display, period: tier.prices[period].per };
+      prices[period] = {
+        label: catalog.periods[period].label, amount: tier.prices[period].display, period: tier.prices[period].per,
+        total: catalog.pesoExact(catalog.withTax(tier.prices[period].cents))
+      };
     }
-    offers[tier.key] = { name: tier.name, tagline: tier.tagline, includes: tier.includes.slice(), prices };
+    offers[tier.key] = { name: tier.name, tagline: tier.tagline, includes: tier.includes.slice(), taxPercent: catalog.taxPercent, prices };
   }
   return `${BEGIN} from js/offerCatalog.js (catalog ${catalog.version}) by scripts/sync-offer-catalog.mjs.\n` +
     "  // Do not edit by hand: change js/offerCatalog.js and run node scripts/build-store-pages.mjs.\n" +

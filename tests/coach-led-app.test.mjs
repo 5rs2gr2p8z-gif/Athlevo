@@ -182,30 +182,15 @@ t.P.openWelcome("u1", () => {});
 const root = t.byId.programsRoot;
 const allText = root.textContent;
 test("welcome mode shows the screen and the post-signup heading", t.shown.includes("screen-programs") && /Pick how you want to train/.test(allText));
-test("the three programs render with their monthly and quarterly prices (js/offerCatalog.js)", ["Athlevo Plan", "Athlevo Guided", "Athlevo Performance", "₱999", "₱2,500", "₱1,998", "₱5,000", "₱4,998", "₱12,000"].every(x => allText.includes(x)));
+test("the one public offer renders with its three prices (js/offerCatalog.js)", ["Athlevo Coaching", "₱599/week", "₱1,999/month", "₱4,599/3 months"].every(x => allText.includes(x)) && !/₱999|₱1,998|₱4,998/.test(allText));
 test("the retired and discontinued offers are gone: no Elite, VIP, Hybrid Programming, legacy ₱2,997 or ₱7,998, nothing 'not available yet'",
   !/Elite|VIP/.test(allText) && !/Hybrid Programming/.test(allText) && !/2,997|7,998/.test(allText) && !/Not available yet/.test(allText));
 test("athlete feedback, the three coaches and the FAQs are on the screen",
-  /From Athlevo athletes/.test(allText) && ["Dean Vincent Castro", "Christian Francia", "Louie Agawa"].every(x => allText.includes(x)) && /Can I buy a program today\?/.test(allText) && /Do you coach runners outside Pampanga\?/.test(allText));
-test("payment, renewal and non-refundable terms are shown with each Sign Up", (allText.match(/non-refundable/g) || []).length === 3);
+  /From Athlevo athletes/.test(allText) && ["Dean Vincent Castro", "Christian Francia", "Louie Agawa"].every(x => allText.includes(x)) && /How much is Athlevo Coaching\?/.test(allText) && /Do you coach runners outside Pampanga\?/.test(allText));
 test("no internal coach-support terms leak onto the screen", !/Support terms for this offer are not decided/.test(allText));
-const buttons = root.all(n => n.tag === "button" && n.textContent === "Sign Up");
-test("three Sign Up buttons (Plan, Guided, Performance), each with a monthly/quarterly choice; codes only on Guided and Performance",
-  buttons.length === 3 && root.all(n => n.className === "prg-code").length === 2 &&
-  root.all(n => n.className === "prg-billing").length === 3 && root.all(n => n.className === "prg-soon").length === 0);
-await buttons[0].listeners.click[0]();
-await new Promise(r => setTimeout(r, 10));
-test("Sign Up posts to the same checkout endpoint as the website and opens the hosted checkout externally",
-  t.posts[0] && t.posts[0].url === "/api/plan-signup/checkout" && t.opened[0] === "https://checkout.paymongo.com/abc");
-{
-  const quarterly = root.all(n => n.tag === "button" && /^Quarterly /.test(n.textContent))[0];
-  await quarterly.listeners.click[0]();
-  await buttons[0].listeners.click[0]();
-  await new Promise(r => setTimeout(r, 10));
-  const last = t.posts[t.posts.length - 1];
-  test("choosing quarterly sends only the period; the first post was monthly",
-    last.body.period === "quarterly" && JSON.stringify(Object.keys(last.body)) === '["period"]' && t.posts[0].body.period === "monthly");
-}
+test("one billing choice with monthly selected, no Sign Up checkout, no code box",
+  root.all(n => n.className === "prg-billing").length === 1 && root.all(n => n.className === "prg-billing-option is-on").map(n => n.textContent).join() === "Monthly ₱1,999/month" &&
+  root.all(n => n.tag === "button" && n.textContent === "Sign Up").length === 0 && root.all(n => n.className === "prg-code").length === 0);
 const cont = root.all(n => n.attrs && "data-programs-continue" in n.attrs)[0];
 test("Continue is offered in welcome mode", !!cont);
 let routed = 0;

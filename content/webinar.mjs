@@ -75,7 +75,7 @@ export const LANDING = {
       { number: "02", title: "Running and strength", text: "Running coaches and a strength and conditioning coach, working on one team." },
       { number: "03", title: "Coached, not just planned", text: "Coach support with regular reviews, assessments and adjustments as you train." }
     ],
-    line: "Plans start at ₱1,998/month."
+    line: "Athlevo Coaching is ₱1,999/month, or ₱599/week."
   },
 
   coach: {

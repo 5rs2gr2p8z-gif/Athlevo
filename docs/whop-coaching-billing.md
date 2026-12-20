@@ -1,16 +1,26 @@
-# Whop coaching subscriptions: Athlevo Plan and Athlevo Guided
+# Whop coaching subscriptions
 
 Status: **merged and live on athlevo.org with billing OFF (Dean approved "billing off", 2026-12-20).** Nobody can start a subscription. Steps 1 to 5 below are done; 5b, 6 and 7 are left.
+
+## Update, 2026-12-20: one public offer
+
+Athlevo Coaching replaces Plan and Guided for new athletes (prices in `docs/offers.md`). Not in production yet.
+
+- **Invitations:** one invitation opens one service. Athlevo Coaching shows three billing options with monthly selected; a private invitation (₱999 plan or ₱4,998 1-on-1) shows only that option. Earlier Guided invitations open Athlevo Coaching. A newer invitation used by someone still at checkout replaces the older one.
+- **Database:** `20261221000100_athlevo_coaching_offer.sql`, after the original migration, which must not be run again. It changes no existing row and works with the earlier server code too, so run it before deploying.
+- **Whop plans** (hidden, PHP, ₱0 initial, 7-day trial, tax on top): ₱599 every 7 days, ₱1,999 every 30, ₱4,599 every 90, ₱4,998 every 30. The existing ₱999 plan is reused. The ₱1,998 plan stays recognised for anyone already on it.
+- **Vercel settings:** `WHOP_COACHING_VARIANT_WEEKLY`, `_MONTHLY`, `_QUARTERLY`, `_ONE_ON_ONE`, next to the existing `_PLAN` and `_GUIDED`. Set them before or with the deploy: billing counts as configured only when the three Athlevo Coaching ids are present.
+- **Whop is the truth:** if an athlete pays in an older checkout tab, the record follows the plan Whop bills.
+- **When billing is switched on:** replace the Messenger buttons with the working checkout.
 
 ## What it does
 
 - Coaches create single-use trial invitation links in Coach Studio (**Trials & Billing**).
-- The athlete opens `/trial?invite=…`, chooses Athlevo Plan (₱999) or Athlevo Guided (₱1,998), creates an account or signs in, and reads the price, first billing date, renewal terms and cancellation instructions. They tick a confirmation box and then authorize recurring payment in Whop's embedded checkout.
-- Whop runs a 7-day free trial with no charge. On day 8 it charges automatically, then every 30 days, unless the athlete cancelled.
+- The athlete opens `/trial?invite=…`, chooses a billing option, creates an account or signs in, and reads the price, first billing date, renewal terms and cancellation instructions. They tick a confirmation box and then authorize recurring payment in Whop's embedded checkout.
+- Whop runs a 7-day free trial with no charge. On day 8 it charges automatically, then at the end of every billing period, unless the athlete cancelled.
 - Whop's signed webhook activates coaching. That means a coaching enrollment plus an assignment to the inviting coach, synchronized with the trial dates. Renewals, cancellations, failed payments, refunds, disputes and expiry all update through the same path.
 - The athlete manages everything at `/subscription`: their tier, status, trial end or next billing date, payment method (on Whop's billing page), cancel and undo cancel.
 - A daily cron at 8 AM Manila emails a reminder 48 to 72 hours before the first charge. Whop also sends its own reminder.
-- Performance is not sold here. It stays private and manual.
 
 ## Existing athletes are protected
 
@@ -27,7 +37,7 @@ Status: **merged and live on athlevo.org with billing OFF (Dean approved "billin
 - Idempotency: `whop_webhook_events` is keyed by Whop's `webhook-id`. A retry or duplicate is a no-op.
 - Ordering: Athlevo re-reads the membership from Whop's API on every delivery and ignores stale snapshots (`updated_at`).
 - Retries: any processing error returns 500 and is recorded, so Whop retries with the same id.
-- Ownership: only memberships whose metadata carries an Athlevo checkout reference, or whose plan is one of the two coaching plans, are handled. Everything else is ignored.
+- Ownership: only memberships whose metadata carries an Athlevo checkout reference, or whose plan is one of the coaching plans, are handled. Everything else is ignored.
 - No card data: Athlevo stores ids, statuses, dates and amounts only. Card, wallet, address and IP fields are stripped from the stored payload.
 
 ## Staging setup (Dean's steps)

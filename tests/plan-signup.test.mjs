@@ -264,13 +264,7 @@ let reference;
   reference = a.reference_number;
   t("amount is the server-owned ₱1,998 whatever the browser sends",
     a.line_items.length === 1 && a.line_items[0].amount === 199800 && a.line_items[0].currency === "PHP" && a.line_items[0].quantity === 1);
-  t("the Guided price matches the price shown on the page",
-    (() => {
-      const sandbox = {}; sandbox.window = sandbox; sandbox.globalThis = sandbox;
-      vm.runInNewContext(readFileSync("js/storeCatalog.js", "utf8"), sandbox);
-      const shown = sandbox.AthlevoStoreCatalog.getProduct("athlevo-guided").page.price;
-      return shown.amount === "₱" + (ATHLEVO_GUIDED_PRODUCT.priceCents / 100).toLocaleString("en-US") && /month/i.test(shown.period);
-    })());
+
   t("offers the same methods as Athlevo Pro (QRPh, GrabPay, Maya); GCash is not offered",
     JSON.stringify(a.payment_method_types) === '["qrph","grab_pay","paymaya"]');
   t("reference number has the Guided format", /^ATH-PL-[0-9A-F]{8,16}-[0-9A-F]{24}$/.test(reference), reference);
@@ -498,13 +492,7 @@ section("9. Athlevo Coaching (₱4,998)");
     t("amount is the server-owned ₱4,998 whatever the browser sends",
       a.line_items.length === 1 && a.line_items[0].amount === 499800 && a.line_items[0].currency === "PHP" &&
       a.line_items[0].quantity === 1 && a.line_items[0].name === "Athlevo Performance");
-    t("the Coaching price matches the price shown on the page",
-      (() => {
-        const sandbox = {}; sandbox.window = sandbox; sandbox.globalThis = sandbox;
-        vm.runInNewContext(readFileSync("js/storeCatalog.js", "utf8"), sandbox);
-        const shown = sandbox.AthlevoStoreCatalog.getProduct("athlevo-coaching").page.price;
-        return shown.amount === "₱" + (ATHLEVO_COACHING_PRODUCT.priceCents / 100).toLocaleString("en-US") && /month/i.test(shown.period);
-      })());
+
     t("same payment methods as the Guided; GCash is not offered",
       JSON.stringify(a.payment_method_types) === '["qrph","grab_pay","paymaya"]');
     t("reference number has the Coaching format, never the Guided's", /^ATH-CO-[0-9A-F]{8,16}-[0-9A-F]{24}$/.test(coRef), coRef);
@@ -903,13 +891,7 @@ section("9d. Athlevo Plan (₱999/month, a 4-week plan, no call) and the setting
       a.line_items.length === 1 && a.line_items[0].amount === 99900 && a.line_items[0].currency === "PHP" &&
       a.line_items[0].quantity === 1 && a.line_items[0].name === "Athlevo Plan" &&
       a.line_items[0].description === "Athlevo Plan, 1 month");
-    t("the Plan price matches the price shown on the page, per month",
-      (() => {
-        const sandbox = {}; sandbox.window = sandbox; sandbox.globalThis = sandbox;
-        vm.runInNewContext(readFileSync("js/storeCatalog.js", "utf8"), sandbox);
-        const shown = sandbox.AthlevoStoreCatalog.getProduct("athlevo-plan").page.price;
-        return shown.amount === "₱" + (ATHLEVO_PLAN_PRODUCT.priceCents / 100).toLocaleString("en-US") && shown.period === "/month";
-      })());
+
     t("reference number has the Plan format (TP), never Guided's (PL)",
       /^ATH-TP-[0-9A-F]{8,16}-[0-9A-F]{24}$/.test(tpRef) && !/^ATH-PL-/.test(tpRef), tpRef);
     t("tagged as the Plan product with its own id, not Guided's",

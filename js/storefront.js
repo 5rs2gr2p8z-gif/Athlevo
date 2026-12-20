@@ -265,7 +265,7 @@
     programs.id = "programs";
     programs.setAttribute("aria-labelledby", "programs-heading");
     var pWrap = $("div", "wrap");
-    pWrap.appendChild($("h2", "section-title", "Programs")).id = "programs-heading";
+    pWrap.appendChild($("h2", "section-title", "Coaching")).id = "programs-heading";
     var cards = $("div", "program-grid");
     catalog.products.forEach(function (product) {
       cards.appendChild(renderProgramCard(product));
@@ -440,6 +440,12 @@
 
   function offerSignUp(data) {
     if (signUpOpen(data)) return signUpControl(data);
+    if (data.trialCta) {
+      var cta = $("div", "offer-cta");
+      cta.appendChild(externalLink(data.trialCta.url, data.trialCta.label, "btn btn-red btn-lg"));
+      cta.appendChild($("p", "offer-after", data.trialCta.note));
+      return cta;
+    }
     var a = $("a", "btn btn-red btn-lg", data.cta.label);
     a.href = "#" + data.cta.target;
     bindAnchor(a, data.cta.target);
@@ -472,7 +478,8 @@
     copy.appendChild($("p", "offer-headline", data.headline));
     copy.appendChild($("p", "offer-description", data.description));
     copy.appendChild(priceLine(data));
-    if (data.prices && data.prices.quarterly) copy.appendChild(billingToggle(data));
+    if (hasPeriods(data)) copy.appendChild(billingToggle(data));
+    if (data.taxPercent) copy.appendChild(taxLine(data));
     // Optional: what the monthly price buys (under the price) and what happens after Sign Up (under the button).
     if (data.cadence) copy.appendChild($("p", "offer-cadence", data.cadence));
     copy.appendChild(offerSignUp(data));
@@ -514,7 +521,8 @@
     var pricing = offerSection("plan-pricing", "Pricing");
     var card = $("div", "offer-pricing-card");
     card.appendChild(priceLine(data));
-    if (data.prices && data.prices.quarterly) card.appendChild(billingToggle(data));
+    if (hasPeriods(data)) card.appendChild(billingToggle(data));
+    if (data.taxPercent) card.appendChild(taxLine(data));
     card.appendChild(offerList(data.pricing.includes));
     card.appendChild($("p", "offer-terms", data.pricing.terms));
     if (signUpOpen(data)) {
@@ -544,7 +552,7 @@
     // 6. How to get started
     var start = offerSection("how-to-get-started", "How to Get Started");
     start.appendChild(offerList(data.getStarted.steps, "offer-steps", "ol"));
-    if (!signUpOpen(data)) {
+    if (!signUpOpen(data) && !data.trialCta) {
       var soon = $("div", "offer-soon");
       soon.appendChild($("strong", "", data.getStarted.notice));
       start.appendChild(soon);
@@ -590,7 +598,7 @@
     billing = { period: "monthly", views: [] };
   }
 
-  // Monthly or quarterly. Prices come from the catalog (js/offerCatalog.js via js/storeCatalog.js);
+  // Weekly, monthly or every 3 months; monthly is selected first. Prices come from the catalog (js/offerCatalog.js via js/storeCatalog.js);
   // the browser only says which period it wants, and the server prices the checkout itself.
   var billing = { period: "monthly", views: [] };
 
@@ -612,14 +620,29 @@
     return el;
   }
 
+  function hasPeriods(data) {
+    return !!data.prices && Object.keys(data.prices).length > 1;
+  }
+
+  // The total with tax for the selected period, so nobody meets a higher number for the first time at checkout.
+  function taxLine(data) {
+    var el = $("p", "offer-tax", "");
+    function sync() {
+      var p = priceFor(data, billing.period);
+      el.textContent = "Plus " + data.taxPercent + "% tax: " + p.total + p.period + " in total, after your 7-day free trial.";
+    }
+    billing.views.push(sync);
+    sync();
+    return el;
+  }
+
   function billingToggle(data) {
     var wrap = $("div", "billing-toggle");
-    if (!(data.prices && data.prices.quarterly)) return wrap;
     wrap.setAttribute("role", "radiogroup");
     wrap.setAttribute("aria-label", "Billing period");
-    ["monthly", "quarterly"].forEach(function (period) {
+    Object.keys(data.prices).forEach(function (period) {
       var p = data.prices[period];
-      var b = $("button", "billing-option", period === "monthly" ? "Monthly" : "Quarterly");
+      var b = $("button", "billing-option", p.label);
       b.type = "button";
       b.setAttribute("role", "radio");
       b.appendChild($("span", "billing-option-price", p.amount + p.period));
@@ -1065,16 +1088,13 @@
   // for. When the two disagree, for instance a link saved from before an offer was renamed, the
   // reference wins, so the buyer sees their own offer's next steps and the right status check.
   function confirmationProduct(route) {
-    var named = catalog.getProduct(catalog.resolveSlug(route.slug));
-    var code = String(route.ref || "").split("-")[1];
-    var own = named && named.page && named.page.signUp && named.page.signUp.refCode;
-    if (!code || !own || own === code.toUpperCase()) return named;
-    for (var i = 0; i < catalog.products.length; i++) {
-      var item = catalog.products[i];
-      var cfg = item.page && item.page.signUp;
-      if (cfg && cfg.refCode === code.toUpperCase()) return item;
+    var code = String(String(route.ref || "").split("-")[1] || "").toUpperCase();
+    var known = catalog.products.concat(catalog.pastOffers || []);
+    for (var i = 0; i < known.length; i++) {
+      var cfg = known[i].page && known[i].page.signUp;
+      if (cfg && code && cfg.refCode === code) return known[i];
     }
-    return named;
+    return catalog.getProduct(catalog.resolveSlug(route.slug));
   }
 
   function renderView() {

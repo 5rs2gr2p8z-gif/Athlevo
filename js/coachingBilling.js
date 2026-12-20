@@ -137,7 +137,7 @@
       clear(main).appendChild(h("div", { class: "cb-card" }, [h("h1", null, "This link does not work"), h("p", null, e.message)]));
       return;
     }
-    var state = { tier: invite.recommended_tier, invite: invite, code: code };
+    var state = { tier: invite.recommended_tier, period: invite.default_period || "monthly", invite: invite, code: code };
     if (invite.state === "expired" || invite.state === "revoked") {
       clear(main).appendChild(h("div", { class: "cb-card" }, [h("h1", null, invite.state === "expired" ? "This invitation has expired" : "This invitation was withdrawn"), h("p", null, "Message " + invite.coach_name + " for a new link.")]));
       return;
@@ -154,22 +154,28 @@
     var d0 = (inv.offers[0] && inv.offers[0].disclosure) || {};
     var trialLabel = d0.trial_label || "7 days";
     main.appendChild(h("h1", null, (inv.invitee_first_name ? inv.invitee_first_name + ", your" : "Your") + " " + trialLabel.replace(" days", "-day").replace(" day", "-day") + " free trial"));
-    main.appendChild(h("p", { class: "cb-sub" }, inv.coach_name + " invited you to train with Athlevo. Choose your coaching. You pay nothing for " + trialLabel + " and can cancel any time."));
+    main.appendChild(h("p", { class: "cb-sub" }, inv.coach_name + " invited you to train with Athlevo. You pay nothing for " + trialLabel + " and can cancel any time."));
     if (d0.test_cycle) main.appendChild(h("p", { class: "cb-note" }, "Staging test: shortened trial and billing period."));
-    var list = h("div", { role: "radiogroup", "aria-label": "Coaching offer" });
+    var service = inv.offers[0];
+    var several = inv.offers.length > 1;
+    main.appendChild(h("div", { class: "cb-card" }, [
+      h("h2", null, service.name),
+      h("p", { class: "cb-note", style: "margin:0" }, service.tagline),
+      h("ul", { class: "cb-list" }, service.includes.map(function (x) { return h("li", null, x); }))
+    ]));
+    if (several) main.appendChild(h("h2", { id: "cb-billing-title" }, "Choose how you pay"));
+    var list = h("div", several ? { role: "radiogroup", "aria-labelledby": "cb-billing-title" } : { role: "group", "aria-label": "Price" });
     inv.offers.forEach(function (o) {
-      var input = h("input", { type: "radio", name: "tier", value: o.tier });
-      if (o.tier === state.tier) input.checked = true;
-      input.addEventListener("change", function () { state.tier = o.tier; });
+      var input = h("input", { type: "radio", name: "period", value: o.period });
+      if (o.period === state.period) input.checked = true;
+      input.addEventListener("change", function () { state.period = o.period; });
       list.appendChild(h("label", { class: "cb-offer" }, [input, h("div", { class: "cb-card" }, [
-        o.tier === inv.recommended_tier ? h("span", { class: "cb-tag" }, "Recommended by " + inv.coach_name) : null,
-        h("div", { class: "cb-offer-head" }, [h("h2", { style: "margin:0" }, o.name), h("div", { class: "cb-price" }, [o.display, h("small", null, "/month")])]),
-        h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + o.disclosure.tax_phrase + ": " + o.disclosure.total_display + "/month in total"),
-        h("p", { class: "cb-note", style: "margin:4px 0 0" }, o.tagline),
-        h("ul", { class: "cb-list" }, o.includes.map(function (x) { return h("li", null, x); }))
+        h("div", { class: "cb-offer-head" }, [h("h3", { class: "cb-period" }, o.periodLabel), h("div", { class: "cb-price" }, [o.display, h("small", null, o.per)])]),
+        h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + o.disclosure.tax_phrase + ": " + o.disclosure.total_display + o.per + " in total")
       ])]));
     });
     main.appendChild(list);
+    if (several) main.appendChild(h("p", { class: "cb-note", style: "margin:0 0 14px" }, "The coaching is the same whichever you choose."));
     main.appendChild(h("button", { class: "cb-btn", type: "button", onclick: async function () {
       var s = await session();
       if (s) review(main, state); else account(main, state);
@@ -188,7 +194,7 @@
 
   function review(main, state) {
     steps(3);
-    var offer = state.invite.offers.filter(function (o) { return o.tier === state.tier; })[0];
+    var offer = state.invite.offers.filter(function (o) { return o.tier === state.tier && o.period === state.period; })[0];
     var d = offer.disclosure;
     clear(main);
     main.appendChild(h("h1", null, "Before you start"));
@@ -198,7 +204,7 @@
         h("dt", null, "Coaching"), h("dd", null, offer.name),
         h("dt", null, "Price"), h("dd", null, d.price_display),
         h("dt", null, "Tax"), h("dd", null, d.tax_display),
-        h("dt", null, "Total charge"), h("dd", null, h("b", null, d.total_display + "/month")),
+        h("dt", null, "Total charge"), h("dd", null, h("b", null, d.total_display + d.per)),
         h("dt", null, "Due today"), h("dd", null, "₱0"),
         h("dt", null, "Free trial"), h("dd", null, (d.trial_label || "7 days") + ", starting today"),
         h("dt", null, "First charge"), h("dd", null, d.first_billing_date_display),
@@ -213,11 +219,11 @@
     main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, h("span", null, "I understand that " + d.total_display + " (tax included) will be charged automatically on " + d.first_billing_date_display + " and " + (d.period_phrase || "every 30 days") + " after that, unless I cancel before then.")]));
     main.appendChild(err);
     main.appendChild(go);
-    main.appendChild(h("p", { style: "text-align:center" }, h("button", { class: "cb-link", type: "button", onclick: function () { chooseOffer(main, state); } }, "Change coaching")));
+    main.appendChild(h("p", { style: "text-align:center" }, h("button", { class: "cb-link", type: "button", onclick: function () { chooseOffer(main, state); } }, state.invite.offers.length > 1 ? "Change how you pay" : "Back")));
     go.addEventListener("click", async function () {
       err.textContent = ""; go.disabled = true;
       try {
-        var r = await call("start", "POST", { code: state.code, tier: state.tier, accepted_terms: true });
+        var r = await call("start", "POST", { code: state.code, tier: state.tier, period: state.period, accepted_terms: true });
         checkout(main, state, r);
       } catch (e) {
         err.textContent = e.message;
@@ -326,7 +332,7 @@
       h("dl", { class: "cb-key", style: "margin-top:14px" }, [
         h("dt", null, "Price"), h("dd", null, sub.price_display || ""),
         sub.live && sub.total_display ? h("dt", null, "Tax") : null, sub.live && sub.total_display ? h("dd", null, sub.tax_display) : null,
-        sub.live && sub.total_display ? h("dt", null, "Total charge") : null, sub.live && sub.total_display ? h("dd", null, sub.total_display + "/month") : null,
+        sub.live && sub.total_display ? h("dt", null, "Total charge") : null, sub.live && sub.total_display ? h("dd", null, sub.total_display + sub.per) : null,
         sub.in_trial ? h("dt", null, "Trial ends") : null, sub.in_trial ? h("dd", null, fmtDate(sub.trial_ends_at)) : null,
         sub.next_billing_at ? h("dt", null, sub.in_trial ? "First charge" : "Next billing") : null,
         sub.next_billing_at ? h("dd", null, fmtDate(sub.next_billing_at)) : null,

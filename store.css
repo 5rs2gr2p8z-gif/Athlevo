@@ -555,6 +555,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   padding: 10px 14px; border: 1px solid var(--line, #d0d0d0); border-radius: 10px;
   background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; min-height: 44px;
 }
+.offer-tax { margin: 0 0 16px; font-size: 14px; color: var(--muted); }
+.offer-cta .offer-after { margin-top: 10px; }
 .billing-option-price { font-weight: 400; font-size: 14px; color: var(--muted); }
 .billing-option.is-on { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
 .billing-option:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
