@@ -6036,12 +6036,14 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   .tc-week-track{display:flex;width:100%;will-change:auto}
   .tc-week-track--pair{width:200%}
   .tc-week-track--pair .tc-week{flex:0 0 50%;width:50%;min-width:0}
-  .tc-week{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--s-1);min-width:0}
+  .tc-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s-1);min-width:0}
   .tc-month{display:inline-block;transform:translate3d(0,0,0)}
   @media (prefers-reduced-motion: reduce){
     .tc-week-track,.tc-month{transition:none!important;transform:none!important}
   }
-  .tc-day{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 7px;border-radius:var(--r-md);cursor:pointer;border:1px solid transparent;background:none;font-family:var(--sans);min-height:52px;min-width:44px;width:100%;pointer-events:auto;position:relative;z-index:1;transition:background var(--dur-fast),border-color var(--dur-fast)}
+  .tc-day{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 7px;border-radius:var(--r-md);cursor:pointer;border:1px solid transparent;background:none;font-family:var(--sans);min-height:52px;min-width:0;width:100%;pointer-events:auto;position:relative;z-index:1;transition:background var(--dur-fast),border-color var(--dur-fast)}
+  /* Seven days always fit: narrow phones trade the gaps for wider day buttons. */
+  @media(max-width:430px){.tc-week{gap:0}}
   .tc-dow{font-size:var(--fs-micro);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
   .tc-num{font-size:16px;font-weight:650;color:var(--text);font-variant-numeric:tabular-nums;line-height:1}
   .tc-dot{width:5px;height:5px;border-radius:50%;background:transparent}
@@ -13686,9 +13688,9 @@ setTimeout(function () {
 <script src="js/workoutStructure.js?v=67"></script>
 <script src="js/activityStreams.js?v=5"></script>
 <script src="js/workoutBreakdown.js?v=2"></script>
-<script src="js/trainCalendar.js?v=112"></script>
+<script src="js/trainCalendar.js?v=113"></script>
 <script src="js/homeWorkouts.js?v=3"></script>
-<script src="js/homeActivity.js?v=1"></script>
+<script src="js/homeActivity.js?v=2"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>

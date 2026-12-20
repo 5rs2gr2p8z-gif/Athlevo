@@ -128,13 +128,29 @@
   const sportTheme = a => SPORT_THEME[canonSport(a)] || "other";
 
   /* ── data (read-only, RLS) ────────────────────────────────────────── */
+  /* Opening the tab, moving between weeks and opening an activity from Home can each start a
+     load. Only the newest one fills the calendar; weekSettled() waits for that one. */
+  let weekLoadSeq = 0, weekLoad = Promise.resolve();
   async function loadWeek(monday) {
+    const seq = ++weekLoadSeq;
     byDate = {}; actById = {};
+    const reading = readWeek(monday);
+    weekLoad = reading.catch(() => null);
+    const week = await reading;
+    if (!week || seq !== weekLoadSeq) return;
+    byDate = week.byDate; actById = week.actById;
+  }
+  async function weekSettled() {
+    let current;
+    do { current = weekLoad; await current; } while (current !== weekLoad);
+  }
+  async function readWeek(monday) {
+    const byDate = {}, actById = {};
     const start = iso(monday), end = iso(addDays(monday, 6));
     const actStart = iso(addDays(monday, -1)), actEnd = iso(addDays(monday, 7));
     let user = null;
     try { user = (await supabaseClient.auth.getUser()).data.user; } catch (e) {}
-    if (!user) return;
+    if (!user) return null;
     const base = table => supabaseClient.from(table).select("*").eq("user_id", user.id);
 
     const [sessRes, actRes] = await Promise.all([
@@ -180,6 +196,7 @@
       byDate[d].activities.push(a);
       if (a.id != null) actById[String(a.id)] = a;
     });
+    return { byDate, actById };
   }
 
   /* The workouts of a day, always as a list (also for maps built before several-per-day existed). */
@@ -2358,6 +2375,28 @@
       activeDay.animate([{ transform: "scale(.965)" }, { transform: "scale(1)" }], { duration: 180, easing: "cubic-bezier(.2,.7,.2,1)" });
     }
   }
+  /* Show the day of an imported activity (any week) and open its details once that week has
+     loaded. Resolves false, with the day showing and no sheet, when the activity is not there
+     or the athlete has moved on meanwhile. */
+  async function openActivity(dISO, activityId) {
+    if (!isDateKey(dISO)) return false;
+    interruptWeekMotion();
+    const [y, m, d] = dISO.split("-").map(Number);
+    const monday = mondayOf(new Date(y, m - 1, d));
+    weekStart = monday; selected = dISO;
+    render();
+    loadWeek(monday).catch(() => {});
+    await weekSettled();
+    if (iso(weekStart) !== iso(monday) || selected !== dISO) return false;
+    render();
+    keepSelectedDayInView();
+    const screen = document.getElementById("screen-train");
+    if (screen && screen.classList && !screen.classList.contains("active")) return false;
+    if (window.AthlevoSheet && window.AthlevoSheet.activeRoot && window.AthlevoSheet.activeRoot()) return false;
+    if (!activityId || !actById[String(activityId)]) return false;
+    openModal(dISO, activityId);
+    return true;
+  }
   function bindCalendarInteractions(cal) {
     if (!cal) return;
     if (!cal._tcClick) {
@@ -2520,7 +2559,7 @@
   function getSelectedDate() { return selected; }
 
   window.AthlevoTrainCalendar = {
-    open, prevWeek, nextWeek, goToday, select, openModal, closeModal, report, retryActivityCharts, askCoach,
+    open, prevWeek, nextWeek, goToday, select, openActivity, openModal, closeModal, report, retryActivityCharts, askCoach,
     activityDateKey, buildSelectedDayModel, cardMetricItems, sportTheme,
     activityCardHtml, plannedCardHtml, renderSelectedDayHtml,
     cardMiniProfile, cardProfileSeries, graphModel, splitInfo, icuChartHtml, activityFeel,

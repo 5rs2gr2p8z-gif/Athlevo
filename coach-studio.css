@@ -411,6 +411,11 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
   /* Actions and reports */
   .cs-action-tools { flex-wrap: wrap; }
   .cs-action-tools .cs-btn { flex: 1 1 auto; }
+  /* "More" opens across the card, under the buttons, so it can never leave the screen. */
+  .cs-action-tools { position: relative; }
+  .cs-action-tools .cs-more { position: static; }
+  .cs-action-tools .cs-more-menu { left: 0; right: 0; min-width: 0; }
+  .cs-action-tools .cs-more-menu button { min-height: 44px; }
 
   /* Messages: one pane at a time; the open conversation fills the screen above the keyboard */
   .csm { display: block; height: auto; min-height: 0; }

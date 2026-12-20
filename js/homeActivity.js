@@ -312,18 +312,18 @@
   function open(day, activityId) {
     try {
       var tab = root.document.querySelector('#tabbar .tab[data-screen="screen-train"]');
-      if (tab && typeof root.go === "function") root.go(tab);
-      else if (typeof root.showScreen === "function") root.showScreen("screen-train");
       var cal = root.AthlevoTrainCalendar;
-      if (!cal || !day) return;
-      // The calendar opens on this week; a run from last week needs one step back first.
-      var monday = new Date(); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-      var mondayKey = monday.getFullYear() + "-" + pad(monday.getMonth() + 1) + "-" + pad(monday.getDate());
-      var step = day < mondayKey && cal.prevWeek ? cal.prevWeek() : null;
-      Promise.resolve(step).then(function () {
-        if (cal.select) cal.select(day);
-        if (activityId && cal.openModal) setTimeout(function () { cal.openModal(day, activityId); }, 250);
-      }).catch(function () {});
+      var showDay = Boolean(cal && day && cal.openActivity);
+      // Opening the tab normally jumps to today; keep the day of the tapped activity instead.
+      if (showDay) root.__athlevoKeepCalendarView = true;
+      var arrived = null;
+      if (tab && typeof root.go === "function") arrived = root.go(tab);
+      else if (typeof root.showScreen === "function") root.showScreen("screen-train");
+      if (!showDay) return;
+      var release = function () { root.__athlevoKeepCalendarView = false; };
+      Promise.resolve(arrived).then(release, release);
+      // The calendar opens the details itself, once the activity has loaded.
+      Promise.resolve(cal.openActivity(day, activityId)).catch(function () {});
     } catch (e) {}
   }
 
