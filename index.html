@@ -2814,6 +2814,30 @@ body.layout-tablet .am-coach-mode-mount,body.layout-desktop .am-coach-mode-mount
 .am-push-later{background:transparent;color:var(--ink2,#5f6268)}
 #tabbar .tab.has-unread{position:relative}
 #tabbar .tab.has-unread::after{content:"";position:absolute;top:6px;left:calc(50% + 8px);width:9px;height:9px;border-radius:50%;background:#c0272d;box-shadow:0 0 0 2px var(--bg,#fff)}
+/* Notifications (js/athleteNotifications.js): unread dots, post-onboarding opt-in, Settings list */
+#tabbar .tab.has-notif{position:relative}
+#tabbar .tab.has-notif::after{content:"";position:absolute;top:6px;left:calc(50% + 8px);width:9px;height:9px;border-radius:50%;background:#c0272d;box-shadow:0 0 0 2px var(--bg,#fff)}
+.ath-optin{position:fixed;inset:0;z-index:10050;display:flex;align-items:flex-end;justify-content:center;background:rgba(10,10,12,.55);padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.ath-optin-card{width:100%;max-width:420px;background:var(--bg,#fff);color:var(--text,#141414);border-radius:22px;padding:26px 22px 18px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.ath-optin-icon{font-size:30px;display:block;margin-bottom:8px}
+.ath-optin-card h2{font-size:22px;line-height:1.2;margin:0 0 14px}
+.ath-optin-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px}
+.ath-optin-list li{display:grid;gap:2px}.ath-optin-list b{font-size:15px}.ath-optin-list span{font-size:14px;opacity:.72}
+.ath-optin-note,.ath-optin-install{font-size:13px;opacity:.75;margin:0 0 14px}
+.ath-optin-status{font-size:14px;min-height:1px;margin:0 0 8px}
+.ath-optin-primary,.ath-optin-secondary{display:block;width:100%;min-height:48px;border-radius:14px;font-size:16px;font-weight:600;border:0;cursor:pointer}
+.ath-optin-primary{background:var(--red,#C0272D);color:#fff;margin-bottom:8px}
+.ath-optin-secondary{background:transparent;color:inherit}
+.ath-notif-status{font-size:14px;opacity:.75;padding:4px 22px 8px;margin:0}
+.ath-notif-enable{margin:0 22px 10px;min-height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--red,#C0272D);color:#fff;font-weight:600}
+.ath-notif-recent{padding:8px 22px 4px}
+.ath-notif-recent-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ath-notif-count:not(:empty){background:#c0272d;color:#fff;border-radius:10px;font-size:12px;padding:1px 7px}
+.ath-notif-markall{margin-left:auto;background:none;border:0;color:inherit;opacity:.7;font-size:13px}
+.ath-notif-item{display:grid;gap:2px;width:100%;text-align:left;background:none;border:0;border-top:1px solid rgba(0,0,0,.08);padding:10px 0;color:inherit}
+.ath-notif-item.is-unread b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#c0272d;margin-right:6px;vertical-align:middle}
+.ath-notif-item span{font-size:14px;opacity:.8}.ath-notif-item small{font-size:12px;opacity:.55}
+.ath-notif-empty{font-size:14px;opacity:.6;margin:4px 0}
 .am-human-message.is-athlete{align-self:flex-end}
 .am-human-message.is-first{margin-top:9px}
 .am-human-message .am-bubble{
@@ -7135,6 +7159,11 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
     <p id="notifPermissionHint" class="notif-hint" hidden>Reminders are off at the system level. Enable notifications for Athlevo in your device Settings.</p>
   </div>
 
+  <!-- Alerts from your coach (js/athleteNotifications.js) -->
+  <div class="spacer-md"></div>
+  <div class="pad"><div class="section-title">Alerts from your coach</div></div>
+  <div id="athNotifSettings" aria-live="polite"></div>
+
   <div class="spacer-md"></div>
 
   <!-- App -->
@@ -9406,6 +9435,7 @@ function openSettings() {
   syncSettingsProfilePhoto();
   renderSettingsPlanStatus();
   try { renderNotifSettings(); } catch (e) {}
+  try { if (window.AthlevoAthleteNotifications) window.AthlevoAthleteNotifications.renderSettings(); } catch (e) {}
   document.querySelectorAll('.screen').forEach(function(s){ s.classList.remove('active'); });
   var settings = document.getElementById('screen-settings');
   if (settings) { settings.classList.add('active'); settings.scrollTop = 0; }
@@ -13695,6 +13725,7 @@ setTimeout(function () {
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
+<script src="js/athleteNotifications.js?v=1"></script>
 <script src="js/athleteMode.js?v=89"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
@@ -13714,7 +13745,7 @@ setTimeout(function () {
 <script src="js/morningCheckIn.js?v=72"></script>
 <script src="js/workoutAnalysis.js?v=68"></script>
 <script src="js/legal.js?v=68"></script>
-<script src="js/onboarding.js?v=79"></script>
+<script src="js/onboarding.js?v=80"></script>
 <script src="js/diagnostic.js?v=12"></script>
 <script src="js/diagnosticSalesEngine.js?v=12"></script>
 <script src="js/diagnosticUI.js?v=12"></script>

@@ -1494,6 +1494,7 @@
     append(me, [h("b", null, state.boot.me.name), state.boot.me.role === "admin" ? "Administrator" : "Coach"]);
     router();
     pollUnread();
+    if (global.AthlevoStudioNotifications) global.AthlevoStudioNotifications.start({ token: token, go: go });
     if (global.AthlevoMessagePush) {
       global.AthlevoMessagePush.state().then(function (st) {
         state.pushOn = st === "on";

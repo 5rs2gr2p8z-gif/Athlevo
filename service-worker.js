@@ -18,7 +18,7 @@
  */
 
 const ATHLEVO_CACHE_PREFIX = "athlevo-";
-const CACHE_VERSION = "athlevo-shell-v117";
+const CACHE_VERSION = "athlevo-shell-v118";
 const SHELL = [
   "/",
   "/index.html",
@@ -131,10 +131,14 @@ self.addEventListener("fetch", event => {
 });
 
 /*
- * Message notifications (Web Push). The server sends only a title, a fixed line such as
- * "New message from Coach Dean" and a same-site link: never message text. Tapping the
- * notification opens or focuses the app (or Coach Studio) at that conversation.
+ * Notifications (Web Push): messages, training plan changes, coach feedback, and for coaches new
+ * athletes, onboarding, trials and workout reports. The server sends only a title, a fixed line
+ * such as "New message from Coach Dean" and a same-site link: never message text or training or
+ * health details. Tapping the notification opens or focuses the app (or Coach Studio) directly at
+ * that conversation, athlete or training day. A notification with the same tag replaces the
+ * previous one, so a repeat delivery never stacks a duplicate.
  */
+const ATHLETE_HOME_URL = "/ai?open=coach";
 function safeNotificationUrl(value, fallback) {
   return typeof value === "string" && value.charAt(0) === "/" && value.charAt(1) !== "/" ? value : fallback;
 }
@@ -143,31 +147,31 @@ self.addEventListener("push", event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = {}; }
   const title = typeof data.title === "string" && data.title ? data.title.slice(0, 80) : "Athlevo";
-  const body = typeof data.body === "string" && data.body ? data.body.slice(0, 140) : "You have a new message";
-  const url = safeNotificationUrl(data.url, "/ai?screen=coach");
+  const body = typeof data.body === "string" && data.body ? data.body.slice(0, 140) : "You have a new notification";
+  const url = safeNotificationUrl(data.url, ATHLETE_HOME_URL);
   event.waitUntil(self.registration.showNotification(title, {
     body,
-    tag: typeof data.tag === "string" ? data.tag.slice(0, 64) : "athlevo-message",
+    tag: typeof data.tag === "string" && data.tag ? data.tag.slice(0, 64) : "athlevo-message",
     renotify: true,
     icon: "/assets/pwa/icon-192.png",
     badge: "/assets/pwa/favicon-32.png",
-    data: { url }
+    data: { url, id: typeof data.id === "string" ? data.id.slice(0, 64) : null }
   }));
 });
 
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  const path = safeNotificationUrl(event.notification.data && event.notification.data.url, "/ai?screen=coach");
+  const data = event.notification.data || {};
+  const path = safeNotificationUrl(data.url, ATHLETE_HOME_URL);
   const target = new URL(path, self.location.origin).href;
   const wantsStudio = path.indexOf("/athlevo-coach-studio") === 0;
   event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
     for (const client of list) {
       const isStudio = new URL(client.url).pathname.indexOf("/athlevo-coach-studio") === 0;
       if (isStudio !== wantsStudio) continue;
-      if ("navigate" in client && client.url !== target) {
-        return client.navigate(target).then(c => (c || client).focus()).catch(() => client.focus());
-      }
-      return client.focus();
+      // An open app routes itself without reloading (it keeps unsent text and scroll position).
+      try { client.postMessage({ type: "athlevo:open", url: path, id: data.id || null }); } catch (e) {}
+      return client.focus().catch(() => null);
     }
     return self.clients.openWindow(target);
   }));

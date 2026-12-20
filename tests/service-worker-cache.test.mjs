@@ -100,14 +100,14 @@ async function dispatchFetch(request) {
 section("Cache activation");
 {
   stores.set(currentCacheName, new Map());
-  stores.set("athlevo-shell-v115", new Map());
+  stores.set("athlevo-shell-v117", new Map());
   stores.set("athlevo-runtime-v4", new Map());
   stores.set("unrelated-library-cache", new Map());
   await dispatchLifecycle("activate");
 
-  test("cache version was bumped to v97 (premium activity cards, Upgrade to coaching)", currentCacheName === "athlevo-shell-v117");
+  test("cache version was bumped to v97 (premium activity cards, Upgrade to coaching)", currentCacheName === "athlevo-shell-v118");
   test("every old Athlevo cache is deleted",
-    deletedCaches.includes("athlevo-shell-v115") &&
+    deletedCaches.includes("athlevo-shell-v117") &&
     deletedCaches.includes("athlevo-runtime-v4"));
   test("current Athlevo cache is retained", stores.has(currentCacheName));
   test("unrelated origin caches are retained", stores.has("unrelated-library-cache"));
@@ -153,7 +153,7 @@ section("Offline fallback cannot cross into an old cache");
 {
   const current = stores.get(currentCacheName);
   current.set("/index.html", new FakeResponse("CURRENT OFFLINE HTML"));
-  stores.set("athlevo-shell-v115", new Map([
+  stores.set("athlevo-shell-v117", new Map([
     ["/index.html", new FakeResponse("OBSOLETE TRIAL HTML")]
   ]));
   fetchImpl = async () => { throw new Error("offline"); };

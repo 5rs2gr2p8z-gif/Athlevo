@@ -1,4 +1,5 @@
 import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
+import { emitNotification } from "../../lib/server/notificationRuntime.js";
 import {
   buildExecutionRow,
   indexRecordsBySession,
@@ -1222,6 +1223,9 @@ async function handlePost(request, response, user) {
     saved = await upsert(withoutPaths);
     screenshots = { paths: undefined, dropped: screenshot_paths.length };
   }
+
+  // The athlete's coaches are told a report is waiting (once per workout; edits do not re-notify).
+  await emitNotification({ kind: "workout_report", athleteId: user.id, ref: session.id });
 
   // Files the athlete removed or replaced are deleted from storage (best effort).
   if (screenshots.paths !== undefined) {

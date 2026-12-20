@@ -251,6 +251,10 @@
     "v": 1,
     "sha256": "1a412e6a1face29fd11b6d09625750897487810df5993a12028dc8571c376cf2"
   },
+  "js/athleteNotifications.js": {
+    "v": 1,
+    "sha256": "f258bfa70bc305611f4389e1222ce72a8c6e19a53da5d36d9654d9e0ca5dc688"
+  },
   "js/athleteMode.js": {
     "v": 89,
     "sha256": "7dd6b8574b4ef2ea8bf5766c7d9ec61ed518492e3d9d341125ebd24881e823cf"
@@ -328,8 +332,8 @@
     "sha256": "913805b98165685ddd0eb6d2b12e0cd4093609553839bf6ee7af35d46500e331"
   },
   "js/onboarding.js": {
-    "v": 79,
-    "sha256": "61c09300c59e88d03648b23c01a027721aa3a6006ce7aa32fb6245113e50798c"
+    "v": 80,
+    "sha256": "643cf79c1ceed9a49f43862d1275debf9b5e37f22754795a95211a7e31c712fa"
   },
   "js/diagnostic.js": {
     "v": 12,
