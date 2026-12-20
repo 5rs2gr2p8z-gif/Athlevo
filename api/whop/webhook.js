@@ -52,6 +52,14 @@ let PLAN_MAP = {};
 try { PLAN_MAP = JSON.parse(process.env.WHOP_PLAN_MAP || "{}"); } catch (e) { PLAN_MAP = {}; }
 const FALLBACK_PLAN = process.env.WHOP_FALLBACK_PLAN || "performance";
 
+// The live webhook also sends the events coaching billing needs (failed payments, membership
+// updates and so on). For a membership that is not a coaching one, only the events this handler
+// received before coaching billing existed are acted on, so existing members are treated the same.
+const PRE_COACHING_EVENTS = new Set([
+  "membership.activated", "membership.deactivated", "payment.succeeded", "refund.created", "dispute.created",
+  "membership.went_valid", "membership.went_invalid"
+]);
+
 function send(res, code, payload) { return res.status(code).json(payload); }
 function enc(s) { return encodeURIComponent(String(s)); }
 
@@ -192,6 +200,8 @@ export default async function handler(req, res) {
     console.error("[whop] coaching routing failed:", err && err.message);
     return send(res, 500, { error: "Processing failed." });
   }
+  const type = String(event.type || event.action || event.event || "").toLowerCase();
+  if (!PRE_COACHING_EVENTS.has(type)) return send(res, 200, { ok: true, ignored: true });
 
   try {
     // 3. Reconcile against Whop's authoritative API (best-effort).
