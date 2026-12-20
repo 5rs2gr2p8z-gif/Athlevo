@@ -130,15 +130,17 @@
   /* ── data (read-only, RLS) ────────────────────────────────────────── */
   /* Opening the tab, moving between weeks and opening an activity from Home can each start a
      load. Only the newest one fills the calendar; weekSettled() waits for that one. */
-  let weekLoadSeq = 0, weekLoad = Promise.resolve();
+  let weekLoadSeq = 0, weekLoad = Promise.resolve(), loadedWeek = null;
   async function loadWeek(monday) {
     const seq = ++weekLoadSeq;
-    byDate = {}; actById = {};
+    // Reloading the week on screen keeps it there meanwhile, instead of "No training scheduled".
+    if (loadedWeek !== iso(monday)) { byDate = {}; actById = {}; loadedWeek = null; }
     const reading = readWeek(monday);
     weekLoad = reading.catch(() => null);
     const week = await reading;
-    if (!week || seq !== weekLoadSeq) return;
-    byDate = week.byDate; actById = week.actById;
+    if (seq !== weekLoadSeq) return;
+    byDate = week ? week.byDate : {}; actById = week ? week.actById : {};
+    loadedWeek = week ? iso(monday) : null;
   }
   async function weekSettled() {
     let current;

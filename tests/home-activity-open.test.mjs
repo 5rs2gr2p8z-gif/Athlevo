@@ -90,6 +90,13 @@ for (const [name, planDelay, first] of [
   await a.window.go(); await wait(50); first(a); await wait(100); a.tap(older); await wait(1300);
   t(name + ": the tapped day stays and its details open", a.TC.getSelectedDate() === key(new Date(older.start_date)) && (a.sheets[a.sheets.length - 1] || "").includes("Run older"), [a.TC.getSelectedDate(), a.sheets.length]);
 }
+{
+  const a = app({ rows, delays: [0, 300] });
+  await a.window.go(); await wait(50);
+  a.window.go(); await wait(50); a.TC.select(key(new Date(today.start_date)));
+  t("reloading the week on screen keeps the day visible", a.nodes.trainDayPanel.innerHTML.includes('data-activity-id="today"'));
+}
+t("the week fills its card", /\.tc-week\{flex:0 0 100%;width:100%;/.test(html) && /\.tc-week-track--pair \.tc-week\{flex:0 0 50%;width:50%/.test(html));
 t("all seven days fit the week strip on a phone", /\.tc-week\{[^}]*repeat\(7,minmax\(0,1fr\)\)/.test(html) && /\.tc-day\{[^}]*min-height:52px;min-width:0;/.test(html));
 const phone = studioCss.slice(studioCss.indexOf("@media (max-width: 760px)"));
 t("Coach Studio: the More menu spans the card on phones", /\.cs-action-tools \.cs-more \{ position: static; \}/.test(phone) && /\.cs-action-tools \.cs-more-menu \{ left: 0; right: 0;/.test(phone));
