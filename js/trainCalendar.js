@@ -2377,9 +2377,15 @@
   }
   /* Show the day of an imported activity (any week) and open its details once that week has
      loaded. Resolves false, with the day showing and no sheet, when the activity is not there
-     or the athlete has moved on meanwhile. */
-  async function openActivity(dISO, activityId) {
+     or the athlete has moved on meanwhile. `arrived` is the tab switch that led here: opening
+     the tab normally jumps to today, so the day is held until that switch has finished. After
+     quick taps several switches can be under way, in any order: it is held until all are done. */
+  let heldVisits = 0;
+  async function openActivity(dISO, activityId, arrived) {
     if (!isDateKey(dISO)) return false;
+    const release = () => { heldVisits -= 1; };
+    heldVisits += 1;
+    Promise.resolve(arrived).then(release, release);
     interruptWeekMotion();
     const [y, m, d] = dISO.split("-").map(Number);
     const monday = mondayOf(new Date(y, m - 1, d));
@@ -2537,7 +2543,8 @@
   async function open(planData) {
     hasAnyPlan = !!(planData && planData.hasPlan);
     // After saving a report the athlete stays on the day and week they were looking at.
-    const keepView = window.__athlevoKeepCalendarView === true && !!selected && !!weekStart;
+    // An activity opened from Home keeps its day too (see openActivity).
+    const keepView = (window.__athlevoKeepCalendarView === true || heldVisits > 0) && !!selected && !!weekStart;
     window.__athlevoKeepCalendarView = false;
     if (!keepView) { selected = todayISO(); weekStart = mondayOf(civilToday()); }
     render();

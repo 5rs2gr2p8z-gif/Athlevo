@@ -224,16 +224,16 @@
     "sha256": "20259fa2e934c76aa1d80aba5ef65053c235e4b9e018772185c593d5b1101ff9"
   },
   "js/trainCalendar.js": {
-    "v": 113,
-    "sha256": "19e1927e50ea2e93490433a8c10dd36a95947212e3314d2e5589cdcb088998c2"
+    "v": 114,
+    "sha256": "2700908dd503f9f44b68f75a0483591562403b4d90eda6b2168bac6c07c01e67"
   },
   "js/homeWorkouts.js": {
     "v": 3,
     "sha256": "da447b02c3e92596891d8545397137a5ecc386eefd8f0b8a883e802856e715b4"
   },
   "js/homeActivity.js": {
-    "v": 2,
-    "sha256": "e017147b3791953fe29379d04ecd7b48958999f311f50ae9d154ed084e59dd39"
+    "v": 3,
+    "sha256": "47fbf180ccfd2ae19d5670c4f6daf6b98e36d093e729d9beb4b66d1d1f15175a"
   },
   "js/assessmentView.js": {
     "v": 1,

@@ -313,17 +313,12 @@
     try {
       var tab = root.document.querySelector('#tabbar .tab[data-screen="screen-train"]');
       var cal = root.AthlevoTrainCalendar;
-      var showDay = Boolean(cal && day && cal.openActivity);
-      // Opening the tab normally jumps to today; keep the day of the tapped activity instead.
-      if (showDay) root.__athlevoKeepCalendarView = true;
       var arrived = null;
       if (tab && typeof root.go === "function") arrived = root.go(tab);
       else if (typeof root.showScreen === "function") root.showScreen("screen-train");
-      if (!showDay) return;
-      var release = function () { root.__athlevoKeepCalendarView = false; };
-      Promise.resolve(arrived).then(release, release);
-      // The calendar opens the details itself, once the activity has loaded.
-      Promise.resolve(cal.openActivity(day, activityId)).catch(function () {});
+      if (!cal || !day || !cal.openActivity) return;
+      // The calendar shows that day and opens the details itself, once the activity has loaded.
+      Promise.resolve(cal.openActivity(day, activityId, arrived)).catch(function () {});
     } catch (e) {}
   }
 

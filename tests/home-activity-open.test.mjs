@@ -42,7 +42,8 @@ function app({ delays = [0], planDelay = 0, rows, signedIn = true }) {
   new Function("window", "document", "supabaseClient", calendar)(window, document, supabaseClient);
   new Function("window", "globalThis", "document", "supabaseClient", home)(window, window, document, supabaseClient);
   // Like go(): a server request, then the tab's own open(), which is not awaited.
-  window.go = async () => { await wait(planDelay); window.AthlevoTrainCalendar.open({ hasPlan: true }); };
+  let visits = 0;
+  window.go = async () => { await wait([].concat(planDelay)[Math.min(visits++, [].concat(planDelay).length - 1)]); window.AthlevoTrainCalendar.open({ hasPlan: true }); };
   return { window, nodes, sheets, TC: window.AthlevoTrainCalendar, tap: r => window.AthlevoHomeActivity.open(key(new Date(r.start_date)), r.id) };
 }
 const run = (id, ago) => ({ id, name: "Run " + id, sport_type: "Run", source: "strava", start_date: noon(ago).toISOString(), moving_time_seconds: 3000, distance_meters: 10000 });
@@ -78,6 +79,16 @@ for (const { name, r, a } of results) {
   t("the athlete left the Calendar: no sheet opens over another screen", c.sheets.length === 0);
   const d = app({ rows }); d.tap(older); await wait(300); await d.window.go(); await wait(100);
   t("the next normal visit to the Calendar starts on today", d.TC.getSelectedDate() === key(new Date()));
+}
+// Quick taps: an earlier, slower visit to the Calendar must not pull the later one back to today.
+for (const [name, planDelay, first] of [
+  ["a second activity tapped while the first visit is still loading", [300, 350], a => a.tap(today)],
+  ["the later visit finishes before the earlier one", [300, 50], a => a.tap(today)],
+  ["an activity tapped right after a normal Calendar visit", [200, 250], a => { a.window.go(); }]
+]) {
+  const a = app({ rows, delays: [0, 10, 10, 400], planDelay: [0].concat(planDelay) });
+  await a.window.go(); await wait(50); first(a); await wait(100); a.tap(older); await wait(1300);
+  t(name + ": the tapped day stays and its details open", a.TC.getSelectedDate() === key(new Date(older.start_date)) && (a.sheets[a.sheets.length - 1] || "").includes("Run older"), [a.TC.getSelectedDate(), a.sheets.length]);
 }
 t("all seven days fit the week strip on a phone", /\.tc-week\{[^}]*repeat\(7,minmax\(0,1fr\)\)/.test(html) && /\.tc-day\{[^}]*min-height:52px;min-width:0;/.test(html));
 const phone = studioCss.slice(studioCss.indexOf("@media (max-width: 760px)"));
