@@ -164,7 +164,7 @@
       list.appendChild(h("label", { class: "cb-offer" }, [input, h("div", { class: "cb-card" }, [
         o.tier === inv.recommended_tier ? h("span", { class: "cb-tag" }, "Recommended by " + inv.coach_name) : null,
         h("div", { class: "cb-offer-head" }, [h("h2", { style: "margin:0" }, o.name), h("div", { class: "cb-price" }, [o.display, h("small", null, "/month")])]),
-        h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + o.disclosure.tax_display + " tax: " + o.disclosure.total_display + "/month in total"),
+        h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + o.disclosure.tax_phrase + ": " + o.disclosure.total_display + "/month in total"),
         h("p", { class: "cb-note", style: "margin:4px 0 0" }, o.tagline),
         h("ul", { class: "cb-list" }, o.includes.map(function (x) { return h("li", null, x); }))
       ])]));
@@ -241,7 +241,7 @@
     steps(4);
     clear(main);
     main.appendChild(h("h1", null, "Authorize your subscription"));
-    main.appendChild(h("p", { class: "cb-sub" }, "₱0 today. From " + start.disclosure.first_billing_date_display + ": " + start.disclosure.price_display + " plus " + start.disclosure.tax_display + " tax, " + start.disclosure.total_display + " in total. Whop's form may show the price before tax. Your card is entered on Whop's secure form below; Athlevo never sees it."));
+    main.appendChild(h("p", { class: "cb-sub" }, "₱0 today. From " + start.disclosure.first_billing_date_display + ": " + start.disclosure.price_display + " plus " + start.disclosure.tax_phrase + ", " + start.disclosure.total_display + " in total. Whop's form may show the price before tax. Your card is entered on Whop's secure form below; Athlevo never sees it."));
     var box = h("div", { id: "cb-checkout", class: "cb-card" }, h("p", { class: "cb-note" }, "Loading the secure payment form…"));
     main.appendChild(box);
     var err = h("p", { class: "cb-error", role: "alert" });
