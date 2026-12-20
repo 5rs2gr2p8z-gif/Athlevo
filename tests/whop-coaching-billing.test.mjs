@@ -183,6 +183,13 @@ section("Webhook routing");
   t("...and is handled by the original code as before", r2.code === 200 && log2.rest.some(x => /subscription_events|pending_whop|profiles/.test(x[1] || "")), JSON.stringify(r2.body));
   t("...with no Whop API call", !log2.rest.some(x => x[0] === "WHOP"));
 
+  // Events added to the live webhook for coaching must not change an existing Pro member.
+  for (const type of ["payment.failed", "payment.pending", "payment.created", "membership.updated", "membership.cancel_at_period_end_changed", "refund.updated", "dispute.updated"]) {
+    const log = fakeSupabase();
+    const r = await callWebhook(handler, { type, data: { id: "x_P1", membership_id: "mem_P1", email: "pro@example.com", plan_id: "plan_pro_old", status: "past_due" } }, "msg_legacy_" + type);
+    t(`${type} for an existing Pro member changes nothing`, r.code === 200 && r.body.ignored === true && !log.rest.length && !log.rpc.length, JSON.stringify([r.body, log]));
+  }
+
   // A processing error returns 500 so Whop retries, and is recorded.
   const log3 = fakeSupabase({ failApply: true });
   const r3 = await callWebhook(handler, coachingEvent, "msg_coach_2");
