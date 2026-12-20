@@ -278,7 +278,85 @@
     { key: "settings", label: "Settings" }
   ];
   var counts = {};
+
+  /*
+   * Phone navigation. Under 760px the sidebar is replaced by a bottom bar with the five
+   * everyday destinations; everything else is one tap away under More. Same routes, same
+   * pages: nothing about the desktop workspace changes.
+   */
+  var BOTTOM = [
+    { key: "overview", label: "Home", icon: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" },
+    { key: "athletes", label: "Athletes", icon: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21c0-4 4-6 8-6s8 2 8 6" },
+    { key: "messages", label: "Messages", count: "messages", icon: "M4 5h16v11H8l-4 4z" },
+    { key: "reports", label: "Reports", count: "reports", icon: "M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3" },
+    { key: "more", label: "More", count: "actions", icon: "M5 12h.01M12 12h.01M19 12h.01" }
+  ];
+  function svgIcon(d) {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = doc.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
+    var path = doc.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    svg.appendChild(path);
+    return svg;
+  }
+  function currentKey() {
+    var page = state.route && state.route.page;
+    if (page === "athlete") return "athletes";
+    return BOTTOM.some(function (b) { return b.key === page; }) ? page : "more";
+  }
+  function renderBottomNav() {
+    var bar = $("cs-bottomnav");
+    if (!bar) return;
+    clear(bar);
+    var cur = currentKey();
+    BOTTOM.forEach(function (b) {
+      var n = b.count ? counts[b.count] : 0;
+      var attrs = { class: "cs-bn-item", "aria-current": cur === b.key ? "page" : null };
+      var inner = [svgIcon(b.icon), h("span", { class: "cs-bn-label" }, b.label), n ? h("span", { class: "cs-bn-count", "aria-label": n + (b.key === "more" ? " open priority actions" : " unread") }, n > 99 ? "99+" : String(n)) : null];
+      bar.appendChild(b.key === "more"
+        ? h("button", Object.assign(attrs, { type: "button", onclick: openMore }), inner)
+        : h("a", Object.assign(attrs, { href: "#/" + b.key }), inner));
+    });
+  }
+  function openMore() {
+    var nav = clear($("cs-more-nav"));
+    NAV.forEach(function (n) {
+      if (n.sep || n.soon || BOTTOM.some(function (b) { return b.key === n.key; })) return;
+      nav.appendChild(h("a", { href: "#/" + n.key, onclick: closeMore },
+        h("span", null, n.label), n.count && counts[n.count] ? h("span", { class: "cs-count" }, String(counts[n.count])) : null));
+    });
+    nav.appendChild(h("div", { class: "cs-sheet-me" }, state.boot ? state.boot.me.name + " · " + (state.boot.me.role === "admin" ? "Administrator" : "Coach") : ""));
+    nav.appendChild(h("button", { type: "button", class: "cs-sheet-signout", onclick: function () { closeMore(); $("cs-signout").click(); } }, "Sign out"));
+    $("cs-more").hidden = false;
+  }
+  function closeMore() { $("cs-more").hidden = true; }
+
+  /*
+   * The phone keyboard. visualViewport tells us how much of the screen is left above it,
+   * so a conversation can sit exactly on top of the keyboard, and the bottom bar steps
+   * aside while typing.
+   */
+  function watchKeyboard() {
+    var vv = global.visualViewport;
+    var rootEl = doc.documentElement;
+    function apply() {
+      var height = vv ? vv.height : global.innerHeight;
+      var top = vv ? vv.offsetTop : 0;
+      rootEl.style.setProperty("--vvh", Math.round(height) + "px");
+      rootEl.style.setProperty("--vvtop", Math.round(top) + "px");
+      var typing = doc.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(doc.activeElement.tagName);
+      doc.body.classList.toggle("cs-kb", Boolean(typing && vv && vv.height < global.innerHeight * 0.8));
+    }
+    if (vv) { vv.addEventListener("resize", apply); vv.addEventListener("scroll", apply); }
+    global.addEventListener("resize", apply);
+    doc.addEventListener("focusin", function () { setTimeout(apply, 50); });
+    doc.addEventListener("focusout", function () { setTimeout(apply, 50); });
+    apply();
+  }
+
   function renderNav() {
+    renderBottomNav();
     var nav = clear($("cs-nav"));
     NAV.forEach(function (n) {
       if (n.sep) { nav.appendChild(h("div", { class: "cs-nav-sep" })); return; }
@@ -569,8 +647,17 @@
           return h("div", { class: "cs-bar-row" }, h("span", null, h("span", { class: "cs-dot lvl-" + l }), " ", { red: "Urgent", amber: "Needs attention", green: "No concerns", gray: "Insufficient data" }[l]),
             h("div", { class: "cs-bar" }, h("i", { style: "width:" + Math.round(d.attention_counts[l] / total * 100) + "%" })), h("span", { class: "cs-num" }, String(d.attention_counts[l])));
         }))));
+    // Phone: the three things to clear first, one tap each.
+    var quick = h("div", { class: "cs-quick" },
+      quickTile("Unread messages", counts.messages || 0, "#/messages", (counts.messages || 0) > 0),
+      quickTile("Reports to review", m.unreviewed_reports.value || 0, "#/reports", false),
+      quickTile("Priority actions", d.open_actions || 0, "#/actions", (m.urgent.value || 0) > 0));
     clear(main);
-    append(main, [k, h("div", { class: "cs-grid cs-two", style: "margin-top:16px" }, queue, dist)]);
+    append(main, [quick, k, h("div", { class: "cs-grid cs-two", style: "margin-top:16px" }, queue, dist)]);
+  }
+  function quickTile(label, n, href, alert) {
+    return h("a", { class: "cs-quick-tile" + (alert ? " is-alert" : ""), href: href },
+      h("span", { class: "cs-quick-n" }, String(n)), h("span", { class: "cs-quick-label" }, label));
   }
   function distributionCard(title, obj, labels) {
     var keys = Object.keys(obj || {});
@@ -1025,7 +1112,7 @@
         item.appendChild(h("div", { class: "cs-action-tools" },
           !r.reviewed ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function () { try { await post("report_review", { athlete_id: r.athlete_id, training_session_id: r.training_session_id }); toast("Marked reviewed"); router(); } catch (e) { toast(e.message); } } }, "Mark reviewed") : null,
           r.is_my_athlete ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { replyBox.hidden = false; reply.focus(); } }, "Reply") : null,
-          h("a", { class: "cs-btn cs-btn-sm", href: "/" }, "Adjust plan in coach workspace")));
+          h("a", { class: "cs-btn cs-btn-sm", href: "#/athlete/" + r.athlete_id + "/training" }, "Open workout and screenshots")));
         item.appendChild(replyBox);
       }
       list.appendChild(item);
@@ -1033,7 +1120,7 @@
     clear(main);
     append(main, [h("div", { class: "cs-toolbar" }, seg, h("span", { style: "flex:1" }), h("span", { class: "cs-muted cs-small" }, d.counts.concerns + " unreviewed with pain, illness or hard-effort signals, listed first")),
       h("div", { class: "cs-card" }, d.reports.length ? list : h("div", { class: "cs-empty" }, h("b", null, reportFilter === "unreviewed" ? "Inbox zero" : "No reports"), "Reports appear when athletes mark workouts done, modified or skipped in the app.")),
-      h("p", { class: "cs-def" }, "Replies are sent only by the athlete's assigned coach, in their own words. Images attached to reports are viewed in the coach workspace.")]);
+      h("p", { class: "cs-def" }, "Replies are sent only by the athlete's assigned coach, in their own words. Screenshots attached to a report open with the workout in the athlete's Training tab.")]);
   }
 
   async function pageCheckins(main) {
@@ -1293,6 +1380,9 @@
     doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("cs-modal").hidden) closeModal(); });
     $("cs-menu").addEventListener("click", function () { var open = $("cs-shell").classList.toggle("nav-open"); $("cs-scrim").hidden = !open; $("cs-menu").setAttribute("aria-expanded", open ? "true" : "false"); });
     $("cs-scrim").addEventListener("click", function () { $("cs-shell").classList.remove("nav-open"); $("cs-scrim").hidden = true; });
+    $("cs-more").addEventListener("click", function (e) { if (e.target === $("cs-more")) closeMore(); });
+    doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("cs-more").hidden) closeMore(); });
+    watchKeyboard();
     global.addEventListener("hashchange", function () { if (state.boot) router(); });
     boot();
   }

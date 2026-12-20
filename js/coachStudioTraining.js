@@ -270,7 +270,9 @@
         dialog.appendChild(actions);
       }
       doc.body.appendChild(overlay);
-      (dialog.querySelector("input:not([disabled]), textarea:not([disabled])") || dialog.querySelector("button")).focus();
+      // On a phone, focusing a field would throw the keyboard over the dialog: focus the dialog's first button instead.
+      var coarse = root.matchMedia && root.matchMedia("(pointer: coarse)").matches;
+      ((coarse ? null : dialog.querySelector("input:not([disabled]), textarea:not([disabled])")) || dialog.querySelector("button")).focus();
 
       async function submit(publishNow, buttons) {
         err.textContent = "";
