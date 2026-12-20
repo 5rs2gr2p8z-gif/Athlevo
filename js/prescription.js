@@ -25,10 +25,10 @@
   // Stimulus vocabulary, strongest → weakest. `re` matches concrete prescription
   // text; `label`/`title`/`intensity` are the canonical labels for a repair.
   var STIMULI = [
-    { key: "race",          cat: "race",    re: /\brace\b|time ?trial|\btt\b/,                         title: "Race",              intensity: "Race" },
+    { key: "race",          cat: "race",    re: /\brace\b(?![\s-]*(?:pace|effort|speed|rhythm|specific|simulation|prep))|time ?trial|\btt\b/,                         title: "Race",              intensity: "Race" },
     { key: "vo2",           cat: "quality", re: /\bvo2\b|v\.?o2|max ?aerobic|3 ?[x×] ?3|4 ?[x×] ?4|5 ?[x×] ?3|1000 ?m|1200 ?m|interval/, title: "VO2 Intervals", intensity: "VO2" },
     { key: "threshold",     cat: "quality", re: /threshold|tempo|lactate|comfortably hard|cruise|[0-9] ?[x×] ?[0-9]+ ?min/, title: "Threshold Session", intensity: "Threshold" },
-    { key: "marathon_pace", cat: "quality", re: /marathon pace|\bmp\b|goal pace|race pace/,             title: "Marathon-Pace Run", intensity: "Marathon Pace" },
+    { key: "marathon_pace", cat: "quality", re: /marathon pace|\bmp\b|goal pace|race[\s-]*pace/,             title: "Marathon-Pace Run", intensity: "Marathon Pace" },
     { key: "hills",         cat: "quality", re: /hill (repeat|sprint|rep)|uphill (rep|effort)/,          title: "Hill Repeats",      intensity: "Hills" },
     { key: "repetition",    cat: "quality", re: /repetition|[0-9] ?[x×] ?(200|300|400|600) ?m|\breps? at\b/, title: "Repetitions",   intensity: "Repetition" },
     { key: "progression",   cat: "easyish", re: /progression|negative split|finish (fast|strong)/,       title: "Progression Run",   intensity: "Progression" },

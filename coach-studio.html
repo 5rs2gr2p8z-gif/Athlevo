@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Coach Studio | Athlevo</title>
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#141416">
   <link rel="icon" type="image/png" href="/assets/athlevo-ae-icon.png">
-  <link rel="stylesheet" href="/coach-studio.css?v=cs3">
+  <link rel="stylesheet" href="/coach-studio.css?v=cs6">
   <script src="/js/appEnvironment.js?v=f22ae5e6"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -52,6 +52,15 @@
       <div class="cs-banner" id="cs-banner" hidden role="status"></div>
       <main class="cs-main" id="cs-main" tabindex="-1"></main>
     </div>
+    <!-- Phone navigation (shown under 760px wide): the five things a coach does every day. -->
+    <nav class="cs-bottomnav" id="cs-bottomnav" aria-label="Coach Studio"></nav>
+  </div>
+
+  <div class="cs-sheet" id="cs-more" hidden role="dialog" aria-modal="true" aria-label="More">
+    <div class="cs-sheet-card">
+      <div class="cs-sheet-grab" aria-hidden="true"></div>
+      <nav class="cs-sheet-nav" id="cs-more-nav"></nav>
+    </div>
   </div>
 
   <div class="cs-modal" id="cs-modal" hidden role="dialog" aria-modal="true" aria-labelledby="cs-modal-title">
@@ -68,10 +77,10 @@
   <script src="/js/coachWorkoutBuilder.js?v=2"></script>
   <script src="/js/coachStrengthBuilder.js?v=1"></script>
   <script src="/js/coachPlanTools.js?v=2"></script>
-  <script src="/js/coachStudioTraining.js?v=cs2"></script>
+  <script src="/js/coachStudioTraining.js?v=cs3"></script>
   <script src="/js/screenshotUpload.js?v=cs1"></script>
   <script src="/js/messagePush.js?v=1"></script>
-  <script src="/js/coachStudioMessages.js?v=cs1"></script>
-  <script src="/js/coachStudio.js?v=cs11"></script>
+  <script src="/js/coachStudioMessages.js?v=cs2"></script>
+  <script src="/js/coachStudio.js?v=cs12"></script>
 </body>
 </html>

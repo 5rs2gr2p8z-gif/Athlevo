@@ -128,22 +128,45 @@
   const sportTheme = a => SPORT_THEME[canonSport(a)] || "other";
 
   /* ── data (read-only, RLS) ────────────────────────────────────────── */
+  /* Opening the tab, moving between weeks and opening an activity from Home can each start a
+     load. Only the newest one fills the calendar; weekSettled() waits for that one. */
+  let weekLoadSeq = 0, weekLoad = Promise.resolve(), loadedWeek = null;
   async function loadWeek(monday) {
-    byDate = {}; actById = {};
+    const seq = ++weekLoadSeq;
+    // Reloading the week on screen keeps it there meanwhile, instead of "No training scheduled".
+    if (loadedWeek !== iso(monday)) { byDate = {}; actById = {}; loadedWeek = null; }
+    const reading = readWeek(monday);
+    weekLoad = reading.catch(() => null);
+    const week = await reading;
+    if (seq !== weekLoadSeq) return;
+    byDate = week ? week.byDate : {}; actById = week ? week.actById : {};
+    loadedWeek = week ? iso(monday) : null;
+  }
+  async function weekSettled() {
+    let current;
+    do { current = weekLoad; await current; } while (current !== weekLoad);
+  }
+  async function readWeek(monday) {
+    const byDate = {}, actById = {};
     const start = iso(monday), end = iso(addDays(monday, 6));
     const actStart = iso(addDays(monday, -1)), actEnd = iso(addDays(monday, 7));
     let user = null;
     try { user = (await supabaseClient.auth.getUser()).data.user; } catch (e) {}
-    if (!user) return;
+    if (!user) return null;
     const base = table => supabaseClient.from(table).select("*").eq("user_id", user.id);
 
     const [sessRes, actRes] = await Promise.all([
       base("training_sessions").gte("session_date", start).lte("session_date", end),
-      base("activities").gte("start_date", actStart + "T00:00:00").lte("start_date", actEnd + "T23:59:59.999")
+      // Rows flagged as duplicates (raw_data.superseded) are excluded, as everywhere else in the app.
+      base("activities").is("raw_data->superseded", null).gte("start_date", actStart + "T00:00:00").lte("start_date", actEnd + "T23:59:59.999")
     ].map(p => p.then(r => r).catch(() => ({ data: [] }))));
 
     const sessions = (sessRes && sessRes.data) || [];
-    const acts = (actRes && actRes.data) || [];
+    let acts = (actRes && actRes.data) || [];
+    // The same session imported from two services is shown once.
+    if (window.AthlevoHomeActivity && typeof window.AthlevoHomeActivity.dedupeActivities === "function") {
+      acts = window.AthlevoHomeActivity.dedupeActivities(acts);
+    }
     if (sessions.length) hasAnyPlan = true;
 
     let execs = [];
@@ -175,6 +198,7 @@
       byDate[d].activities.push(a);
       if (a.id != null) actById[String(a.id)] = a;
     });
+    return { byDate, actById };
   }
 
   /* The workouts of a day, always as a list (also for maps built before several-per-day existed). */
@@ -1020,6 +1044,7 @@
     race:       { label: "Race",           accent: "#e24b4a", effort: 5, intent: "Race day. Trust your training." },
     cross:      { label: "Cross-training", accent: "#888780", effort: 2, intent: "Easy cross-training to support your running." }
   };
+  function coachLedApp() { return typeof window !== "undefined" && window.ATHLEVO_COACH_LED === true; }
   function plannedZone(s) {
     var t = String(s && (s.session_type || s.title) || "").toLowerCase();
     if (/recovery|shakeout/.test(t)) return "recovery";
@@ -1091,15 +1116,21 @@
         : '<span class="af-pw-cta">View plan <i>\u203a</i></span>';
     var strengthPlan = !!(s.strength && s.strength.exercises && s.strength.exercises.length);
     var strip = strengthPlan ? strengthSummaryHtml(s.strength) : plannedWorkoutStrip(s);
+    // What the session is and its prescribed parts, readable without opening it.
+    var WB = window.AthlevoWorkoutBreakdown;
+    var whatLine = !strengthPlan && WB ? WB.subtitle(s) : "";
+    var breakdown = !strengthPlan && WB ? WB.rowsHtml(s, "wb") : "";
+    if (breakdown && pace) tiles = tiles.replace(pwTile("Pace", pace, "/km"), ""); // pace is in the rows
     if (strengthPlan) { tiles = ""; zm = Object.assign({}, zm, { effort: 0 }); }
     var cls = ["af-card", "af-card--planned", "af-pw"];
     if (model.missed || model.skipped) cls.push("af-card--missed");
     return '<button type="button" class="' + cls.join(" ") + '" data-train-item="plan" onclick="AthlevoTrainCalendar.openModal(\'' + model.date + '\', null, \'' + String(s.id == null ? "" : s.id).replace(/[^A-Za-z0-9_-]/g, "") + '\')">' +
       '<div class="af-pw-head"><span class="af-pw-dot" style="background:' + zm.accent + '"></span><span class="af-pw-zone" style="color:' + zm.accent + '">' + esc(typeLabel) + '</span>' + badge + '</div>' +
       '<div class="af-pw-intent">' + esc(headline) + '</div>' +
-      (subline ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
+      (whatLine ? '<div class="af-pw-what">' + esc(whatLine) + '</div>' : '') +
+      (subline && subline !== whatLine ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
       (heroVal !== "" ? '<div class="af-pw-hero"><span class="af-pw-hero-val">' + esc(heroVal) + '</span><span class="af-pw-hero-unit">' + esc(heroUnit) + '</span>' + (heroSub ? '<span class="af-pw-hero-sub">' + esc(heroSub) + '</span>' : '') + '</div>' : '') +
-      strip +
+      strip + breakdown +
       (zm.effort ? '<div class="af-pw-effort"><div class="af-pw-ladder">' + segs + '</div><div class="af-pw-ladder-tags"><span>Easy</span><span>Hard</span></div></div>' : '') +
       (tiles ? '<div class="af-pw-tiles">' + tiles + '</div>' : '') +
       '</button>';
@@ -1164,6 +1195,7 @@
       ${figs.length ? `<span class="af-icu-figs">${figs.join("")}</span>` : ""}
       ${icuChartHtml(a, model)}
       ${foot ? `<span class="af-icu-foot">${foot}</span>` : ""}
+      <span class="af-icu-src">Imported from ${esc(({ strava: "Strava", intervals: "Intervals.icu" })[String(a.source || "").toLowerCase()] || "your watch")}${opts && opts.session ? "" : " · not linked to a planned workout"}</span>
       ${planNote}
       ${analyze}
     </button>`;
@@ -1552,7 +1584,9 @@
     const picked = sessionId ? dayItems(baseEntry).find(it => it.session && String(it.session.id).replace(/[^A-Za-z0-9_-]/g, "") === String(sessionId)) : null;
     const entry = picked ? Object.assign({}, baseEntry, { session: picked.session, execution: picked.execution }) : baseEntry;
     let s = entry.session ? entry.session : null;
-    if (s && window.AthlevoPrescription && typeof window.AthlevoPrescription.repair === "function") s = window.AthlevoPrescription.repair(s);
+    // A coach's workout is shown exactly as the coach wrote it, the same as on the
+    // calendar card: relabelling it here is what made a "Tempo" session open as "Race".
+    if (s && !coachLedApp() && s.source !== "coach" && s.owner_type !== "human_coach" && window.AthlevoPrescription && typeof window.AthlevoPrescription.repair === "function") s = window.AthlevoPrescription.repair(s);
     let act = null;
     const fromDay = (entry.activities || []).find(a => a && activityId && String(a.id) === String(activityId));
     if (activityId && actById[String(activityId)]) act = actById[String(activityId)];
@@ -1963,10 +1997,12 @@
     if (dur > 0 && dist > 0) tiles += pwTile("Distance", trimKm(dist), "km");
     if (rpe) tiles += pwTile("Feel", feelWord(rpe), "RPE " + rpe);
 
+    var whatD = !isStrengthPlan(s) && window.AthlevoWorkoutBreakdown ? window.AthlevoWorkoutBreakdown.subtitle(s) : "";
     var html = '<div class="ad-pw">' +
       '<div class="af-pw-head"><span class="af-pw-dot" style="background:' + zm.accent + '"></span><span class="af-pw-zone" style="color:' + zm.accent + '">' + esc(typeLabel) + '</span><span class="ad-pw-date">' + esc(fmtDayHeader(dISO)) + '</span></div>' +
       '<div class="af-pw-intent">' + esc(headline) + '</div>' +
-      (subline ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
+      (whatD ? '<div class="af-pw-what">' + esc(whatD) + '</div>' : '') +
+      (subline && subline !== whatD ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
       (heroVal !== "" ? '<div class="af-pw-hero"><span class="af-pw-hero-val">' + esc(heroVal) + '</span><span class="af-pw-hero-unit">' + esc(heroUnit) + '</span>' + (heroSub ? '<span class="af-pw-hero-sub">' + esc(heroSub) + '</span>' : '') + '</div>' : '') +
       (isStrengthPlan(s) ? '' : plannedWorkoutStrip(s)) +
       (zm.effort && !isStrengthPlan(s) ? '<div class="af-pw-effort"><div class="af-pw-ladder">' + segs + '</div><div class="af-pw-ladder-tags"><span>Easy</span><span>Hard</span></div></div>' : '') +
@@ -1980,6 +2016,10 @@
       return '<div class="ad-pw-step"><div class="ad-pw-step-h">' + esc(label) + '</div><ul class="ad-pw-step-list">' + arr.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul></div>';
     }
     var steps = stepBlock("Warm-up", warmup) + stepBlock("Main set", mainSet) + stepBlock("Cool-down", cooldown);
+    // Same lines, laid out as warm-up / repetitions / target pace / recovery / cool-down.
+    var WBd = window.AthlevoWorkoutBreakdown;
+    var rowsD = WBd && !isStrengthPlan(s) ? WBd.rowsHtml(s, "wb") : "";
+    if (rowsD) steps = '<div class="ad-pw-step"><div class="ad-pw-step-h">The workout</div>' + rowsD + '</div>';
     if (isStrengthPlan(s) && window.AthlevoStrengthWorkout) html += window.AthlevoStrengthWorkout.renderHtml(s.strength);
     else if (steps) html += '<div class="ad-pw-steps">' + steps + '</div>';
     if (s.coach_reasoning) html += '<div class="ad-pw-note"><div class="ad-pw-note-h">From your coach</div><p>' + esc(s.coach_reasoning) + '</p></div>';
@@ -2337,6 +2377,34 @@
       activeDay.animate([{ transform: "scale(.965)" }, { transform: "scale(1)" }], { duration: 180, easing: "cubic-bezier(.2,.7,.2,1)" });
     }
   }
+  /* Show the day of an imported activity (any week) and open its details once that week has
+     loaded. Resolves false, with the day showing and no sheet, when the activity is not there
+     or the athlete has moved on meanwhile. `arrived` is the tab switch that led here: opening
+     the tab normally jumps to today, so the day is held until that switch has finished. After
+     quick taps several switches can be under way, in any order: it is held until all are done. */
+  let heldVisits = 0;
+  async function openActivity(dISO, activityId, arrived) {
+    if (!isDateKey(dISO)) return false;
+    const release = () => { heldVisits -= 1; };
+    heldVisits += 1;
+    Promise.resolve(arrived).then(release, release);
+    interruptWeekMotion();
+    const [y, m, d] = dISO.split("-").map(Number);
+    const monday = mondayOf(new Date(y, m - 1, d));
+    weekStart = monday; selected = dISO;
+    render();
+    loadWeek(monday).catch(() => {});
+    await weekSettled();
+    if (iso(weekStart) !== iso(monday) || selected !== dISO) return false;
+    render();
+    keepSelectedDayInView();
+    const screen = document.getElementById("screen-train");
+    if (screen && screen.classList && !screen.classList.contains("active")) return false;
+    if (window.AthlevoSheet && window.AthlevoSheet.activeRoot && window.AthlevoSheet.activeRoot()) return false;
+    if (!activityId || !actById[String(activityId)]) return false;
+    openModal(dISO, activityId);
+    return true;
+  }
   function bindCalendarInteractions(cal) {
     if (!cal) return;
     if (!cal._tcClick) {
@@ -2463,11 +2531,22 @@
       .finally(() => { _loadWeekInFlight = false; });
   }
   try { document.addEventListener("visibilitychange", onVisibilityReturn); } catch (e) {}
+  // A finished sync that brought new activities redraws the week the athlete is looking at.
+  try {
+    window.addEventListener("athlevo:activity-sync", e => {
+      const d = e && e.detail;
+      if (!d || d.state !== "success" || !(Number(d.newActivities) > 0) || !weekStart || _loadWeekInFlight) return;
+      const savedSelected = selected;
+      _loadWeekInFlight = true;
+      loadWeek(weekStart).then(() => { selected = savedSelected; render(); }).catch(() => {}).finally(() => { _loadWeekInFlight = false; });
+    });
+  } catch (e) {}
 
   async function open(planData) {
     hasAnyPlan = !!(planData && planData.hasPlan);
     // After saving a report the athlete stays on the day and week they were looking at.
-    const keepView = window.__athlevoKeepCalendarView === true && !!selected && !!weekStart;
+    // An activity opened from Home keeps its day too (see openActivity).
+    const keepView = (window.__athlevoKeepCalendarView === true || heldVisits > 0) && !!selected && !!weekStart;
     window.__athlevoKeepCalendarView = false;
     if (!keepView) { selected = todayISO(); weekStart = mondayOf(civilToday()); }
     render();
@@ -2489,7 +2568,7 @@
   function getSelectedDate() { return selected; }
 
   window.AthlevoTrainCalendar = {
-    open, prevWeek, nextWeek, goToday, select, openModal, closeModal, report, retryActivityCharts, askCoach,
+    open, prevWeek, nextWeek, goToday, select, openActivity, openModal, closeModal, report, retryActivityCharts, askCoach,
     activityDateKey, buildSelectedDayModel, cardMetricItems, sportTheme,
     activityCardHtml, plannedCardHtml, renderSelectedDayHtml,
     cardMiniProfile, cardProfileSeries, graphModel, splitInfo, icuChartHtml, activityFeel,

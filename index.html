@@ -5335,6 +5335,8 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
 
   <!-- Coach-led Home: today's workouts, one card each (js/homeWorkouts.js). Empty until there is a workout. -->
   <div class="home-wk" id="homeTodayWorkouts" hidden></div>
+  <!-- Recent imported activities + truthful sync status (js/homeActivity.js). -->
+  <section class="home-activity" id="homeRecentActivity" aria-label="Recent activity" hidden></section>
   <!-- Athlete Assessment card: appears only after a coach publishes it (js/athleteAssessment.js). -->
   <div class="home-assessment" id="homeAssessment" hidden style="padding:0 22px"></div>
 
@@ -5390,6 +5392,33 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
     .today-status-chip[data-status="missed"]{color:var(--red)}
     /* Home: Next / Coach / Fuel — restrained cards, no hero */
     .home-next,.home-coach,.home-fuel{margin:14px 22px 0;box-sizing:border-box}
+    /* Recent activity (js/homeActivity.js): imported activities are outlined and grey;
+       a coach-reviewed report is the only solid black tag, so the two never look alike. */
+    .home-activity{margin:14px 22px 0;padding:14px 16px 8px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--paper);box-shadow:var(--elev-1);box-sizing:border-box}
+    .ha-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .ha-refresh{min-height:36px;min-width:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card2);color:var(--text);font:inherit;font-size:var(--fs-caption);font-weight:700;cursor:pointer}
+    .ha-refresh:disabled{opacity:.6;cursor:default}
+    .ha-sync{margin:8px 0 4px;font-size:var(--fs-caption);line-height:1.4;color:var(--ink2)}
+    .ha-sync-ok::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--good);vertical-align:1px}
+    .ha-sync-bad{color:var(--red)}
+    .ha-sync-busy{color:var(--ink2)}
+    .ha-link{border:0;background:none;padding:0 2px;color:var(--red);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:32px}
+    .ha-empty{margin:6px 0 8px;font-size:var(--fs-caption);color:var(--ink3)}
+    .ha-row{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:12px 0;font:inherit;color:inherit;cursor:pointer}
+    .ha-row-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+    .ha-name{font-weight:700;font-size:var(--fs-body);color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ha-when{flex:none;font-size:var(--fs-caption);color:var(--ink3)}
+    .ha-metrics{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px}
+    .ha-metrics span{display:flex;flex-direction:column}
+    .ha-metrics b{font-size:var(--fs-body);font-weight:700;font-variant-numeric:tabular-nums;color:var(--text)}
+    .ha-metrics small{font-size:11px;color:var(--ink3)}
+    .ha-metrics-empty{font-size:var(--fs-caption);color:var(--ink3)}
+    .ha-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+    .ha-tag{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--line);color:var(--ink2);background:var(--card2)}
+    .ha-tag-reviewed{background:var(--ink);border-color:var(--ink);color:#fff}
+    .ha-tag-reported{color:var(--text)}
+    .af-icu-src{display:block;margin-top:8px;font-size:11px;font-weight:600;color:var(--ink3)}
+    .ha-tag-open{border-color:color-mix(in srgb,var(--red) 35%,var(--line));color:var(--red);background:var(--red-soft)}
     .home-next{padding:16px 18px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--paper);box-shadow:var(--elev-1)}
     .home-next .today-section-eyebrow{margin-bottom:10px}
     .home-coach .today-section-eyebrow{margin:0 2px 8px}
@@ -6007,12 +6036,14 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   .tc-week-track{display:flex;width:100%;will-change:auto}
   .tc-week-track--pair{width:200%}
   .tc-week-track--pair .tc-week{flex:0 0 50%;width:50%;min-width:0}
-  .tc-week{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--s-1);min-width:0}
+  .tc-week{flex:0 0 100%;width:100%;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s-1);min-width:0}
   .tc-month{display:inline-block;transform:translate3d(0,0,0)}
   @media (prefers-reduced-motion: reduce){
     .tc-week-track,.tc-month{transition:none!important;transform:none!important}
   }
-  .tc-day{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 7px;border-radius:var(--r-md);cursor:pointer;border:1px solid transparent;background:none;font-family:var(--sans);min-height:52px;min-width:44px;width:100%;pointer-events:auto;position:relative;z-index:1;transition:background var(--dur-fast),border-color var(--dur-fast)}
+  .tc-day{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 7px;border-radius:var(--r-md);cursor:pointer;border:1px solid transparent;background:none;font-family:var(--sans);min-height:52px;min-width:0;width:100%;pointer-events:auto;position:relative;z-index:1;transition:background var(--dur-fast),border-color var(--dur-fast)}
+  /* Seven days always fit: narrow phones trade the gaps for wider day buttons. */
+  @media(max-width:430px){.tc-week{gap:0}}
   .tc-dow{font-size:var(--fs-micro);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
   .tc-num{font-size:16px;font-weight:650;color:var(--text);font-variant-numeric:tabular-nums;line-height:1}
   .tc-dot{width:5px;height:5px;border-radius:50%;background:transparent}
@@ -6080,6 +6111,17 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   .hw-btn--primary{background:var(--ink);border-color:var(--ink);color:var(--paper,#fff)}
   .hw-coach{display:flex;align-items:center;justify-content:space-between;min-height:48px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:650;padding:0 4px;cursor:pointer}
   .hw-coach i{font-style:normal;color:var(--ink3)}
+  /* Workout breakdown (js/workoutBreakdown.js): the coach's prescription, one labelled row per part. */
+  .hw-what,.af-pw-what{margin:4px 0 0;font-size:var(--fs-body-sm,14px);font-weight:650;color:var(--ink)}
+  .wb{margin:0;display:grid;gap:0;border-top:1px solid var(--line)}
+  .wb-row{display:grid;grid-template-columns:minmax(92px,32%) 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);text-align:left}
+  .wb-row dt{margin:0;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);padding-top:2px}
+  .wb-row dd{margin:0;font-size:var(--fs-body-sm,14px);color:var(--ink);overflow-wrap:anywhere}
+  .wb-row--reps dd,.wb-row--pace dd{font-weight:700}
+  .wb-row--total{border-bottom:0}
+  .wb-row--notes dd{white-space:pre-line}
+  .af-pw .wb-row--notes dd{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+  .wb-row--total dd{color:var(--ink2)}
   /* With workouts shown, the older single-card states step aside; coached Home drops AI-era status panels */
   #screen-today.has-home-workouts #todayActivePlanState,
   #screen-today.has-home-workouts #todayNoPlanState,
@@ -13588,9 +13630,9 @@ setTimeout(function () {
 <script src="js/recoveryScore.js?v=69"></script>
 <script src="js/sportClassification.js?v=74"></script>
 <script src="js/loadingContinuity.js?v=81"></script>
-<script src="js/brain.js?v=83"></script>
+<script src="js/brain.js?v=84"></script>
 <script src="js/weather.js?v=78"></script>
-<script src="js/syncStatus.js?v=69"></script>
+<script src="js/syncStatus.js?v=70"></script>
 <script src="js/performance.js?v=67"></script>
 <!-- Training Engine V2: one authoritative pace service (ranges/RPE/source/
      confidence) + structured workout guidance. Reused by Today & Train. -->
@@ -13603,7 +13645,7 @@ setTimeout(function () {
 <!-- Phase C Plan Engine: defines window.AthlevoPlanEngine (adaptive plan
      logic). Depends on AthleteEngine. Not wired into any screen yet. -->
 <script src="js/planEngine.js?v=67"></script>
-<script src="js/prescription.js?v=67"></script>
+<script src="js/prescription.js?v=68"></script>
 <script src="js/athleteModel.js?v=68"></script>
 <script src="js/calendarWeeks.js?v=67"></script>
 <script src="js/workoutClassifier.js?v=67"></script>
@@ -13645,8 +13687,10 @@ setTimeout(function () {
 <script src="js/coachTimeline.js?v=67"></script>
 <script src="js/workoutStructure.js?v=67"></script>
 <script src="js/activityStreams.js?v=5"></script>
-<script src="js/trainCalendar.js?v=110"></script>
-<script src="js/homeWorkouts.js?v=1"></script>
+<script src="js/workoutBreakdown.js?v=2"></script>
+<script src="js/trainCalendar.js?v=115"></script>
+<script src="js/homeWorkouts.js?v=3"></script>
+<script src="js/homeActivity.js?v=3"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>
@@ -13768,10 +13812,28 @@ setTimeout(function () {
     }
   }
 
-  async function performSyncAndRefresh({
+  /*
+   * Every sync attempt ends in exactly one "athlevo:activity-sync" event, so the
+   * Home and Calendar can show the truth: syncing, success (with the number of
+   * genuinely new activities) or failed. Nothing announces success unless the
+   * server answered with success.
+   */
+  function emitSyncState(detail) {
+    try {
+      window.__athlevoActivitySync = Object.assign({ at: Date.now() }, detail);
+      window.dispatchEvent(new CustomEvent("athlevo:activity-sync", { detail: window.__athlevoActivitySync }));
+    } catch (e) { /* old browsers: the cards just refresh on their own */ }
+  }
+
+  async function performSyncAndRefresh(opts = {}) {
+    const outcome = await performSyncAndRefreshInner(opts, emitSyncState);
+    return outcome;
+  }
+
+  async function performSyncAndRefreshInner({
     announce = false,
     manual = false
-  } = {}) {
+  } = {}, emit) {
     try {
       const userId = await currentUserId();
 
@@ -13806,6 +13868,7 @@ setTimeout(function () {
 
       let result = null;
       let importedCount = 0;
+      emit({ state: "syncing", manual });
 
       if (providerConnected) {
         /*
@@ -13815,13 +13878,14 @@ setTimeout(function () {
          */
         try {
           result = await AthlevoBrain.syncIntervals();
-          importedCount = Number(result?.imported) || 0;
+          importedCount = Number(result?.newActivities ?? result?.imported) || 0;
           console.log(`Imported ${importedCount} activities via provider sync.`);
         } catch (e) {
           // The sync FAILED but the connection EXISTS. Do not fall through
           // to Strava — this athlete is an Intervals user whose sync
           // temporarily errored. Strava would 404 anyway.
           console.warn("Provider sync failed:", e?.message || e);
+          emit({ state: "failed", provider: "intervals", code: e?.code || null, manual });
           if (announce && typeof toast === "function") {
             toast("Connected, but sync didn't finish — will retry shortly.");
           }
@@ -13846,14 +13910,16 @@ setTimeout(function () {
         if (stravaConnected) {
           try {
             result = await AthlevoBrain.syncStravaActivities();
-            importedCount = Number(result?.activitiesSaved) || 0;
+            importedCount = Number(result?.newActivities ?? result?.activitiesSaved) || 0;
             console.log(`Imported ${importedCount} Strava activities (legacy path).`);
           } catch (e) {
             console.warn("Strava sync failed:", e?.message || e);
+            emit({ state: "failed", provider: "strava", code: e?.code || null, manual });
             return null;
           }
         } else {
           console.log("No sync source connected.");
+          emit({ state: "none", manual });
           return null;
         }
       }
@@ -13868,6 +13934,13 @@ setTimeout(function () {
 
       // Only a genuine success advances the cooldown clock.
       setLastStravaSync(userId);
+      emit({
+        state: "success",
+        provider: providerConnected ? "intervals" : "strava",
+        newActivities: importedCount,
+        syncedAt: result.syncedAt || new Date().toISOString(),
+        manual
+      });
 
       // Re-run the (heavy) refresh pipeline only when there is genuinely
       // new data to show, or when the athlete asked for it manually.
@@ -13887,6 +13960,7 @@ setTimeout(function () {
       return result;
     } catch (error) {
       console.warn("Sync skipped or failed:", error?.message || error);
+      emit({ state: "failed", code: error?.code || null, manual });
 
       if (announce && typeof toast === "function") {
         toast("Connected. Activity import will retry shortly.");
@@ -13923,6 +13997,33 @@ setTimeout(function () {
   }
 
   window.syncStravaNow = syncStravaNow;
+  // Manual refresh used by the Home and Calendar activity cards.
+  window.athlevoSyncActivitiesNow = function () { return syncAndRefresh({ manual: true }); };
+
+  /*
+   * Sync when the athlete comes BACK to the app, not only on a cold start.
+   * Phones keep the app alive in the background, so an athlete who runs and
+   * then reopens Athlevo never restarted it, and nothing imported the run until
+   * they happened to fully close the app. Same cooldown as startup.
+   */
+  (function syncOnReturn() {
+    let lastHiddenAt = 0;
+    function maybeSync() {
+      // Only for a signed-in athlete; syncAndRefresh applies the cooldown.
+      if (typeof athlevoSessionUserId === "undefined" || !athlevoSessionUserId) return;
+      syncAndRefresh({ announce: false, manual: false });
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") { lastHiddenAt = Date.now(); return; }
+      if (Date.now() - lastHiddenAt > 30000) maybeSync();
+    });
+    try {
+      const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (App && App.addListener) {
+        App.addListener("appStateChange", function (state) { if (state && state.isActive) maybeSync(); });
+      }
+    } catch (e) {}
+  })();
 
   /* ══════════════════ Social sign-in (Google) ══════════════════════
    *

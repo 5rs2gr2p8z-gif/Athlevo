@@ -80,6 +80,11 @@
     return { path: link.path, bytes: blob.size, preview: URL.createObjectURL(blob) };
   }
 
+  // Phones and tablets: never open the keyboard by itself, and Enter adds a new line.
+  function touchDevice() {
+    return Boolean(global.matchMedia && global.matchMedia("(pointer: coarse)").matches);
+  }
+
   function mount(el, opts) {
     var st = { threads: [], filter: "", results: null, active: null, data: null, pending: [], timer: null, dead: false, sending: false };
     var listBox = h("div", { class: "csm-list", role: "list" });
@@ -168,20 +173,16 @@
       if (!data) { pane.appendChild(h("div", { class: "cs-empty csm-empty" }, "Choose a conversation.")); return; }
       var t = data.thread;
       var head = h("div", { class: "csm-head" },
+        h("button", { type: "button", class: "csm-back", "aria-label": "Back to all conversations", onclick: function () { opts.go("messages"); } }, "‹"),
         h("span", { class: "cs-avatar" }, initials(data.athlete.name)),
         h("div", { class: "csm-head-main" },
           h("b", null, data.athlete.name),
           h("div", { class: "cs-sub" }, data.coach.is_me ? "Your conversation" : "Conversation with " + data.coach.name + " (view only)")),
-        h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id); } }, "Open profile"),
-        h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id + "/training"); } }, "Training"));
+        h("div", { class: "csm-head-tools" },
+          h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id); } }, "Profile"),
+          h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id + "/training"); } }, "Training")));
       var list = h("div", { class: "csm-thread" });
-      var lastDay = null;
-      if (!t.messages.length) list.appendChild(h("div", { class: "cs-empty" }, "No messages yet. Anything you send appears in " + data.athlete.name + "'s Athlevo app under Coach."));
-      t.messages.forEach(function (m) {
-        var day = new Date(m.created_at).toDateString();
-        if (day !== lastDay) { list.appendChild(h("div", { class: "csm-day" }, dayLabel(m.created_at))); lastDay = day; }
-        list.appendChild(bubble(m, data));
-      });
+      fillMessages(list, data);
       pane.appendChild(head);
       pane.appendChild(list);
       pane.appendChild(t.can_send ? composer(data) : h("div", { class: "csm-readonly" },
@@ -189,8 +190,30 @@
       list.scrollTop = list.scrollHeight;
     }
 
+    function fillMessages(list, data) {
+      clear(list);
+      var lastDay = null;
+      if (!data.thread.messages.length) list.appendChild(h("div", { class: "cs-empty" }, "No messages yet. Anything you send appears in " + data.athlete.name + "'s Athlevo app under Coach."));
+      data.thread.messages.forEach(function (m) {
+        var day = new Date(m.created_at).toDateString();
+        if (day !== lastDay) { list.appendChild(h("div", { class: "csm-day" }, dayLabel(m.created_at))); lastDay = day; }
+        list.appendChild(bubble(m, data));
+      });
+    }
+
+    // New messages without touching the composer: the draft, focus and keyboard stay as they are.
+    function refreshMessages() {
+      var list = pane.querySelector(".csm-thread");
+      if (!list || !st.data) { drawThread(); return; }
+      var nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+      fillMessages(list, st.data);
+      if (nearBottom) list.scrollTop = list.scrollHeight;
+    }
+
     function composer(data) {
-      var text = h("textarea", { class: "csm-input", rows: 2, maxlength: 4000, placeholder: "Write to " + data.athlete.name + "…", "aria-label": "Message" });
+      var text = h("textarea", { class: "csm-input", rows: 1, maxlength: 4000, placeholder: "Write to " + data.athlete.name + "…", "aria-label": "Message", enterkeyhint: "enter" });
+      // Grows with the text up to a few lines, then scrolls.
+      text.addEventListener("input", function () { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 160) + "px"; });
       var file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif", multiple: true, hidden: true });
       var chips = h("div", { class: "csm-chips" });
       var err = h("div", { class: "cs-error", role: "alert" });
@@ -234,7 +257,12 @@
           var out = await opts.post("message_send", { athlete_id: data.athlete.id, body: body, attachments: photos });
           st.pending = [];
           st.data.thread = out.thread;
-          drawThread();
+          text.value = ""; text.style.height = "";
+          drawChips();
+          sendBtn.disabled = false;
+          refreshMessages();
+          var list = pane.querySelector(".csm-thread");
+          if (list) list.scrollTop = list.scrollHeight;
           loadInbox().catch(function () {});
         } catch (ex) {
           err.textContent = ex.message;
@@ -242,7 +270,7 @@
         }
         st.sending = false;
       });
-      setTimeout(function () { try { text.focus(); } catch (e) {} }, 0);
+      if (!touchDevice()) setTimeout(function () { try { text.focus(); } catch (e) {} }, 0);
       return form;
     }
 
@@ -256,6 +284,7 @@
     async function show(athleteId, coachId) {
       st.pending = [];
       st.active = { athlete_id: athleteId, coach_id: coachId };
+      root.classList.add("has-thread");
       drawList();
       clear(pane).appendChild(h("div", { class: "cs-empty" }, "Loading…"));
       try {
@@ -281,9 +310,8 @@
           var after = fresh.thread.messages.map(function (m) { return m.id + (m.read_at || ""); }).join();
           if (before !== after) {
             st.data = fresh;
-            drawThread();
-            var again = pane.querySelector(".csm-input");
-            if (again && draft) again.value = draft;
+            if (pane.querySelector(".csm-input") || !fresh.thread.can_send) refreshMessages();
+            else { drawThread(); var again = pane.querySelector(".csm-input"); if (again && draft) again.value = draft; }
           }
         }
         await loadInbox();

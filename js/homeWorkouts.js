@@ -104,9 +104,15 @@
       var recorded = it.execution && (it.execution.status === "completed" || it.execution.status === "modified" || it.execution.status === "skipped");
       var title = (s.title && String(s.title).trim()) || s.session_type || "Workout";
       var meta = metaFor(s);
+      // Plain-language name and the prescribed parts, right on Home: no tap needed.
+      var WB = window.AthlevoWorkoutBreakdown;
+      var isStrength = !!(s.strength && Array.isArray(s.strength.exercises) && s.strength.exercises.length);
+      var what = WB && !isStrength ? WB.subtitle(s) : "";
+      var rows = WB && !isStrength ? WB.rowsHtml(s, "wb") : "";
+      if (rows) meta = "";
       html += '<article class="hw-card" data-hw="' + esc(s.id) + '">' +
         '<div class="hw-top"><div class="hw-copy">' + (many ? '<span class="hw-kicker">Workout ' + (n + 1) + '</span>' : '') +
-        '<h3 class="hw-name">' + esc(title) + '</h3>' + (meta ? '<p class="hw-meta">' + esc(meta) + '</p>' : '') + '</div>' + statusChip(it.execution) + '</div>' +
+        '<h3 class="hw-name">' + esc(title) + '</h3>' + (what ? '<p class="hw-what">' + esc(what) + '</p>' : '') + (meta ? '<p class="hw-meta">' + esc(meta) + '</p>' : '') + '</div>' + statusChip(it.execution) + '</div>' + rows +
         '<div class="hw-actions">' +
         '<button type="button" class="hw-btn" data-hw-act="open">Details</button>' +
         (recorded
@@ -136,7 +142,10 @@
     if (!item) return;
     if (act === "open") { goTo("screen-train"); return; }
     if (typeof window.openFeedbackSheet !== "function") return;
-    var session = Object.assign({}, item.session, { matched_activity: null });
+    // Link the report to the imported activity of the day when there is one (as the Calendar does).
+    var HA = window.AthlevoHomeActivity;
+    var matched = HA && typeof HA.matchForSession === "function" ? HA.matchForSession(item.session) : null;
+    var session = Object.assign({}, item.session, { matched_activity: matched });
     var mode = act === "skip" ? "skip" : "complete";
     window.openFeedbackSheet(session, mode, item.execution || null);
   }
