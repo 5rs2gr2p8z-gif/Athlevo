@@ -66,6 +66,9 @@ test("nobody is told about their own action",
 test("a message is keyed by its id", dedupeKeyFor("coach_message", { messageId: "m1" }) === "msg:m1");
 test("a burst of plan edits in 10 minutes shares one key",
   dedupeKeyFor("plan_updated", { athleteId: ATH, nowMs: 600000 * 5 + 1000 }) === dedupeKeyFor("plan_updated", { athleteId: ATH, nowMs: 600000 * 5 + 590000 }));
+test("a review is keyed by workout, once", dedupeKeyFor("report_reviewed", { athleteId: ATH, messageId: "s1" }) === `reviewed:${ATH}:s1`);
+test("a review opens the calendar on the workout's day", notificationFor("report_reviewed", { ref: "2026-12-19" }).url === "/ai?open=calendar&date=2026-12-19");
+test("Settings' workout feedback switch also covers reviews", athleteWantsPush("report_reviewed", { push_report_feedback: false }) === false);
 test("a workout report is keyed by workout", dedupeKeyFor("workout_report", { athleteId: ATH, ref: "s1" }) === `report:${ATH}:s1`);
 test("Settings can silence plan pushes", athleteWantsPush("plan_published", { push_plan_updates: false }) === false);
 test("defaults allow push", athleteWantsPush("coach_message", null) === true);

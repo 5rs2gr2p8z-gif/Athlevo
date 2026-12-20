@@ -2122,6 +2122,14 @@ async function notifyNewMessage({ coachId, athleteId, senderRole, messageId = nu
   }
 }
 
+// A coach marked a workout report reviewed (once per workout).
+async function notifyReportReviewed({ coachId, athleteId, sessionId, sessionDate }) {
+  try {
+    await notificationCenter().emit({ kind: "report_reviewed", athleteId, coachId,
+      ref: sessionDate ? String(sessionDate).slice(0, 10) : null, messageId: sessionId ? String(sessionId) : null });
+  } catch { /* best effort */ }
+}
+
 // Plan published or changed by a coach: one notification per athlete per 10 minutes per kind,
 // so publishing a whole week or making several edits in a row sends a single alert.
 async function notifyPlanChange({ coachId, athleteId, kind, sessionDate }) {
@@ -3735,6 +3743,8 @@ async function actionCoachingDashboardReportRespond(request, response) {
       }
       reviewed = true;
     }
+    // Reviewed without a reply: tell the athlete (a reply already sent "Coach feedback").
+    if (reviewed && !sent) await notifyReportReviewed({ coachId: user.id, athleteId, sessionId: session.id, sessionDate: session.session_date });
     return sendJson(response, 200, { sent, reviewed });
   } catch {
     return sendJson(response, 500, { error: "The report could not be updated." });
@@ -4425,7 +4435,8 @@ const handleCoachStudio = makeCoachStudioHandler({
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
   getUser: getCoachingUser,
-  onMessageSent: notifyNewMessage
+  onMessageSent: notifyNewMessage,
+  onReportReviewed: notifyReportReviewed
 });
 
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";

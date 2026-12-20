@@ -30,7 +30,7 @@ create table if not exists public.notification_events (
   kind          text not null check (kind in (
                   'athlete_registered', 'onboarding_completed', 'trial_started',
                   'athlete_message', 'workout_report',
-                  'plan_published', 'plan_updated', 'coach_message', 'report_feedback')),
+                  'plan_published', 'plan_updated', 'coach_message', 'report_feedback', 'report_reviewed')),
   athlete_id    uuid not null references auth.users (id) on delete cascade,
   coach_id      uuid references auth.users (id) on delete set null,
   ref           text check (char_length(ref) <= 120),
