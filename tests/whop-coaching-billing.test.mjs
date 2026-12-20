@@ -390,5 +390,13 @@ section("Coach Studio funnel");
   t("trial-to-paid counts only decided trials", stats.conversion_rate === 50 && stats.conversion_rate_all === 33.3 && stats.decided === 2, JSON.stringify(stats));
 }
 
+section("Coach Studio page functions");
+{
+  const src = (await import("node:fs")).readFileSync(new URL("../js/coachStudio.js", import.meta.url), "utf8");
+  const names = [...src.matchAll(/^  (?:async )?function (\w+)/gm)].map(m => m[1]);
+  const dupes = names.filter((n, i) => names.indexOf(n) !== i);
+  t("no two page functions share a name (a later one silently replaces the first)", names.length > 50 && !dupes.length, dupes.join(", "));
+}
+
 console.log(`\n${p} passed, ${f} failed`);
 process.exit(f ? 1 : 0);

@@ -1066,7 +1066,7 @@
     if (global.navigator && global.navigator.clipboard) return global.navigator.clipboard.writeText(text).then(function () { toast("Link copied"); }, function () { toast("Copy failed: select the link and copy it"); });
     toast("Select the link and copy it");
   }
-  function inviteModal(d, onDone) {
+  function trialInviteModal(d, onDone) {
     var admin = state.boot.me.role === "admin";
     var err = h("p", { class: "cs-error", role: "alert" });
     var name = h("input", { maxlength: 120, placeholder: "e.g. Ana Reyes" });
@@ -1101,7 +1101,7 @@
     var d = await api("trials");
     var admin = state.boot.me.role === "admin";
     function reload() { router(); }
-    setTitle("Trials & Billing", h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: function () { inviteModal(d, reload); } }, "New trial invitation"));
+    setTitle("Trials & Billing", h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: function () { trialInviteModal(d, reload); } }, "New trial invitation"));
     banner(null);
     var c = d.counts, s = d.stats;
     var tiles = h("div", { class: "cs-grid cs-kpis" },
