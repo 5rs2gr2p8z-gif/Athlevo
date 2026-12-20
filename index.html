@@ -6109,6 +6109,15 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   .hw-btn--primary{background:var(--ink);border-color:var(--ink);color:var(--paper,#fff)}
   .hw-coach{display:flex;align-items:center;justify-content:space-between;min-height:48px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:650;padding:0 4px;cursor:pointer}
   .hw-coach i{font-style:normal;color:var(--ink3)}
+  /* Workout breakdown (js/workoutBreakdown.js): the coach's prescription, one labelled row per part. */
+  .hw-what,.af-pw-what{margin:4px 0 0;font-size:var(--fs-body-sm,14px);font-weight:650;color:var(--ink)}
+  .wb{margin:0;display:grid;gap:0;border-top:1px solid var(--line)}
+  .wb-row{display:grid;grid-template-columns:minmax(92px,32%) 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);text-align:left}
+  .wb-row dt{margin:0;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);padding-top:2px}
+  .wb-row dd{margin:0;font-size:var(--fs-body-sm,14px);color:var(--ink);overflow-wrap:anywhere}
+  .wb-row--reps dd,.wb-row--pace dd{font-weight:700}
+  .wb-row--total{border-bottom:0}
+  .wb-row--total dd{color:var(--ink2)}
   /* With workouts shown, the older single-card states step aside; coached Home drops AI-era status panels */
   #screen-today.has-home-workouts #todayActivePlanState,
   #screen-today.has-home-workouts #todayNoPlanState,
@@ -13617,9 +13626,9 @@ setTimeout(function () {
 <script src="js/recoveryScore.js?v=69"></script>
 <script src="js/sportClassification.js?v=74"></script>
 <script src="js/loadingContinuity.js?v=81"></script>
-<script src="js/brain.js?v=83"></script>
+<script src="js/brain.js?v=84"></script>
 <script src="js/weather.js?v=78"></script>
-<script src="js/syncStatus.js?v=69"></script>
+<script src="js/syncStatus.js?v=70"></script>
 <script src="js/performance.js?v=67"></script>
 <!-- Training Engine V2: one authoritative pace service (ranges/RPE/source/
      confidence) + structured workout guidance. Reused by Today & Train. -->
@@ -13674,8 +13683,9 @@ setTimeout(function () {
 <script src="js/coachTimeline.js?v=67"></script>
 <script src="js/workoutStructure.js?v=67"></script>
 <script src="js/activityStreams.js?v=5"></script>
-<script src="js/trainCalendar.js?v=110"></script>
-<script src="js/homeWorkouts.js?v=2"></script>
+<script src="js/workoutBreakdown.js?v=1"></script>
+<script src="js/trainCalendar.js?v=111"></script>
+<script src="js/homeWorkouts.js?v=3"></script>
 <script src="js/homeActivity.js?v=1"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>

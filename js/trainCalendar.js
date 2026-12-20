@@ -1096,15 +1096,21 @@
         : '<span class="af-pw-cta">View plan <i>\u203a</i></span>';
     var strengthPlan = !!(s.strength && s.strength.exercises && s.strength.exercises.length);
     var strip = strengthPlan ? strengthSummaryHtml(s.strength) : plannedWorkoutStrip(s);
+    // What the session is and its prescribed parts, readable without opening it.
+    var WB = window.AthlevoWorkoutBreakdown;
+    var whatLine = !strengthPlan && WB ? WB.subtitle(s) : "";
+    var breakdown = !strengthPlan && WB ? WB.rowsHtml(s, "wb") : "";
+    if (breakdown && pace) tiles = tiles.replace(pwTile("Pace", pace, "/km"), ""); // pace is in the rows
     if (strengthPlan) { tiles = ""; zm = Object.assign({}, zm, { effort: 0 }); }
     var cls = ["af-card", "af-card--planned", "af-pw"];
     if (model.missed || model.skipped) cls.push("af-card--missed");
     return '<button type="button" class="' + cls.join(" ") + '" data-train-item="plan" onclick="AthlevoTrainCalendar.openModal(\'' + model.date + '\', null, \'' + String(s.id == null ? "" : s.id).replace(/[^A-Za-z0-9_-]/g, "") + '\')">' +
       '<div class="af-pw-head"><span class="af-pw-dot" style="background:' + zm.accent + '"></span><span class="af-pw-zone" style="color:' + zm.accent + '">' + esc(typeLabel) + '</span>' + badge + '</div>' +
       '<div class="af-pw-intent">' + esc(headline) + '</div>' +
-      (subline ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
+      (whatLine ? '<div class="af-pw-what">' + esc(whatLine) + '</div>' : '') +
+      (subline && subline !== whatLine ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
       (heroVal !== "" ? '<div class="af-pw-hero"><span class="af-pw-hero-val">' + esc(heroVal) + '</span><span class="af-pw-hero-unit">' + esc(heroUnit) + '</span>' + (heroSub ? '<span class="af-pw-hero-sub">' + esc(heroSub) + '</span>' : '') + '</div>' : '') +
-      strip +
+      strip + breakdown +
       (zm.effort ? '<div class="af-pw-effort"><div class="af-pw-ladder">' + segs + '</div><div class="af-pw-ladder-tags"><span>Easy</span><span>Hard</span></div></div>' : '') +
       (tiles ? '<div class="af-pw-tiles">' + tiles + '</div>' : '') +
       '</button>';
@@ -1969,10 +1975,12 @@
     if (dur > 0 && dist > 0) tiles += pwTile("Distance", trimKm(dist), "km");
     if (rpe) tiles += pwTile("Feel", feelWord(rpe), "RPE " + rpe);
 
+    var whatD = !isStrengthPlan(s) && window.AthlevoWorkoutBreakdown ? window.AthlevoWorkoutBreakdown.subtitle(s) : "";
     var html = '<div class="ad-pw">' +
       '<div class="af-pw-head"><span class="af-pw-dot" style="background:' + zm.accent + '"></span><span class="af-pw-zone" style="color:' + zm.accent + '">' + esc(typeLabel) + '</span><span class="ad-pw-date">' + esc(fmtDayHeader(dISO)) + '</span></div>' +
       '<div class="af-pw-intent">' + esc(headline) + '</div>' +
-      (subline ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
+      (whatD ? '<div class="af-pw-what">' + esc(whatD) + '</div>' : '') +
+      (subline && subline !== whatD ? '<div class="af-pw-sub">' + esc(subline) + '</div>' : '') +
       (heroVal !== "" ? '<div class="af-pw-hero"><span class="af-pw-hero-val">' + esc(heroVal) + '</span><span class="af-pw-hero-unit">' + esc(heroUnit) + '</span>' + (heroSub ? '<span class="af-pw-hero-sub">' + esc(heroSub) + '</span>' : '') + '</div>' : '') +
       (isStrengthPlan(s) ? '' : plannedWorkoutStrip(s)) +
       (zm.effort && !isStrengthPlan(s) ? '<div class="af-pw-effort"><div class="af-pw-ladder">' + segs + '</div><div class="af-pw-ladder-tags"><span>Easy</span><span>Hard</span></div></div>' : '') +
@@ -1986,6 +1994,10 @@
       return '<div class="ad-pw-step"><div class="ad-pw-step-h">' + esc(label) + '</div><ul class="ad-pw-step-list">' + arr.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul></div>';
     }
     var steps = stepBlock("Warm-up", warmup) + stepBlock("Main set", mainSet) + stepBlock("Cool-down", cooldown);
+    // Same lines, laid out as warm-up / repetitions / target pace / recovery / cool-down.
+    var WBd = window.AthlevoWorkoutBreakdown;
+    var rowsD = WBd && !isStrengthPlan(s) ? WBd.rowsHtml(s, "wb") : "";
+    if (rowsD) steps = '<div class="ad-pw-step"><div class="ad-pw-step-h">The workout</div>' + rowsD + '</div>';
     if (isStrengthPlan(s) && window.AthlevoStrengthWorkout) html += window.AthlevoStrengthWorkout.renderHtml(s.strength);
     else if (steps) html += '<div class="ad-pw-steps">' + steps + '</div>';
     if (s.coach_reasoning) html += '<div class="ad-pw-note"><div class="ad-pw-note-h">From your coach</div><p>' + esc(s.coach_reasoning) + '</p></div>';
