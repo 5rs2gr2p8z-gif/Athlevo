@@ -473,6 +473,12 @@
     }
   ],
   "rewrites": [
+    { "source": "/trial", "destination": "/trial.html" },
+    { "source": "/trial/", "destination": "/trial.html" },
+    { "source": "/trial/complete", "destination": "/trial.html" },
+    { "source": "/subscription", "destination": "/subscription.html" },
+    { "source": "/subscription/", "destination": "/subscription.html" },
+    { "source": "/.well-known/apple-developer-merchantid-domain-association", "destination": "https://whop.com/.well-known/apple-platform-integrator/apple-developer-merchantid-domain-association" },
     {
       "source": "/ai",
       "destination": "/index.html"
@@ -725,5 +731,8 @@
       "source": "/lessons/:slug/",
       "destination": "/method-pages/lessons/:slug.html"
     }
+  ],
+  "crons": [
+    { "path": "/api/providers?action=coaching_billing&op=reminders", "schedule": "0 0 * * *" }
   ]
 }

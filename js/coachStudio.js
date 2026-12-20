@@ -83,7 +83,9 @@
     declining_participation: "Declining participation", unreviewed_reports: "Unreviewed reports",
     onboarding_incomplete: "Onboarding", renewal_upcoming: "Renewal", renewal_expired: "Expired",
     checkin_overdue: "Check-in due", followup_overdue: "Follow-up overdue", race_upcoming: "Upcoming race",
-    post_race: "Post-race", milestone: "Milestone"
+    post_race: "Post-race", milestone: "Milestone",
+    trial_started: "New trial", trial_canceled: "Trial cancelled", trial_converted: "Now paying",
+    payment_failed: "Payment failed", payment_refunded: "Refund", duplicate_subscription: "Billed twice?"
   };
   var STATUS_LABEL = { open: "Open", in_progress: "In progress", snoozed: "Follow-up scheduled", resolved: "Resolved" };
   function levelPill(att) {
@@ -176,6 +178,7 @@
     { key: "checkins", label: "Check-ins" },
     { key: "renewals", label: "Renewals" },
     { key: "onboarding", label: "Onboarding" },
+    { key: "trials", label: "Trials & Billing" },
     { sep: true },
     { key: "hub", label: "Coaching Hub", soon: true },
     { key: "analytics", label: "Analytics" },
@@ -234,7 +237,7 @@
     var main = $("cs-main");
     loading(main);
     if (state.messages && route.page !== "messages") { state.messages.destroy(); state.messages = null; }
-    var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
+    var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, trials: pageTrials, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
     var fn = pages[route.page] || pageOverview;
     try { await fn(main, route); }
     catch (err) { if (err.message !== "signed_out") failure(main, err); }
@@ -1054,6 +1057,94 @@
     clear(main);
     append(main, [tiles, h("div", { class: "cs-grid cs-two", style: "margin-top:16px" }, perf, h("div", { class: "cs-grid" }, revenue, reasons)),
       h("p", { class: "cs-def" }, "Retention is measured on renewal cohorts: enrollments whose period ended in the month, using each athlete's real monthly or quarterly period, not by comparing active-athlete totals. Quarterly prices count as one third per month in recurring revenue. Metrics without enough history say so instead of showing a number.")]);
+  }
+
+  /* ───────────────────────── trials & billing (Whop) ───────────────────────── */
+  var STAGE_LABEL = { invited: "Invited", opened: "Link opened", expired: "Invite expired", revoked: "Revoked", account_created: "Account created", trial_active: "Trial active", payment_failed: "Payment failed", cancelled: "Cancelled", converted: "Paying", ended: "Ended" };
+  var STAGE_LVL = { trial_active: "info", converted: "green", payment_failed: "red", cancelled: "amber", opened: "gray", invited: "gray", account_created: "amber", expired: "gray", revoked: "gray", ended: "gray" };
+  function copyText(text) {
+    if (global.navigator && global.navigator.clipboard) return global.navigator.clipboard.writeText(text).then(function () { toast("Link copied"); }, function () { toast("Copy failed: select the link and copy it"); });
+    toast("Select the link and copy it");
+  }
+  function inviteModal(d, onDone) {
+    var admin = state.boot.me.role === "admin";
+    var err = h("p", { class: "cs-error", role: "alert" });
+    var name = h("input", { maxlength: 120, placeholder: "e.g. Ana Reyes" });
+    var contact = h("input", { maxlength: 200, placeholder: "Messenger name, email or phone" });
+    var note = h("textarea", { maxlength: 1000, placeholder: "Context from the Messenger conversation (coaches only)" });
+    var tier = select((d.offers || []).map(function (o) { return { key: o.tier, label: o.name + " · " + o.display + o.per }; }), "plan");
+    var days = select([{ key: "7", label: "7 days" }, { key: "14", label: "14 days" }, { key: "30", label: "30 days" }], "14");
+    var staff = (state.boot.staff || []).map(function (p) { return { key: p.id, label: p.name + (p.role === "admin" ? " (admin)" : "") }; });
+    var coach = admin ? select([{ key: "", label: "Me" }].concat(staff), "") : null;
+    var btn = h("button", { class: "cs-btn cs-btn-primary", type: "submit" }, "Create invitation link");
+    var form = h("form", { class: "cs-form", novalidate: true },
+      field("Recommended offer", tier), field("Invitee name", name), field("Contact (optional)", contact),
+      admin ? field("Coach for this athlete", coach) : null, field("Link expires after", days), field("Note (optional)", note),
+      h("p", { class: "cs-muted cs-small" }, "Each link is single-use and can only be redeemed by a new athlete. Existing athletes are never charged through it."),
+      err, h("div", { class: "cs-row" }, btn, h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: closeModal }, "Cancel")));
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault(); err.textContent = ""; btn.disabled = true;
+      try {
+        var r = await post("trial_invite_create", { recommended_tier: tier.value, invitee_name: name.value.trim(), invitee_contact: contact.value.trim(), note: note.value.trim(), coach_id: coach && coach.value ? coach.value : undefined, expires_in_days: Number(days.value) });
+        var linkInput = h("input", { readonly: true, value: r.link, onclick: function (ev) { ev.target.select(); } });
+        openModal("Invitation ready", h("div", { class: "cs-form" },
+          h("p", null, "Send this link to " + (name.value.trim() || "the athlete") + " on Messenger. It expires " + fmtDate(r.expires_at, true) + "."),
+          field("Invitation link", linkInput),
+          h("div", { class: "cs-row" }, h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: function () { copyText(r.link); } }, "Copy link"), h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: closeModal }, "Done"))));
+        onDone();
+      } catch (ex) { err.textContent = ex.message; }
+      finally { btn.disabled = false; }
+    });
+    openModal("New trial invitation", form);
+  }
+  async function pageTrials(main) {
+    var d = await api("trials");
+    var admin = state.boot.me.role === "admin";
+    function reload() { router(); }
+    setTitle("Trials & Billing", h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: function () { inviteModal(d, reload); } }, "New trial invitation"));
+    banner(null);
+    var c = d.counts, s = d.stats;
+    var tiles = h("div", { class: "cs-grid cs-kpis" },
+      kpi("Invited", String(c.invited), "links not yet used", { def: "Active invitation links that have not been redeemed." }),
+      kpi("Activated", String(c.activated), "in a free trial now", { def: "Athletes who authorised payment and are inside the 7-day trial." }),
+      kpi("Converted", String(c.converted), "paying through Whop", { def: "Trials that reached their first successful payment." }),
+      kpi("Cancelled", String(c.cancelled), "", { def: "Cancelled during the trial (never charged) or scheduled to end after a paid period." }),
+      kpi("Expired", String(c.expired), "", { def: "Invites that expired unused, or subscriptions that have ended." }),
+      kpi("Trial-to-paid", s.conversion_rate == null ? "—" : s.conversion_rate + "%", s.decided ? s.converted + " of " + s.decided + " decided trials" : "no trials decided yet", { def: "Converted ÷ trials whose outcome is known (paid, or cancelled/expired). Trials still running are excluded. Of all trials started, including those still running: " + (s.conversion_rate_all == null ? "—" : s.conversion_rate_all + "%") + "." }),
+      kpi("Need follow-up", String(d.follow_up_count), "", { alert: d.follow_up_count > 0, def: "Invitations or trials where a personal message from the coach would help now." }));
+    var billing = d.billing ? h("div", { class: "cs-card cs-card-pad" },
+      h("h3", { class: "cs-section-title", style: "margin-top:0" }, "How athletes are billed"),
+      h("div", { class: "cs-row" }, h("span", { class: "cs-pill lvl-info" }, "Auto-billed (Whop): " + d.billing.automatic), h("span", { class: "cs-pill lvl-gray" }, "Manually managed: " + d.billing.manual_coached)),
+      h("p", { class: "cs-def" }, d.billing.note)) : null;
+    var rows = d.invites || [];
+    var table = rows.length ? h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Invitations and trials")),
+      h("div", { class: "cs-table-wrap" }, h("table", { class: "cs-table cs-responsive" },
+        h("thead", null, h("tr", null, ["Invitee", "Offer", "Stage", "Trial ends / next billing", admin ? "Coach" : null, "Follow-up", ""].filter(function (x) { return x !== null; }).map(function (t) { return h("th", null, t); }))),
+        h("tbody", null, rows.map(function (i) {
+          var sub = i.sub;
+          var dates = !sub ? (i.redeemed_at ? "Checkout not finished" : "Link expires " + fmtDate(i.expires_at)) :
+            sub.status === "trialing" ? "Trial ends " + fmtDate(sub.trial_ends_at) :
+            sub.status === "canceling" ? "Access until " + fmtDate(sub.access_ends_at || sub.trial_ends_at) :
+            sub.next_billing_at && (sub.status === "active" || sub.status === "past_due") ? "Next billing " + fmtDate(sub.next_billing_at) :
+            sub.access_ends_at ? "Ended " + fmtDate(sub.access_ends_at) : "—";
+          var active = !i.redeemed_at && i.stage !== "revoked" && i.stage !== "expired";
+          return h("tr", null,
+            h("td", { "data-label": "Invitee" }, h("div", null, h("div", { class: "cs-name" }, i.athlete_name || i.invitee_name || "Unnamed invite"), h("div", { class: "cs-sub" }, i.invitee_contact || ("Created " + fmtDate(i.created_at))))),
+            h("td", { "data-label": "Offer" }, sub && sub.tier_name ? sub.tier_name : (i.recommended_tier === "guided" ? "Athlevo Guided" : "Athlevo Plan")),
+            h("td", { "data-label": "Stage" }, h("span", { class: "cs-pill lvl-" + (STAGE_LVL[i.stage] || "gray"), title: sub && sub.last_failure_message ? sub.last_failure_message : "" }, STAGE_LABEL[i.stage] || i.stage)),
+            h("td", { "data-label": "Dates" }, dates),
+            admin ? h("td", { "data-label": "Coach" }, i.coach_name || "—") : null,
+            h("td", { "data-label": "Follow-up" }, i.follow_ups.length ? h("ul", { class: "cs-list cs-small" }, i.follow_ups.map(function (f) { return h("li", null, f); })) : h("span", { class: "cs-sub" }, "—")),
+            h("td", { "data-label": "" }, active ? h("div", { class: "cs-row" },
+              h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () { copyText(i.link); } }, "Copy link"),
+              h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: async function (e) {
+                e.target.disabled = true;
+                try { await post("trial_invite_revoke", { invite_id: i.id }); toast("Invitation revoked"); reload(); }
+                catch (ex) { toast(ex.message); e.target.disabled = false; }
+              } }, "Revoke")) : (i.athlete_id ? h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () { go("athlete/" + i.athlete_id); } }, "Open athlete") : null)));
+        })))))
+      : h("div", { class: "cs-card cs-empty" }, h("b", null, "No trial invitations yet"), "Create a link for a qualified Messenger lead. They choose Athlevo Plan or Guided, start a 7-day free trial, and Whop bills every 30 days from day 8 unless they cancel.");
+    append(clear(main), [tiles, billing, table]);
   }
 
   async function pageSettings(main) {
