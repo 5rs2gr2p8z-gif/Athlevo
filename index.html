@@ -6117,6 +6117,8 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   .wb-row dd{margin:0;font-size:var(--fs-body-sm,14px);color:var(--ink);overflow-wrap:anywhere}
   .wb-row--reps dd,.wb-row--pace dd{font-weight:700}
   .wb-row--total{border-bottom:0}
+  .wb-row--notes dd{white-space:pre-line}
+  .af-pw .wb-row--notes dd{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
   .wb-row--total dd{color:var(--ink2)}
   /* With workouts shown, the older single-card states step aside; coached Home drops AI-era status panels */
   #screen-today.has-home-workouts #todayActivePlanState,
@@ -13641,7 +13643,7 @@ setTimeout(function () {
 <!-- Phase C Plan Engine: defines window.AthlevoPlanEngine (adaptive plan
      logic). Depends on AthleteEngine. Not wired into any screen yet. -->
 <script src="js/planEngine.js?v=67"></script>
-<script src="js/prescription.js?v=67"></script>
+<script src="js/prescription.js?v=68"></script>
 <script src="js/athleteModel.js?v=68"></script>
 <script src="js/calendarWeeks.js?v=67"></script>
 <script src="js/workoutClassifier.js?v=67"></script>
@@ -13683,8 +13685,8 @@ setTimeout(function () {
 <script src="js/coachTimeline.js?v=67"></script>
 <script src="js/workoutStructure.js?v=67"></script>
 <script src="js/activityStreams.js?v=5"></script>
-<script src="js/workoutBreakdown.js?v=1"></script>
-<script src="js/trainCalendar.js?v=111"></script>
+<script src="js/workoutBreakdown.js?v=2"></script>
+<script src="js/trainCalendar.js?v=112"></script>
 <script src="js/homeWorkouts.js?v=3"></script>
 <script src="js/homeActivity.js?v=1"></script>
 <script src="js/assessmentView.js?v=1"></script>

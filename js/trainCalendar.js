@@ -1025,6 +1025,7 @@
     race:       { label: "Race",           accent: "#e24b4a", effort: 5, intent: "Race day. Trust your training." },
     cross:      { label: "Cross-training", accent: "#888780", effort: 2, intent: "Easy cross-training to support your running." }
   };
+  function coachLedApp() { return typeof window !== "undefined" && window.ATHLEVO_COACH_LED === true; }
   function plannedZone(s) {
     var t = String(s && (s.session_type || s.title) || "").toLowerCase();
     if (/recovery|shakeout/.test(t)) return "recovery";
@@ -1564,7 +1565,9 @@
     const picked = sessionId ? dayItems(baseEntry).find(it => it.session && String(it.session.id).replace(/[^A-Za-z0-9_-]/g, "") === String(sessionId)) : null;
     const entry = picked ? Object.assign({}, baseEntry, { session: picked.session, execution: picked.execution }) : baseEntry;
     let s = entry.session ? entry.session : null;
-    if (s && window.AthlevoPrescription && typeof window.AthlevoPrescription.repair === "function") s = window.AthlevoPrescription.repair(s);
+    // A coach's workout is shown exactly as the coach wrote it, the same as on the
+    // calendar card: relabelling it here is what made a "Tempo" session open as "Race".
+    if (s && !coachLedApp() && s.source !== "coach" && s.owner_type !== "human_coach" && window.AthlevoPrescription && typeof window.AthlevoPrescription.repair === "function") s = window.AthlevoPrescription.repair(s);
     let act = null;
     const fromDay = (entry.activities || []).find(a => a && activityId && String(a.id) === String(activityId));
     if (activityId && actById[String(activityId)]) act = actById[String(activityId)];

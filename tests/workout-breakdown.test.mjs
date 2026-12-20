@@ -80,5 +80,38 @@ section("wired into the athlete screens");
   t("script loaded before calendar and Home", html.indexOf("js/workoutBreakdown.js") > 0 && html.indexOf("js/workoutBreakdown.js") < html.indexOf("js/trainCalendar.js"));
 }
 
+section("Xemenes, Dec 24 and 31: the whole session typed into the coach's Notes");
+{
+  const notes24 = "15 min easy warm-up. Then 3 x 6 min at 6:45–6:55/km (Control: steady and comfortably hard, you can still say short sentences), with 2 min easy jog between. 10 min easy cool-down. If it is hot or humid, slow down 3-5% and run by effort, not pace. Never force the pace. Finish feeling you could do one more.";
+  const dec24 = { title: "Stability Blocks", session_type: "Tempo", source: "coach", duration_minutes: 47, distance_km: 6.3, intensity: "Control · 6:45–6:55/km", target_rpe: "5", warmup: null, main_set: null, cooldown: null, instructions: [], notes: notes24, description: "Wake the legs up after the race and recovery. Steady blocks to build aerobic strength." };
+  const d = B.describe(dec24);
+  t("Dec 24 subtitle", B.subtitle(dec24) === "Control-effort intervals · 3 × 6 min, 2 min recovery");
+  t("Dec 24 rows in order", d.rows.map(r => r.key).join(",") === "warmup,reps,pace,recovery,cooldown,total,notes");
+  t("Dec 24 warm-up", byKey(d.rows, "warmup")[0] === "15 min easy");
+  t("Dec 24 reps keep the coach's effort cue", byKey(d.rows, "reps")[0] === "3 × 6 min (Control: steady and comfortably hard, you can still say short sentences)");
+  t("Dec 24 pace", byKey(d.rows, "pace")[0] === "6:45–6:55 /km");
+  t("Dec 24 recovery", byKey(d.rows, "recovery")[0] === "2 min easy jog between");
+  t("Dec 24 cool-down", byKey(d.rows, "cooldown")[0] === "10 min easy");
+  t("Dec 24 remaining advice kept word for word", byKey(d.rows, "notes")[0] === "If it is hot or humid, slow down 3-5% and run by effort, not pace. Never force the pace. Finish feeling you could do one more.");
+  const dec31 = { title: "Pressure Waves", session_type: "Threshold", source: "coach", duration_minutes: 50, distance_km: 6.8, notes: "15 min easy warm-up. Then 4 x 5 min at 6:15–6:25/km (Threshold: strong but controlled, only a few words at a time), with 90 sec easy jog between. 10 min easy cool-down. If it is hot or humid, slow down 3-5% and run by effort, not pace. Finish feeling you could do one more." };
+  const e = B.describe(dec31);
+  t("Dec 31 subtitle", B.subtitle(dec31) === "Threshold intervals · 4 × 5 min, 90 sec recovery");
+  t("Dec 31 pace and recovery", byKey(e.rows, "pace")[0] === "6:15–6:25 /km" && byKey(e.rows, "recovery")[0] === "90 sec easy jog between");
+  const free = B.describe({ notes: "Run by feel today. Enjoy it." });
+  t("notes that are not a workout are shown whole", byKey(free.rows, "notes")[0] === "Run by feel today. Enjoy it." && free.rows.length === 1);
+}
+
+section("workout type: the detail matches the calendar");
+{
+  const P = { };
+  vm.runInNewContext(readFileSync(new URL("../js/prescription.js", import.meta.url), "utf8"), { self: P });
+  const R = P.AthlevoPrescription;
+  const dec31 = { title: "Pressure Waves", session_type: "Threshold", description: "Raise your threshold so race pace feels easier on Jan 17." };
+  t("'race pace' in the purpose is not a race", R.validate(dec31).session.session_type === "Threshold");
+  t("a real race still reads as a race", R.detectStimulus("5k race on Saturday").key === "race");
+  const cal = readFileSync(new URL("../js/trainCalendar.js", import.meta.url), "utf8");
+  t("coach workouts are never relabelled in the detail", /!coachLedApp\(\) && s\.source !== "coach" && s\.owner_type !== "human_coach"/.test(cal));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

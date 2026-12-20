@@ -68,8 +68,8 @@
     "sha256": "31f6ac3f7956d178ad630d6e2d6cfd5ce6dd0757f134adb2bee1ea3830db80d4"
   },
   "js/prescription.js": {
-    "v": 67,
-    "sha256": "485534d19bc1cbc00a9040975a98c15d528a568509af6d650333f8e90c16750c"
+    "v": 68,
+    "sha256": "14f697c8168cafbe22a4eede9fba2b8e91520c0b8e7d400092d26b6d13ffac69"
   },
   "js/athleteModel.js": {
     "v": 68,
@@ -220,12 +220,12 @@
     "sha256": "9ec56e23cd1ba9fe3abf25cdec0856dd4513757703f042385da6c9db1000ee87"
   },
   "js/workoutBreakdown.js": {
-    "v": 1,
-    "sha256": "f65d129eec5e8787bb95e6eb734c9def2b481ff0c05f323dd0f288c059cac880"
+    "v": 2,
+    "sha256": "20259fa2e934c76aa1d80aba5ef65053c235e4b9e018772185c593d5b1101ff9"
   },
   "js/trainCalendar.js": {
-    "v": 111,
-    "sha256": "600199715834a5bd6cb00ebe4cf6dacff908bb80c4e9235db3367b9bf0967a8a"
+    "v": 112,
+    "sha256": "f2046c73f754d30d31338365cb67b0ed8de6abb0c9cb7b44c35643d0206fd2d4"
   },
   "js/homeWorkouts.js": {
     "v": 3,

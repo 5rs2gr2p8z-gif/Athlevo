@@ -57,6 +57,10 @@
     return m[1] + (m[2] && m[2] !== m[1] ? "–" + m[2] : "") + " /km";
   }
 
+  function dropWord(line, re) {
+    var out = str(str(line).replace(re, " ").replace(/^[:\-–—\s]+|[:\-–—\s]+$/g, ""));
+    return cap(out) || cap(str(line));
+  }
   function stripPrefix(line, re) { return cap(str(line).replace(re, "").replace(/^[:\-–—\s]+/, "")) || cap(str(line)); }
 
   // "5 × 8 min threshold at 4:30 per km / 2 min recovery"
@@ -69,18 +73,62 @@
     var reps = Number((m || rounds)[1]);
     var rest = str((m || rounds)[2]);
     if (!(reps >= 2 && reps <= 50) || !rest) return null;
+    rest = rest.replace(/[.\s]+$/, "");
     if (rounds) return { reps: reps, work: rest, recovery: "", line: line };
     var work = rest, recovery = "";
-    var split = /\s*(?:\/|,|;|\bwith\b|\+)\s*/i;
-    var at = rest.search(split);
+    var at = topLevelSeparator(rest);
     if (at > 0) {
       var tail = str(rest.slice(at).replace(/^\s*(?:\/|,|;|\bwith\b|\+)\s*/i, ""));
       if (tail && (RECOVERY_WORDS.test(tail) || DUR_RE.test(tail))) {
         work = str(rest.slice(0, at));
-        recovery = tail;
+        recovery = tail.replace(/^with\s+/i, "");
       }
     }
     return { reps: reps, work: work, recovery: recovery, line: line };
+  }
+
+  // First "/", ",", ";", "+" or "with" that is not inside brackets: the coach's
+  // effort cue "(Control: steady, you can still talk)" stays with the rep.
+  function topLevelSeparator(text) {
+    var depth = 0;
+    for (var i = 1; i < text.length; i += 1) {
+      var c = text.charAt(i);
+      if (c === "(" || c === "[") depth += 1;
+      else if ((c === ")" || c === "]") && depth > 0) depth -= 1;
+      else if (c === "/" && /^\/\s*(?:km|mi|100\s*m)\b/i.test(text.slice(i))) continue; // a pace unit, not a separator
+      else if (!depth && /[\/,;+]/.test(c)) return i;
+      else if (!depth && /\s/.test(c) && /^\s+with\b/i.test(text.slice(i))) return i;
+    }
+    return -1;
+  }
+
+  // A coach who writes the whole session as one paragraph in Notes:
+  // "15 min easy warm-up. Then 3 x 6 min at 6:45–6:55/km (…), with 2 min easy jog
+  // between. 10 min easy cool-down. If it is hot, slow down…"
+  // Sentences are sorted into warm-up / main set / cool-down / other, unchanged.
+  function fromNotes(notes) {
+    var out = { warmup: [], main: [], cooldown: [], other: [] };
+    var text = String(notes || "").replace(/\r/g, "");
+    var parts = [];
+    text.split(/\n+/).forEach(function (para) {
+      var depth = 0, start = 0;
+      for (var i = 0; i < para.length; i += 1) {
+        var c = para.charAt(i);
+        if (c === "(") depth += 1;
+        else if (c === ")" && depth > 0) depth -= 1;
+        else if (!depth && (c === "." || c === "!" || c === "?") && (i === para.length - 1 || /\s/.test(para.charAt(i + 1))) && !/\d/.test(para.charAt(i + 1) || "")) {
+          parts.push(para.slice(start, i)); start = i + 1;
+        }
+      }
+      parts.push(para.slice(start));
+    });
+    parts.map(str).filter(Boolean).forEach(function (p) {
+      if (/warm[\s-]*up/i.test(p) && !/cool[\s-]*down/i.test(p) && !/\d\s*(?:×|x|\*)\s*\d/i.test(p)) out.warmup.push(p);
+      else if (/cool[\s-]*down/i.test(p) && !/warm[\s-]*up/i.test(p) && !/\d\s*(?:×|x|\*)\s*\d/i.test(p)) out.cooldown.push(p);
+      else if (/^(?:then\s+|main set:?\s*)?\d{1,2}\s*(?:×|x|\*)\s*\d/i.test(p) || /^\d{1,2}\s*rounds?\b/i.test(p)) out.main.push(p.replace(/^(?:then\s+|main set:?\s*)/i, ""));
+      else out.other.push(p);
+    });
+    return out;
   }
 
   function workDuration(work) {
@@ -98,11 +146,19 @@
   function describe(session) {
     var s = session || {};
     var warm = lines(s.warmup), main = lines(s.main_set), cool = lines(s.cooldown);
+    var notesLeft = s.notes == null ? "" : String(s.notes).trim();
+    if (!warm.length && !main.length && !cool.length && notesLeft) {
+      var n = fromNotes(notesLeft);
+      if (n.main.length || (n.warmup.length && n.cooldown.length)) {
+        warm = n.warmup; main = n.main; cool = n.cooldown;
+        notesLeft = n.other.join(". ") + (n.other.length ? "." : "");
+      }
+    }
     var rows = [];
     var pace = "";
     var repeats = [];
 
-    warm.forEach(function (l) { rows.push({ key: "warmup", label: "Warm-up", value: stripPrefix(l, /^warm[\s-]*up\b/i) }); });
+    warm.forEach(function (l) { rows.push({ key: "warmup", label: "Warm-up", value: dropWord(l, /\s*\bwarm[\s-]*up\b\s*/i) }); });
 
     main.forEach(function (l) {
       var r = parseRepeat(l);
@@ -138,11 +194,18 @@
       }
     }
 
-    cool.forEach(function (l) { rows.push({ key: "cooldown", label: "Cool-down", value: stripPrefix(l, /^cool[\s-]*down\b/i) }); });
+    cool.forEach(function (l) { rows.push({ key: "cooldown", label: "Cool-down", value: dropWord(l, /\s*\bcool[\s-]*down\b\s*/i) }); });
+
+    // Guidance the coach typed into its own fields, word for word.
+    var hr = str(s.heart_rate_guidance);
+    if (hr) rows.push({ key: "hr", label: "Target heart rate", value: hr });
+    var hasSteps = rows.length > 0;
 
     var dur = num(s.duration_minutes), dist = num(s.distance_km);
     var total = [dur ? Math.round(dur) + " min" : "", dist ? "≈ " + (Math.round(dist * 10) / 10) + " km" : ""].filter(Boolean).join(" · ");
-    if (rows.length && total) rows.push({ key: "total", label: "Total", value: total });
+    if (hasSteps && total) rows.push({ key: "total", label: "Total", value: total });
+    lines(s.instructions).forEach(function (l) { rows.push({ key: "notes", label: "Instructions", value: l }); });
+    if (notesLeft) rows.push({ key: "notes", label: "Coach notes", value: notesLeft });
 
     var summary = "";
     if (single) {
