@@ -1225,6 +1225,7 @@
     stopUnreadPolling();
     // A shared phone must not keep receiving the previous athlete's notifications.
     if (window.AthlevoMessagePush) window.AthlevoMessagePush.disable(null);
+    if (window.AthlevoNativePush) window.AthlevoNativePush.disable(null); // deletes this phone's app token
     resetMessageAnimationState();
     _threadLoading = false;
     _sendInFlight = false;

@@ -54,8 +54,22 @@
   function withTimeout(promise, ms, fallback) {
     return Promise.race([promise, new Promise(function (resolve) { setTimeout(function () { resolve(fallback); }, ms); })]);
   }
+  function nativePush() {
+    var n = global.AthlevoNativePush;
+    return n && typeof n.available === "function" && n.available() ? n : null;
+  }
+  // Turns alerts on through Web Push, or through the Google Play app's native push.
+  function enablePush() {
+    var n = nativePush();
+    if (n) return n.enable(token);
+    return global.AthlevoMessagePush ? global.AthlevoMessagePush.enable("athlete", token) : Promise.resolve("unsupported");
+  }
   function pushState() {
-    if (isNative()) return Promise.resolve("native");
+    if (isNative()) {
+      var n = nativePush();
+      return n ? withTimeout(n.state().catch(function () { return "native"; }), 5000, "native")
+        .then(function (st) { return st === "unsupported" || st === "not-configured" ? "native" : st; }) : Promise.resolve("native");
+    }
     var push = global.AthlevoMessagePush;
     return push ? withTimeout(push.state().catch(function () { return "unsupported"; }), 5000, "unsupported") : Promise.resolve("unsupported");
   }
@@ -183,7 +197,7 @@
           if (!b) return;
           if (b.getAttribute("data-optin") === "later") { done("later", st === "needs-install" ? "unavailable" : "later"); return; }
           b.disabled = true;
-          var result = await withTimeout(global.AthlevoMessagePush.enable("athlete", token).catch(function () { return "error"; }), 30000, "error");
+          var result = await withTimeout(enablePush().catch(function () { return "error"; }), 30000, "error");
           var status = wrap.querySelector(".ath-optin-status");
           if (result === "on") { if (status) status.textContent = "Notifications are on."; setTimeout(function () { done("on", "enabled"); }, 700); return; }
           if (status) status.textContent = result === "denied" ? "No problem. You can allow them later in your phone's settings." : "Notifications could not be turned on. You can try again in Settings.";
@@ -254,7 +268,7 @@
         if (!t) return;
         if (t.closest("[data-notif-enable]")) {
           var b = t.closest("[data-notif-enable]"); b.disabled = true;
-          var result = await global.AthlevoMessagePush.enable("athlete", token).catch(function () { return "error"; });
+          var result = await enablePush().catch(function () { return "error"; });
           if (result === "on") saveAnswer("enabled");
           else if (typeof global.toast === "function") global.toast(result === "denied" ? "Notifications are blocked in your settings." : "Notifications could not be turned on.");
           renderSettings();
@@ -283,7 +297,11 @@
     var c = client();
     if (!c || !c.auth) { if ((tries || 0) < 40) setTimeout(function () { boot((tries || 0) + 1); }, 500); return; }
     c.auth.getSession().then(function (r) {
-      if (r && r.data && r.data.session) { start(); openFromAddress(); }
+      if (r && r.data && r.data.session) {
+        start(); openFromAddress();
+        var n = nativePush();
+        if (n) n.sync(token);
+      }
     }).catch(function () {});
     c.auth.onAuthStateChange(function (event, session) {
       if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) { start(); openFromAddress(); }

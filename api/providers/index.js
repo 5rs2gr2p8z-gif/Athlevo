@@ -93,6 +93,7 @@ import {
 import { validateCoachMessage, makeMessageStore, makeMessageStorage } from "../../lib/server/coachMessaging.js";
 import { makePushService, messageNotification, PUSH_APPS } from "../../lib/server/pushNotifications.js";
 import { makeNotificationCenter } from "../../lib/server/notificationCenter.js";
+import { makeFcmService, combinePush } from "../../lib/server/fcmPush.js";
 import {
   REPORT_EXECUTION_COLUMNS,
   REPORT_INBOX_DAYS,
@@ -2096,7 +2097,7 @@ function pushService() {
 // event per message id, so a retried request never notifies twice; the coach recipient is
 // re-checked against active assignments; the text is fixed and never contains the message.
 function notificationCenter() {
-  return makeNotificationCenter({ read: sbCoachRead, write: sbCoachWrite, push: pushService() });
+  return makeNotificationCenter({ read: sbCoachRead, write: sbCoachWrite, push: combinePush(pushService(), fcmService()) });
 }
 async function notifyNewMessage({ coachId, athleteId, senderRole, messageId = null, kind = null }) {
   try {
@@ -2147,6 +2148,26 @@ async function notifyPlanChange({ coachId, athleteId, kind, sessionDate }) {
  *   POST notifications_read    { app, ids? | kinds?, athlete_id? | all: true }
  *   GET/POST notification_prefs  the athlete's own push switches
  */
+function fcmService() {
+  return makeFcmService({ read: sbCoachRead, write: sbCoachWrite });
+}
+
+// The Google Play app registers its Firebase token here (and removes it on sign-out).
+async function actionNativePush(request, response, action) {
+  const fcm = fcmService();
+  if (action === "native_push_config") return sendJson(response, 200, { enabled: fcm.config.enabled });
+  if (request.method !== "POST") { response.setHeader("Allow", "POST"); return sendJson(response, 405, { error: "Method not allowed." }); }
+  const tok = bearer(request);
+  if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
+  const user = await getCoachingUser(tok);
+  if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
+  const body = request.body || {};
+  const out = action === "native_push_unregister"
+    ? await fcm.unregister(user.id, body.token)
+    : await fcm.register(user.id, "athlete", body.token, String(body.platform || ""));
+  return sendJson(response, out.ok ? 200 : out.status, out.ok ? { ok: true } : { error: out.error });
+}
+
 async function actionNotifications(request, response, action) {
   const center = notificationCenter();
   if (action === "notifications_drain") {
@@ -5338,6 +5359,9 @@ export default async function handler(request, response) {
     if (action === "notifications" || action === "notifications_read" || action === "notifications_drain" || action === "notification_prefs") {
       return actionNotifications(request, response, action);
     }
+    if (action === "native_push_config" || action === "native_push_register" || action === "native_push_unregister") {
+      return actionNativePush(request, response, action);
+    }
     if (action === "athlete_message_upload" || action === "coaching_message_upload") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }
       return action === "athlete_message_upload"
@@ -5405,6 +5429,7 @@ export default async function handler(request, response) {
         "athlete_messages", "athlete_message_upload", "coaching_message_upload",
         "push_config", "push_subscribe", "push_unsubscribe",
         "notifications", "notifications_read", "notifications_drain", "notification_prefs",
+        "native_push_config", "native_push_register", "native_push_unregister",
         "athlete_request_adjustment", "delete_account",
         "fuel_analyze_meal", "fuel_meals"
       ].includes(action) ? action : "unsupported"

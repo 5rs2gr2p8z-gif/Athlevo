@@ -251,13 +251,17 @@
     "v": 1,
     "sha256": "1a412e6a1face29fd11b6d09625750897487810df5993a12028dc8571c376cf2"
   },
+  "js/nativePush.js": {
+    "v": 1,
+    "sha256": "457e9ccf66ca07e0165a9db7f93f8bd4eba4f85f30f0d893f30c2871612f7d0c"
+  },
   "js/athleteNotifications.js": {
-    "v": 2,
-    "sha256": "af7badc34b1799b0e08369a6bcf10653bdfaa92f4495ba298353fa82d6bdc4b0"
+    "v": 3,
+    "sha256": "5c726152dcfe620795ad9196f9be676f3c8dcb79994a5ab6b6d5c22447347e35"
   },
   "js/athleteMode.js": {
-    "v": 90,
-    "sha256": "ab2f0cc5308565a528293e04fc42e3ea755aa73499726f464e51c6224850f095"
+    "v": 91,
+    "sha256": "80d47f94af8d8bf2b903cb1664c59970f15910b68a6f053f5b61b253aaac7083"
   },
   "js/authRouteGuard.js": {
     "v": 1,

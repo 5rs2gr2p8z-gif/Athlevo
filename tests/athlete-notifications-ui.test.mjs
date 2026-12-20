@@ -46,7 +46,7 @@ test("onboarding asks after the finale and before finishing", payoff.indexOf("op
 test("onboarding catches any opt-in failure", /try \{\s*if \(window\.AthlevoAthleteNotifications\) await window\.AthlevoAthleteNotifications\.optIn\(\);\s*\} catch/.test(payoff));
 const src = readFileSync("./js/athleteNotifications.js", "utf8");
 test("the opt-in shows the benefits above its buttons", /Stay in touch with your coach<\/h2>' \+ benefits \+[^;]*\+ actions/.test(src) && /Maybe Later/.test(src));
-test("the system prompt is only requested from the Enable tap", (src.match(/AthlevoMessagePush\.enable\(/g) || []).length === 2 && !/requestPermission\(/.test(src));
+test("the system prompt is only requested from the Enable tap", (src.match(/enablePush\(\)/g) || []).length === 3 && !/requestPermission\(/.test(src));
 test("one unread badge on the Coach tab (the existing count), no second dot", !/screen-coachai[^\n]*has-notif/.test(src) && !/co\.classList\.toggle\("has-notif"/.test(src));
 const html = readFileSync("./index.html", "utf8");
 test("Settings has the coach alerts block", html.includes('id="athNotifSettings"') && html.includes("AthlevoAthleteNotifications.renderSettings()"));
