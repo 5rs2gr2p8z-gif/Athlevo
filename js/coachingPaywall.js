@@ -118,8 +118,10 @@
     var d = o && o.disclosure;
     if (!d) return "";
     var every = d.test_cycle ? d.period_phrase : ({ weekly: "every week", monthly: "every month", quarterly: "every 3 months" }[o.period] || d.period_phrase);
-    return "₱0 today. Free for " + d.trial_label + ", then " + d.total_display + o.per + " (" + o.display +
-      " + " + d.tax_phrase + "), first charged on " + d.first_billing_date_display + ". Renews automatically " +
+    var tax = d.tax_display ? String(d.tax_display).replace(/\s*\(\d+%\)$/, "") : "";
+    var pct = (String(d.tax_display || "").match(/\((\d+%)\)/) || [])[1] || "12%";
+    return "₱0 today. Free for " + d.trial_label + ", then " + d.total_display + o.per + " including " + pct + " tax (" + o.display +
+      " + " + tax + "), first charged on " + d.first_billing_date_display + ". Renews automatically " +
       every + " until you cancel. Cancel any time in the app before " + d.first_billing_date_display + " and you pay nothing.";
   }
 

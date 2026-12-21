@@ -122,7 +122,7 @@ console.log("\n──── js/coachingPaywall.js ────");
   const monthly = offer.offers.find(x => x.period === "monthly");
   const text = P._disclosureText(monthly);
   t("disclosure: ₱0 today, total with tax, first charge date", /^₱0 today\./.test(text) && text.includes("₱2,238.88/month") && text.includes(monthly.disclosure.first_billing_date_display));
-  t("disclosure: tax shown on top of the base price", text.includes("₱1,999 + ₱239.88 tax (12%)"));
+  t("disclosure: tax shown on top of the base price", text.includes("including 12% tax (₱1,999 + ₱239.88)"));
   t("disclosure: automatic renewal and how to cancel", /Renews automatically/.test(text) && /Cancel any time in the app before/.test(text));
   t("goal summary from the assessment", P._goalSummary({ goal: "Half marathon in 1:59", target_race: "Manila Marathon", race_date: "2027-02-14" }) === "Half marathon in 1:59 · Manila Marathon · Feb 14, 2027");
   const src = read("js/coachingPaywall.js");
