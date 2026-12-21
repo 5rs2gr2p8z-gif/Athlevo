@@ -2824,7 +2824,16 @@ body.layout-tablet .am-coach-mode-mount,body.layout-desktop .am-coach-mode-mount
 #tabbar .tab.has-notif::after{content:"";position:absolute;top:6px;left:calc(50% + 8px);width:9px;height:9px;border-radius:50%;background:#c0272d;box-shadow:0 0 0 2px var(--bg,#fff)}
 .ath-optin{position:fixed;inset:0;z-index:10050;display:flex;align-items:flex-end;justify-content:center;background:rgba(10,10,12,.55);padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
 .ath-optin-card{width:100%;max-width:420px;background:var(--bg,#fff);color:var(--text,#141414);border-radius:22px;padding:26px 22px 18px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
-.ath-optin-icon{font-size:30px;display:block;margin-bottom:8px}
+.ath-optin-icon{display:block;margin:0 auto 8px;width:30px;height:30px}
+.ath-optin-card{text-align:left}.ath-optin-card h2{text-align:center}
+.ath-optin-lead{font-size:15px;opacity:.75;text-align:center;margin:0 0 16px}
+.ath-optin-list li svg{flex:0 0 auto}.ath-optin-list li{display:flex !important;align-items:center;gap:10px;font-size:15px}.ath-optin-list li span{opacity:1 !important;font-size:15px !important}
+.ath-guide-steps{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:14px}
+.ath-guide-steps li{display:flex;align-items:center;gap:12px}
+.ath-guide-steps div>b{display:block;font-size:15px}.ath-guide-steps small{display:block;font-size:13px;opacity:.72;margin-top:2px}
+.ath-guide-pic{flex:0 0 auto;width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(127,127,127,.12);color:#0a84ff}
+.ath-guide-app img{border-radius:8px}
+.ath-guide-warn{font-size:14px;background:rgba(192,39,45,.1);border-radius:10px;padding:10px 12px;margin:0 0 14px}
 .ath-optin-card h2{font-size:22px;line-height:1.2;margin:0 0 14px}
 .ath-optin-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px}
 .ath-optin-list li{display:grid;gap:2px}.ath-optin-list b{font-size:15px}.ath-optin-list span{font-size:14px;opacity:.72}
@@ -13730,7 +13739,7 @@ setTimeout(function () {
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
-<script src="js/athleteNotifications.js?v=2"></script>
+<script src="js/athleteNotifications.js?v=3"></script>
 <script src="js/athleteMode.js?v=90"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>

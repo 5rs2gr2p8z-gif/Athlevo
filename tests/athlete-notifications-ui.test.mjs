@@ -45,7 +45,11 @@ const payoff = onboarding.slice(onboarding.indexOf("async function obPayoffConti
 test("onboarding asks after the finale and before finishing", payoff.indexOf("optIn()") > 0 && payoff.indexOf("optIn()") < payoff.indexOf("await obFinish()"));
 test("onboarding catches any opt-in failure", /try \{\s*if \(window\.AthlevoAthleteNotifications\) await window\.AthlevoAthleteNotifications\.optIn\(\);\s*\} catch/.test(payoff));
 const src = readFileSync("./js/athleteNotifications.js", "utf8");
-test("the opt-in shows the benefits above its buttons", /Stay in touch with your coach<\/h2>' \+ benefits \+[^;]*\+ actions/.test(src) && /Maybe Later/.test(src));
+test("the opt-in shows the benefits above its buttons", src.indexOf("Your coach, in your pocket.") > 0 && src.indexOf("Workout feedback</span>") < src.indexOf("+ actions +") && /Maybe later/.test(src));
+test("iPhone browser: Add to Home Screen opens the visual guide, Maybe later never blocks", /data-optin="guide">Add to Home Screen/.test(src) && /what === "guide"/.test(src) && /Tap the Share button/.test(src) && /Add to Home Screen\\u201d/.test(src));
+test("the guide is saved as 'unavailable' so the installed app asks later", /what === "done"\) \{ done\("install-guide", "unavailable"\)/.test(src) && /answer === "unavailable" && st === "off"/.test(src));
+test("the installed app asks once, never over onboarding", /function askInInstalledApp/.test(src) && /isStandalone\(\)/.test(src) && /screen-onboard/.test(src) && (src.match(/askInInstalledApp\(\)/g) || []).length >= 2);
+test("Settings shows the guide on an iPhone browser", /data-notif-guide>Show me how/.test(src) && /guideOnly: true, noSave: true/.test(src));
 test("the system prompt is only requested from the Enable tap", (src.match(/AthlevoMessagePush\.enable\(/g) || []).length === 2 && !/requestPermission\(/.test(src));
 test("one unread badge on the Coach tab (the existing count), no second dot", !/screen-coachai[^\n]*has-notif/.test(src) && !/co\.classList\.toggle\("has-notif"/.test(src));
 const html = readFileSync("./index.html", "utf8");
