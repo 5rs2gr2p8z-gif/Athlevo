@@ -1855,6 +1855,14 @@ async function obFinish() {
 
   if (await obOfferIfUnpaid()) return;
 
+  // The Athlevo Coaching paywall (js/coachingPaywall.js): once, for athletes who may start a free
+  // trial. "Continue with the free app" carries on below exactly as before.
+  if (window.AthlevoCoachingOffer && typeof window.AthlevoCoachingOffer.afterOnboarding === "function" &&
+      !obFinish.paywallDone) {
+    obFinish.paywallDone = true;
+    await new Promise(resolve => window.AthlevoCoachingOffer.afterOnboarding(obProfile && obProfile.id, obProfile, resolve));
+  }
+
   const tabbar = document.getElementById("tabbar");
   if (tabbar) tabbar.style.display = "flex";
 

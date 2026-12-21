@@ -216,7 +216,7 @@
 })();
 </script>
 <script src="js/runtimeEnvironment.js?v=78"></script>
-<script src="js/appMode.js?v=5"></script>
+<script src="js/appMode.js?v=6"></script>
 <script>
 (function(){
   /* Athlevo is light-only. Stamp it before first paint, and drop any theme choice saved by older versions. */
@@ -7029,6 +7029,43 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
   <div class="prg-wrap" id="programsRoot"></div>
 </section>
 
+<!-- ══════════════ COACHING PAYWALL (js/coachingPaywall.js) ══════════════ -->
+<style>
+#screen-coaching-offer{background:var(--paper);padding:0 0 calc(28px + env(safe-area-inset-bottom,0px))}
+#screen-coaching-offer .pw-wrap{max-width:480px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top,0px)) 20px 0}
+#screen-coaching-offer .pw-brand{margin:0 0 12px;text-align:center;font:800 13px/1 var(--sans,inherit);letter-spacing:.28em;color:var(--ink)}
+#screen-coaching-offer .pw-hero{margin:0 0 20px;border-radius:20px;overflow:hidden;aspect-ratio:16/10;background:var(--card)}
+#screen-coaching-offer .pw-hero img{width:100%;height:100%;object-fit:cover;object-position:50% 58%;display:block}
+#screen-coaching-offer .pw-title{margin:0 0 8px;text-align:center;font:700 27px/1.15 var(--sans,inherit);letter-spacing:-.02em;color:var(--ink);text-wrap:balance}
+#screen-coaching-offer .pw-lede{margin:0 0 16px;text-align:center;color:var(--ink2);font-size:15px;line-height:1.45}
+#screen-coaching-offer .pw-goal{display:flex;gap:8px;align-items:baseline;justify-content:center;flex-wrap:wrap;margin:0 auto 16px;padding:9px 14px;border-radius:999px;background:var(--card);width:fit-content;max-width:100%;font-size:13.5px}
+#screen-coaching-offer .pw-goal-k{font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+#screen-coaching-offer .pw-goal-v{color:var(--ink);font-weight:600}
+#screen-coaching-offer .pw-includes{list-style:none;margin:0 0 18px;padding:0 0 18px;border-bottom:1px solid var(--line);display:grid;gap:11px}
+#screen-coaching-offer .pw-includes li{position:relative;padding-left:30px;font-size:15px;line-height:1.35;color:var(--ink)}
+#screen-coaching-offer .pw-includes li::before{content:"";position:absolute;left:0;top:0;width:19px;height:19px;border-radius:50%;border:1.6px solid var(--good);
+  background:var(--good-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f9d5b' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/12px no-repeat}
+#screen-coaching-offer .pw-options{display:grid;gap:10px;margin:0 0 16px}
+#screen-coaching-offer .pw-option{appearance:none;display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px 16px;border-radius:16px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;cursor:pointer;min-height:72px}
+#screen-coaching-offer .pw-option.is-on{border:2px solid var(--ink);padding:15.5px 15.5px;box-shadow:0 6px 18px rgba(20,20,22,.08)}
+#screen-coaching-offer .pw-dot{flex:0 0 auto;width:20px;height:20px;border-radius:50%;border:2px solid var(--ink3);box-sizing:border-box}
+#screen-coaching-offer .pw-option.is-on .pw-dot{border:6px solid var(--ink)}
+#screen-coaching-offer .pw-opt-main{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+#screen-coaching-offer .pw-opt-label{font-weight:700;font-size:16.5px}
+#screen-coaching-offer .pw-opt-note{font-size:13.5px;color:var(--ink2)}
+#screen-coaching-offer .pw-opt-note.is-save{color:var(--good);font-weight:600}
+#screen-coaching-offer .pw-opt-price{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+#screen-coaching-offer .pw-opt-price b{font-size:19px;letter-spacing:-.01em}
+#screen-coaching-offer .pw-opt-price small{font-size:13px;color:var(--ink2)}
+#screen-coaching-offer .pw-cta{appearance:none;display:block;width:100%;min-height:56px;border:0;border-radius:16px;background:var(--ink);color:var(--paper);font:700 17px/1 var(--sans,inherit);cursor:pointer;margin:0 0 12px}
+#screen-coaching-offer .pw-cta:active{transform:scale(.99)}
+#screen-coaching-offer .pw-fine{margin:0 0 8px;text-align:center;font-size:12.5px;line-height:1.5;color:var(--ink2)}
+#screen-coaching-offer .pw-free{appearance:none;display:block;margin:10px auto 0;padding:12px 16px;border:0;background:none;color:var(--ink);font:600 15px/1 var(--sans,inherit);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px}
+</style>
+<section class="screen" id="screen-coaching-offer" aria-label="Athlevo Coaching">
+  <div class="pw-wrap" id="coachingOfferRoot"></div>
+</section>
+
 <!-- ══════════════ SETTINGS (full settings surface) ══════════════ -->
 <section class="screen" id="screen-settings">
   <button class="settings-back" type="button" onclick="closeSettings()" aria-label="Back">
@@ -9607,6 +9644,13 @@ window.renderSettingsPlanStatus = renderSettingsPlanStatus;
 
 /* Coaching programs are picked on the programs site (the one hand-off out of the app). */
 function openProgramsSite(source) {
+  // Athletes who may start a free trial see the in-app Athlevo Coaching paywall instead.
+  if (window.AthlevoCoachingOffer && AthlevoCoachingOffer.isOn() && !openProgramsSite.viaPaywall) {
+    return AthlevoCoachingOffer.open(null, function () {
+      openProgramsSite.viaPaywall = true;
+      try { openProgramsSite(source); } finally { openProgramsSite.viaPaywall = false; }
+    });
+  }
   var url = window.ATHLEVO_PROGRAMS_URL || 'https://programs.athlevo.org';
   try {
     if (window.AthlevoProductAnalytics && AthlevoProductAnalytics.trackAthlevoEvent) {
@@ -13708,13 +13752,14 @@ setTimeout(function () {
 <script src="js/adaptivePlan.js?v=79"></script>
 <script src="js/accessGuard.js?v=81"></script>
 <script src="js/programsScreen.js?v=4"></script>
+<script src="js/coachingPaywall.js?v=1"></script>
 <script src="js/planSetup.js?v=70"></script>
 <script src="js/feedback.js?v=79"></script>
 <script src="js/readiness.js?v=79"></script>
 <script src="js/morningCheckIn.js?v=72"></script>
 <script src="js/workoutAnalysis.js?v=68"></script>
 <script src="js/legal.js?v=68"></script>
-<script src="js/onboarding.js?v=79"></script>
+<script src="js/onboarding.js?v=82"></script>
 <script src="js/diagnostic.js?v=12"></script>
 <script src="js/diagnosticSalesEngine.js?v=12"></script>
 <script src="js/diagnosticUI.js?v=12"></script>

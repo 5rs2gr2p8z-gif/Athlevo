@@ -536,6 +536,60 @@ await test("browser roles cannot call the new functions", async () => {
 await test("legacy athletes are still byte-for-byte unchanged after the new offer's whole lifecycle", async () => {
   assert.equal(await legacySnapshot(), SNAPSHOT_AFTER_MIGRATION);
 });
+// ── The app paywall: a self-serve Athlevo Coaching trial (20261221000200) ─────
+const SELF = read("db/whop-billing/20261221000200_self_serve_trial.sql");
+const SELF_BACK = read("db/whop-billing/20261221000200_self_serve_trial.rollback.sql");
+for (const k of ["a1", "a2", "c1"]) X[k] = (await one(`insert into auth.users (email, created_at) values ($1, now() + interval '1 minute') returning id`, [`paywall-${k}@test`])).id;
+const selfStart = async (athlete, tier, period, coach = null) =>
+  (await one(`select public.athlevo_start_self_serve_trial(p_athlete => $1, p_tier => $2, p_period => $3, p_coach => $4) as r`, [athlete, tier, period, coach])).r;
+const selfState = async athlete => (await one(`select public.athlevo_self_serve_trial_state($1) as s`, [athlete])).s;
+await test("the paywall update changes no existing row, and is safe to run twice", async () => {
+  const before = await everyWhopRow();
+  await db.exec(SELF); await db.exec(SELF);
+  assert.equal(await everyWhopRow(), before);
+  assert.equal(await legacySnapshot(), SNAPSHOT_AFTER_MIGRATION);
+});
+await test("existing and manually managed athletes are never offered or given a self-serve trial", async () => {
+  assert.equal(await selfState(L1), "legacy_account");
+  for (const period of ["weekly", "monthly", "quarterly"]) assert.equal((await selfStart(L1, "coaching", period)).state, "legacy_account");
+  assert.equal(await legacySnapshot(), SNAPSHOT_AFTER_MIGRATION);
+});
+await test("only the public Athlevo Coaching offer can be started without an invitation", async () => {
+  assert.equal(await selfState(X.a1), "eligible");
+  for (const [tier, period] of [["plan", "monthly"], ["performance", "monthly"], ["guided", "monthly"], ["coaching", "yearly"]])
+    assert.equal((await selfStart(X.a1, tier, period)).state, "invalid_tier", tier + ":" + period);
+  assert.equal((await one(`select count(*)::int as n from public.coaching_subscriptions where athlete_id = $1`, [X.a1])).n, 0);
+});
+await test("a self-serve trial: switch option before paying, then 7-day trial with the default coach", async () => {
+  const a = await selfStart(X.a1, "coaching", "monthly", X.c1);
+  assert.equal(a.state, "ok");
+  const b = await selfStart(X.a1, "coaching", "quarterly", X.c1);
+  assert.equal(b.checkout_ref, a.checkout_ref); assert.equal(b.reused, true);
+  const s = await sub(X.a1);
+  assert.deepEqual([s.tier, s.billing_period, s.price_cents, s.invite_id, s.coach_id], ["coaching", "quarterly", 459900, null, X.c1]);
+  assert.equal((await one(`select source, billing_mode from public.athlete_billing_accounts where athlete_id = $1`, [X.a1])).source, "app_paywall");
+  await apply("membership.activated", { membership: trialMembership(a.checkout_ref, "mem_PAYWALL_a1") });
+  assert.equal((await sub(X.a1)).status, "trialing");
+  assert.equal((await assignment(X.a1)).status, "active");
+  assert.deepEqual((await enrollments(X.a1)).map(x => [x.tier, x.billing_period, Math.round((x.period_end - x.period_start) / DAY)]), [["coaching", "quarterly", 7]]);
+  assert.equal(await selfState(X.a1), "already_subscribed");
+  assert.equal((await selfStart(X.a1, "coaching", "weekly")).state, "already_subscribed");
+});
+await test("without a default coach the trial still starts, waiting for a coach", async () => {
+  const r = await selfStart(X.a2, "coaching", "weekly");
+  assert.equal(r.state, "ok"); assert.equal((await sub(X.a2)).coach_id, null);
+});
+await test("browser roles cannot call the paywall functions", async () => {
+  for (const f of ["athlevo_self_serve_trial_state(uuid)", "athlevo_start_self_serve_trial(uuid, text, text, timestamptz, uuid)"])
+    for (const role of ["anon", "authenticated"]) assert.equal((await one(`select has_function_privilege('${role}', 'public.${f}', 'execute') as x`)).x, false, f);
+});
+await test("the paywall rollback removes only its two functions", async () => {
+  const before = await everyWhopRow();
+  await db.exec(SELF_BACK);
+  assert.equal(await everyWhopRow(), before);
+  assert.equal((await one(`select to_regproc('public.athlevo_start_self_serve_trial') as f`)).f, null);
+  await db.exec(SELF);
+});
 await test("the offer rollback refuses while the new offer is in use, and works once it is not", async () => {
   await rejectsExec(OFFER_BACK, /keep this migration/);
   await sql(`delete from public.coaching_enrollments where athlete_id = any($1)`, [Object.values(X)]);
