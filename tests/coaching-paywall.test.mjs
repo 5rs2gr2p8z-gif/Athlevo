@@ -144,6 +144,8 @@ console.log("\n──── wiring ────");
   t("index.html has the paywall screen and loads the module", index.includes('id="screen-coaching-offer"') && index.includes('src="js/coachingPaywall.js?v='));
   t("the paywall shows after the assessment, then onboarding carries on", /AthlevoCoachingOffer\.afterOnboarding\(obProfile && obProfile\.id, obProfile, resolve\)/.test(onboarding));
   t("it is switched on in js/appMode.js", /root\.ATHLEVO_COACHING_PAYWALL = true;/.test(mode));
+  t("Home's \"Connect with your coach\" opens it for eligible athletes with no coach, else the Coach tab",
+    /notConnected && window\.AthlevoCoachingOffer && AthlevoCoachingOffer\.isOn\(\)\) \{\s*return AthlevoCoachingOffer\.open\(null, openCoachTab\)/.test(index));
   t("Settings > Upgrade to coaching opens it for eligible athletes", /AthlevoCoachingOffer\.open\(null, function \(\)/.test(index));
   t("the trial page accepts the paywall's link (no invitation)", /params\.get\("offer"\) === "coaching"\) return selfServe/.test(trial));
   t("the trial page sends no invitation code for a paywall trial", /state\.selfServe\s*\n?\s*\? \{ tier: "coaching", period: state\.period, accepted_terms: true \}/.test(trial));
