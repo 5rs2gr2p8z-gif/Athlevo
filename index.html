@@ -11266,9 +11266,19 @@ function applyHomeCoachContext(text){
 })();
 
 function openCoachFromHome(){
-  var tab = document.querySelector('#tabbar .tab[data-screen="screen-coachai"]');
-  if (tab && typeof go === "function") return go(tab);
-  if (typeof showScreen === "function") showScreen("screen-coachai");
+  var openCoachTab = function () {
+    var tab = document.querySelector('#tabbar .tab[data-screen="screen-coachai"]');
+    if (tab && typeof go === "function") return go(tab);
+    if (typeof showScreen === "function") showScreen("screen-coachai");
+  };
+  // An athlete with no coach yet ("Connect with your coach") who may start a free trial sees the
+  // Athlevo Coaching offer; everyone else (manual clients, coached athletes) goes to the Coach tab.
+  var btn = document.getElementById("todayNoPlanAction");
+  var notConnected = btn && /Connect with your coach/.test(btn.textContent || "");
+  if (notConnected && window.AthlevoCoachingOffer && AthlevoCoachingOffer.isOn()) {
+    return AthlevoCoachingOffer.open(null, openCoachTab);
+  }
+  return openCoachTab();
 }
 window.openCoachFromHome = openCoachFromHome;
 
