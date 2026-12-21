@@ -8,12 +8,12 @@
     "sha256": "4a9dd76acba5b930e1bc217e5e3e2334edeb91d879b83ff14db3be11a0b6025e"
   },
   "js/appMode.js": {
-    "v": 5,
-    "sha256": "b0b610835858e4fe4b630fbd8936abb4e6e7f7023c73510a507994bfc13bef59"
+    "v": 6,
+    "sha256": "010552ed0a48e7061e68089dbc21d6ddd0bc6b0405263641ec8d9e2ea8db4484"
   },
   "js/landingContent.js": {
-    "v": 82,
-    "sha256": "f124462e3d34741a335acb08b4f378549e191334277bf382f2bc2980b7ad3fe6"
+    "v": 83,
+    "sha256": "2be89f29ca6198de3de05b9c5b0d02aa8de2318cf09f8d283c8ffb35a27ae1b6"
   },
   "js/authSupport.js": {
     "v": 76,
@@ -304,8 +304,12 @@
     "sha256": "032adbb17597d2102e750416d7b184b71d5ae9e21651ef29f25e35748a9ed446"
   },
   "js/programsScreen.js": {
-    "v": 3,
-    "sha256": "f076696330b44de396ae43f076450d211488d9aa03a441f6b5439c631a533b96"
+    "v": 4,
+    "sha256": "687dffc6dab1a98df20960dc15252e68adcc1f77e4185b4cbcf7e44b5c3f7518"
+  },
+  "js/coachingPaywall.js": {
+    "v": 1,
+    "sha256": "613985ee806fb99f14d21fb674236a024c33966d1edb1fe6dd9533ac9da4cee1"
   },
   "js/planSetup.js": {
     "v": 70,
@@ -332,8 +336,8 @@
     "sha256": "913805b98165685ddd0eb6d2b12e0cd4093609553839bf6ee7af35d46500e331"
   },
   "js/onboarding.js": {
-    "v": 80,
-    "sha256": "643cf79c1ceed9a49f43862d1275debf9b5e37f22754795a95211a7e31c712fa"
+    "v": 81,
+    "sha256": "11c51f6f4eaea87987725a0e85b6b7f6da539765b1bd698e91eca6bf48d2941f"
   },
   "js/diagnostic.js": {
     "v": 12,

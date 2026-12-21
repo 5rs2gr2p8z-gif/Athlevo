@@ -219,8 +219,13 @@ section("Freemium onboarding, upgrade UI, and removed trial copy");
     onboarding.indexOf("async function obFinish"),
     onboarding.indexOf("function obFirstIncompleteStep")
   );
-  test("onboarding hands off to provider connection, not paywall",
+  // Owner decision (2026-12-21): after the assessment, eligible athletes see the Athlevo Coaching
+  // offer once (js/coachingPaywall.js), never a gate: "Continue with the free app" carries on to
+  // provider connection. The old Pro paywall and checkout stay out of onboarding.
+  test("onboarding offers Athlevo Coaching once, then hands off to provider connection, not the old paywall",
     /AthlevoConnect\.start/.test(finish) &&
+    /AthlevoCoachingOffer\.afterOnboarding/.test(finish) &&
+    finish.indexOf("AthlevoCoachingOffer.afterOnboarding") < finish.indexOf("AthlevoConnect.start") &&
     !/maybeLaunchAfterOnboarding|AthlevoPaywall|checkout/.test(finish));
   test("connection completion builds the first plan",
     /autoBuildFirstPlan/.test(connect));
