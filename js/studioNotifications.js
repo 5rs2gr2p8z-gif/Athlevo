@@ -116,8 +116,12 @@
         openUrl(item.getAttribute("href"));
       }
     });
+    // A click inside the bell re-renders it, so by the time the click reaches the document its
+    // target is no longer in the page. Only a click on something still in the page, outside the
+    // bell, closes the panel (otherwise the bell could never open).
     doc.addEventListener("click", function (e) {
-      if (s.open && !h.contains(e.target)) { s.open = false; render(); }
+      var t = e.target;
+      if (s.open && t && t.isConnected !== false && !h.contains(t)) { s.open = false; render(); }
     });
     doc.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && s.open) { s.open = false; render(); }
