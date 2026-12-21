@@ -125,22 +125,42 @@
     for (var i = 0; i < 40 && !tab(screen); i += 1) await new Promise(function (r) { setTimeout(r, 250); });
     var btn = tab(screen);
     if (!btn || typeof global.go !== "function") return false;
-    await global.go(btn);
-    if (target.date && global.AthlevoTrainCalendar && typeof global.AthlevoTrainCalendar.select === "function") {
-      try { global.AthlevoTrainCalendar.select(target.date); } catch (e) {}
+    var arrived = Promise.resolve(global.go(btn)).catch(function () {});
+    var cal = global.AthlevoTrainCalendar;
+    if (target.date && cal && typeof cal.openActivity === "function") {
+      // Opening Calendar normally jumps to today; openActivity holds the day (and its week)
+      // through the tab switch, the same way a Home activity card opens its day.
+      try { await Promise.all([arrived, cal.openActivity(target.date, null, arrived)]); } catch (e) {}
+    } else {
+      await arrived;
     }
     onTab(screen);
     return true;
   }
-  function openFromAddress() {
+  // A link that starts the app (an alert tapped while Athlevo was closed) is opened by the
+  // app's own start-up routing, after it has landed on Home; opening it any earlier would be
+  // undone by that landing. openFromAddress only takes the link out of the address.
+  var pending = null;
+  function takeFromAddress() {
     var target = parseOpen(global.location.href);
-    if (!target) return;
+    if (!target) return null;
     try {
       var u = new URL(global.location.href);
       u.searchParams.delete("open"); u.searchParams.delete("date");
       global.history.replaceState(global.history.state, "", u.pathname + (u.search || "") + u.hash);
     } catch (e) {}
-    open("/ai?open=" + target.open + (target.date ? "&date=" + target.date : ""));
+    return target;
+  }
+  function openFromAddress() {
+    var target = takeFromAddress();
+    if (target) pending = target;
+  }
+  // Called by the app's start-up routing (applyAppDeepLink). Resolves true when it opened a link.
+  function openPending() {
+    var target = pending || takeFromAddress();
+    pending = null;
+    if (!target) return Promise.resolve(false);
+    return open("/ai?open=" + target.open + (target.date ? "&date=" + target.date : ""));
   }
 
   /* ── opt-in screen after onboarding ──────────────────────────────────── */
@@ -367,5 +387,5 @@
   }
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", boot); else setTimeout(boot, 0);
 
-  global.AthlevoAthleteNotifications = { optIn: optIn, renderSettings: renderSettings, refresh: refresh, open: open, parseOpen: parseOpen };
+  global.AthlevoAthleteNotifications = { optIn: optIn, renderSettings: renderSettings, refresh: refresh, open: open, openPending: openPending, parseOpen: parseOpen };
 })(typeof window !== "undefined" ? window : globalThis);

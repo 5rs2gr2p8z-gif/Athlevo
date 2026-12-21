@@ -12326,6 +12326,11 @@ var ATHLEVO_DEEP_LINK_SCREENS = {
 };
 
 async function applyAppDeepLink() {
+  // An alert tapped while the app was closed (?open=coach | ?open=calendar&date=).
+  var alerts = window.AthlevoAthleteNotifications;
+  if (alerts && typeof alerts.openPending === "function") {
+    try { if (await alerts.openPending()) return true; } catch (e) {}
+  }
   var params;
   try { params = new URLSearchParams(location.search); } catch (e) { return false; }
   var raw = params.get("screen");
@@ -13739,7 +13744,7 @@ setTimeout(function () {
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
-<script src="js/athleteNotifications.js?v=3"></script>
+<script src="js/athleteNotifications.js?v=4"></script>
 <script src="js/athleteMode.js?v=90"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>

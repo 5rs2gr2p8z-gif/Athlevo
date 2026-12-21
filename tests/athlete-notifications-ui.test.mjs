@@ -31,6 +31,32 @@ test("unknown destinations are ignored", n.parseOpen("/ai?open=billing") === nul
 test("other sites are ignored", n.parseOpen("https://evil.example/ai?open=coach") === null);
 test("a bad date is dropped", n.parseOpen("/ai?open=calendar&date=<script>").date === null);
 
+// An alert tapped while the app was closed: the app's start-up routing opens it (after landing
+// on Home), on Calendar at the alert's day, held through the tab switch.
+{
+  const calls = [];
+  const fakeTab = { tag: "tab" };
+  const doc = { querySelector: (sel) => (/screen-train/.test(sel) ? fakeTab : null) };
+  const w = { document: { ...doc, readyState: "complete", hidden: false, body: { appendChild() {} }, getElementById: () => null, createElement: () => ({ addEventListener() {}, querySelector: () => null, remove() {} }), addEventListener() {} },
+    location: { origin: "https://athlevo.org", href: "https://athlevo.org/ai?open=calendar&date=2026-12-22", pathname: "/ai", hash: "" },
+    history: { state: null, replaceState: (s, t, url) => { calls.push("address " + url); w.location.href = "https://athlevo.org" + url; } }, navigator: {}, URL, setTimeout: () => 0, setInterval: () => 0,
+    fetch: async () => ({ ok: false, json: async () => ({}) }), Promise,
+    go: async () => { calls.push("go"); },
+    AthlevoTrainCalendar: { openActivity: async (day, id, arrived) => { calls.push("day " + day + " " + id + " " + (typeof (arrived && arrived.then) === "function")); return false; } } };
+  w.window = w; w.globalThis = w;
+  vm.runInNewContext(readFileSync("./js/athleteNotifications.js", "utf8"), w);
+  const opened = await w.AthlevoAthleteNotifications.openPending();
+  test("a start-up alert link opens Calendar on its day", opened === true && calls.includes("go") && calls.includes("day 2026-12-22 null true"));
+  test("the link is taken out of the address", calls.some(c => c === "address /ai"));
+  test("a second start-up pass opens nothing", (await w.AthlevoAthleteNotifications.openPending()) === false);
+}
+const nsrc = readFileSync("./js/athleteNotifications.js", "utf8");
+const ofa = nsrc.slice(nsrc.indexOf("function openFromAddress"), nsrc.indexOf("function openPending"));
+test("signing in only takes the link; it does not race the Home landing", ofa.length > 0 && !/open\(/.test(ofa));
+const idx = readFileSync("./index.html", "utf8");
+const adl = idx.slice(idx.indexOf("async function applyAppDeepLink"), idx.indexOf("async function applyAppDeepLink") + 600);
+test("the start-up routing opens a pending alert link after landing", /AthlevoAthleteNotifications[\s\S]*openPending\(\)/.test(adl) && adl.indexOf("openPending") < adl.indexOf('params.get("screen")'));
+
 // Push unavailable (Play Store app until the native update): resolves at once, no screen.
 const native = load({ AthlevoRuntime: { isNative: () => true } });
 test("opt-in resolves immediately in the native app", await native.optIn() === "native");
