@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { makeCoachingBillingHandler } from "../lib/server/whopCoachingEndpoint.js";
+import { makeTrialOps } from "../lib/server/coachStudio/trials.js";
 
 let p = 0, f = 0;
 const t = (n, c, e) => { c ? (p++, console.log("PASS — " + n)) : (f++, console.log("FAIL — " + n + (e ? "  [" + e + "]" : ""))); };
@@ -149,6 +150,40 @@ console.log("\n──── wiring ────");
   t("Settings > Upgrade to coaching opens it for eligible athletes", /AthlevoCoachingOffer\.open\(null, function \(\)/.test(index));
   t("the trial page accepts the paywall's link (no invitation)", /params\.get\("offer"\) === "coaching"\) return selfServe/.test(trial));
   t("the trial page sends no invitation code for a paywall trial", /state\.selfServe\s*\n?\s*\? \{ tier: "coaching", period: state\.period, accepted_terms: true \}/.test(trial));
+}
+
+console.log("\n──── Coach Studio: trials started in the app ────");
+{
+  const C1 = "5a000000-0000-4000-8000-000000000001", A1 = "5a0000c0-0000-4000-8000-0000000000d1", A2 = "5a0000c0-0000-4000-8000-0000000000e1";
+  const subs = [
+    { id: "s1", athlete_id: A1, coach_id: C1, invite_id: null, tier: "coaching", billing_period: "quarterly", status: "trialing", created_at: "2026-12-20T01:00:00Z", trial_started_at: "2026-12-20T01:05:00Z", trial_ends_at: "2026-12-27T01:05:00Z" },
+    { id: "s2", athlete_id: A2, coach_id: null, invite_id: null, tier: "coaching", billing_period: "monthly", status: "pending_checkout", created_at: "2026-12-21T01:00:00Z" },
+    { id: "s3", athlete_id: "x", coach_id: C1, invite_id: "inv1", tier: "coaching", billing_period: "weekly", status: "active", created_at: "2026-12-10T01:00:00Z", first_paid_at: "2026-12-17T01:00:00Z" }
+  ];
+  const invites = [{ id: "inv1", code: "ABC", coach_id: C1, recommended_tier: "coaching", status: "active", created_at: "2026-12-09T00:00:00Z", expires_at: "2026-12-30T00:00:00Z", opened_at: "2026-12-09T01:00:00Z", redeemed_by: "x", redeemed_at: "2026-12-10T01:00:00Z" }];
+  const reads = [];
+  const sbRead = async path => {
+    reads.push(path);
+    const mine = path.includes("coach_id=eq.");
+    if (path.startsWith("coaching_trial_invites")) return { ok: true, rows: invites };
+    if (path.startsWith("coaching_subscriptions")) return { ok: true, rows: mine ? subs.filter(x => x.coach_id === C1) : subs };
+    if (path.startsWith("profiles")) return { ok: true, rows: [{ id: A1, full_name: "Dina Paywall" }, { id: C1, full_name: "Coach Dean" }] };
+    return { ok: true, rows: [] };
+  };
+  const ops = makeTrialOps({ sbRead, sbWrite: async () => ({ ok: true, rows: [] }), env: { ATHLEVO_ENV: "production" }, now: () => NOW });
+  const [code, d] = await ops.opTrials({ role: "admin", userId: C1 });
+  const app = d.invites.filter(r => r.source === "app");
+  t("admins see every trial started in the app, next to invitations", code === 200 && app.length === 2 && d.invites.length === 3);
+  const dina = app.find(r => r.athlete_id === A1);
+  t("...with the athlete's name, offer, price and trial stage", dina.athlete_name === "Dina Paywall" && dina.stage === "trial_active" && /3 months|3-month/i.test(dina.offer_name + " " + (dina.sub && dina.sub.price)) && dina.sub.trial_ends_at === "2026-12-27T01:05:00Z");
+  t("...counted as activated", d.counts.activated === 1 && d.counts.converted === 1);
+  t("an app trial has no invitation link", dina.link === null);
+  const pend = app.find(r => r.athlete_id === A2);
+  t("one still at checkout shows as Account created, with no coach yet", pend.stage === "account_created" && pend.coach_name === "Not assigned yet");
+  const [, mine] = await ops.opTrials({ role: "coach", userId: C1 });
+  t("a coach sees the app trials assigned to them only", mine.invites.filter(r => r.source === "app").length === 1);
+  const cs = read("js/coachStudio.js");
+  t("Coach Studio labels them Signed up in the app", cs.includes('"Signed up in the app · "'));
 }
 
 console.log(`\n${p} passed, ${f} failed`);
