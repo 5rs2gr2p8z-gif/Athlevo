@@ -640,6 +640,9 @@
     var tab = document.querySelector('#tabbar .tab[data-screen="screen-coachai"]');
     if (!tab) return;
     tab.classList.toggle("has-unread", _unreadCount > 0);
+    // The number on the red badge (9+ keeps it small). Removed when there is nothing unread.
+    if (_unreadCount > 0) tab.setAttribute("data-unread", _unreadCount > 9 ? "9+" : String(_unreadCount));
+    else tab.removeAttribute("data-unread");
     tab.setAttribute("aria-label", _unreadCount > 0 ? "Coach, " + _unreadCount + " unread message" + (_unreadCount === 1 ? "" : "s") : "Coach");
   }
 
@@ -657,10 +660,20 @@
     } catch (e) { /* quiet */ }
   }
 
+  var UNREAD_POLL_MS = 30000;
+  var _unreadListenersAdded = false;
+
   function ensureUnreadPolling() {
     if (_unreadTimer !== null || typeof setInterval !== "function") return;
     peekUnread();
-    _unreadTimer = setInterval(peekUnread, 60000);
+    _unreadTimer = setInterval(peekUnread, UNREAD_POLL_MS);
+    // Check straight away when the athlete comes back to the app, instead of waiting for the next tick.
+    if (!_unreadListenersAdded && typeof document.addEventListener === "function") {
+      _unreadListenersAdded = true;
+      var recheck = function () { if (_unreadTimer !== null && !document.hidden) peekUnread(); };
+      document.addEventListener("visibilitychange", recheck);
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("focus", recheck);
+    }
   }
 
   function stopUnreadPolling() {
