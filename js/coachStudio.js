@@ -1337,13 +1337,14 @@
         h("tbody", null, rows.map(function (i) {
           var sub = i.sub;
           var dates = !sub ? (i.redeemed_at ? "Checkout not finished" : "Link expires " + fmtDate(i.expires_at)) :
+            sub.status === "pending_checkout" ? "Checkout not finished" :
             sub.status === "trialing" ? "Trial ends " + fmtDate(sub.trial_ends_at) :
             sub.status === "canceling" ? "Access until " + fmtDate(sub.access_ends_at || sub.trial_ends_at) :
             sub.next_billing_at && (sub.status === "active" || sub.status === "past_due") ? "Next billing " + fmtDate(sub.next_billing_at) :
             sub.access_ends_at ? "Ended " + fmtDate(sub.access_ends_at) : "—";
           var active = !i.redeemed_at && i.stage !== "revoked" && i.stage !== "expired";
           return h("tr", null,
-            h("td", { "data-label": "Invitee" }, h("div", null, h("div", { class: "cs-name" }, i.athlete_name || i.invitee_name || "Unnamed invite"), h("div", { class: "cs-sub" }, i.invitee_contact || ("Created " + fmtDate(i.created_at))))),
+            h("td", { "data-label": "Invitee" }, h("div", null, h("div", { class: "cs-name" }, i.athlete_name || i.invitee_name || "Unnamed invite"), h("div", { class: "cs-sub" }, i.source === "app" ? "Signed up in the app · " + fmtDate(i.created_at) : (i.invitee_contact || ("Created " + fmtDate(i.created_at)))))),
             h("td", { "data-label": "Offer" }, i.offer_name, sub && sub.price ? h("div", { class: "cs-sub" }, sub.price) : null),
             h("td", { "data-label": "Stage" }, h("span", { class: "cs-pill lvl-" + (STAGE_LVL[i.stage] || "gray"), title: sub && sub.last_failure_message ? sub.last_failure_message : "" }, STAGE_LABEL[i.stage] || i.stage)),
             h("td", { "data-label": "Dates" }, dates),
@@ -1357,7 +1358,7 @@
                 catch (ex) { toast(ex.message); e.target.disabled = false; }
               } }, "Revoke")) : (i.athlete_id ? h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () { go("athlete/" + i.athlete_id); } }, "Open athlete") : null)));
         })))))
-      : h("div", { class: "cs-card cs-empty" }, h("b", null, "No trial invitations yet"), "Create a link for a qualified Messenger lead. They choose weekly, monthly or 3-month billing, start a 7-day free trial, and Whop bills from day 8 unless they cancel.");
+      : h("div", { class: "cs-card cs-empty" }, h("b", null, "No trials yet"), "Create a link for a qualified Messenger lead. They choose weekly, monthly or 3-month billing, start a 7-day free trial, and Whop bills from day 8 unless they cancel.");
     append(clear(main), [tiles, billing, table]);
   }
 
