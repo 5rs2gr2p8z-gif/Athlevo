@@ -3,7 +3,9 @@
  *
  * window.AthlevoAthleteNotifications
  *   optIn()            the screen shown once right after onboarding: explains the benefits first,
- *                      then asks the system only after "Enable notifications" is tapped.
+ *                      then asks the system only after "Enable notifications" is tapped. In an
+ *                      iPhone browser tab it shows a visual Add to Home Screen guide instead, and
+ *                      the installed app asks the first time it is opened.
  *                      Always resolves (never throws, never blocks onboarding).
  *   renderSettings()   the "Alerts from your coach" block in Settings
  *   refresh()          re-reads unread notifications (the Calendar tab dot; the Coach tab keeps its
@@ -142,24 +144,95 @@
   }
 
   /* ── opt-in screen after onboarding ──────────────────────────────────── */
+  // iPhone and iPad only show web alerts once Athlevo is on the Home Screen, so a browser tab there
+  // gets a short visual install guide instead, and the Enable prompt comes the first time the
+  // athlete opens the installed app. Android and desktop browsers enable directly.
+  function nav() { return global.navigator || {}; }
+  function isIos() {
+    var n = nav();
+    return /iPad|iPhone|iPod/.test(n.userAgent || "") || (n.platform === "MacIntel" && n.maxTouchPoints > 1);
+  }
+  function isStandalone() {
+    try { return Boolean((global.matchMedia && global.matchMedia("(display-mode: standalone)").matches) || nav().standalone === true); }
+    catch (e) { return false; }
+  }
+  function inAppBrowser() { return /FBAN|FBAV|Instagram|Line\/|GSA\/|TikTok|Messenger/i.test(nav().userAgent || ""); }
+  // Ask when the athlete never answered, or only saw the iPhone install guide and now has a
+  // device that can turn alerts on.
+  function mayAsk(answer, st) { return !answer || (answer === "unavailable" && st === "off"); }
   function saveAnswer(answer) {
     return withTimeout(api("notification_prefs", { body: { push_prompt_answer: answer } }).catch(function () {}), 4000, null);
   }
-  function optInHtml(st) {
-    var benefits = '<ul class="ath-optin-list">' +
-      "<li><b>Your coach replies</b><span>Know the moment your coach answers.</span></li>" +
-      "<li><b>Your plan changes</b><span>See new or adjusted training right away.</span></li>" +
-      "<li><b>Feedback on your workouts</b><span>Hear back after you log a session.</span></li></ul>" +
-      '<p class="ath-optin-note">Alerts never show your messages or training details on your lock screen. Change them anytime in Settings.</p>';
-    var actions = st === "needs-install"
-      ? '<p class="ath-optin-install">On iPhone, alerts work once Athlevo is on your Home Screen: tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Athlevo from there.</p>' +
-        '<button type="button" class="ath-optin-primary" data-optin="later">Continue</button>'
-      : '<button type="button" class="ath-optin-primary" data-optin="enable">Enable Notifications</button>' +
-        '<button type="button" class="ath-optin-secondary" data-optin="later">Maybe Later</button>';
+  var ICON = {
+    phone: '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 12a8 8 0 1 1 3.3 6.5L4 19.5l1-3.2A8 8 0 0 1 4 12z"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+    check: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M8 12.5l2.7 2.7L16.5 9"/></svg>',
+    share: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17.5 10H16"/></svg>',
+    add: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M12 8v8M8 12h8"/></svg>'
+  };
+  function pocketHtml(st) {
+    var install = st === "needs-install";
+    var lead = install
+      ? "Add Athlevo to your Home Screen and never miss an update from your coach."
+      : "Turn on notifications and never miss an update from your coach.";
+    var actions = install
+      ? '<button type="button" class="ath-optin-primary" data-optin="guide">Add to Home Screen</button>'
+      : '<button type="button" class="ath-optin-primary" data-optin="enable">Enable Notifications</button>';
     return '<div class="ath-optin-card" role="dialog" aria-modal="true" aria-labelledby="athOptinTitle">' +
-      '<span class="ath-optin-icon" aria-hidden="true">\uD83D\uDD14</span>' +
-      '<h2 id="athOptinTitle">Stay in touch with your coach</h2>' + benefits +
-      '<p class="ath-optin-status" role="status" aria-live="polite"></p>' + actions + "</div>";
+      '<span class="ath-optin-icon" aria-hidden="true">' + ICON.phone + "</span>" +
+      '<h2 id="athOptinTitle">Your coach, in your pocket.</h2>' +
+      '<p class="ath-optin-lead">' + lead + "</p>" +
+      '<ul class="ath-optin-list">' +
+      "<li>" + ICON.chat + "<span>New messages from your coach</span></li>" +
+      "<li>" + ICON.cal + "<span>Training plan updates</span></li>" +
+      "<li>" + ICON.check + "<span>Workout feedback</span></li></ul>" +
+      '<p class="ath-optin-note">Alerts never show your messages or training details on your lock screen. Change them anytime in Settings.</p>' +
+      '<p class="ath-optin-status" role="status" aria-live="polite"></p>' + actions +
+      '<button type="button" class="ath-optin-secondary" data-optin="later">Maybe later</button></div>';
+  }
+  function guideHtml() {
+    var warn = inAppBrowser()
+      ? '<p class="ath-guide-warn">You\u2019re inside another app\u2019s browser. Open this page in <b>Safari</b> first, then follow these steps.</p>'
+      : "";
+    return '<div class="ath-optin-card ath-guide" role="dialog" aria-modal="true" aria-labelledby="athGuideTitle">' +
+      '<h2 id="athGuideTitle">Add Athlevo to your Home Screen</h2>' + warn +
+      '<ol class="ath-guide-steps">' +
+      '<li><span class="ath-guide-pic" aria-hidden="true">' + ICON.share + "</span><div><b>Tap the Share button</b>" +
+      "<small>At the bottom of Safari. If you don\u2019t see it, tap <b>\u2022\u2022\u2022</b> first.</small></div></li>" +
+      '<li><span class="ath-guide-pic" aria-hidden="true">' + ICON.add + "</span><div><b>Tap \u201cAdd to Home Screen\u201d</b>" +
+      "<small>Scroll down the list if you need to, then tap <b>Add</b>.</small></div></li>" +
+      '<li><span class="ath-guide-pic ath-guide-app" aria-hidden="true"><img src="/assets/pwa/apple-touch-180.png?v=ae1" alt="" width="34" height="34"></span><div><b>Open Athlevo from your Home Screen</b>' +
+      "<small>We\u2019ll ask about notifications the first time you open it there.</small></div></li></ol>" +
+      '<button type="button" class="ath-optin-primary" data-optin="done">Got it</button></div>';
+  }
+  // Shows the overlay and resolves with the result. saveAs: whether answers are saved.
+  function showOverlay(st, opts) {
+    var o = opts || {};
+    return new Promise(function (resolve) {
+      var wrap = doc.createElement("div");
+      wrap.className = "ath-optin";
+      wrap.innerHTML = o.guideOnly ? guideHtml() : pocketHtml(st);
+      doc.body.appendChild(wrap);
+      var done = function (result, answer) { if (answer && !o.noSave) saveAnswer(answer); wrap.remove(); resolve(result); };
+      var focus = wrap.querySelector("[data-optin]");
+      if (focus) focus.focus();
+      wrap.addEventListener("click", async function (e) {
+        var b = e.target.closest && e.target.closest("[data-optin]");
+        if (!b) return;
+        var what = b.getAttribute("data-optin");
+        // The install guide: saved as "unavailable" so the installed app asks again later.
+        if (what === "guide") { wrap.innerHTML = guideHtml(); var g = wrap.querySelector("[data-optin]"); if (g) g.focus(); return; }
+        if (what === "done") { done("install-guide", "unavailable"); return; }
+        if (what === "later") { done("later", st === "needs-install" ? "unavailable" : "later"); return; }
+        b.disabled = true;
+        var result = await withTimeout(global.AthlevoMessagePush.enable("athlete", token).catch(function () { return "error"; }), 30000, "error");
+        var status = wrap.querySelector(".ath-optin-status");
+        if (result === "on") { if (status) status.textContent = "Notifications are on."; setTimeout(function () { done("on", "enabled"); }, 700); return; }
+        if (status) status.textContent = result === "denied" ? "No problem. You can allow them later in your phone's settings." : "Notifications could not be turned on. You can try again in Settings.";
+        setTimeout(function () { done(result, "later"); }, 1600);
+      });
+    });
   }
   async function optIn() {
     try {
@@ -169,30 +242,29 @@
         return st;
       }
       var prefs = await withTimeout(api("notification_prefs").catch(function () { return {}; }), 4000, {});
-      if (prefs && prefs.prefs && prefs.prefs.push_prompt_answer) return "already-asked";
-      return await new Promise(function (resolve) {
-        var wrap = doc.createElement("div");
-        wrap.className = "ath-optin";
-        wrap.innerHTML = optInHtml(st);
-        doc.body.appendChild(wrap);
-        var done = function (result, answer) { saveAnswer(answer); wrap.remove(); resolve(result); };
-        var focus = wrap.querySelector("[data-optin]");
-        if (focus) focus.focus();
-        wrap.addEventListener("click", async function (e) {
-          var b = e.target.closest && e.target.closest("[data-optin]");
-          if (!b) return;
-          if (b.getAttribute("data-optin") === "later") { done("later", st === "needs-install" ? "unavailable" : "later"); return; }
-          b.disabled = true;
-          var result = await withTimeout(global.AthlevoMessagePush.enable("athlete", token).catch(function () { return "error"; }), 30000, "error");
-          var status = wrap.querySelector(".ath-optin-status");
-          if (result === "on") { if (status) status.textContent = "Notifications are on."; setTimeout(function () { done("on", "enabled"); }, 700); return; }
-          if (status) status.textContent = result === "denied" ? "No problem. You can allow them later in your phone's settings." : "Notifications could not be turned on. You can try again in Settings.";
-          setTimeout(function () { done(result, "later"); }, 1600);
-        });
-      });
+      if (!mayAsk(prefs && prefs.prefs && prefs.prefs.push_prompt_answer, st)) return "already-asked";
+      return await showOverlay(st);
     } catch (e) {
       return "error"; // never block onboarding
     }
+  }
+  // The first time an athlete opens the installed app (iPhone Home Screen icon) with alerts off,
+  // ask once. Never over onboarding, which asks at its own end.
+  var installedAsked = false;
+  async function askInInstalledApp() {
+    if (installedAsked || !isStandalone() || isNative()) return;
+    installedAsked = true;
+    try {
+      await new Promise(function (r) { setTimeout(r, 2500); });
+      var ob = doc.getElementById("screen-onboard");
+      if (ob && ob.classList && ob.classList.contains("active")) return;
+      if (doc.querySelector(".ath-optin")) return;
+      if ((await pushState()) !== "off") return;
+      var prefs = await withTimeout(api("notification_prefs").catch(function () { return {}; }), 4000, {});
+      if (!prefs || !prefs.prefs || !mayAsk(prefs.prefs.push_prompt_answer, "off")) return;
+      await showOverlay("off");
+      renderSettings();
+    } catch (e) { /* optional */ }
   }
 
   /* ── Settings block ──────────────────────────────────────────────────── */
@@ -205,8 +277,10 @@
     return {
       on: "Alerts are on for this device.",
       off: "Alerts are off for this device.",
-      denied: "Alerts are blocked. Allow notifications for Athlevo in your device or browser settings.",
-      "needs-install": "On iPhone, add Athlevo to your Home Screen (Share, then Add to Home Screen) and open it from there to get alerts.",
+      denied: isIos()
+        ? "Alerts are blocked. On your iPhone, open Settings, then Notifications, then Athlevo, and turn on Allow Notifications."
+        : "Alerts are blocked. Allow notifications for Athlevo in your browser\u2019s site settings (the icon next to the address).",
+      "needs-install": "On iPhone, alerts work once Athlevo is on your Home Screen. Add it, then open Athlevo from there.",
       native: "Alerts with the app closed are coming in the next app update. New items show as red dots in the app.",
       "not-configured": "Alerts are not available yet. New items show as red dots in the app.",
       unsupported: "This browser cannot show alerts. New items show as red dots in the app."
@@ -232,6 +306,7 @@
     host.innerHTML =
       '<p class="ath-notif-status">' + esc(statusText(st)) + "</p>" +
       (st === "off" ? '<button type="button" class="ath-notif-enable" data-notif-enable>Enable Notifications</button>' : "") +
+      (st === "needs-install" ? '<button type="button" class="ath-notif-enable" data-notif-guide>Show me how</button>' : "") +
       PREFS.map(function (row) {
         return '<div class="notif-row"><div><b>' + esc(row[1]) + "</b><small>" + esc(row[2]) + "</small></div>" +
           '<label class="notif-switch"><input type="checkbox" data-notif-pref="' + row[0] + '"' + (p[row[0]] === false ? "" : " checked") + "><span></span></label></div>";
@@ -260,6 +335,7 @@
           renderSettings();
           return;
         }
+        if (t.closest("[data-notif-guide]")) { showOverlay("needs-install", { guideOnly: true, noSave: true }); return; }
         if (t.closest("[data-notif-markall]")) { markRead({ all: true }); return; }
         var item = t.closest("[data-notif-url]");
         if (item) {
@@ -283,10 +359,10 @@
     var c = client();
     if (!c || !c.auth) { if ((tries || 0) < 40) setTimeout(function () { boot((tries || 0) + 1); }, 500); return; }
     c.auth.getSession().then(function (r) {
-      if (r && r.data && r.data.session) { start(); openFromAddress(); }
+      if (r && r.data && r.data.session) { start(); openFromAddress(); askInInstalledApp(); }
     }).catch(function () {});
     c.auth.onAuthStateChange(function (event, session) {
-      if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) { start(); openFromAddress(); }
+      if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) { start(); openFromAddress(); askInInstalledApp(); }
     });
   }
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", boot); else setTimeout(boot, 0);
