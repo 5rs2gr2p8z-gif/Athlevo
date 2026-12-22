@@ -15,6 +15,10 @@
     "v": 83,
     "sha256": "2be89f29ca6198de3de05b9c5b0d02aa8de2318cf09f8d283c8ffb35a27ae1b6"
   },
+  "js/trialLinks.js": {
+    "v": 1,
+    "sha256": "34fd79a20fc59eab5cb96831cc27f0f0df7d5605a5532983f267da40ee79fdc6"
+  },
   "js/authSupport.js": {
     "v": 76,
     "sha256": "8c37acfa51e4dab9e161a6724d3841f44a33465c72ec4b598bfee77a99dd45e8"

@@ -691,11 +691,13 @@ section("8. Crawler-readable pages");
     !existsSync("./hybrid-programming.html") && !existsSync("./elite-coaching.html") &&
     !vercel.rewrites.some(r => /hybrid-programming|elite-coaching/.test(r.source + r.destination)));
 
-  t("pages load only the two storefront scripts, and contain no form fields beyond the discount code box",
+  t("pages load only the two storefront scripts and the trial-link switch, and contain no form fields beyond the discount code box",
     pages.every(p => {
       const srcs = [...p.html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]);
       const inputs = p.html.match(/<input\b[^>]*>/g) || [];
-      return srcs.join(",") === "/js/storeCatalog.js,/js/storefront.js" && (p.html.match(/<script(?![^>]*application\/ld\+json)/g) || []).length === 2 &&
+      // js/trialLinks.js (owner decision, 2026-12-22): switches the temporary Messenger trial button to the
+      // app's trial page once automated billing is on. It reads one public endpoint and handles no payment data.
+      return srcs.join(",") === "/js/storeCatalog.js,/js/storefront.js,/js/trialLinks.js" && (p.html.match(/<script(?![^>]*application\/ld\+json)/g) || []).length === 3 &&
         !/<(form|textarea|select)\b/i.test(p.html) && inputs.every(i => /name="discount-code"/.test(i));
     }));
   t("only the /programs page marks Programs as the current nav item",
