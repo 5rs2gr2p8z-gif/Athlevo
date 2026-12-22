@@ -100,8 +100,14 @@ self.addEventListener("fetch", event => {
             caches.open(CACHE_VERSION).then(cache => cache.put("/index.html", copy))
           );
         }
+        // Coach Studio keeps its own offline copy: the empty page only, never athlete data.
+        if (response && response.ok && isStaffPage) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(CACHE_VERSION).then(cache => cache.put("/coach-studio.html", copy)));
+        }
         return response;
       }).catch(() => {
+        if (isStaffPage) return caches.open(CACHE_VERSION).then(cache => cache.match("/coach-studio.html")).then(r => r || Response.error());
         if (!isAppShellNav) return Promise.resolve(undefined);
         return caches.open(CACHE_VERSION).then(cache =>
           cache.match("/index.html").then(r => r || cache.match("/"))

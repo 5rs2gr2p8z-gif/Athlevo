@@ -111,6 +111,7 @@
     function threadKey(t) { return t.coach_id + ":" + t.athlete_id; }
 
     function drawList() {
+      if (!st.loaded) return; // still showing placeholder rows
       clear(listBox);
       var f = st.filter.toLowerCase();
       var rows = st.threads.filter(function (t) { return !f || t.athlete_name.toLowerCase().indexOf(f) >= 0 || t.coach_name.toLowerCase().indexOf(f) >= 0; });
@@ -144,7 +145,7 @@
 
     async function loadInbox() {
       var d = await opts.api("inbox");
-      st.threads = d.threads || [];
+      st.threads = d.threads || []; st.loaded = true;
       if (opts.onUnread) opts.onUnread(d.unread || 0);
       drawList();
       return d;
@@ -175,7 +176,7 @@
       var head = h("div", { class: "csm-head" },
         h("button", { type: "button", class: "csm-back", "aria-label": "Back to all conversations", onclick: function () { opts.go("messages"); } }, "‹"),
         h("span", { class: "cs-avatar" }, initials(data.athlete.name)),
-        h("div", { class: "csm-head-main" },
+        h("a", { class: "csm-head-main", href: "#/athlete/" + data.athlete.id },
           h("b", null, data.athlete.name),
           h("div", { class: "cs-sub" }, data.coach.is_me ? "Your conversation" : "Conversation with " + data.coach.name + " (view only)")),
         h("div", { class: "csm-head-tools" },
@@ -274,6 +275,12 @@
       return form;
     }
 
+    // On a phone the conversation covers the screen, so there is a way back even before it loads.
+    function backBar() {
+      return h("div", { class: "csm-head csm-head-wait" }, h("button", { type: "button", class: "csm-back", "aria-label": "Back to all conversations", onclick: function () { opts.go("messages"); } }, "‹"));
+    }
+    function waiting() { clear(pane).appendChild(backBar()); pane.appendChild(h("div", { class: "cs-empty" }, "Loading…")); }
+
     async function open(athleteId, coachId) {
       var me = opts.me && opts.me.id;
       var path = "messages/" + athleteId + (coachId && coachId !== me ? "/" + coachId : "");
@@ -286,14 +293,15 @@
       st.active = { athlete_id: athleteId, coach_id: coachId };
       root.classList.add("has-thread");
       drawList();
-      clear(pane).appendChild(h("div", { class: "cs-empty" }, "Loading…"));
+      waiting();
       try {
         st.data = await opts.api("thread", { athlete_id: athleteId, coach_id: coachId });
         drawThread();
         loadInbox().catch(function () {});
       } catch (e) {
         st.data = null;
-        clear(pane).appendChild(h("div", { class: "cs-card cs-empty" }, h("b", null, e.status === 403 ? "Not available to you" : "Could not open this conversation"), String(e.message || e)));
+        clear(pane).appendChild(backBar());
+        pane.appendChild(h("div", { class: "cs-card cs-empty" }, h("b", null, e.status === 403 ? "Not available to you" : "Could not open this conversation"), String(e.message || e)));
       }
     }
 
@@ -320,13 +328,19 @@
     }
 
     (async function init() {
-      clear(pane).appendChild(h("div", { class: "cs-empty" }, "Loading…"));
-      await loadInbox();
-      if (opts.athleteId) await show(opts.athleteId, opts.coachId || (opts.me && opts.me.id));
-      else drawThread();
+      waiting();
+      for (var i = 0; i < 6; i += 1) listBox.appendChild(h("div", { class: "csp-skel-row csm-skel" }));
+      var inbox = loadInbox();
+      // The conversation does not wait for the list; show() reports its own errors.
+      if (opts.athleteId) { inbox.catch(function () {}); await show(opts.athleteId, opts.coachId || (opts.me && opts.me.id)); }
+      await inbox;
+      if (!opts.athleteId) drawThread();
       st.timer = setTimeout(poll, POLL_MS);
     })().catch(function (e) {
-      clear(pane).appendChild(h("div", { class: "cs-card cs-empty" }, h("b", null, "Messages could not load"), String(e.message || e)));
+      if (st.data) { st.timer = setTimeout(poll, POLL_MS); return; }
+      clear(listBox).appendChild(h("div", { class: "cs-empty" }, h("b", null, "Messages could not load"), String(e.message || e)));
+      clear(pane).appendChild(backBar());
+      pane.appendChild(h("div", { class: "cs-card cs-empty" }, h("b", null, "Messages could not load"), String(e.message || e)));
     });
 
     return { destroy: function () { st.dead = true; clearTimeout(st.timer); } };

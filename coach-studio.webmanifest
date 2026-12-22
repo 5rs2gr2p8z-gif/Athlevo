@@ -1,0 +1,33 @@
+{
+  "name": "Athlevo Coach Studio",
+  "short_name": "Coach Studio",
+  "description": "Athlevo's coaching workspace: athletes, training, messages and reports.",
+  "id": "/athlevo-coach-studio",
+  "start_url": "/athlevo-coach-studio",
+  "scope": "/athlevo-coach-studio",
+  "display": "standalone",
+  "theme_color": "#eeeeec",
+  "background_color": "#eeeeec",
+  "lang": "en",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "/assets/pwa/studio-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/pwa/studio-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/pwa/studio-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

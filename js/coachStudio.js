@@ -140,6 +140,8 @@
   function clearPageCache() { pageCache = { user: null, map: {} }; }
   // The Refresh button: skip both caches and read the database now.
   function hardRefresh() { clearPageCache(); freshUntil = Date.now() + 5000; router(); }
+  // What a page already loaded, without asking the server (phone headers and links).
+  function peek(op, params) { var hit = pageCache.map[cacheKey(op, params)]; return hit ? JSON.parse(hit.json) : null; }
   function cacheKey(op, params) {
     return op + "?" + Object.keys(params || {}).sort().filter(function (k) { return params[k] != null; })
       .map(function (k) { return k + "=" + params[k]; }).join("&");
@@ -178,6 +180,7 @@
       var out = await fetchApi(op, params, method, payload);
       clearPageCache();
       freshUntil = Date.now() + 20000;
+      rewarm();
       return out;
     }
     return fetchApi(op, params, method, payload);
@@ -187,16 +190,22 @@
   // coach is typing, has a dialog open or a menu expanded. Scroll position is kept.
   function redrawIfShowing(key) {
     if (!state.renderKeys || !state.renderKeys[key]) return;
-    var active = doc.activeElement;
-    if (!$("cs-modal").hidden) return;
-    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && $("cs-main").contains(active)) return;
-    if ($("cs-main").querySelector("details[open]")) return;
+    if (coachIsBusy()) return;
     router({ silent: true });
+  }
+  function coachIsBusy() {
+    var active = doc.activeElement;
+    if (!$("cs-modal").hidden) return true;
+    // A workout editor or a bottom sheet is open: redrawing under it would lose its place.
+    if (doc.querySelector(".cst-overlay, .cm-workout-overlay, .csp-sheet")) return true;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && $("cs-main").contains(active)) return true;
+    return Boolean($("cs-main").querySelector("details[open]"));
   }
 
   // Warm the pages a coach opens most, one at a time, once the first page is on screen.
   function prefetch() {
     var list = [["athletes"], ["reports", { filter: "unreviewed" }], ["actions", { status: "open" }]];
+    if (onPhone()) list.push(["overview"], ["checkins"]);
     var i = 0;
     (function next() {
       if (i >= list.length || !state.boot) return;
@@ -204,6 +213,14 @@
       var idle = global.requestIdleCallback || function (fn) { return setTimeout(fn, 300); };
       idle(function () { api(item[0], item[1]).catch(function () {}).then(next); });
     })();
+  }
+
+  // A write empties the cache. On a phone, reload the everyday pages quietly once the coach
+  // pauses, so the next tab still opens at once.
+  function rewarm() {
+    if (!onPhone()) return;
+    clearTimeout(rewarm._t);
+    rewarm._t = setTimeout(prefetch, 3000);
   }
 
   async function fetchApi(op, params, method, payload) {
@@ -246,7 +263,7 @@
     try { data = await r.json(); } catch (e) { data = null; }
     if (r.status === 401) { showGate("signin"); throw new Error("signed_out"); }
     if (!r.ok) { var err = new Error((data && data.error) || "Something went wrong."); err.status = r.status; err.body = data; throw err; }
-    if ((method || "GET") !== "GET") { clearPageCache(); freshUntil = Date.now() + 20000; }
+    if ((method || "GET") !== "GET") { clearPageCache(); freshUntil = Date.now() + 20000; rewarm(); }
     return data || {};
   }
 
@@ -288,12 +305,21 @@
    * pages: nothing about the desktop workspace changes.
    */
   var BOTTOM = [
-    { key: "overview", label: "Home", icon: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" },
-    { key: "athletes", label: "Athletes", icon: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21c0-4 4-6 8-6s8 2 8 6" },
-    { key: "messages", label: "Messages", count: "messages", icon: "M4 5h16v11H8l-4 4z" },
+    { key: "overview", label: "Home", icon: "M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-5.5h4V20" },
+    { key: "athletes", label: "Athletes", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
+    { key: "messages", label: "Messages", count: "messages", icon: "M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z" },
     { key: "reports", label: "Reports", count: "reports", icon: "M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3" },
-    { key: "more", label: "More", count: "actions", icon: "M5 12h.01M12 12h.01M19 12h.01" }
+    { key: "more", label: "More", icon: "M4 7h16M4 12h16M4 17h16" }
   ];
+  // Pages that belong to another tab on the phone; anything else sits under More.
+  var PHONE_PARENT = { athlete: "athletes", checkins: "reports" };
+  var phoneQuery = global.matchMedia ? global.matchMedia("(max-width: 760px)") : null;
+  function onPhone() { return Boolean(phoneQuery && phoneQuery.matches); }
+  var mobile = null; // js/coachStudioMobile.js, created on first use
+  function mobileUi() {
+    if (!mobile && global.AthlevoStudioMobile) mobile = global.AthlevoStudioMobile.create(mobileContext());
+    return mobile;
+  }
   function svgIcon(d) {
     var ns = "http://www.w3.org/2000/svg";
     var svg = doc.createElementNS(ns, "svg");
@@ -305,7 +331,7 @@
   }
   function currentKey() {
     var page = state.route && state.route.page;
-    if (page === "athlete") return "athletes";
+    if (PHONE_PARENT[page]) return PHONE_PARENT[page];
     return BOTTOM.some(function (b) { return b.key === page; }) ? page : "more";
   }
   function renderBottomNav() {
@@ -315,25 +341,24 @@
     var cur = currentKey();
     BOTTOM.forEach(function (b) {
       var n = b.count ? counts[b.count] : 0;
-      var attrs = { class: "cs-bn-item", "aria-current": cur === b.key ? "page" : null };
-      var inner = [svgIcon(b.icon), h("span", { class: "cs-bn-label" }, b.label), n ? h("span", { class: "cs-bn-count", "aria-label": n + (b.key === "more" ? " open priority actions" : " unread") }, n > 99 ? "99+" : String(n)) : null];
-      bar.appendChild(b.key === "more"
-        ? h("button", Object.assign(attrs, { type: "button", onclick: openMore }), inner)
-        : h("a", Object.assign(attrs, { href: "#/" + b.key }), inner));
+      bar.appendChild(h("a", { class: "cs-bn-item" + (cur === b.key ? " is-on" : ""), href: "#/" + b.key, "aria-current": cur === b.key ? "page" : null,
+        // Tapping the tab you are already on goes back to the top, as in any phone app.
+        onclick: function (e) { if (state.route && state.route.page === b.key && !state.route.id) { e.preventDefault(); global.scrollTo({ top: 0, behavior: "smooth" }); } } },
+        svgIcon(b.icon), h("span", { class: "cs-bn-label" }, b.label),
+        n ? h("span", { class: "cs-bn-count", "aria-label": n + (b.key === "messages" ? " unread" : " to review") }, n > 99 ? "99+" : String(n)) : null));
     });
   }
-  function openMore() {
-    var nav = clear($("cs-more-nav"));
-    NAV.forEach(function (n) {
-      if (n.sep || n.soon || BOTTOM.some(function (b) { return b.key === n.key; })) return;
-      nav.appendChild(h("a", { href: "#/" + n.key, onclick: closeMore },
-        h("span", null, n.label), n.count && counts[n.count] ? h("span", { class: "cs-count" }, String(counts[n.count])) : null));
-    });
-    nav.appendChild(h("div", { class: "cs-sheet-me" }, state.boot ? state.boot.me.name + " · " + (state.boot.me.role === "admin" ? "Administrator" : "Coach") : ""));
-    nav.appendChild(h("button", { type: "button", class: "cs-sheet-signout", onclick: function () { closeMore(); $("cs-signout").click(); } }, "Sign out"));
-    $("cs-more").hidden = false;
+  // The phone's back button: where the coach came from, or the tab this page belongs to.
+  var hops = 0;
+  function goBack() {
+    var here = global.location.hash;
+    if (hops <= 0) { go(currentKey()); return; }
+    hops -= 2;
+    global.history.back();
+    // Nothing to go back to after all (the phone's own back gesture was used before).
+    setTimeout(function () { if (global.location.hash === here) { hops = 0; go(currentKey()); } }, 400);
   }
-  function closeMore() { $("cs-more").hidden = true; }
+  function replaceRoute(path) { global.history.replaceState(null, "", "#/" + path); router(); }
 
   /*
    * The phone keyboard. visualViewport tells us how much of the screen is left above it,
@@ -373,7 +398,7 @@
     var hash = String(global.location.hash || "").replace(/^#\/?/, "");
     var parts = hash.split("/");
     var page = parts[0] || "overview";
-    return { page: page, id: parts[1] || null, tab: parts[2] || null };
+    return { page: page, id: parts[1] || null, tab: parts[2] || null, extra: parts[3] || null };
   }
   function go(path) { global.location.hash = "#/" + path; }
 
@@ -408,12 +433,19 @@
    * A background refresh that finds new data redraws "silently", keeping scroll position.
    */
   var routeSeq = 0;
+  var scrollMemory = {};
   async function router(opts) {
     var silent = !!(opts && opts.silent === true);
     var seq = ++routeSeq;
     var route = parseRoute();
-    var samePage = state.route && state.route.page === route.page && state.route.id === route.id && state.route.tab === route.tab;
+    var before = state.route;
+    var samePage = before && before.page === route.page && before.id === route.id && before.tab === route.tab;
+    var phone = onPhone(), ui = phone ? mobileUi() : null;
+    // Coming back from an athlete or a conversation returns to the same place in the list.
+    if (phone && before && !samePage) scrollMemory[before.page + "/" + (before.id || "")] = global.scrollY || 0;
     state.route = route;
+    doc.body.dataset.page = route.page;
+    $("cs-back").hidden = !(phone && (route.id || !BOTTOM.some(function (b) { return b.key === route.page; })) && route.page !== "checkins");
     state.renderKeys = {};
     renderNav();
     $("cs-shell").classList.remove("nav-open");
@@ -424,12 +456,17 @@
     var busyTimer = null;
     if (!silent) {
       if (!main.firstChild) loading(main);
-      else busyTimer = setTimeout(function () { if (seq === routeSeq) doc.body.classList.add("cs-busy"); }, 80);
+      else busyTimer = setTimeout(function () {
+        if (seq !== routeSeq) return;
+        doc.body.classList.add("cs-busy");
+        // On a phone a tab opens at once: its outline shows until the data is there.
+        if (ui && !samePage && route.page !== "messages") { clear(main).appendChild(ui.skeleton(6)); global.scrollTo(0, 0); }
+      }, 80);
     }
     if (state.messages && route.page !== "messages") { state.messages.destroy(); state.messages = null; }
     if (route.page === "messages" && state.messages && silent) return;
     var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, trials: pageTrials, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
-    var fn = pages[route.page] || pageOverview;
+    var fn = (ui && ui.pages[route.page]) || pages[route.page] || (ui && ui.pages.overview) || pageOverview;
     // Pages draw into a detached box, swapped in when ready, so a slow page never shows half-drawn.
     // Messages mount a live, scrolling module: it draws straight into the page.
     var box = route.page === "messages" ? clear(main) : doc.createElement("div");
@@ -443,7 +480,10 @@
     doc.body.classList.remove("cs-busy");
     if (box !== main) clear(main).appendChild(box);
     if (silent || samePage) { main.scrollTop = mainScroll; if (silent) global.scrollTo(0, scrollY); }
-    else { global.scrollTo(0, 0); main.focus({ preventScroll: true }); }
+    else {
+      var back = phone && before && before.id && !route.id ? scrollMemory[route.page + "/"] : 0;
+      global.scrollTo(0, back || 0); main.focus({ preventScroll: true });
+    }
     try { timing.push({ route: route.page, ms: Math.round(((global.performance && performance.now()) || Date.now()) - started), silent: silent }); } catch (e) {}
     if (!state.prefetched && !silent) { state.prefetched = true; prefetch(); }
   }
@@ -511,7 +551,8 @@
     append(clear($("cs-modal-body")), content);
     $("cs-modal").hidden = false;
     var first = $("cs-modal-body").querySelector("input, select, textarea, button");
-    if (first) first.focus();
+    // On a phone, focusing a field would throw the keyboard over the form before it is read.
+    if (onPhone()) $("cs-modal-close").focus(); else if (first) first.focus();
   }
   function closeModal() { $("cs-modal").hidden = true; clear($("cs-modal-body")); }
   function field(label, control) { return h("label", { class: "cs-field" }, h("span", null, label), control); }
@@ -680,6 +721,19 @@
   }
 
   var dirFilters = { q: "", status: "all", tier: "", coach: "", race: false };
+  function athleteMatches(a) {
+    var f = dirFilters;
+    if (f.q && (a.name + " " + (a.email || "") + " " + (a.objective || "")).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
+    if (f.status === "active" && a.enrollment_state !== "active") return false;
+    if (f.status === "inactive" && ["active"].indexOf(a.enrollment_state) >= 0) return false;
+    if (f.status === "new" && !a.newly_enrolled) return false;
+    if (f.status === "attention" && ["red", "amber"].indexOf(a.attention.level) < 0) return false;
+    if (f.status === "renewals" && !(a.days_to_expiry != null && a.days_to_expiry >= -14 && a.days_to_expiry <= 14)) return false;
+    if (f.tier && (!a.enrollment || a.enrollment.tier !== f.tier)) return false;
+    if (f.coach && a.coach_id !== f.coach) return false;
+    if (f.race && !(a.next_race && a.next_race.days <= 42)) return false;
+    return true;
+  }
   async function pageAthletes(main) {
     setTitle("Athletes", [
       state.boot.me.role === "admin" ? h("button", { class: "cs-btn", type: "button", onclick: findAthleteModal }, "Find or assign athlete") : null,
@@ -692,23 +746,10 @@
     list.forEach(function (a) { if (a.coach_id) coaches[a.coach_id] = a.coach_name; });
     var tbody = h("tbody");
     var countNode = h("span", { class: "cs-muted cs-small" });
-    function matches(a) {
-      var f = dirFilters;
-      if (f.q && (a.name + " " + (a.email || "") + " " + (a.objective || "")).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
-      if (f.status === "active" && a.enrollment_state !== "active") return false;
-      if (f.status === "inactive" && ["active"].indexOf(a.enrollment_state) >= 0) return false;
-      if (f.status === "new" && !a.newly_enrolled) return false;
-      if (f.status === "attention" && ["red", "amber"].indexOf(a.attention.level) < 0) return false;
-      if (f.status === "renewals" && !(a.days_to_expiry != null && a.days_to_expiry >= -14 && a.days_to_expiry <= 14)) return false;
-      if (f.tier && (!a.enrollment || a.enrollment.tier !== f.tier)) return false;
-      if (f.coach && a.coach_id !== f.coach) return false;
-      if (f.race && !(a.next_race && a.next_race.days <= 42)) return false;
-      return true;
-    }
     var order = { red: 0, amber: 1, gray: 2, green: 3 };
     function draw() {
       clear(tbody);
-      var rows = list.filter(matches).sort(function (x, y) { return (order[x.attention.level] - order[y.attention.level]) || x.name.localeCompare(y.name); });
+      var rows = list.filter(athleteMatches).sort(function (x, y) { return (order[x.attention.level] - order[y.attention.level]) || x.name.localeCompare(y.name); });
       countNode.textContent = rows.length + " of " + list.length + " athletes";
       if (!rows.length) { tbody.appendChild(h("tr", null, h("td", { colspan: 9 }, h("div", { class: "cs-empty" }, list.length ? "No athletes match these filters." : "No coached athletes yet. Athletes appear here once they are assigned to a coach or have an enrollment.")))); return; }
       rows.forEach(function (a) {
@@ -1414,7 +1455,7 @@
       toast(result === "denied" ? "Notifications are blocked in this browser's settings" : "Notifications could not be turned on");
       alerts.disabled = false;
     } }, "Turn on notifications");
-    setTitle("Messages", [alerts]);
+    setTitle("Messages", onPhone() ? null : [alerts]); // on a phone this lives under More
     if (global.AthlevoMessagePush) {
       global.AthlevoMessagePush.state().then(function (st) {
         state.pushOn = st === "on";
@@ -1438,17 +1479,64 @@
   function setUnread(n) {
     var prev = counts.messages || 0;
     counts.messages = n;
-    if (n !== prev) renderNav();
+    if (n !== prev) { renderNav(); appBadge(n); }
     doc.title = doc.title.replace(/^\(\d+\) /, "");
     if (n > 0) doc.title = "(" + n + ") " + doc.title;
     if (n > prev && doc.hidden && !state.pushOn && global.Notification && global.Notification.permission === "granted") {
       try { new global.Notification("Athlevo Coach Studio", { body: n === 1 ? "1 unread athlete message" : n + " unread athlete messages", tag: "cs-unread" }); } catch (e) {}
     }
   }
+  // The number on the Home Screen icon, once Coach Studio is installed.
+  function appBadge(n) {
+    var nav = global.navigator;
+    try { if (nav && nav.setAppBadge) (n ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(function () {}); } catch (e) {}
+  }
   async function pollUnread() {
     try { if (state.boot) setUnread((await api("unread")).unread || 0); } catch (e) {}
     clearTimeout(pollUnread._t);
     pollUnread._t = setTimeout(pollUnread, 30000);
+  }
+
+  /* ─────────────────────────────── phone ─────────────────────────────── */
+  function resetForSignOut() {
+    clearTimeout(rewarm._t); clearPageCache(); appBadge(0);
+    $("cs-password").value = "";
+    state.boot = null; state.route = null; state.trainingView = null; scrollMemory = {}; hops = 0;
+    Object.keys(counts).forEach(function (k) { delete counts[k]; });
+    clear($("cs-main"));
+    doc.querySelectorAll(".csp-sheet, .cst-overlay, .cm-workout-overlay").forEach(function (el) { el.remove(); });
+  }
+  function mobileContext() {
+    return {
+      h: h, append: append, clear: clear, svgIcon: svgIcon, state: state, counts: counts, opts: opts,
+      api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function () { router(); },
+      hardRefresh: hardRefresh, setTitle: setTitle, banner: banner, schemaNote: schemaNote, renderNav: renderNav, setUnread: setUnread,
+      toast: toast, replyToReport: replyToReport, dirFilters: dirFilters, athleteMatches: athleteMatches,
+      signOut: function () { $("cs-signout").click(); },
+      // Training weeks already opened. Lives inside the page cache: same user, same privacy, emptied by every write.
+      weekCache: function () { return pageCache.map; },
+      reportFilter: function (v) { if (v) reportFilter = v; return reportFilter; },
+      actionFilter: function (v) { if (v) actionFilter = v; return actionFilter; },
+      fmt: { fmtDate: fmtDate, fmtDateTime: fmtDateTime, ago: ago, initials: initials, todayKey: todayKey, levelPill: levelPill, priPill: priPill, TIER_LABEL: TIER_LABEL, RULE_LABEL: RULE_LABEL },
+      modals: { checkin: checkinModal, resolve: resolveModal, followUp: followUpModal, actionNote: actionNoteModal, assign: assignModal, invite: inviteModal, findAthlete: findAthleteModal,
+        note: noteModal, commitment: commitmentModal, profile: profileModal, coachAssign: coachAssignModal, completeScheduled: completeScheduled },
+      parts: { select: select, field: field, dl: dl, updateAction: updateAction, suggestFromRule: suggestFromRule, relationship: profileRelationship, progress: profileProgress, subscription: profileSubscription }
+    };
+  }
+  function startPhone() {
+    if (phoneQuery && phoneQuery.addEventListener) phoneQuery.addEventListener("change", function () { if (state.boot) router(); });
+    $("cs-back").addEventListener("click", goBack);
+    // Coming back to the app: refresh what is on screen, quietly.
+    var hiddenAt = 0;
+    doc.addEventListener("visibilitychange", function () {
+      if (doc.hidden) { hiddenAt = Date.now(); return; }
+      if (onPhone() && state.boot && hiddenAt && Date.now() - hiddenAt > 30000 && !coachIsBusy()) { router({ silent: true }); pollUnread(); }
+    });
+    if (!onPhone()) return;
+    try { global.history.scrollRestoration = "manual"; } catch (e) {}
+    // Needed to install on a Home Screen and to receive notifications there.
+    var nav = global.navigator;
+    if (nav && nav.serviceWorker) nav.serviceWorker.register("/service-worker.js", { updateViaCache: "none" }).catch(function () {});
   }
 
   /* ─────────────────────────────── boot ─────────────────────────────── */
@@ -1464,7 +1552,7 @@
       if (res.error) { errNode.textContent = "Those details did not work."; return; }
       boot();
     });
-    var signOut = async function () { if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); clearPageCache(); state.prefetched = false; await client.auth.signOut(); global.location.hash = ""; showGate("signin"); };
+    var signOut = async function () { if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); clearPageCache(); state.prefetched = false; await client.auth.signOut(); resetForSignOut(); global.location.hash = ""; showGate("signin"); };
     client.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT" || event === "USER_UPDATED") clearPageCache(); });
     $("cs-signout").addEventListener("click", signOut);
     $("cs-denied-signout").addEventListener("click", signOut);
@@ -1473,10 +1561,9 @@
     doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("cs-modal").hidden) closeModal(); });
     $("cs-menu").addEventListener("click", function () { var open = $("cs-shell").classList.toggle("nav-open"); $("cs-scrim").hidden = !open; $("cs-menu").setAttribute("aria-expanded", open ? "true" : "false"); });
     $("cs-scrim").addEventListener("click", function () { $("cs-shell").classList.remove("nav-open"); $("cs-scrim").hidden = true; });
-    $("cs-more").addEventListener("click", function (e) { if (e.target === $("cs-more")) closeMore(); });
-    doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("cs-more").hidden) closeMore(); });
     watchKeyboard();
-    global.addEventListener("hashchange", function () { if (state.boot) router(); });
+    startPhone();
+    global.addEventListener("hashchange", function () { hops += 1; if (state.boot) router(); });
     boot();
   }
   async function boot() {
