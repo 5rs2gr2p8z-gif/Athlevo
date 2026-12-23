@@ -995,7 +995,7 @@
       h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Onboarding milestones"),
         h("div", { class: "cs-milestones" }, o.milestones.map(function (m) { return h("div", { class: "cs-ms" + (m.done ? " done" : "") }, h("span", { class: "cs-ms-box" }, m.done ? "✓" : ""), h("span", null, m.label, h("span", { class: "cs-sub" }, " · " + m.source))); }))));
   }
-  var BILLING_TAG = { manual: "green", whop: "info", trial: "amber", expired: "red", unpaid: "gray" };
+  var BILLING_TAG = { manual: "green", manual_pending: "amber", whop: "info", trial: "amber", expired: "red", unpaid: "gray" };
   function billingTag(b) { return h("span", { class: "cs-pill lvl-" + (BILLING_TAG[b.state] || "gray") }, b.label); }
   function billingCard(a, reload) {
     var b = a.billing, admin = state.boot.me.role === "admin";
