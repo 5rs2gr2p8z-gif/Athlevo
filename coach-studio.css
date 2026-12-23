@@ -326,6 +326,7 @@ body:has(#athlevoEnvBanner) .cs-sidebar { height: calc(100vh - 20px); }
 .csm-compose { border-top: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .csm-compose-row { display: flex; gap: 8px; align-items: flex-end; }
 .csm-input { flex: 1; resize: vertical; min-height: 42px; max-height: 200px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 8px 10px; }
+.csm-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .csm-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .csm-chips:empty { display: none; }
 .csm-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 3px; font-size: 12px; }
