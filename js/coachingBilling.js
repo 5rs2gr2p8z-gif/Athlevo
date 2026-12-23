@@ -76,8 +76,8 @@
   }
 
   /* ─────────────────────────────── account form ─────────────────────────────── */
-  function accountForm(main, onDone, intro) {
-    var mode = "signup";
+  function accountForm(main, onDone, intro, startMode) {
+    var mode = startMode || "signup";
     var err = h("p", { class: "cb-error", role: "alert" });
     var name = h("input", { type: "text", autocomplete: "name", required: true });
     var email = h("input", { type: "email", autocomplete: "email", required: true });
@@ -129,7 +129,9 @@
   async function trialPage() {
     var main = $("cb-main");
     var params = new URLSearchParams(global.location.search);
-    if (/\/trial\/complete\/?$/.test(global.location.pathname)) return trialComplete(main, params);
+    if (/\/trial\/complete\/?$/.test(global.location.pathname)) return params.get("renew") ? renewalComplete(main, params) : trialComplete(main, params);
+    // A renewal link for a client who pays manually today (/trial?renew=…), made in Coach Studio.
+    if (params.get("renew")) return renewalPage(main, params.get("renew"));
     var code = params.get("invite") || "";
     // From the app paywall (/trial?offer=coaching&period=monthly): Athlevo Coaching, no invitation.
     if (!code && params.get("offer") === "coaching") return selfServe(main, params);
@@ -328,6 +330,145 @@
     clear(card).appendChild(h("p", null, "Your trial is being confirmed. You'll see it in the app within a few minutes. If it does not appear, message your coach."));
   }
 
+  /* ─────────────────────────────── renewal (manual clients) ─────────────────────────────── */
+  async function renewalPage(main, ref) {
+    steps(1);
+    var s = await session();
+    if (!s) {
+      clear(main);
+      main.appendChild(h("h1", null, "Renew your Athlevo coaching"));
+      main.appendChild(h("p", { class: "cb-sub" }, "Sign in with your Athlevo account to continue."));
+      accountForm(main, function () { renewalPage(main, ref); }, null, "signin");
+      return;
+    }
+    var r;
+    try { r = await call("renewal", "GET", null, { ref: ref }); }
+    catch (e) {
+      clear(main).appendChild(h("div", { class: "cb-card" }, [h("h1", null, "This link does not work"), h("p", null, e.message)]));
+      return;
+    }
+    var d = r.disclosure;
+    clear(main);
+    if (r.state !== "open") {
+      var msg = { authorized: "Your automatic renewal is set up. Your first charge is on " + d.first_billing_date_display + ".",
+        paid: "Your renewal is paid and your coaching is billed automatically now.",
+        withdrawn: "This renewal was withdrawn. Message your coach for a new link." }[r.state];
+      main.appendChild(h("div", { class: "cb-card" }, [h("h1", null, "Athlevo Coaching renewal"), h("p", null, msg), h("a", { class: "cb-btn", href: "/" }, "Open the Athlevo app")]));
+      return;
+    }
+    steps(3);
+    var chosen = r.choices ? (r.selected_period || "monthly") : null;
+    main.appendChild(h("h1", null, d.title || "Renew your coaching"));
+    main.appendChild(h("p", { class: "cb-sub" }, r.choices ? "Choose how you pay. Billed automatically through Whop." : d.after_trial ? "Billed automatically through Whop." : "Your agreed price, billed automatically through Whop."));
+    if (d.test_cycle) main.appendChild(h("p", { class: "cb-note" }, "Staging test: shortened billing period."));
+    var PERIOD_NAME = { weekly: "Weekly", monthly: "Monthly", quarterly: "Every 3 months" };
+    if (r.choices) {
+      main.appendChild(h("h2", { id: "cb-billing-title" }, "Choose how you pay"));
+      var group = h("div", { role: "radiogroup", "aria-labelledby": "cb-billing-title" });
+      r.choices.forEach(function (c) {
+        var input = h("input", { type: "radio", name: "period", value: c.period });
+        if (c.period === chosen) input.checked = true;
+        input.addEventListener("change", function () { chosen = c.period; d = c.disclosure; renderTerms(); });
+        group.appendChild(h("label", { class: "cb-offer" }, [input, h("div", { class: "cb-card" }, [
+          h("div", { class: "cb-offer-head" }, [h("h3", { class: "cb-period" }, PERIOD_NAME[c.period]), h("div", { class: "cb-price" }, [c.disclosure.price_display.replace(c.disclosure.per, ""), h("small", null, c.disclosure.per)])]),
+          h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + c.disclosure.tax_phrase + ": " + c.disclosure.total_display + c.disclosure.per + " in total")
+        ])]));
+        if (c.period === chosen) d = c.disclosure;
+      });
+      main.appendChild(group);
+      main.appendChild(h("p", { class: "cb-note", style: "margin:0 0 14px" }, "The coaching is the same whichever you choose."));
+    }
+    var termsBox = h("div");
+    var agreeText = h("span");
+    main.appendChild(termsBox);
+    function renderTerms() {
+      clear(termsBox).appendChild(h("div", { class: "cb-card" }, [
+        h("dl", { class: "cb-key" }, [
+          h("dt", null, "Coaching"), h("dd", null, d.tier_name),
+          h("dt", null, "Price"), h("dd", null, d.price_display),
+          h("dt", null, "Tax"), h("dd", null, d.tax_display),
+          h("dt", null, "Total charge"), h("dd", null, h("b", null, d.total_display + d.per)),
+          d.paid_until_display ? h("dt", null, d.paid_until_label || "Paid until") : null, d.paid_until_display ? h("dd", null, d.paid_until_display) : null,
+          h("dt", null, "Due today"), h("dd", null, d.due_today_display || "₱0"),
+          h("dt", null, "First charge"), h("dd", null, d.first_billing_date_display),
+          h("dt", null, "Then"), h("dd", null, cap(d.period_phrase || "every 30 days") + ", until you cancel")
+        ]),
+        h("ul", { class: "cb-terms" }, d.terms.map(function (t) { return h("li", null, t); }))
+      ]));
+      agreeText.textContent = "I understand that " + d.total_display + " (tax included) will be charged automatically on " + d.first_billing_date_display + " and " + (d.period_phrase || "every 30 days") + " after that, unless I cancel before then.";
+    }
+    renderTerms();
+    if (!r.checkout_enabled) { main.appendChild(h("p", { class: "cb-note" }, "Automatic billing opens soon. Your coach will let you know.")); return; }
+    var agree = h("input", { type: "checkbox", id: "cb-agree" });
+    var go = h("button", { class: "cb-btn", type: "button", disabled: true }, d.after_trial ? "Set up automatic billing" : "Set up automatic renewal");
+    var err = h("p", { class: "cb-error", role: "alert" });
+    agree.addEventListener("change", function () { go.disabled = !agree.checked; });
+    main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, agreeText]));
+    main.appendChild(err);
+    main.appendChild(go);
+    go.addEventListener("click", async function () {
+      err.textContent = ""; go.disabled = true;
+      try {
+        var st = await call("renewal_start", "POST", chosen ? { ref: ref, accepted_terms: true, period: chosen } : { ref: ref, accepted_terms: true });
+        renewalCheckout(main, st);
+      } catch (e) { err.textContent = e.message; go.disabled = !agree.checked; }
+    });
+  }
+
+  async function renewalCheckout(main, start) {
+    steps(4);
+    clear(main);
+    var d = start.disclosure;
+    main.appendChild(h("h1", null, d.after_trial ? "Authorize automatic billing" : "Authorize your renewal"));
+    main.appendChild(h("p", { class: "cb-sub" }, (d.due_today_cents ? d.total_display + " today, then " : "₱0 today. From " + d.first_billing_date_display + ": ") + d.price_display + " plus " + d.tax_phrase + ", " + d.total_display + " in total. Whop's form may show the price before tax. Your card is entered on Whop's secure form below; Athlevo never sees it."));
+    var box = h("div", { id: "cb-checkout", class: "cb-card" }, h("p", { class: "cb-note" }, "Loading the secure payment form…"));
+    main.appendChild(box);
+    var err = h("p", { class: "cb-error", role: "alert" });
+    main.appendChild(err);
+    try {
+      await loadScript(WHOP_ELEMENTS);
+      clear(box);
+      var whop = global.WhopElements(start.payments_environment === "sandbox" ? { environment: "sandbox" } : {});
+      var handle = whop.checkout.create({
+        checkoutConfiguration: start.checkout_configuration_id,
+        returnUrl: start.return_url,
+        onComplete: function () { global.location.href = start.return_url; }
+      });
+      handle.create("checkout").mount("#cb-checkout");
+    } catch (e) {
+      err.textContent = (e && e.message) || "The payment form could not load. Refresh to try again.";
+    }
+  }
+
+  async function renewalComplete(main, params) {
+    steps(4);
+    clear(main);
+    if (params.get("status") === "failed" || params.get("status") === "canceled") {
+      main.appendChild(h("div", { class: "cb-card" }, [h("h1", null, "Your renewal was not set up"), h("p", null, "Nothing was charged. Open your renewal link again to retry, or message your coach.")]));
+      return;
+    }
+    var card = h("div", { class: "cb-card" }, [h("h1", null, "Setting up your renewal…"), h("p", { class: "cb-note" }, "This takes a few seconds.")]);
+    main.appendChild(card);
+    for (var i = 0; i < 20; i++) {
+      try {
+        var r = await call("renewal", "GET", null, { ref: params.get("renew") });
+        if (r.state === "authorized" || r.state === "paid") {
+          clear(card);
+          card.appendChild(h("h1", null, "Automatic renewal is set up"));
+          card.appendChild(h("dl", { class: "cb-key" }, [
+            h("dt", null, "Coaching"), h("dd", null, r.disclosure.tier_name),
+            h("dt", null, "First charge"), h("dd", null, r.disclosure.first_billing_date_display + " · " + r.disclosure.total_display + " including tax")
+          ]));
+          card.appendChild(h("p", null, "Nothing changes before then: your current coaching continues as agreed."));
+          card.appendChild(h("a", { class: "cb-btn", href: "/" }, "Open the Athlevo app"));
+          return;
+        }
+      } catch (e) { /* keep waiting */ }
+      await new Promise(function (r) { setTimeout(r, 1500); });
+    }
+    clear(card).appendChild(h("p", null, "Your renewal is being confirmed. If your coach does not see it within a few minutes, message them."));
+  }
+
   /* ─────────────────────────────── subscription page ─────────────────────────────── */
   async function subscriptionPage() {
     var main = $("cb-main");
@@ -346,7 +487,8 @@
     clear(main);
     main.appendChild(h("h1", null, "Subscription"));
     if (r.billing_mode !== "whop_managed") {
-      main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, "Managed by the Athlevo team"), h("p", null, r.message), h("p", { class: "cb-note" }, "Your free app features and training history are always yours.")]));
+      main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, r.title || "Managed by the Athlevo team"), h("p", null, r.message), h("p", { class: "cb-note" }, "Your free app features and training history are always yours.")]));
+      if (r.trial_eligible) main.appendChild(h("a", { class: "cb-btn", href: "/trial?offer=coaching&period=monthly" }, "Start your free trial"));
       main.appendChild(h("a", { class: "cb-btn cb-btn-ghost", href: "/" }, "Back to the app"));
       return;
     }
