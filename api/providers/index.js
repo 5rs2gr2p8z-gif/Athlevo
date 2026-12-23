@@ -50,7 +50,7 @@ import anonymousHandoffHandler from "../../lib/server/anonymousHandoffEndpoint.j
 import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
 import { makeCoachingBillingHandler } from "../../lib/server/whopCoachingEndpoint.js";
 import { sendEmail as sendTransactionalEmail } from "../../lib/server/signupNotifications.js";
-import { fuelAnalyzeMealHandler, fuelMealsHandler } from "../../lib/server/fuelEndpoint.js";
+import { fuelAnalyzeMealHandler, fuelMealsHandler, fuelStatusHandler } from "../../lib/server/fuelEndpoint.js";
 import { aiUsageReportHandler } from "../../lib/server/aiUsage.js";
 // Beta analytics aggregation (admin_analytics action). Folded into this
 // gateway so the founder dashboard does not consume a separate Vercel
@@ -5100,6 +5100,9 @@ export default async function handler(request, response) {
     }
     if (action === "fuel_meals") {
       return fuelMealsHandler(request, response);
+    }
+    if (action === "fuel_status") {
+      return fuelStatusHandler(request, response);
     }
 
     if (action === "delete_account") {

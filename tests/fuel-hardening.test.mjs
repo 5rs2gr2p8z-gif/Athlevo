@@ -16,6 +16,12 @@ process.env.SUPABASE_URL = "https://example.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 process.env.OPENAI_API_KEY = "openai-test";
 
+// An account the server lets in. Access rules have their own test: fuel-access.test.mjs.
+const GRANTED = {
+  resolveAccess: async () => ({ allowed: true, source: "pilot", reason: null, adultConfirmed: true, scans: { used: 0, limit: 120, remaining: 120, resetsAt: null } }),
+  takeScan: async () => ({ allowed: true, scans: { used: 1, limit: 120, remaining: 119, resetsAt: null }, release: async () => true }),
+  beginAiCall: async () => ({ allowed: true, finish: async () => {} })
+};
 let passed = 0, failed = 0;
 const test = (name, cond, detail = "") => {
   if (cond) { passed += 1; console.log(`PASS — ${name}`); }
@@ -97,7 +103,7 @@ const { requireAiConsent } = await import("../lib/server/aiConsent.js?hardening"
     deleteMeal: async (uid, id) => stored.delete(id)
   };
   const NOW = new Date("2026-09-30T10:00:00Z");
-  const h = createFuelHandlers({ now: () => NOW, db, requireAiConsent, verifyToken: async () => ({ ok: true, user: { id: "alice" } }), checkAiRateLimit: async () => ({ allowed: true }), callOpenAI: async () => { throw new Error("AI must not be called"); } });
+  const h = createFuelHandlers({ ...GRANTED, now: () => NOW, db, requireAiConsent, verifyToken: async () => ({ ok: true, user: { id: "alice" } }), checkAiRateLimit: async () => ({ allowed: true }), callOpenAI: async () => { throw new Error("AI must not be called"); } });
   const res = () => ({ statusCode: 0, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; }, setHeader() {} });
   const req = (method, body, query) => ({ method, headers: { authorization: "Bearer t" }, body, query: query || {} });
   const meal = { source: "manual", local_date: "2026-09-30", meal_name: "Toast", calories: 200, carbs_g: 30, protein_g: 6, fat_g: 5 };
@@ -163,7 +169,7 @@ section("Double-submit protection");
   test("server rejects a malformed client_id", validateMealPayload({ ...base, client_id: "abc" }, { now }).ok === false);
   test("migration: unique (user_id, client_id) + ON CONFLICT DO NOTHING + no duplicate items", /fuel_meals_user_client_idx/.test(sql) && /on conflict \(user_id, client_id\) do nothing/i.test(sql));
   const { createFuelHandlers: mk } = await import("../lib/server/fuelEndpoint.js");
-  const h = mk({ now: () => now, verifyToken: async () => ({ ok: true, user: { id: "a" } }), db: { rpcSaveMeal: async () => "x", readMeal: async () => ({}), deleteMeal: async () => true } });
+  const h = mk({ ...GRANTED, now: () => now, verifyToken: async () => ({ ok: true, user: { id: "a" } }), db: { rpcSaveMeal: async () => "x", readMeal: async () => ({}), deleteMeal: async () => true } });
   const r = { statusCode: 0, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; }, setHeader() {} };
   await h.meals({ method: "POST", headers: { authorization: "Bearer t" }, body: { ...base, note: "x".repeat(40000) } }, r);
   test("oversized meal body is refused (413)", r.statusCode === 413);
@@ -303,17 +309,17 @@ section("Malicious / oversized input fails safely");
   const img = { mime: "image/jpeg", data: Buffer.concat([Buffer.from([0xff, 0xd8]), sof, Buffer.alloc(64, 1)]).toString("base64") };
   const res = () => ({ statusCode: 0, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; }, setHeader() {} });
   let seenNote = null;
-  const h1 = createFuelHandlers({ now: () => now, verifyToken: async () => ({ ok: true, user: { id: "a" } }), requireAiConsent: async () => ({ allowed: true }), checkAiRateLimit: async () => ({ allowed: true }),
+  const h1 = createFuelHandlers({ ...GRANTED, now: () => now, verifyToken: async () => ({ ok: true, user: { id: "a" } }), requireAiConsent: async () => ({ allowed: true }), checkAiRateLimit: async () => ({ allowed: true }),
     callOpenAI: async ({ note }) => { seenNote = note; return { output_text: JSON.stringify({ is_food_photo: true, meal_name: "x", items: [{ name: "Rice", quantity: null, unit: null, estimated_grams: null, calories: 200, carbs_g: 40, protein_g: 4, fat_g: 1, confidence: "low" }], assumptions: [], uncertainties: [] }) }; } });
   let r = res(); await h1.analyzeMeal({ method: "POST", headers: { authorization: "Bearer t" }, body: { image: img, note: "n".repeat(50000) } }, r);
   test("huge note is capped before reaching the model", r.statusCode === 200 && seenNote && seenNote.length <= FUEL_LIMITS.MAX_NOTE_LEN, String(seenNote && seenNote.length));
   const origWarn = console.warn; console.warn = () => {};
-  const h2 = createFuelHandlers({ now: () => now, verifyToken: async () => ({ ok: true, user: { id: "a" } }), requireAiConsent: async () => ({ allowed: true }), checkAiRateLimit: async () => ({ allowed: true }),
+  const h2 = createFuelHandlers({ ...GRANTED, now: () => now, verifyToken: async () => ({ ok: true, user: { id: "a" } }), requireAiConsent: async () => ({ allowed: true }), checkAiRateLimit: async () => ({ allowed: true }),
     callOpenAI: async () => { throw new Error("401 Incorrect API key sk-proj-SECRET at Object.<anonymous> (/var/task/x.js:1:1)"); } });
   r = res(); await h2.analyzeMeal({ method: "POST", headers: { authorization: "Bearer t" }, body: { image: img } }, r);
   const leak = JSON.stringify(r.body);
   test("provider failure: friendly copy, no key/stack/provider text", r.statusCode === 502 && !/sk-|stack|Object\.|openai|\/var\/task|Incorrect/i.test(leak), leak);
-  const h3 = createFuelHandlers({ now: () => now, verifyToken: async () => ({ ok: true, user: { id: "a" } }),
+  const h3 = createFuelHandlers({ ...GRANTED, now: () => now, verifyToken: async () => ({ ok: true, user: { id: "a" } }),
     db: { rpcSaveMeal: async () => { throw Object.assign(new Error('relation "fuel_meals" does not exist'), { code: "DB_ERROR" }); }, readMeal: async () => null, deleteMeal: async () => false } });
   r = res(); await h3.meals({ method: "POST", headers: { authorization: "Bearer t" }, body: mk({}) }, r);
   const leak2 = JSON.stringify(r.body);

@@ -508,6 +508,10 @@
       "destination": "/api/providers?action=fuel_meals"
     },
     {
+      "source": "/api/fuel/status",
+      "destination": "/api/providers?action=fuel_status"
+    },
+    {
       "source": "/api/paymongo/webhook",
       "destination": "/api/whop/webhook?provider=paymongo"
     },

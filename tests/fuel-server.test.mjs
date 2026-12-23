@@ -20,6 +20,12 @@ const {
 } = await import("../lib/server/fuelSchema.js");
 const { createFuelHandlers, FUEL_ANALYSIS_INSTRUCTIONS } = await import("../lib/server/fuelEndpoint.js");
 
+// An account the server lets in. Access rules have their own test: fuel-access.test.mjs.
+const GRANTED = {
+  resolveAccess: async () => ({ allowed: true, source: "pilot", reason: null, adultConfirmed: true, scans: { used: 0, limit: 120, remaining: 120, resetsAt: null } }),
+  takeScan: async () => ({ allowed: true, scans: { used: 1, limit: 120, remaining: 119, resetsAt: null }, release: async () => true }),
+  beginAiCall: async () => ({ allowed: true, finish: async () => {} })
+};
 let passed = 0, failed = 0;
 function test(name, condition, detail = "") {
   if (condition) { passed += 1; console.log(`PASS — ${name}`); }
@@ -188,6 +194,7 @@ function handlersFor(overrides = {}) {
   const backend = makeBackend();
   const calls = { openai: [], consent: 0, rate: 0 };
   const deps = {
+    ...GRANTED,
     fetchImpl: backend.fetchImpl,
     now: () => NOW,
     verifyToken: async token => token === "tok-alice" ? { ok: true, user: { id: "alice" } }
@@ -266,6 +273,7 @@ section("analyze-meal — AI consent gate (real gate, Supabase mocked)");
       const opened = [];
       const { requireAiConsent } = await import("../lib/server/aiConsent.js?fuel-server-test");
       const h = createFuelHandlers({
+        ...GRANTED,
         now: () => NOW, requireAiConsent,
         verifyToken: async () => ({ ok: true, user: { id: "alice" } }),
         checkAiRateLimit: async () => ({ allowed: true }),
@@ -280,7 +288,7 @@ section("analyze-meal — AI consent gate (real gate, Supabase mocked)");
   globalThis.fetch = async () => { throw new Error("down"); };
   const { requireAiConsent } = await import("../lib/server/aiConsent.js?fuel-server-test");
   const opened = [];
-  const h = createFuelHandlers({ now: () => NOW, requireAiConsent, verifyToken: async () => ({ ok: true, user: { id: "alice" } }), checkAiRateLimit: async () => ({ allowed: true }), callOpenAI: async () => { opened.push(1); return {}; }, fetchImpl: makeBackend().fetchImpl });
+  const h = createFuelHandlers({ ...GRANTED, now: () => NOW, requireAiConsent, verifyToken: async () => ({ ok: true, user: { id: "alice" } }), checkAiRateLimit: async () => ({ allowed: true }), callOpenAI: async () => { opened.push(1); return {}; }, fetchImpl: makeBackend().fetchImpl });
   const r = res(); await h.analyzeMeal(req("POST", "tok", { image: GOOD_IMG }), r);
   globalThis.fetch = realFetch;
   test("consent store unreachable -> fails closed (503), AI never called", r.statusCode === 503 && opened.length === 0);
@@ -398,7 +406,7 @@ section("migration, RLS, gateway wiring, deletion, privacy");
   test("analysis handler never calls the meal write helpers", (() => { const m = ep.match(/async function analyzeMeal[\s\S]*?\n  \/\* ── \/api\/fuel\/meals/); return !!m && !/db\.(rpcSaveMeal|deleteMeal)/.test(m[0]); })());
   test("analysis handler consults the canonical AI consent gate", /async function analyzeMeal[\s\S]*consentGate\(user\.id/.test(ep));
   test("meals handler does not consult AI consent", (() => { const m = ep.match(/async function meals\([\s\S]*?\n  return \{ analyzeMeal/); return !!m && !/consentGate|requireAiConsent/.test(m[0]); })());
-  test("provider store:false is requested (no provider-side conversation storage)", /store:\s*false/.test(ep));
+  test("provider store:false is requested (no provider-side conversation storage)", /store:\s*false/.test(readFileSync("./lib/server/fuelVision.js", "utf8")));
   test("nutrition values are never logged", !/console\.(log|warn|error)\([^)]*(calories|carbs|note|base64)/.test(ep));
 
   const gateway = readFileSync("./api/providers/index.js", "utf8");

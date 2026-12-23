@@ -99,8 +99,11 @@ await test("every AI provider call in the server is metered", () => {
   const files = []; const walk = d => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith(".js")) files.push(p); } };
   walk("api"); walk("lib/server");
   const direct = files.filter(f => /api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis/.test(readFileSync(f, "utf8")));
-  // Replaced in the Fuel change that follows.
-  for (const f of direct.filter(x => !x.endsWith("fuelEndpoint.js"))) assert.match(readFileSync(f, "utf8"), /beginAiCall/, f + " calls an AI provider without the usage log");
+  // fuelVision.js only builds the request; its one caller in the server records the cost.
+  for (const f of direct.filter(x => !x.endsWith("fuelVision.js"))) assert.match(readFileSync(f, "utf8"), /beginAiCall/, f + " calls an AI provider without the usage log");
+  const callers = files.filter(f => /requestMealEstimate/.test(readFileSync(f, "utf8")) && !f.endsWith("fuelVision.js"));
+  assert.deepEqual(callers.map(f => f.split("/").pop()), ["fuelEndpoint.js"]);
+  assert.match(readFileSync("lib/server/fuelEndpoint.js", "utf8"), /beginAiCall/);
 });
 
 console.warn = realWarn;
