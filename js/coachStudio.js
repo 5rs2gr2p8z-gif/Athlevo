@@ -125,8 +125,12 @@
    * localStorage or sessionStorage), keyed by the signed-in user, emptied on sign-out
    * and on any change of user. Every write empties it, and for 20 seconds after a write
    * GETs ask the server to bypass its own short cache too, so nobody sees their own
-   * change undone. Messages, unread counts and searches are never cached here.
+   * change undone. Messages, unread counts and searches are never cached here: conversations
+   * have their own store (js/coachStudioMessageStore.js) with the same rules, because sending
+   * or reading a message must not throw the other pages away. After a message is sent the pages
+   * stay readable and refresh behind the scenes; a photo link or a reaction changes none of them.
    */
+  var QUIET_WRITES = { message_send: "refresh", message_upload: "keep", message_react: "keep" };
   var CACHEABLE = { overview: 1, athletes: 1, athlete: 1, actions: 1, reports: 1, checkins: 1, renewals: 1, onboarding: 1, analytics: 1 };
   var REVALIDATE_AFTER_MS = 4000;
   var pageCache = { user: null, map: {} };
@@ -137,7 +141,23 @@
     if (pageCache.user !== userId) pageCache = { user: userId, map: {} };
     return pageCache.map;
   }
-  function clearPageCache() { pageCache = { user: null, map: {} }; }
+  function clearPageCache() { pageCache = { user: null, map: {} }; asking = {}; }
+  // The same question asked twice at the same moment is one request.
+  var asking = {};
+  function askOnce(uid, key, op, params) {
+    var id = uid + " " + key;
+    if (!asking[id]) {
+      var mine = asking[id] = fetchApi(op, params).finally(function () { if (asking[id] === mine) delete asking[id]; });
+    }
+    return asking[id];
+  }
+  // Loads a page the coach is about to open, without marking it as part of the page on screen.
+  async function warmPage(op, params) {
+    var uid = await currentUserId(), map = cacheFor(uid), key = cacheKey(op, params);
+    if (!uid || map[key]) return;
+    var data = await askOnce(uid, key, op, params);
+    if (pageCache.map === map && !map[key]) map[key] = { data: data, json: JSON.stringify(data), at: Date.now() };
+  }
   // The Refresh button: skip both caches and read the database now.
   function hardRefresh() { clearPageCache(); freshUntil = Date.now() + 5000; router(); }
   // What a page already loaded, without asking the server (phone headers and links).
@@ -162,9 +182,9 @@
       if (hit && uid) {
         if (Date.now() - hit.at > REVALIDATE_AFTER_MS && !hit.pending) {
           hit.pending = true;
-          fetchApi(op, params).then(function (fresh) {
+          askOnce(uid, key, op, params).then(function (fresh) {
             hit.pending = false;
-            if (pageCache.user !== uid) return;
+            if (pageCache.map !== map) return; // signed out, or a change emptied the cache meanwhile
             var changed = JSON.stringify(fresh) !== hit.json;
             map[key] = { data: fresh, json: JSON.stringify(fresh), at: Date.now() };
             if (changed) redrawIfShowing(key);
@@ -172,12 +192,14 @@
         }
         return JSON.parse(hit.json);
       }
-      var data = await fetchApi(op, params);
-      if (uid && pageCache.user === uid) map[key] = { data: data, json: JSON.stringify(data), at: Date.now() };
+      var data = uid ? await askOnce(uid, key, op, params) : await fetchApi(op, params);
+      if (uid && pageCache.map === map) map[key] = { data: data, json: JSON.stringify(data), at: Date.now() };
       return data;
     }
     if (method === "POST") {
       var out = await fetchApi(op, params, method, payload);
+      if (QUIET_WRITES[op] === "keep") return out;
+      if (QUIET_WRITES[op] === "refresh") { Object.keys(pageCache.map).forEach(function (k) { pageCache.map[k].at = 0; }); freshUntil = Date.now() + 20000; return out; }
       clearPageCache();
       freshUntil = Date.now() + 20000;
       rewarm();
@@ -211,8 +233,22 @@
       if (i >= list.length || !state.boot) return;
       var item = list[i++];
       var idle = global.requestIdleCallback || function (fn) { return setTimeout(fn, 300); };
-      idle(function () { api(item[0], item[1]).catch(function () {}).then(next); });
+      idle(function () { warmPage(item[0], item[1]).catch(function () {}).then(next); });
     })();
+  }
+
+  // Resting on, focusing or pressing a link to an athlete loads the profile before the tap is finished.
+  function watchIntent() {
+    var timer = null;
+    function warm(e) {
+      var a = e.target.closest && e.target.closest('a[href^="#/athlete/"]');
+      if (!a || !state.boot) return;
+      var id = a.getAttribute("href").split("/")[2];
+      clearTimeout(timer);
+      timer = setTimeout(function () { warmPage("athlete", { athlete_id: id }).catch(function () {}); }, e.type === "pointerover" ? 80 : 0);
+    }
+    ["pointerover", "pointerdown", "focusin"].forEach(function (n) { doc.addEventListener(n, warm, { passive: true }); });
+    doc.addEventListener("pointerout", function (e) { if (e.target.closest && e.target.closest('a[href^="#/athlete/"]')) clearTimeout(timer); }, { passive: true });
   }
 
   // A write empties the cache. On a phone, reload the everyday pages quietly once the coach
@@ -446,6 +482,12 @@
     state.route = route;
     doc.body.dataset.page = route.page;
     $("cs-back").hidden = !(phone && (route.id || !BOTTOM.some(function (b) { return b.key === route.page; })) && route.page !== "checkins");
+    // Between conversations nothing on the page is rebuilt: the messages screen swaps panels itself.
+    if (route.page === "messages" && state.messages && before && before.page === "messages") {
+      if (!silent) { if (route.id) state.messages.open(route.id, route.tab); else state.messages.close(); }
+      doc.body.classList.remove("cs-busy");
+      return;
+    }
     state.renderKeys = {};
     renderNav();
     $("cs-shell").classList.remove("nav-open");
@@ -464,7 +506,11 @@
       }, 80);
     }
     if (state.messages && route.page !== "messages") { state.messages.destroy(); state.messages = null; }
-    if (route.page === "messages" && state.messages && silent) return;
+    // The week is read next to the profile, not after it; from another tab, once the profile is up.
+    if (route.page === "athlete" && route.id && global.AthlevoStudioTraining && !silent) {
+      var week = function () { if (state.boot && state.route === route) global.AthlevoStudioTraining.preload(route.id, gateway, cacheFor(state.boot.me.id)); };
+      if (route.tab === "training") week(); else setTimeout(week, 1200);
+    }
     var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, trials: pageTrials, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
     var fn = (ui && ui.pages[route.page]) || pages[route.page] || (ui && ui.pages.overview) || pageOverview;
     // Pages draw into a detached box, swapped in when ready, so a slow page never shows half-drawn.
@@ -485,7 +531,12 @@
       global.scrollTo(0, back || 0); main.focus({ preventScroll: true });
     }
     try { timing.push({ route: route.page, ms: Math.round(((global.performance && performance.now()) || Date.now()) - started), silent: silent }); } catch (e) {}
-    if (!state.prefetched && !silent) { state.prefetched = true; prefetch(); }
+    if (!state.prefetched && !silent) {
+      state.prefetched = true;
+      prefetch();
+      // The conversations most likely to be opened next, before Messages is even opened.
+      if (route.page !== "messages") setTimeout(function () { var store = messageStore(); if (store) store.loadInbox().then(store.warm).catch(function () {}); }, 1200);
+    }
   }
 
   /* ─────────────────────────────── shared pieces ─────────────────────────────── */
@@ -959,7 +1010,7 @@
   function profileTraining(a, reload) {
     var programme = h("div", { class: "cst-host" });
     if (global.AthlevoStudioTraining) {
-      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast });
+      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, weekCache: function () { return pageCache.map; } });
     } else {
       programme.appendChild(h("p", { class: "cs-sub" }, "The training editor could not be loaded. Refresh the page."));
     }
@@ -1439,6 +1490,54 @@
   }
 
   /* ─────────────────────────────── messages ─────────────────────────────── */
+  /*
+   * Conversations live in one store per signed-in coach. It is told about changes by a private live
+   * channel that says which conversation changed (never what was written); the store then asks the
+   * server. Without the channel, polling does the same job a little later.
+   */
+  var live = { channel: null, on: false };
+  function looking() { return !doc.hidden; }
+  function messageStore() {
+    if (!state.store && state.boot && global.AthlevoStudioMessageStore) {
+      state.store = global.AthlevoStudioMessageStore.create({ api: api, post: post, me: state.boot.me, onUnread: setUnread });
+      goLive(state.store);
+    }
+    return state.store;
+  }
+  async function goLive(store) {
+    try {
+      await client.realtime.setAuth(); // the channel is private: the server checks who is listening
+      if (state.store !== store) return;
+      live.channel = client.channel("coach-messages:" + store.me, { config: { private: true } })
+        .on("broadcast", { event: "changed" }, function (m) { if (state.store === store) store.changed(m.payload, looking); })
+        .subscribe(function (status) {
+          if (state.store !== store) return;
+          var was = live.on;
+          live.on = status === "SUBSCRIBED";
+          // Anything that happened while the channel was away.
+          if (live.on && !was) syncMessages();
+        });
+    } catch (e) { live.on = false; }
+  }
+  function stopMessages() {
+    if (live.channel) { try { client.removeChannel(live.channel); } catch (e) {} }
+    live.channel = null; live.on = false; clearTimeout(syncMessages._t);
+    if (state.messages) { state.messages.destroy(); state.messages = null; }
+    if (state.store) { state.store.destroy(); state.store = null; }
+  }
+  // The open conversation and the list, now and then again: every minute with the live channel, every 15 seconds without.
+  function syncMessages() {
+    clearTimeout(syncMessages._t);
+    var store = state.store;
+    if (!store) return;
+    if (state.messages && looking()) {
+      var c = state.messages.active();
+      if (c) store.refresh(c, { mark: true });
+      store.loadInbox().catch(function () {});
+    }
+    syncMessages._t = setTimeout(syncMessages, live.on ? 60000 : 15000);
+  }
+
   async function pageMessages(main, route) {
     // Notifications: Web Push when the server has it set up (arrives even with Studio closed),
     // otherwise the browser's own alert while a Studio tab is open. Neither shows message text.
@@ -1464,14 +1563,22 @@
     } else if (global.Notification && global.Notification.permission === "default") alerts.hidden = false;
     banner(null);
     if (state.messages) { state.messages.destroy(); state.messages = null; }
-    if (!global.AthlevoStudioMessages) { failure(main, new Error("The messages module did not load. Refresh the page.")); return; }
+    if (!global.AthlevoStudioMessages || !messageStore()) { failure(main, new Error("The messages module did not load. Refresh the page.")); return; }
     var box = h("div");
     clear(main).appendChild(box);
     state.messages = global.AthlevoStudioMessages.mount(box, {
-      api: api, post: post, go: go, toast: toast, me: state.boot.me,
-      athleteId: route.id, coachId: route.tab,
-      onUnread: setUnread
+      store: messageStore(), api: api, post: post, go: go, toast: toast, athleteId: route.id, coachId: route.tab
     });
+    syncMessages._t = (clearTimeout(syncMessages._t), setTimeout(syncMessages, live.on ? 60000 : 15000));
+  }
+
+  // The inbox for the phone's Home page: what is known now, or the first answer.
+  function loadInbox() {
+    var store = messageStore();
+    if (!store) return api("inbox");
+    var first = store.loadInbox();
+    function now() { return { unread: store.unread(), threads: store.threads() }; }
+    return store.isLoaded() ? Promise.resolve(now()) : first.then(now);
   }
 
   // Unread athlete messages: the nav badge, the tab title and (when allowed) a desktop alert.
@@ -1492,14 +1599,17 @@
     try { if (nav && nav.setAppBadge) (n ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(function () {}); } catch (e) {}
   }
   async function pollUnread() {
-    try { if (state.boot) setUnread((await api("unread")).unread || 0); } catch (e) {}
+    // On the messages screen the list itself carries the count, and the live channel reports changes at once.
+    var covered = looking() && (state.messages || live.on) && state.store && state.store.isLoaded() && !pollUnread.due;
+    pollUnread.due = !pollUnread.due && live.on && !state.messages; // with the channel: every other turn, as a safety net
+    try { if (state.boot && !covered) setUnread((await api("unread")).unread || 0); } catch (e) {}
     clearTimeout(pollUnread._t);
     pollUnread._t = setTimeout(pollUnread, 30000);
   }
 
   /* ─────────────────────────────── phone ─────────────────────────────── */
   function resetForSignOut() {
-    clearTimeout(rewarm._t); clearPageCache(); appBadge(0);
+    clearTimeout(rewarm._t); stopMessages(); clearPageCache(); appBadge(0);
     $("cs-password").value = "";
     state.boot = null; state.route = null; state.trainingView = null; scrollMemory = {}; hops = 0;
     Object.keys(counts).forEach(function (k) { delete counts[k]; });
@@ -1510,7 +1620,7 @@
     return {
       h: h, append: append, clear: clear, svgIcon: svgIcon, state: state, counts: counts, opts: opts,
       api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function () { router(); },
-      hardRefresh: hardRefresh, setTitle: setTitle, banner: banner, schemaNote: schemaNote, renderNav: renderNav, setUnread: setUnread,
+      hardRefresh: hardRefresh, setTitle: setTitle, banner: banner, schemaNote: schemaNote, renderNav: renderNav, inbox: loadInbox,
       toast: toast, replyToReport: replyToReport, dirFilters: dirFilters, athleteMatches: athleteMatches,
       signOut: function () { $("cs-signout").click(); },
       // Training weeks already opened. Lives inside the page cache: same user, same privacy, emptied by every write.
@@ -1526,6 +1636,11 @@
   function startPhone() {
     if (phoneQuery && phoneQuery.addEventListener) phoneQuery.addEventListener("change", function () { if (state.boot) router(); });
     $("cs-back").addEventListener("click", goBack);
+    doc.addEventListener("visibilitychange", function () {
+      if (doc.hidden || !state.store) return;
+      if (!live.on) state.store.stale();
+      if (state.messages) syncMessages();
+    });
     // Coming back to the app: refresh what is on screen, quietly.
     var hiddenAt = 0;
     doc.addEventListener("visibilitychange", function () {
@@ -1553,7 +1668,7 @@
       boot();
     });
     var signOut = async function () { if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); clearPageCache(); state.prefetched = false; await client.auth.signOut(); resetForSignOut(); global.location.hash = ""; showGate("signin"); };
-    client.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT" || event === "USER_UPDATED") clearPageCache(); });
+    client.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT" || event === "USER_UPDATED") clearPageCache(); if (event === "SIGNED_OUT") stopMessages(); });
     $("cs-signout").addEventListener("click", signOut);
     $("cs-denied-signout").addEventListener("click", signOut);
     $("cs-modal-close").addEventListener("click", closeModal);
@@ -1563,6 +1678,7 @@
     $("cs-scrim").addEventListener("click", function () { $("cs-shell").classList.remove("nav-open"); $("cs-scrim").hidden = true; });
     watchKeyboard();
     startPhone();
+    watchIntent();
     global.addEventListener("hashchange", function () { hops += 1; if (state.boot) router(); });
     boot();
   }

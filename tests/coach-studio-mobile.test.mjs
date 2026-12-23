@@ -23,7 +23,7 @@ for (const page of ["renewals", "trials", "analytics", "settings"]) t("reachable
 const stored = [...mobile.matchAll(/localStorage\.(\w+)\((\w+|"[^"]*")/g)].map(m => m[2]);
 t("nothing private is stored on the phone", stored.length === 2 && stored.every(k => k === "DISMISS") && !/sessionStorage|indexedDB/.test(mobile + training));
 t("training weeks live in the page cache, emptied by writes and sign-out", /weekCache: function \(\) \{ return pageCache\.map; \}/.test(studio) && /function resetForSignOut\(\) \{[^}]*clearPageCache\(\)[\s\S]{0,200}state\.trainingView = null/.test(studio));
-t("a week that arrives after a write cannot refill the emptied cache", /var cache = weeks\(\);\s+var body = await gw/.test(training));
+t("a week that arrives after a write cannot refill the emptied cache", /readWeek\(gw, weeks\(\), st\.athleteId, w\)/.test(training) && /var cache = weeks, key[\s\S]{0,900}cache\[key\] = hit/.test(training));
 
 // Saving and moving keep every part of a workout.
 const move = training.slice(training.indexOf("function moveSheet"), training.indexOf("function duplicate"));
@@ -35,8 +35,8 @@ t("move and delete only where the server allows it", /s\.can_edit \? \{ label: "
 t("deleting always asks first", /function removeWorkout[\s\S]{0,80}ask\(/.test(training) && /if \(!phone\) \{ if \(root\.confirm\(question\)\) run\(\); return; \}/.test(training));
 t("desktop keeps its seven-column week", /grid = h\("div", \{ class: "cst-week" \}\)/.test(training) && /if \(phone\) return loadPhone/.test(training));
 
-t("a conversation always has a way back on a phone", (messages.match(/backBar\(\)/g) || []).length >= 4);
-t("messages are still never cached", !/CACHEABLE = \{[^}]*(inbox|thread|message)/.test(studio));
+t("a conversation always has a way back on a phone", /p\.head = h\("div", \{ class: "csm-head" \}, backButton\(\)\)/.test(messages) && /clear\(p\.head\)\.appendChild\(backButton\(\)\);\s+if \(!data\) return;/.test(messages));
+t("messages are never in the page cache", !/CACHEABLE = \{[^}]*(inbox|thread|message)/.test(studio));
 
 // Install
 const manifest = JSON.parse(read("coach-studio.webmanifest")), app = JSON.parse(read("manifest.webmanifest"));

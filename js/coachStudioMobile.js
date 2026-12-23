@@ -200,9 +200,8 @@
       var unreadSlot = h("div");
       append(clear(main), [installCard(), tiles, unreadSlot, priority, signups,
         soon.length ? section("Coming up", link("#/renewals", "Renewals"), h("div", { class: "csp-card csp-list" }, soon)) : null]);
-      // Conversations are never cached, so this part arrives just after the page.
-      api("inbox").then(function (inbox) {
-        ctx.setUnread(inbox.unread || 0);
+      // From the conversation store: at once when it is already here, otherwise just after the page.
+      ctx.inbox().then(function (inbox) {
         var unreadTile = tiles.firstChild;
         unreadTile.firstChild.textContent = String(inbox.unread || 0);
         unreadTile.classList.toggle("is-alert", inbox.unread > 0);

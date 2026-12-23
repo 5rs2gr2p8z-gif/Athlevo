@@ -4549,6 +4549,15 @@ async function actionAthleteMessages(request, response) {
       });
     }
 
+    // { react: { message_id, emoji } } sets or clears the athlete's own reaction.
+    const react = request.method === "POST" && request.body && request.body.react;
+    if (react) {
+      const out = await coachMessageStore().react({
+        coachId: resolved.coachId, athleteId: user.id, role: "athlete", messageId: react.message_id, emoji: react.emoji == null ? null : String(react.emoji)
+      });
+      return out.ok ? sendJson(response, 200, { ok: true }) : sendJson(response, out.status, { error: out.error });
+    }
+
     if (request.method === "POST") {
       // { message: { body } } is the contract; a bare string is accepted from older clients.
       const incoming = request.body && request.body.message;
@@ -4561,7 +4570,7 @@ async function actionAthleteMessages(request, response) {
         coachId: resolved.coachId, athleteId: user.id, senderId: user.id, senderRole: "athlete", value: validated.value
       });
       if (!saved.ok) return sendJson(response, 500, { error: saved.error });
-      await notifyNewMessage({ coachId: resolved.coachId, athleteId: user.id, senderRole: "athlete" });
+      if (!saved.duplicate) await notifyNewMessage({ coachId: resolved.coachId, athleteId: user.id, senderRole: "athlete" });
     }
 
     // ?peek=1 returns only the unread count (the Coach tab badge) without marking anything read.

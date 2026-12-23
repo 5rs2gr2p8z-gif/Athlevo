@@ -73,6 +73,33 @@
     pending: ["Today", "info"], upcoming: ["Planned", "muted"], planned: ["Not reported", "muted"]
   };
 
+  // Today where the team and the athletes are, not on the server (which counts in UTC).
+  function localToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date()); }
+
+  // One training week, kept in Coach Studio's page cache (memory only; any change the coach makes
+  // empties it). The same week asked for twice at the same moment is one request.
+  var asking = new WeakMap();
+  function readWeek(gw, weeks, athleteId, w) {
+    var cache = weeks, key = "week " + athleteId + " " + w;
+    if (!asking.has(cache)) asking.set(cache, {});
+    var running = asking.get(cache);
+    if (!running[key]) {
+      running[key] = (async function () {
+        var body = await gw("coaching_dashboard_athlete", "GET", null, { athlete_id: athleteId, week_start: w });
+        var hit = { data: body.athlete || body, at: Date.now() };
+        hit.json = JSON.stringify(hit.data);
+        cache[key] = hit;
+        return hit;
+      })().finally(function () { delete running[key]; });
+    }
+    return running[key];
+  }
+  // This week, ready before the training tab is opened.
+  function preload(athleteId, gw, cache) {
+    var w = mondayOf(localToday());
+    if (!cache["week " + athleteId + " " + w]) readWeek(gw, cache, athleteId, w).catch(function () {});
+  }
+
   function mount(el, opts) {
     var st = { week: null, data: null, athleteId: opts.athleteId, name: opts.athleteName || "Athlete" };
     var gw = opts.gateway;
@@ -104,15 +131,24 @@
 
     async function load(weekStart) {
       if (phone) return loadPhone(weekStart ? mondayOf(weekStart) : null);
-      clear(el).appendChild(h("div", { class: "cs-loading" }, "Loading the training week…"));
+      // A week already seen shows at once and is checked behind the scenes; the week on screen stays
+      // (dimmed) until a new one is ready. Same cache as the phone: any change the coach makes empties it.
+      var w = mondayOf(weekStart || localToday()), turn = load.turn = (load.turn || 0) + 1;
+      function show(hit) { st.data = hit.data; st.week = (hit.data.training_week && hit.data.training_week.week_start) || w; el.classList.remove("cst-loading"); draw(); }
+      var hit = weeks()[weekKey(w)];
+      if (hit) show(hit);
+      else if (st.data) el.classList.add("cst-loading");
+      else clear(el).appendChild(h("div", { class: "cs-loading" }, "Loading the training week…"));
+      if (hit && Date.now() - hit.at < 4000) return;
       try {
-        var q = { athlete_id: st.athleteId };
-        if (weekStart) q.week_start = weekStart;
-        var body = await gw("coaching_dashboard_athlete", "GET", null, q);
-        st.data = body.athlete || body;
-        st.week = (st.data.training_week && st.data.training_week.week_start) || weekStart;
-        draw();
+        var fresh = await fetchWeek(w);
+        if (turn !== load.turn) return; // the coach already moved to another week
+        if (!hit || (hit.json !== fresh.json && !busy() && !el.querySelector("details[open]"))) show(fresh);
+        [7, -7].forEach(function (n) { var k = addDays(w, n); if (!weeks()[weekKey(k)]) fetchWeek(k).catch(function () {}); });
       } catch (e) {
+        if (turn !== load.turn) return;
+        el.classList.remove("cst-loading");
+        if (hit) { toast("This week could not be refreshed."); return; }
         clear(el).appendChild(h("div", { class: "cs-card cs-card-pad" },
           h("p", null, e.status === 403
             ? "Only " + first + "'s assigned coach can program their training. " + (e.message || "")
@@ -191,19 +227,9 @@
     }
 
     /* ── Phone: a week to swipe, a day by day list to read ───────────────── */
-    // Today where the team and the athletes are, not on the server (which counts in UTC).
-    function localToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date()); }
     function weeks() { return (opts.weekCache && opts.weekCache()) || {}; }
     function weekKey(w) { return "week " + st.athleteId + " " + w; }
-    // Memory only, inside Coach Studio's page cache: any change the coach makes empties it.
-    async function fetchWeek(w) {
-      var cache = weeks();
-      var body = await gw("coaching_dashboard_athlete", "GET", null, { athlete_id: st.athleteId, week_start: w });
-      var hit = { data: body.athlete || body, at: Date.now() };
-      hit.json = JSON.stringify(hit.data);
-      cache[weekKey(w)] = hit;
-      return hit;
-    }
+    function fetchWeek(w) { return readWeek(gw, weeks(), st.athleteId, w); }
     function busy() { return Boolean(doc.querySelector(".cst-overlay, .cm-workout-overlay, .csp-sheet")); }
 
     async function loadPhone(week, slide) {
@@ -608,5 +634,5 @@
     return { reload: function () { load(st.week); } };
   }
 
-  root.AthlevoStudioTraining = { mount: mount };
+  root.AthlevoStudioTraining = { mount: mount, preload: preload };
 })(typeof window !== "undefined" ? window : globalThis);
