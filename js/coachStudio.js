@@ -1029,7 +1029,7 @@
       var minDate = paid ? new Date(Date.parse(paid + "T00:00:00Z") + 86400000).toISOString().slice(0, 10) : todayKey(0);
       first = h("input", { type: "date", value: minDate, min: minDate });
       return [h("div", { class: "cs-row" }, field("Tier", tier), field("Billing", period)),
-        field("Agreed price (₱, before 12% tax)", price), field("First charge on", first),
+        field("Agreed renewal rate (₱ per billing period, before 12% tax)", price), field("First charge on", first),
         h("p", { class: "cs-muted cs-small" }, (paid ? "Paid until " + fmtDate(paid, true) + ". Whop never charges before " + fmtDate(minDate, true) + ". " : "Record this client's current paid period first. ") +
           "No free trial. The client signs in, authorises the renewal on Whop and pays nothing until the first charge. They stay on manual billing until that charge succeeds.")];
     }, "Create link", async function () {
@@ -1090,7 +1090,7 @@
     formModal((existing ? "Edit enrollment · " : previous ? "Record renewal · " : "Record enrollment · ") + name, function () {
       tier = select(opts("tiers"), e.tier || (previous && previous.tier) || "coaching");
       period = select(opts("billing_periods"), e.billing_period || (previous && previous.billing_period) || "monthly");
-      price = h("input", { type: "number", min: 0, step: 1, placeholder: "Leave blank for the published price" });
+      price = h("input", { type: "number", min: 0, step: 1, required: true, placeholder: "Amount this athlete actually paid" });
       if (e.price_cents != null) price.value = String(e.price_cents / 100);
       var startDefault = e.period_start || (previous ? previous.period_end : todayKey(0));
       start = h("input", { type: "date", value: startDefault, required: true });
@@ -1110,12 +1110,14 @@
       period.addEventListener("change", autoEnd); start.addEventListener("change", autoEnd); setTimeout(autoEnd, 0);
       return [h("div", { class: "cs-row" }, field("Tier", tier), field("Billing", period)),
         h("div", { class: "cs-row" }, field("Period start", start), field("Period end", end)),
-        field("Price this athlete pays (₱)", price), h("label", { class: "cs-check" }, legacy, "Legacy pricing arrangement"),
+        field("Amount paid for this period (₱)", price), h("label", { class: "cs-check" }, legacy, "Legacy pricing arrangement"),
         field("Legacy arrangement", arrangement), field("Benefits kept from the arrangement", entitlements),
         h("p", { class: "cs-muted cs-small" }, "Today's list prices: " + opts("tiers").map(function (t) { return t.label + " " + (t.weekly_cents ? peso(t.weekly_cents) + "/wk, " : "") + peso(t.monthly_cents) + "/mo or " + peso(t.quarterly_cents) + "/qtr"; }).join(" · ") + ". The tier is the coaching delivered; the price is what this athlete pays. Recording this changes nothing the athlete pays or can use.")];
     }, "Save", async function () {
       var payload = { athlete_id: athleteId, tier: tier.value, billing_period: period.value, period_start: start.value, period_end: end.value, is_legacy_pricing: legacy.checked,
         legacy_arrangement: arrangement.value || null, entitlements_note: entitlements.value };
+      // Never assume the public price: manual clients often have their own agreement.
+      if (price.value === "" && !(existing && existing.price_cents != null)) throw new Error("Enter the amount this athlete actually paid.");
       if (price.value !== "") payload.price_cents = Math.round(Number(price.value) * 100);
       if (existing) payload.enrollment_id = existing.id;
       if (!existing && previous && !previous.inferred) payload.previous_enrollment_id = previous.id;
