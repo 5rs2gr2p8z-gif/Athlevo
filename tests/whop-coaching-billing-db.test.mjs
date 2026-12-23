@@ -656,6 +656,130 @@ await test("the offer rollback refuses while the new offer is in use, and works 
   await sql(`delete from public.coaching_subscriptions where athlete_id = $1`, [X.z]);
 });
 
+// ── Manual clients renewing through Whop (no free trial) ─────────────────────
+const RENEW = read("db/whop-billing/20261223000200_manual_renewals.sql");
+const RENEW_BACK = read("db/whop-billing/20261223000200_manual_renewals.rollback.sql");
+const ADMIN = COACH;
+async function manualClient(k, paidUntilDays = 20, price = 199800) {
+  X[k] = (await one(`insert into auth.users (email, created_at) values ($1, now() - interval '90 days') returning id`, [`manual-${k}@test`])).id;
+  await sql(`insert into public.athlete_billing_accounts (athlete_id, billing_mode, legacy_protected, source) values ($1, 'legacy_manual', true, 'backfill')`, [X[k]]);
+  await sql(`insert into public.coach_athlete_assignments (coach_id, athlete_id, status, permission_level) values ($1, $2, 'active', 'read_write')`, [COACH, X[k]]);
+  await sql(`insert into public.coaching_enrollments (athlete_id, tier, billing_period, price_cents, period_start, period_end, is_legacy_pricing, legacy_arrangement)
+             values ($1, 'guided', 'monthly', $2, current_date - 10, current_date + $3::int, true, 'guided_1998')`, [X[k], price, paidUntilDays]);
+  return X[k];
+}
+const createRenewal = async (athlete, opts = {}) => (await one(
+  `select public.athlevo_create_renewal($1, $2, $3, $4, $5, $6::timestamptz, coalesce($7::timestamptz, now())) as r`,
+  [athlete, ADMIN, opts.tier || "guided", opts.period || "monthly", opts.price ?? 199800, opts.first || null, opts.now || null])).r;
+const mode = async a => (await one(`select billing_mode, legacy_protected from public.athlete_billing_accounts where athlete_id = $1`, [a]));
+const activeAssignments = async a => (await one(`select count(*)::int as n from public.coach_athlete_assignments where athlete_id = $1 and status = 'active'`, [a])).n;
+const manualSnapshot = async a => JSON.stringify((await sql(`select id, tier, billing_period, price_cents, period_start, period_end, status, source from public.coaching_enrollments where athlete_id = $1 and source <> 'whop' order by period_start`, [a])).rows);
+
+await db.exec(OFFER); await db.exec(SELF); await db.exec(SIGNUP);
+await test("the renewal update keeps every existing subscription a trial, and is safe to run twice", async () => {
+  const subsBefore = (await one(`select count(*)::int as n from public.coaching_subscriptions`)).n;
+  await db.exec(RENEW);
+  const before = await everyWhopRow();
+  await db.exec(RENEW);
+  assert.equal(await everyWhopRow(), before);
+  assert.equal((await one(`select count(*)::int as n from public.coaching_subscriptions where kind = 'trial'`)).n, subsBefore);
+  assert.equal(await legacySnapshot(), SNAPSHOT_AFTER_MIGRATION);
+});
+await test("a renewal link is only for a manual client with a recorded paid period, never before it ends", async () => {
+  await manualClient("r1");
+  const r = await createRenewal(X.r1, { first: new Date(Date.now() + 2 * DAY).toISOString() });
+  assert.equal(r.state, "ok");
+  const s = await sub(X.r1);
+  assert.equal(s.kind, "renewal"); assert.equal(s.status, "pending_checkout"); assert.equal(s.price_cents, 199800);
+  const paidEnd = (await one(`select period_end from public.coaching_enrollments where athlete_id = $1`, [X.r1])).period_end;
+  assert.ok(Date.parse(s.renewal_first_charge_at) >= Date.parse(paidEnd) + DAY - 9 * 3600e3, "first charge after the paid period");
+  assert.equal((await mode(X.r1)).billing_mode, "legacy_manual");
+  assert.equal(await selfState(X.r1), "legacy_account");
+  // Changing the terms before the client authorises replaces the same link.
+  const again = await createRenewal(X.r1, { period: "quarterly", price: 499800 });
+  assert.equal(again.checkout_ref, r.checkout_ref); assert.equal(again.replaced, true);
+  assert.equal((await sub(X.r1)).billing_period, "quarterly");
+  X.r1ref = r.checkout_ref;
+  // No record of a paid period, or already billed by Whop: refused.
+  X.r9 = (await one(`insert into auth.users (email, created_at) values ('manual-r9@test', now() - interval '90 days') returning id`)).id;
+  assert.equal((await createRenewal(X.r9)).state, "no_manual_period");
+  assert.equal((await createRenewal(X.a1)).state, "already_automated");
+  assert.equal((await createRenewal(X.r1, { price: 0 })).state, "invalid_price");
+});
+await test("before the first renewal charge, Whop's events never change billing, entitlements or the roster", async () => {
+  const before = await manualSnapshot(X.r1);
+  const m = { id: "mem_RENEW_r1", status: "scheduled", checkout_ref: X.r1ref, cancel_at_period_end: false, updated_at: iso(T0) };
+  const r = await apply("membership.activated", { membership: m });
+  assert.equal(r.outcome, "athlete_not_whop_managed");
+  const s = await sub(X.r1);
+  assert.equal(s.whop_membership_id, "mem_RENEW_r1"); assert.ok(s.renewal_authorized_at); assert.equal(s.status, "pending_checkout");
+  const failed = { id: "pay_RENEW_f1", status: "failed", total_cents: 0, membership_id: "mem_RENEW_r1", checkout_ref: X.r1ref, failure_message: "Card declined" };
+  await apply("payment.failed", { payment: failed, id: "msg_renew_fail" });
+  await apply("payment.failed", { payment: failed, id: "msg_renew_fail" }); // duplicate delivery
+  assert.equal((await sub(X.r1)).payment_failures, 1);
+  assert.equal((await mode(X.r1)).billing_mode, "legacy_manual");
+  assert.equal((await mode(X.r1)).legacy_protected, true);
+  assert.equal(await manualSnapshot(X.r1), before);
+  assert.equal((await enrollments(X.r1)).filter(e => e.source === "whop").length, 0);
+  assert.equal(await activeAssignments(X.r1), 1);
+  // Authorised: the link cannot be replaced and no second subscription can start.
+  assert.equal((await createRenewal(X.r1)).state, "already_subscribed");
+  assert.equal(await selfState(X.r1), "legacy_account");
+});
+await test("the first renewal charge moves the client to Whop billing, keeping history, coach and records", async () => {
+  const before = await manualSnapshot(X.r1);
+  const start = T0 + 20 * DAY;
+  const m = { id: "mem_RENEW_r1", status: "active", checkout_ref: X.r1ref, cancel_at_period_end: false,
+              current_period_start: iso(start), current_period_end: iso(start + 90 * DAY), updated_at: iso(start) };
+  const pay = { id: "pay_RENEW_1", status: "succeeded", total_cents: 559776, membership_id: "mem_RENEW_r1", checkout_ref: X.r1ref, paid_at: iso(start) };
+  const r = await apply("payment.succeeded", { membership: m, payment: pay, now: start, id: "msg_renew_paid" });
+  assert.equal(r.status, "active");
+  const md = await mode(X.r1);
+  assert.equal(md.billing_mode, "whop_managed"); assert.equal(md.legacy_protected, false);
+  const s = await sub(X.r1);
+  assert.equal(s.status, "active"); assert.ok(s.first_paid_at); assert.ok(s.billing_switched_at); assert.equal(s.trial_started_at, null);
+  const manual = JSON.parse(await manualSnapshot(X.r1));
+  assert.deepEqual(manual.map(e => [e.period_start, e.period_end, e.price_cents]), JSON.parse(before).map(e => [e.period_start, e.period_end, e.price_cents]));
+  assert.equal((await one(`select renewal_status from public.coaching_enrollments where athlete_id = $1 and source <> 'whop'`, [X.r1])).renewal_status, "renewed");
+  const whop = (await enrollments(X.r1)).filter(e => e.source === "whop");
+  assert.equal(whop.length, 1);
+  assert.equal(whop[0].billing_period, "quarterly"); assert.equal(whop[0].price_cents, 499800);
+  assert.ok(whop[0].period_start >= JSON.parse(before)[0].period_end || String(whop[0].period_start) >= String(JSON.parse(before)[0].period_end), "Whop period starts after the manual one");
+  assert.equal(await activeAssignments(X.r1), 1);
+  // The same delivery again changes nothing; later renewals follow the normal Whop handling.
+  const again = await apply("payment.succeeded", { membership: m, payment: pay, now: start, id: "msg_renew_paid" });
+  assert.equal(again.duplicate, true);
+  assert.equal((await enrollments(X.r1)).filter(e => e.source === "whop").length, 1);
+});
+await test("a client who withdraws before the first charge stays on manual billing", async () => {
+  await manualClient("r2");
+  const r = await createRenewal(X.r2);
+  await apply("membership.activated", { membership: { id: "mem_RENEW_r2", status: "scheduled", checkout_ref: r.checkout_ref, updated_at: iso(T0) } });
+  await apply("membership.updated", { membership: { id: "mem_RENEW_r2", status: "canceled", checkout_ref: r.checkout_ref, updated_at: iso(T0 + 1000) } });
+  assert.equal((await sub(X.r2)).status, "canceled");
+  assert.equal((await mode(X.r2)).billing_mode, "legacy_manual");
+  assert.equal(await activeAssignments(X.r2), 1);
+  // A new link can then be created.
+  assert.equal((await createRenewal(X.r2)).state, "ok");
+  assert.equal((await one(`select public.athlevo_revoke_renewal($1) as r`, [X.r2])).r.state, "ok");
+});
+await test("trial subscriptions are handled exactly as before the renewal update", async () => {
+  await manualClient("r3");
+  await rejects(`insert into public.coaching_subscriptions (athlete_id, tier, price_cents) values ($1, 'coaching', 199900)`, [X.r3], /only for whop_managed/);
+});
+await test("browser roles cannot call the renewal functions", async () => {
+  for (const f of ["athlevo_create_renewal(uuid, uuid, text, text, integer, timestamptz, timestamptz)", "athlevo_revoke_renewal(uuid, timestamptz)", "athlevo_switch_to_whop_billing(uuid, timestamptz)", "athlevo_apply_whop_coaching_event(jsonb, timestamptz)"])
+    for (const role of ["anon", "authenticated"]) assert.equal((await one(`select has_function_privilege('${role}', 'public.${f}', 'execute') as x`)).x, false, f);
+});
+await test("the renewal rollback refuses while renewals exist, and restores the handler once they are gone", async () => {
+  await rejectsExec(RENEW_BACK, /keep this migration/);
+  await sql(`delete from public.coaching_enrollments where athlete_id = any($1) and source = 'whop'`, [[X.r1]]);
+  await sql(`delete from public.coaching_subscriptions where kind = 'renewal'`);
+  await db.exec(RENEW_BACK);
+  assert.equal((await one(`select to_regproc('public.athlevo_apply_whop_coaching_event_core') as f`)).f, null);
+  assert.ok((await one(`select to_regproc('public.athlevo_apply_whop_coaching_event') as f`)).f);
+  await db.exec(RENEW);
+});
 await test("the browser roles have no access to any billing table", async () => {
   for (const t of ["athlete_billing_accounts", "coaching_trial_invites", "coaching_subscriptions", "whop_webhook_events", "athlevo_billing_settings"]) {
     const r = await one(`select has_table_privilege('authenticated', 'public.${t}', 'select') as a, has_table_privilege('anon', 'public.${t}', 'select') as b`);

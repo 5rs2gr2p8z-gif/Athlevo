@@ -12,10 +12,11 @@
 import crypto from "node:crypto";
 import {
   coachingBillingConfig, checkoutDisclosure, buildCoachingEvent, sanitizePayload, athleteSubscriptionView,
-  trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms, checkoutOpenFor
+  trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms, checkoutOpenFor, renewalDisclosure, renewalCheckoutBody
 } from "../lib/server/whopCoachingBilling.js";
 import { handleCoachingWebhook, makeCoachingBillingHandler } from "../lib/server/whopCoachingEndpoint.js";
 import { inviteStage, funnelBucket, followUps, conversionStats } from "../lib/server/coachStudio/trials.js";
+import { billingState } from "../lib/server/coachStudio/enrollments.js";
 import { guardedFetch } from "../lib/server/environmentGuard.js";
 
 let p = 0, f = 0;
@@ -418,6 +419,28 @@ section("Coach Studio page functions");
   const names = [...src.matchAll(/^  (?:async )?function (\w+)/gm)].map(m => m[1]);
   const dupes = names.filter((n, i) => names.indexOf(n) !== i);
   t("no two page functions share a name (a later one silently replaces the first)", names.length > 50 && !dupes.length, dupes.join(", "));
+}
+
+/* ══════ Manual clients: billing state and renewal terms ══════ */
+section("Billing state and renewals");
+{
+  const today = "2026-12-23";
+  const enr = (extra = {}) => ({ source: "manual", status: "active", period_start: "2026-12-10", period_end: "2027-01-09", ...extra });
+  t("a roster entry alone is unpaid (free app)", billingState({ account: null, subscriptions: [], enrollments: [], today }).state === "unpaid");
+  t("a running manual period is a manual subscription", billingState({ account: { billing_mode: "legacy_manual" }, enrollments: [enr()], today }).state === "manual");
+  t("an ended manual period is expired", billingState({ account: { billing_mode: "legacy_manual" }, enrollments: [enr({ period_end: "2026-12-01", period_start: "2026-11-01" })], today }).state === "expired");
+  t("a Whop trial is a free trial", billingState({ account: { billing_mode: "whop_managed" }, subscriptions: [{ status: "trialing", trial_ends_at: "2026-12-30T00:00:00Z", created_at: "x" }], today }).state === "trial");
+  t("a paid Whop subscription is a Whop subscription", billingState({ account: { billing_mode: "whop_managed" }, subscriptions: [{ status: "active", first_paid_at: "x", current_period_end: "2027-01-20T00:00:00Z", created_at: "x" }], today }).state === "whop");
+  const pend = billingState({ account: { billing_mode: "legacy_manual" }, enrollments: [enr()], subscriptions: [{ kind: "renewal", status: "pending_checkout", renewal_authorized_at: "x", renewal_first_charge_at: "2027-01-10T00:00:00+08:00", created_at: "x" }], today });
+  t("an authorised renewal keeps the client on the manual state until it is paid", pend.state === "manual" && pend.renewal.authorized && /first charge/.test(pend.detail));
+  const d = renewalDisclosure({ tier: "guided", period: "monthly", priceCents: 199800, firstChargeAt: "2027-01-09T16:00:00Z", paidUntil: "2027-01-09" });
+  t("renewal terms: agreed price plus 12% tax, no trial, first charge after the paid period",
+    d.total_cents === 223776 && d.terms.some(x => /no free trial/i.test(x)) && /Jan/.test(d.first_billing_date_display) && /paid until/i.test(d.terms[0]));
+  const body = renewalCheckoutBody({ cfg: { productId: "prod_X", deployment: "staging", accountId: null }, terms: { periodDays: 30 },
+    sub: { price_cents: 199800, tier: "guided", billing_period: "monthly", checkout_ref: REF, renewal_first_charge_at: "2027-01-09T16:00:00Z" }, returnUrl: "https://x/trial/complete" });
+  t("renewal checkout: hidden plan at the agreed price, no trial, starting on the first charge date, linked by reference",
+    body.variant.renewal_price === 1998 && body.variant.trial_period_days === 0 && body.variant.visibility === "hidden" &&
+    body.variant.metadata.subscription_starts_at === "2027-01-09T16:00:00.000Z" && body.metadata.athlevo_checkout_ref === REF && body.metadata.athlevo_kind === "renewal");
 }
 
 console.log(`\n${p} passed, ${f} failed`);

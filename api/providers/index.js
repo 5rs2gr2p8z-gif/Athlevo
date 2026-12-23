@@ -48,7 +48,7 @@ import diagnosticChatHandler from "../../lib/server/diagnosticChatEndpoint.js";
 import coachAnonymousHandler from "../../lib/server/coachAnonymousEndpoint.js";
 import anonymousHandoffHandler from "../../lib/server/anonymousHandoffEndpoint.js";
 import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
-import { makeCoachingBillingHandler } from "../../lib/server/whopCoachingEndpoint.js";
+import { makeCoachingBillingHandler, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
 import { sendEmail as sendTransactionalEmail } from "../../lib/server/signupNotifications.js";
 import { fuelAnalyzeMealHandler, fuelMealsHandler } from "../../lib/server/fuelEndpoint.js";
 // Beta analytics aggregation (admin_analytics action). Folded into this
@@ -4338,11 +4338,13 @@ const handleAssessmentAction = makeAssessmentHandler({
  * Role from the caller's own profile, coaches scoped to ACTIVE assignments, admin-only finances. */
 const handleCoachingBilling = makeCoachingBillingHandler({ sendEmail: sendTransactionalEmail });
 
+const coachStudioDb = makeSupabaseService(process.env);
 const handleCoachStudio = makeCoachStudioHandler({
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
   getUser: getCoachingUser,
-  onMessageSent: notifyNewMessage
+  onMessageSent: notifyNewMessage,
+  rpc: (fn, args) => coachStudioDb.rpc(fn, args)
 });
 
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";

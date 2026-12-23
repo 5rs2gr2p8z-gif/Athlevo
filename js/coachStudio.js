@@ -717,8 +717,8 @@
           h("td", { "data-label": "Attention" }, levelPill(a.attention)),
           h("td", { "data-label": "Tier" }, tierTag(a.enrollment)),
           h("td", { "data-label": "Coach" }, a.coach_name || h("span", { class: "cs-sub" }, "Unassigned")),
-          h("td", { "data-label": "Subscription" }, h("div", null, h("div", null, ({ active: "Active", recently_expired: "Recently expired", expired: "Expired", paused: "Paused", ended: "Ended", none: "—", unknown: "—" })[a.enrollment_state] || "—"),
-            a.enrollment ? h("div", { class: "cs-sub" }, "Ends " + fmtDate(a.enrollment.period_end, true)) : null)),
+          h("td", { "data-label": "Subscription" }, h("div", null, a.billing ? billingTag(a.billing) : h("div", null, ({ active: "Active", recently_expired: "Recently expired", expired: "Expired", paused: "Paused", ended: "Ended", none: "—", unknown: "—" })[a.enrollment_state] || "—"),
+            a.billing && a.billing.detail ? h("div", { class: "cs-sub" }, a.billing.detail) : a.enrollment ? h("div", { class: "cs-sub" }, "Ends " + fmtDate(a.enrollment.period_end, true)) : null)),
           h("td", { "data-label": "Objective" }, h("div", { class: "cs-sub", style: "max-width:200px;color:var(--ink)" }, a.objective || "—")),
           h("td", { "data-label": "Next race" }, a.next_race ? h("div", null, h("div", null, a.next_race.name), h("div", { class: "cs-sub" }, fmtDate(a.next_race.date) + " · " + a.next_race.days + "d")) : "—"),
           h("td", { "data-label": "Last report" }, ago(a.last_report_at)),
@@ -995,11 +995,60 @@
       h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Onboarding milestones"),
         h("div", { class: "cs-milestones" }, o.milestones.map(function (m) { return h("div", { class: "cs-ms" + (m.done ? " done" : "") }, h("span", { class: "cs-ms-box" }, m.done ? "✓" : ""), h("span", null, m.label, h("span", { class: "cs-sub" }, " · " + m.source))); }))));
   }
+  var BILLING_TAG = { manual: "green", whop: "info", trial: "amber", expired: "red", unpaid: "gray" };
+  function billingTag(b) { return h("span", { class: "cs-pill lvl-" + (BILLING_TAG[b.state] || "gray") }, b.label); }
+  function billingCard(a, reload) {
+    var b = a.billing, admin = state.boot.me.role === "admin";
+    if (!b) return null;
+    var r = b.renewal, sub = b.subscription;
+    var rows = [["Billing", billingTag(b)], b.detail ? ["Status", b.detail] : null,
+      admin ? ["Billing method", b.method === "whop" ? "Automatic (Whop)" : "Manual (GCash, bank transfer)"] : null,
+      admin && sub ? ["Whop subscription", sub.status + " · " + (TIER_LABEL[sub.tier] || sub.tier) + " · " + sub.billing_period + (sub.price_cents ? " · " + peso(sub.price_cents) : "")] : null,
+      admin && r ? ["Renewal link", (r.authorized ? "Authorised · first charge " + fmtDate(r.first_charge_at, true) : "Sent, not yet authorised · first charge would be " + fmtDate(r.first_charge_at, true)) + " · " + peso(r.price_cents) + " " + r.billing_period] : null];
+    var canRenew = admin && b.method === "manual" && !sub && !(r && r.authorized);
+    return h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Billing"),
+      dl(rows),
+      admin ? h("div", { class: "cs-action-tools" },
+        canRenew ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { renewalLinkModal(a, reload); } }, r ? "Change renewal link" : "Create Whop renewal link") : null,
+        r && !r.authorized ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { copyText(location.origin + "/trial?renew=" + r.checkout_ref); } }, "Copy renewal link") : null,
+        r && !r.authorized ? h("button", { class: "cs-btn cs-btn-sm cs-btn-ghost", type: "button", onclick: async function () {
+          try { await post("renewal_link_revoke", { athlete_id: a.id }); toast("Renewal link withdrawn"); reload(); } catch (ex) { toast(ex.message); }
+        } }, "Withdraw link") : null) : null,
+      h("p", { class: "cs-def" }, "Being on a coach's roster does not make an athlete paid. Paid coaching comes from a recorded manual period or a Whop subscription."));
+  }
+  function renewalLinkModal(a, reload) {
+    var e = a.enrollment && !a.enrollment.inferred ? a.enrollment : null;
+    var tier, period, price, first;
+    formModal("Whop renewal link · " + a.name, function () {
+      tier = select(opts("tiers"), (e && e.tier) || "coaching");
+      period = select([{ key: "weekly", label: "Weekly" }, { key: "monthly", label: "Monthly" }, { key: "quarterly", label: "Every 3 months" }], (e && ["weekly", "monthly", "quarterly"].indexOf(e.billing_period) >= 0 && e.billing_period) || "monthly");
+      price = h("input", { type: "number", min: 1, step: 1, required: true, placeholder: "Agreed price in pesos, before tax" });
+      if (e && e.price_cents != null) price.value = String(e.price_cents / 100);
+      var paid = e ? e.period_end : null;
+      var minDate = paid ? new Date(Date.parse(paid + "T00:00:00Z") + 86400000).toISOString().slice(0, 10) : todayKey(0);
+      first = h("input", { type: "date", value: minDate, min: minDate });
+      return [h("div", { class: "cs-row" }, field("Tier", tier), field("Billing", period)),
+        field("Agreed price (₱, before 12% tax)", price), field("First charge on", first),
+        h("p", { class: "cs-muted cs-small" }, (paid ? "Paid until " + fmtDate(paid, true) + ". Whop never charges before " + fmtDate(minDate, true) + ". " : "Record this client's current paid period first. ") +
+          "No free trial. The client signs in, authorises the renewal on Whop and pays nothing until the first charge. They stay on manual billing until that charge succeeds.")];
+    }, "Create link", async function () {
+      var r = await post("renewal_link_create", { athlete_id: a.id, tier: tier.value, billing_period: period.value, price_cents: Math.round(Number(price.value) * 100), first_charge_date: first.value });
+      var linkInput = h("input", { readonly: true, value: r.link, onclick: function (ev) { ev.target.select(); } });
+      // formModal closes itself after this returns: show the link right after.
+      setTimeout(function () {
+        openModal("Renewal link ready", h("div", { class: "cs-form" },
+          h("p", null, "Send this link to " + a.name + ". Only their account can open it. First charge: " + fmtDate(r.first_charge_at, true) + "."),
+          field("Renewal link", linkInput),
+          h("div", { class: "cs-row" }, h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: function () { copyText(r.link); } }, "Copy link"), h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () { closeModal(); reload(); } }, "Done"))));
+      }, 0);
+    });
+  }
   function profileSubscription(a, reload) {
     var e = a.enrollment, admin = state.boot.me.role === "admin";
     var hist = a.enrollment_history || [];
     return h("div", { class: "cs-grid cs-two" },
       h("div", { class: "cs-grid" },
+        billingCard(a, reload),
         h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Current subscription"),
           e ? dl([["Coaching tier", TIER_LABEL[e.tier] || e.tier || "Unknown"], ["Billing", e.billing_period], ["Period", fmtDate(e.period_start, true) + " – " + fmtDate(e.period_end, true)],
             e.is_legacy_pricing ? ["Legacy arrangement", (e.legacy_label || "Earlier pricing") + " · kept as agreed"] : ["Pricing", "Current offer"],
