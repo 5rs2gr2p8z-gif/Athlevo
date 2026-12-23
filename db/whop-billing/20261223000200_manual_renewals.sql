@@ -83,8 +83,10 @@ begin
    order by period_end desc, created_at desc limit 1;
   if not found then return jsonb_build_object('state', 'no_manual_period'); end if;
 
-  -- Paid through the end of the last manual day (Manila). Whop never charges before then.
-  v_paid_until := ((v_enr.period_end + 1)::timestamp at time zone 'Asia/Manila');
+  -- Paid through the end of the last manual day (Manila). Whop never charges before then: the first
+  -- charge is 8:00 AM Manila the next day (midnight UTC), so Whop's page, which shows UTC dates,
+  -- names the same day as Athlevo's.
+  v_paid_until := ((v_enr.period_end + 1)::timestamp at time zone 'UTC');
   v_first := greatest(coalesce(p_first_charge_at, v_paid_until), v_paid_until, p_now);
 
   select coach_id into v_coach from public.coach_athlete_assignments

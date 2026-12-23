@@ -94,7 +94,7 @@ begin
   update public.coaching_enrollments set period_end = p_end, status = 'active' where id = v_enr.id;
   -- An unauthorised link follows the new end date.
   update public.coaching_subscriptions
-     set renewal_first_charge_at = greatest(((p_end + 1)::timestamp at time zone 'Asia/Manila'), p_now),
+     set renewal_first_charge_at = greatest(((p_end + 1)::timestamp at time zone 'UTC'), p_now),
          whop_checkout_config_id = null
    where athlete_id = p_athlete and renewal_of_enrollment = v_enr.id and status = 'pending_checkout'
      and renewal_authorized_at is null;
