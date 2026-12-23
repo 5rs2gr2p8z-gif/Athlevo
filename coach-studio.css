@@ -678,6 +678,9 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
   /* The workout editors bring their own smaller text: 16px stops an iPhone zooming into a field. */
   body .cst-dialog input, body .cst-dialog select, body .cst-dialog textarea,
   body .cm-workout-dialog input, body .cm-workout-dialog select, body .cm-workout-dialog textarea { font-size: 16px !important; }
+  body .csb-load { grid-template-columns: minmax(0, 1fr); }
+  body .csb-load:has(input) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  body .csb-load select { padding-left: 8px; padding-right: 4px; }
   .cst-actions { margin-top: auto; padding-bottom: calc(10px + env(safe-area-inset-bottom)); margin-bottom: calc(-24px - env(safe-area-inset-bottom)); }
   .cst-report { border-radius: 18px; }
   .cst-reply textarea { width: 100%; min-height: 84px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: #fff; resize: vertical; }
