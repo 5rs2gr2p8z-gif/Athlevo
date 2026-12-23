@@ -367,7 +367,7 @@
         h("dt", null, "Tax"), h("dd", null, d.tax_display),
         h("dt", null, "Total charge"), h("dd", null, h("b", null, d.total_display + d.per)),
         d.paid_until_display ? h("dt", null, "Paid until") : null, d.paid_until_display ? h("dd", null, d.paid_until_display) : null,
-        h("dt", null, "Due today"), h("dd", null, "₱0"),
+        h("dt", null, "Due today"), h("dd", null, d.due_today_display || "₱0"),
         h("dt", null, "First charge"), h("dd", null, d.first_billing_date_display),
         h("dt", null, "Then"), h("dd", null, cap(d.period_phrase || "every 30 days") + ", until you cancel")
       ]),
@@ -395,7 +395,7 @@
     clear(main);
     var d = start.disclosure;
     main.appendChild(h("h1", null, "Authorize your renewal"));
-    main.appendChild(h("p", { class: "cb-sub" }, "₱0 today. From " + d.first_billing_date_display + ": " + d.price_display + " plus " + d.tax_phrase + ", " + d.total_display + " in total. Whop's form may show the price before tax. Your card is entered on Whop's secure form below; Athlevo never sees it."));
+    main.appendChild(h("p", { class: "cb-sub" }, (d.due_today_cents ? d.total_display + " today, then " : "₱0 today. From " + d.first_billing_date_display + ": ") + d.price_display + " plus " + d.tax_phrase + ", " + d.total_display + " in total. Whop's form may show the price before tax. Your card is entered on Whop's secure form below; Athlevo never sees it."));
     var box = h("div", { id: "cb-checkout", class: "cb-card" }, h("p", { class: "cb-note" }, "Loading the secure payment form…"));
     main.appendChild(box);
     var err = h("p", { class: "cb-error", role: "alert" });

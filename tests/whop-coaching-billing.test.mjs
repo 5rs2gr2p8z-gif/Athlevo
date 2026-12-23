@@ -437,10 +437,16 @@ section("Billing state and renewals");
   t("renewal terms: agreed price plus 12% tax, no trial, first charge after the paid period",
     d.total_cents === 223776 && d.terms.some(x => /no free trial/i.test(x)) && /Jan/.test(d.first_billing_date_display) && /paid until/i.test(d.terms[0]));
   const body = renewalCheckoutBody({ cfg: { productId: "prod_X", deployment: "staging", accountId: null }, terms: { periodDays: 30 },
-    sub: { price_cents: 199800, tier: "guided", billing_period: "monthly", checkout_ref: REF, renewal_first_charge_at: "2027-01-09T16:00:00Z" }, returnUrl: "https://x/trial/complete" });
-  t("renewal checkout: hidden plan at the agreed price, no trial, starting on the first charge date, linked by reference",
-    body.variant.renewal_price === 1998 && body.variant.trial_period_days === 0 && body.variant.visibility === "hidden" &&
+    sub: { price_cents: 199800, tier: "guided", billing_period: "monthly", checkout_ref: REF, renewal_first_charge_at: "2027-01-09T16:00:00Z" }, returnUrl: "https://x/trial/complete", nowMs: Date.parse("2026-12-23T03:00:00Z") });
+  t("renewal checkout: nothing due today, hidden plan at the agreed price, no trial, starting on the first charge date, linked by reference",
+    body.variant.initial_price === 0 && body.variant.renewal_price === 1998 && body.variant.trial_period_days === 0 && body.variant.visibility === "hidden" &&
     body.variant.metadata.subscription_starts_at === "2027-01-09T16:00:00.000Z" && body.metadata.athlevo_checkout_ref === REF && body.metadata.athlevo_kind === "renewal");
+}
+
+{
+  const late = renewalCheckoutBody({ cfg: { productId: "prod_X", deployment: "staging" }, terms: { periodDays: 30 },
+    sub: { price_cents: 199800, tier: "guided", billing_period: "monthly", checkout_ref: REF, renewal_first_charge_at: "2026-12-23T02:55:00Z" }, returnUrl: "x", nowMs: Date.parse("2026-12-23T03:00:00Z") });
+  t("renewal checkout after the paid period ended: first period charged at checkout, no scheduled start", late.variant.initial_price === 1998 && !late.variant.metadata);
 }
 
 console.log(`\n${p} passed, ${f} failed`);
