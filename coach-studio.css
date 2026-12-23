@@ -764,3 +764,42 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .csp-skel-row, .cs-sheet, .cs-sheet-card, .cs-modal-card, .slide-next, .slide-prev { animation: none; }
 }
+
+/* Business workspace (js/coachStudioBusiness.js) */
+.bz { display: grid; gap: 16px; }
+.bz > .cs-section-title { margin: 4px 0 -6px; }
+.bz .cs-toolbar { margin: 0; }
+.bz-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 16px; border-bottom: 1px solid var(--line-strong); }
+.bz-tabs a { padding: 9px 12px; font-size: 13px; font-weight: 600; color: var(--ink2); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; }
+.bz-tabs a[aria-current] { color: var(--ink); border-color: var(--ink); }
+.bz .cs-kpis { grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); }
+.bz-kpi .cs-kpi-label { align-items: center; }
+.bz-kpi .cs-pill { font-size: 11px; padding: 1px 8px; }
+.bz-how { font-size: 12px; color: var(--ink2); margin-top: 6px; }
+.bz-how summary { cursor: pointer; color: var(--ink2); }
+.bz-how p { margin: 6px 0 0; line-height: 1.45; }
+.bz-half { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.bz-alert { border-color: #e4cf9f; background: var(--amber-soft); }
+.bz-note { margin: 0 0 12px; font-size: 12px; color: var(--ink2); }
+.bz-chart { display: flex; gap: 2px; height: 190px; }
+.bz-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; outline-offset: 2px; }
+.bz-plot { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--line-strong); padding-top: 20px; min-height: 0; }
+.bz-plot i { display: block; width: 100%; max-width: 24px; background: #3567b5; border-radius: 4px 4px 0 0; flex: none; }
+.bz-plot i.is-open { background: #9db6dc; }
+.bz-plot { position: relative; }
+.bz-val { font-size: 12px; font-weight: 650; white-space: nowrap; position: absolute; top: 0; right: 0; }
+.bz-col:hover i, .bz-col:focus i { filter: brightness(.85); }
+.bz-x { font-size: 11px; color: var(--ink2); height: 18px; padding-top: 4px; white-space: nowrap; }
+.bz-tip { font-size: 12px; font-weight: 600; margin-top: 8px; }
+.bz-share { grid-template-columns: 140px 1fr 90px; }
+.bz-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.bz-counts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 8px; font-size: 13px; }
+.bz-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.bz-check[hidden] { display: none; }
+.bz-campaigns { margin-bottom: 18px; }
+@media (max-width: 900px) { .bz-half { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .bz .cs-kpis { grid-template-columns: minmax(0, 1fr); } .bz-x { font-size: 10px; } .bz-tabs { margin-right: -16px; } }
+.bz .cs-table-wrap { padding-bottom: 2px; }
+.bz .cs-table-wrap + .cs-error, .bz .cs-error:not(:empty) + .cs-row { margin-top: 12px; }
+.bz .cs-card-pad .cs-row { margin-top: 14px; }
+.bz td input[type="checkbox"] { width: 18px; height: 18px; vertical-align: middle; margin: 0 6px 0 0; }
