@@ -433,6 +433,8 @@ section("Billing state and renewals");
   t("a paid Whop subscription is a Whop subscription", billingState({ account: { billing_mode: "whop_managed" }, subscriptions: [{ status: "active", first_paid_at: "x", current_period_end: "2027-01-20T00:00:00Z", created_at: "x" }], today }).state === "whop");
   const pend = billingState({ account: { billing_mode: "legacy_manual" }, enrollments: [enr()], subscriptions: [{ kind: "renewal", status: "pending_checkout", renewal_authorized_at: "x", renewal_first_charge_at: "2027-01-10T00:00:00+08:00", created_at: "x" }], today });
   t("an authorised renewal keeps the client on the manual state until it is paid", pend.state === "manual" && pend.renewal.authorized && /first charge/.test(pend.detail));
+  const late = billingState({ account: { billing_mode: "whop_managed" }, subscriptions: [{ status: "active", first_paid_at: "x", current_period_end: "2026-12-23T16:00:00Z", created_at: "x" }], today });
+  t("Coach Studio shows Whop dates on the Manila calendar", /2026-12-24/.test(late.detail));
   const d = renewalDisclosure({ tier: "guided", period: "monthly", priceCents: 199800, firstChargeAt: "2027-01-09T16:00:00Z", paidUntil: "2027-01-09" });
   t("renewal terms: agreed price plus 12% tax, no trial, first charge after the paid period",
     d.total_cents === 223776 && d.terms.some(x => /no free trial/i.test(x)) && /Jan/.test(d.first_billing_date_display) && /paid until/i.test(d.terms[0]));

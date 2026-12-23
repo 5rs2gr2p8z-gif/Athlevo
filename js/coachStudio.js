@@ -1002,10 +1002,11 @@
     if (!b) return null;
     var r = b.renewal, sub = b.subscription;
     var rows = [["Billing", billingTag(b)], b.detail ? ["Status", b.detail] : null,
-      admin ? ["Billing method", b.method === "whop" ? "Automatic (Whop)" : "Manual (GCash, bank transfer)"] : null,
+      admin ? ["Billing method", b.method === "whop" ? "Automatic (Whop)" : b.state === "unpaid" || b.state === "trial" ? "None yet" : "Manual (GCash, bank transfer)"] : null,
       admin && sub ? ["Whop subscription", sub.status + " · " + (TIER_LABEL[sub.tier] || sub.tier) + " · " + sub.billing_period + (sub.price_cents ? " · " + peso(sub.price_cents) : "")] : null,
       admin && r ? ["Renewal link", (r.authorized ? "Authorised · first charge " + fmtDate(r.first_charge_at, true) : "Sent, not yet authorised · first charge would be " + fmtDate(r.first_charge_at, true)) + " · " + peso(r.price_cents) + " " + r.billing_period] : null];
-    var canRenew = admin && b.method === "manual" && !sub && !(r && r.authorized);
+    // Renewal links are for clients with a recorded manual period (running or ended).
+    var canRenew = admin && b.method === "manual" && (b.state === "manual" || b.state === "expired") && !sub && !(r && r.authorized);
     return h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Billing"),
       dl(rows),
       admin ? h("div", { class: "cs-action-tools" },
