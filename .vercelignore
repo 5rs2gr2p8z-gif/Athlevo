@@ -51,3 +51,7 @@ tests/
 
 # Direct-download release metadata / tooling notes are source-only.
 distribution/
+
+# Fuel: database scripts, and the model comparison with its local photos, are source-only.
+db/fuel/
+scripts/fuel-benchmark/

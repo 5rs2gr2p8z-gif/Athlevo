@@ -8,8 +8,8 @@
     "sha256": "4a9dd76acba5b930e1bc217e5e3e2334edeb91d879b83ff14db3be11a0b6025e"
   },
   "js/appMode.js": {
-    "v": 6,
-    "sha256": "010552ed0a48e7061e68089dbc21d6ddd0bc6b0405263641ec8d9e2ea8db4484"
+    "v": 7,
+    "sha256": "c362347c3a485c13e145c1ecad6e8aba795e1b41aafc013df951fce414f4de31"
   },
   "js/landingContent.js": {
     "v": 83,
@@ -364,8 +364,8 @@
     "sha256": "849fd1f42bc392f9de7a77008fbef586f9b2b795a957ecbad5708299fcba229d"
   },
   "js/fuel.js": {
-    "v": 8,
-    "sha256": "5be6ac66ea6fc38236d0169ab03012aa6d05c4d4237e6951b622ad6397614406"
+    "v": 9,
+    "sha256": "8b3307250912d099239a99ae5df040557dd243974985748fc5f9b1ade71022b9"
   },
   "js/authenticatedOnboarding.js": {
     "v": 1,

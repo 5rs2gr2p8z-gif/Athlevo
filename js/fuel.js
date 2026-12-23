@@ -44,8 +44,7 @@
   var IMAGE_INPUT_MAX_BYTES = 40 * 1024 * 1024;
   var GOAL_LABELS = {
     performance: "Performance",
-    maintain: "Maintain",
-    weight_management: "Weight management"
+    maintain: "Maintain"
   };
   var MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"];
   var MEAL_TYPE_LABELS = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack", other: "Meal" };
@@ -187,6 +186,55 @@
     return t(8) + "-" + t(4) + "-4" + t(3) + "-a" + t(3) + "-" + t(12);
   }
 
+  /* The amounts an item's numbers belong to, so changing the portion can scale them. */
+  function itemBase(it) {
+    return { quantity: it.quantity, grams: it.grams, calories: num(it.calories), carbs_g: num(it.carbs_g), protein_g: num(it.protein_g), fat_g: num(it.fat_g) };
+  }
+
+  /*
+   * After the athlete changed one field of a food item, keep the others consistent.
+   *   quantity or grams → calories, macros and the other amount scale with it
+   *   calories or a macro → their number stands and becomes the new starting point
+   *   unit → quantities no longer compare (cup vs piece), so only grams can scale
+   * Always scales from the starting point, so typing "1" then "15" is not cumulative.
+   * Returns the names of the other fields that changed.
+   */
+  function rescaleItem(it, key) {
+    if (!it) return [];
+    if (key === "calories" || key === "carbs_g" || key === "protein_g" || key === "fat_g") {
+      it.base = itemBase(it);
+      if (key === "calories") it.margin_pct = null; // their own figure, not our estimate
+      return [];
+    }
+    if (key === "unit") { if (it.base) it.base.quantity = null; return []; }
+    if (key !== "quantity" && key !== "grams") return [];
+    var from = it.base ? it.base[key] : null, to = it[key];
+    if (!(from > 0) || !(to > 0)) return [];
+    var factor = to / from, changed = ["calories", "carbs_g", "protein_g", "fat_g"];
+    changed.forEach(function (k) { it[k] = round1(it.base[k] * factor); });
+    var other = key === "quantity" ? "grams" : "quantity";
+    if (it.base[other] > 0) { it[other] = Math.round(it.base[other] * factor * 100) / 100; changed = changed.concat(other); }
+    return changed;
+  }
+
+  /* A wide calorie range for a photo estimate, or null when nothing is estimated. */
+  function estimateRange(draft) {
+    if (draft.mode !== "items") return null;
+    var low = 0, high = 0, estimated = false;
+    draft.items.forEach(function (it) {
+      var c = num(it.calories), m = num(it.margin_pct) / 100;
+      if (m > 0 && c > 0) estimated = true;
+      low += c * (1 - m); high += c * (1 + m);
+    });
+    return estimated ? { low: Math.round(low / 10) * 10, high: Math.round(high / 10) * 10 } : null;
+  }
+
+  /* Any part of this logged meal still rests on a photo estimate. */
+  function isEstimate(meal) {
+    return !!meal && (meal.source === "ai_photo" ||
+      (meal.fuel_meal_items || meal.items || []).some(function (it) { return it.ai_estimated === true; }));
+  }
+
   function emptyItem() {
     return { name: "", quantity: null, unit: "", grams: null, calories: 0, carbs_g: 0, protein_g: 0, fat_g: 0, ai_estimated: false };
   }
@@ -197,9 +245,11 @@
       return {
         name: it.name, quantity: it.quantity, unit: it.unit || "",
         grams: it.estimated_grams, calories: it.calories, carbs_g: it.carbs_g,
-        protein_g: it.protein_g, fat_g: it.fat_g, ai_estimated: true
+        protein_g: it.protein_g, fat_g: it.fat_g, ai_estimated: true,
+        confidence: it.confidence || "low", margin_pct: num(it.margin_pct) || 50
       };
     });
+    items.forEach(function (it) { it.base = itemBase(it); });
     return {
       mode: "items", source: "ai_photo", mealId: null, clientId: newClientId(),
       name: suggestion.meal_name || "", mealType: defaultMealType(now), note: note || "",
@@ -221,6 +271,7 @@
           ai_estimated: it.ai_estimated === true
         };
       });
+    items.forEach(function (it) { it.base = itemBase(it); });
     var editing = kind === "edit";
     return {
       mode: items.length ? "items" : "quick",
@@ -308,6 +359,11 @@
     if (code === "AI_CONSENT_REQUIRED") return "Photo analysis is turned off. You can turn AI features on in Settings, or add the meal manually.";
     if (code === "AUTH_REQUIRED") return "Please sign in again to continue.";
     if (code === "RATE_LIMITED") return "You've reached the limit for now. Please try again in a little while, or add the meal manually.";
+    if (code === "FUEL_SCANS_USED") return "You've used all your photo scans for this month. You can still add meals manually.";
+    if (code === "ANALYSIS_PAUSED") return "Photo analysis is paused right now. You can still add the meal manually.";
+    if (code === "FUEL_LOCKED") return "Fuel isn't open on your account right now.";
+    if (code === "FUEL_ADULT_REQUIRED") return "Please confirm that you're 18 or older to use Fuel.";
+    if (code === "FUEL_ACCESS_UNAVAILABLE") return "We couldn't check your Fuel access right now. Please try again.";
     if (code === "UNSUPPORTED_IMAGE_TYPE") return "That photo couldn't be opened. Try a JPEG or PNG, or take the photo with your camera.";
     if (code === "IMAGE_TOO_LARGE") return "That photo is too large. Try a smaller one.";
     if (code === "INVALID_IMAGE") return "We couldn't read that photo. Try another one.";
@@ -330,7 +386,8 @@
     defaultMealType: defaultMealType, draftFromSuggestion: draftFromSuggestion,
     draftFromMeal: draftFromMeal, draftTotals: draftTotals, validateDraft: validateDraft,
     buildPayload: buildPayload, parseField: parseField, describeError: describeError,
-    emptyItem: emptyItem, newClientId: newClientId, pickTraining: pickTraining, setPath: setPath
+    emptyItem: emptyItem, newClientId: newClientId, pickTraining: pickTraining, setPath: setPath,
+    rescaleItem: rescaleItem, estimateRange: estimateRange, isEstimate: isEstimate
   };
 
   // Pure helpers are reachable without a DOM (unit tests load this file in a
@@ -352,7 +409,8 @@
     sheetOpen: false, step: null, draft: null, photo: null,
     busy: false, error: "", detailMeal: null, confirmingDelete: false,
     estimateEdited: false, analysisAbort: null, lastFocus: null, status: "",
-    loadSeq: 0, userId: null
+    loadSeq: 0, userId: null,
+    access: null, checkingAccess: false // the server's answer from /api/fuel/status, kept in memory only
   };
 
   function $(id) { return doc.getElementById(id); }
@@ -541,26 +599,27 @@
   function mealRowHtml(m) {
     var sub = m.source === "ai_photo" ? "Photo estimate, reviewed by you" : m.source === "repeated" ? "Logged again" : "";
     return '<li><button type="button" class="fuel-meal-row" data-fuel-meal="' + esc(m.id) + '" aria-label="' +
-      esc(mealTypeLabel(m) + ": " + m.meal_name + ", " + fmtKcal(m.calories) + ". Open details") + '">' +
+      esc(mealTypeLabel(m) + ": " + m.meal_name + ", " + (isEstimate(m) ? "about " : "") + fmtKcal(m.calories) + ". Open details") + '">' +
       '<span class="fuel-meal-main"><span class="fuel-meal-type">' + esc(mealTypeLabel(m)) + "</span>" +
       '<span class="fuel-meal-name">' + esc(m.meal_name) + "</span>" +
       (sub ? '<span class="fuel-meal-sub">' + esc(sub) + "</span>" : "") + "</span>" +
-      '<span class="fuel-meal-kcal">' + esc(fmtKcal(m.calories)) + "</span></button></li>";
+      '<span class="fuel-meal-kcal">' + (isEstimate(m) ? "~" : "") + esc(fmtKcal(m.calories)) + "</span></button></li>";
   }
 
   function todayCardHtml(todayKey) {
     var meals = mealsForDay(state.meals, todayKey);
     var t = sumTotals(meals);
     var logged = meals.length > 0;
+    var estimated = meals.some(isEstimate);
     return '<article class="fuel-card athlevo-material-card" aria-labelledby="fuelIntakeLbl">' +
       '<span class="eyebrow" id="fuelIntakeLbl">Logged intake</span>' +
       (logged
-        ? '<div class="fuel-intake"><span class="fuel-intake-val">' + esc(fmtInt(t.calories)) + "</span><span class=\"fuel-intake-unit\"> kcal</span></div>" +
+        ? '<div class="fuel-intake"><span class="fuel-intake-val">' + (estimated ? "~" : "") + esc(fmtInt(t.calories)) + "</span><span class=\"fuel-intake-unit\"> kcal</span></div>" +
           '<div class="fuel-macros" role="group" aria-label="Macros from logged meals">' +
             macroCell("Carbs", t.carbs_g) + macroCell("Protein", t.protein_g) + macroCell("Fat", t.fat_g) + "</div>"
         : '<div class="fuel-intake"><span class="fuel-intake-none">No logged meals yet today</span></div>') +
       '<p class="fuel-note">Based on meals you\'ve logged.' +
-        (meals.some(function (m) { return m.source === "ai_photo"; }) ? " Photo estimates you reviewed are included." : "") + "</p></article>";
+        (estimated ? " Includes photo estimates, so the real total may be quite different." : "") + "</p></article>";
   }
 
   function energyCardHtml() {
@@ -623,6 +682,7 @@
   function weeklyHtml(todayKey) {
     var week = buildWeek(state.meals, todayKey);
     var avg = weekAverages(week);
+    var approx = state.meals.some(isEstimate) ? "~" : "";
     var metric = state.weeklyMetric === "carbs" ? "carbs_g" : "calories";
     var unit = metric === "calories" ? "kcal" : "g";
     var max = 0;
@@ -647,7 +707,7 @@
         '<button type="button" class="seg-btn' + (metric === "carbs_g" ? " on" : "") + '" data-fuel-metric="carbs" aria-pressed="' + (metric === "carbs_g") + '">Carbs</button></div></div>' +
       '<div class="fuel-card"><ol class="fuel-week" role="group" aria-label="' + esc("Logged " + (metric === "calories" ? "calories" : "carbohydrate") + " by day") + '">' + cols + "</ol>" +
       (avg.loggedDays
-        ? '<p class="fuel-avg"><strong>' + esc(metric === "calories" ? fmtKcal(avg.calories) : fmtInt(avg.carbs_g) + " g") + "</strong> average logged " +
+        ? '<p class="fuel-avg"><strong>' + approx + esc(metric === "calories" ? fmtKcal(avg.calories) : fmtInt(avg.carbs_g) + " g") + "</strong> average logged " +
           (metric === "calories" ? "intake" : "carbohydrate") + " across " + avg.loggedDays + " logged " + (avg.loggedDays === 1 ? "day" : "days") + "</p>"
         : '<p class="fuel-avg">No logged meals in the last 7 days.</p>') +
       '<p class="fuel-note">Days with no logged meals are left blank — they aren’t counted as zero intake, and missing logs don’t mean you under-ate.</p>' +
@@ -836,14 +896,35 @@
     return '<p class="fuel-error" id="fuelSheetErr" role="alert"' + (state.error ? "" : " hidden") + ">" + esc(state.error) + "</p>";
   }
 
+  function adultHtml() {
+    return '<h2 class="fuel-sheet-h" id="fuelSheetTitle" tabindex="-1">Before you start</h2>' +
+      '<p class="fuel-sheet-sub">Fuel is for people 18 or older.</p>' +
+      '<p class="fuel-note fuel-note--lead">Fuel gives rough estimates to help you see how you eat around training. It isn’t medical or dietary advice.</p>' +
+      '<p class="fuel-note fuel-note--lead">If you have or have had an eating disorder, or a health condition that affects what you eat, please talk to a doctor or dietitian before tracking meals.</p>' + errLine() +
+      '<button type="button" class="fuel-btn fuel-btn--primary" data-fuel-act="confirm-adult"' + (state.busy ? " disabled" : "") + ">I’m 18 or older</button>" +
+      '<button type="button" class="fuel-btn" data-fuel-act="cancel">Not now</button>';
+  }
+
+  function scansLine() {
+    var s = state.access && state.access.scans;
+    if (!s) return "";
+    var when = "";
+    try { if (s.resetsAt) when = new Date(s.resetsAt).toLocaleDateString(undefined, { month: "long", day: "numeric" }); } catch (e) { /* leave out */ }
+    if (s.remaining > 0) return s.remaining + " of " + s.limit + " photo scans left this month.";
+    return "You’ve used all your photo scans for this month." + (when ? " They reset on " + when + "." : "") + " You can still add meals manually.";
+  }
+  function noScansLeft() { return !!(state.access && state.access.scans && state.access.scans.remaining <= 0); }
+
   function chooseHtml() {
+    var off = noScansLeft() ? " disabled" : "";
     return '<h2 class="fuel-sheet-h" id="fuelSheetTitle" tabindex="-1">Add meal</h2>' +
       '<p class="fuel-sheet-sub">Photograph what you’re eating, or enter it yourself.</p>' + errLine() +
       '<div class="fuel-choices">' +
-        '<button type="button" class="fuel-choice" data-fuel-act="camera">' + ICON_CAM + '<span><b>Take photo</b><small>Athlevo suggests an estimate — you review it</small></span></button>' +
-        '<button type="button" class="fuel-choice" data-fuel-act="library">' + ICON_IMG + '<span><b>Upload photo</b><small>Choose one from your library</small></span></button>' +
+        '<button type="button" class="fuel-choice" data-fuel-act="camera"' + off + '>' + ICON_CAM + '<span><b>Take photo</b><small>Athlevo suggests an estimate — you review it</small></span></button>' +
+        '<button type="button" class="fuel-choice" data-fuel-act="library"' + off + '>' + ICON_IMG + '<span><b>Upload photo</b><small>Choose one from your library</small></span></button>' +
         '<button type="button" class="fuel-choice" data-fuel-act="manual">' + ICON_PEN + '<span><b>Add manually</b><small>Enter calories and macros yourself</small></span></button>' +
-      '</div><button type="button" class="fuel-btn" data-fuel-act="cancel">Cancel</button>';
+      "</div>" + (scansLine() ? '<p class="fuel-note">' + esc(scansLine()) + "</p>" : "") +
+      '<button type="button" class="fuel-btn" data-fuel-act="cancel">Cancel</button>';
   }
 
   function busyHtml(title, sub, withCancel) {
@@ -866,11 +947,13 @@
 
   function errorStepHtml() {
     var consent = state.errorCode === "AI_CONSENT_REQUIRED";
+    // Trying again cannot help with these.
+    var final = consent || ["FUEL_SCANS_USED", "ANALYSIS_PAUSED", "FUEL_LOCKED"].indexOf(state.errorCode) >= 0;
     return '<h2 class="fuel-sheet-h" id="fuelSheetTitle" tabindex="-1">' + (consent ? "Photo analysis is off" : "We couldn’t analyze that") + "</h2>" +
       '<p class="fuel-sheet-sub" role="alert">' + esc(state.error) + "</p>" +
       (state.noteText ? '<p class="fuel-note">Your note is saved: “' + esc(state.noteText) + "”</p>" : "") +
-      (consent ? "" : '<button type="button" class="fuel-btn fuel-btn--primary" data-fuel-act="analyze">Retry</button>') +
-      '<button type="button" class="fuel-btn' + (consent ? " fuel-btn--primary" : "") + '" data-fuel-act="manual-from-photo">Add manually instead</button>' +
+      (final ? "" : '<button type="button" class="fuel-btn fuel-btn--primary" data-fuel-act="analyze">Retry</button>') +
+      '<button type="button" class="fuel-btn' + (final ? " fuel-btn--primary" : "") + '" data-fuel-act="manual-from-photo">Add manually instead</button>' +
       '<button type="button" class="fuel-btn fuel-btn--ghost" data-fuel-act="cancel">Cancel</button>';
   }
 
@@ -891,9 +974,11 @@
       'data-fuel-field="' + esc(path) + '" value="' + esc(value) + '"' + (extra.placeholder ? ' placeholder="' + esc(extra.placeholder) + '"' : "") + "></label>";
   }
 
+  var CONFIDENCE_LABELS = { low: "Rough guess", medium: "Estimate, check the portion", high: "Estimate" };
+
   function itemHtml(it, i) {
     return '<fieldset class="fuel-item" data-fuel-item="' + i + '"><legend class="fuel-visually-hidden">Food item ' + (i + 1) + "</legend>" +
-      '<div class="fuel-item-head">' + (it.ai_estimated ? '<span class="fuel-badge">Estimate</span>' : "<span></span>") +
+      '<div class="fuel-item-head">' + (it.ai_estimated ? '<span class="fuel-badge">' + esc(CONFIDENCE_LABELS[it.confidence] || "Estimate") + "</span>" : "<span></span>") +
       '<button type="button" class="fuel-link" data-fuel-act="remove-item" data-idx="' + i + '" aria-label="Remove ' + esc(it.name || "food item " + (i + 1)) + '">Remove</button></div>' +
       field("Food", "items." + i + ".name", it.name) +
       '<div class="fuel-grid3">' + field("Quantity", "items." + i + ".quantity", numVal(it.quantity), { numeric: true }) +
@@ -911,12 +996,17 @@
       fmtInt(t.carbs_g) + " g carbs · " + fmtInt(t.protein_g) + " g protein · " + fmtInt(t.fat_g) + " g fat";
   }
 
+  function rangeText(d) {
+    var r = estimateRange(d);
+    return r ? "The real meal could be anywhere from about " + fmtInt(r.low) + " to " + fmtInt(r.high) + " kcal." : "";
+  }
+
   function reviewHtml() {
     var d = state.draft;
     var editing = !!d.mealId;
     var title = editing ? "Edit meal" : d.source === "manual" ? "Add a meal" : "Review your meal";
     var sub = editing ? "Changes update your logged intake."
-      : d.source === "ai_photo" ? "Estimated from your photo. Adjust anything that doesn’t look right before logging."
+      : d.source === "ai_photo" ? "A rough estimate from your photo. Check the foods and portions before logging. When you change an amount, the numbers adjust to match."
       : d.source === "repeated" ? "Based on a meal you logged before. Adjust anything before logging it again."
       : "Enter what you know — you can edit it later.";
     var types = MEAL_TYPES.map(function (t) {
@@ -930,14 +1020,17 @@
           field("Fat (g)", "totals.fat_g", numVal(d.totals.fat_g), { numeric: true }) + "</div>" +
         '<button type="button" class="fuel-link fuel-link--block" data-fuel-act="to-items">Break this down into foods</button>';
     var assumed = (d.assumptions.length || d.uncertainties.length)
-      ? '<details class="fuel-assumed"><summary>What Athlevo assumed</summary><ul>' +
+      ? '<details class="fuel-assumed" open><summary>What Athlevo assumed</summary><ul>' +
           d.assumptions.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") +
           d.uncertainties.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ul></details>" : "";
     return '<h2 class="fuel-sheet-h" id="fuelSheetTitle" tabindex="-1">' + esc(title) + '</h2><p class="fuel-sheet-sub">' + esc(sub) + "</p>" +
       field("Meal name", "name", d.name) +
       '<div class="seg fuel-seg fuel-seg--type" role="group" aria-label="Meal type">' + types + "</div>" +
       body +
-      '<div class="fuel-totals" id="fuelReviewTotals">' + esc(totalsText(d)) + "</div>" + assumed +
+      '<div class="fuel-totals" id="fuelReviewTotals">' + esc(totalsText(d)) + "</div>" +
+      (d.source === "ai_photo"
+        ? '<p class="fuel-note"><strong id="fuelReviewRange">' + esc(rangeText(d)) + "</strong> This is an estimate, not a measurement. Photo estimates are often off by a third or more, mostly because portion size, oil and sauces are hard to see.</p>"
+        : "") + assumed +
       '<label class="fuel-field fuel-field--block"><span>Note <em>(optional)</em></span><input type="text" maxlength="' + NOTE_MAX + '" data-fuel-field="note" value="' + esc(d.note) + '" autocomplete="off"></label>' +
       errLine() +
       '<button type="button" class="fuel-btn fuel-btn--primary" data-fuel-act="save" id="fuelSaveBtn"' + (state.busy ? " disabled" : "") + ">" + (editing ? "Save changes" : "Log meal") + "</button>" +
@@ -947,7 +1040,7 @@
   function detailHtml() {
     var m = state.detailMeal;
     var items = (m.fuel_meal_items || []).slice().sort(function (a, b) { return num(a.position) - num(b.position); });
-    var src = m.source === "ai_photo" ? "Estimated from a photo, reviewed by you." : m.source === "repeated" ? "Logged again from an earlier meal." : "Entered manually.";
+    var src = m.source === "ai_photo" ? "Estimated from a photo, reviewed by you. Not an exact measurement." : m.source === "repeated" ? "Logged again from an earlier meal." : "Entered manually.";
     if (state.confirmingDelete) {
       return '<h2 class="fuel-sheet-h" id="fuelSheetTitle" tabindex="-1">Delete this meal?</h2>' +
         '<p class="fuel-sheet-sub">“' + esc(m.meal_name) + "” will be removed from your logged intake. This can’t be undone.</p>" + errLine() +
@@ -956,7 +1049,7 @@
     }
     return '<h2 class="fuel-sheet-h" id="fuelSheetTitle" tabindex="-1">' + esc(m.meal_name) + "</h2>" +
       '<p class="fuel-sheet-sub">' + esc(mealTypeLabel(m)) + " · " + esc(src) + "</p>" +
-      '<div class="fuel-card fuel-card--flat"><div class="fuel-intake"><span class="fuel-intake-val">' + esc(fmtInt(m.calories)) + '</span><span class="fuel-intake-unit"> kcal</span></div>' +
+      '<div class="fuel-card fuel-card--flat"><div class="fuel-intake"><span class="fuel-intake-val">' + (isEstimate(m) ? "~" : "") + esc(fmtInt(m.calories)) + '</span><span class="fuel-intake-unit"> kcal</span></div>' +
       '<div class="fuel-macros">' + macroCell("Carbs", m.carbs_g) + macroCell("Protein", m.protein_g) + macroCell("Fat", m.fat_g) + "</div></div>" +
       (items.length ? '<ul class="fuel-detail-items">' + items.map(function (it) {
         var qty = it.quantity != null ? num(it.quantity) + (it.unit ? " " + it.unit : "") : (it.grams != null ? num(it.grams) + " g" : "");
@@ -974,6 +1067,7 @@
     if (!body) return;
     var html = "";
     switch (state.step) {
+      case "adult": html = adultHtml(); break;
       case "choose": html = chooseHtml(); break;
       case "preparing": html = busyHtml("Preparing your photo…", "Resizing it for analysis.", false); break;
       case "photo": html = photoHtml(); break;
@@ -1038,7 +1132,7 @@
 
   function failureCategory(code) {
     return ({ OFFLINE: "offline", NETWORK: "network", AI_CONSENT_REQUIRED: "consent", ANALYSIS_TIMEOUT: "timeout",
-      RATE_LIMITED: "rate_limited", ANALYSIS_INVALID: "malformed", ANALYSIS_UNAVAILABLE: "unavailable",
+      RATE_LIMITED: "rate_limited", FUEL_SCANS_USED: "rate_limited", ANALYSIS_PAUSED: "unavailable", ANALYSIS_INVALID: "malformed", ANALYSIS_UNAVAILABLE: "unavailable",
       UNSUPPORTED_IMAGE_TYPE: "invalid_image", INVALID_IMAGE: "invalid_image", IMAGE_TOO_LARGE: "invalid_image",
       AUTH_REQUIRED: "auth" })[code] || "other";
   }
@@ -1072,6 +1166,7 @@
       var data = await api("/api/fuel/analyze-meal", "POST",
         { image: { mime: state.photo.mime, data: state.photo.base64 }, note: note }, controller ? controller.signal : undefined);
       state.analysisAbort = null;
+      if (data && data.scans && state.access) state.access.scans = data.scans;
       if (!state.sheetOpen) return;
       var s = data && data.suggestion;
       if (!s || s.is_food_photo === false || !s.items || !s.items.length) {
@@ -1087,6 +1182,8 @@
       state.analysisAbort = null;
       if (!state.sheetOpen) return;
       if (e && e.code === "ABORTED") { state.step = "photo"; renderSheet(); return; }
+      if (e && e.code === "FUEL_ADULT_REQUIRED") { state.step = "adult"; renderSheet(); return; }
+      if (e && e.code === "FUEL_SCANS_USED" && state.access && state.access.scans) state.access.scans.remaining = 0;
       track("fuel_analysis_failed", { failure_category: failureCategory(e && e.code) });
       state.errorCode = e && e.code; state.error = describeError(e);
       state.step = "error"; renderSheet();
@@ -1118,12 +1215,21 @@
     if (!kind) return;
     var bad = kind !== "name" && kind !== "note" && el.getAttribute("inputmode") === "decimal" && el.value.trim() !== "" && isNaN(parseField(el.value));
     if (bad) el.setAttribute("aria-invalid", "true"); else el.removeAttribute("aria-invalid");
+    if (kind === "item" && !bad) {
+      var parts = el.getAttribute("data-fuel-field").split(".");
+      rescaleItem(d.items[Number(parts[1])], parts[2]).forEach(function (key) {
+        var other = doc.querySelector('[data-fuel-field="items.' + parts[1] + "." + key + '"]');
+        if (other) { other.value = numVal(d.items[Number(parts[1])][key]); other.removeAttribute("aria-invalid"); }
+      });
+    }
     if ((kind === "item" || kind === "totals") && d.source === "ai_photo" && !state.estimateEdited) {
       state.estimateEdited = true;
       track("fuel_estimate_edited", { edit_type: "changed" });
     }
     var t = $("fuelReviewTotals");
     if (t) t.textContent = totalsText(d);
+    var range = $("fuelReviewRange");
+    if (range) range.textContent = rangeText(d);
   }
 
   async function submitDraft() {
@@ -1203,7 +1309,7 @@
     if (t.hasAttribute("data-fuel-add")) {
       track("fuel_add_meal_started", { source_surface: t.getAttribute("data-fuel-add") === "empty" ? "fuel_empty" : "fuel_main" });
       state.noteText = "";
-      openSheet("choose");
+      openSheet(state.access && !state.access.adult ? "adult" : "choose");
       return;
     }
     if (t.hasAttribute("data-fuel-retry")) { loadAll(); return; }
@@ -1233,6 +1339,7 @@
     }
 
     switch (t.getAttribute("data-fuel-act")) {
+      case "confirm-adult": confirmAdult(); break;
       case "camera": var cam = $("fuelCameraInput"); if (cam) cam.click(); break;
       case "library": var lib = $("fuelLibraryInput"); if (lib) lib.click(); break;
       case "manual": startManual(""); break;
@@ -1308,10 +1415,52 @@
   function fuelScreen() { return $(SCREEN_ID); }
   function isFuelActive() { var s = fuelScreen(); return !!(s && s.classList.contains("active")); }
 
-  /* Temporary lock (ATHLEVO_FUEL_LOCKED in js/appMode.js): Fuel only opens for coaching clients later. */
-  function isLocked() { return !!root && root.ATHLEVO_FUEL_LOCKED === true; }
+  /* With ATHLEVO_FUEL_LOCKED on (js/appMode.js), Fuel opens only for an account the server lets in. */
+  function isLocked() { return !!root && root.ATHLEVO_FUEL_LOCKED === true && !(state.access && state.access.allowed); }
 
-  function showLockedNotice() {
+  function readAccess(data) {
+    return { allowed: !!(data && data.allowed === true), adult: !!(data && data.adult_confirmed === true), scans: (data && data.scans) || null };
+  }
+
+  /* Asks the server on tap (not at app start), then opens Fuel or explains that it is locked. */
+  async function checkAccess(source) {
+    if (state.checkingAccess) return;
+    state.checkingAccess = true;
+    var seq = state.loadSeq, failed = false;
+    var controller = typeof root.AbortController === "function" ? new root.AbortController() : null;
+    var timer = root.setTimeout(function () { if (controller) controller.abort(); }, 8000);
+    var entry = $("homeFuelEntry");
+    if (entry && entry.setAttribute) entry.setAttribute("aria-busy", "true");
+    var access = null;
+    try { access = readAccess(await api("/api/fuel/status", "GET", null, controller ? controller.signal : undefined)); }
+    catch (e) { failed = !!e && (e.code === "OFFLINE" || e.code === "NETWORK" || e.code === "ABORTED" || e.status >= 500); }
+    root.clearTimeout(timer);
+    state.checkingAccess = false;
+    if (entry && entry.removeAttribute) entry.removeAttribute("aria-busy");
+    if (seq !== state.loadSeq) return; // signed out or switched account while waiting
+    state.access = access;
+    syncEntryPoints();
+    if (access && access.allowed) open(source); else showLockedNotice(failed);
+  }
+
+  async function confirmAdult() {
+    if (state.busy) return;
+    state.busy = true; showFormError("");
+    var seq = state.loadSeq;
+    try {
+      var access = readAccess(await api("/api/fuel/status", "POST", { confirm_adult: true }));
+      if (seq !== state.loadSeq) return;
+      state.access = access; state.busy = false;
+      if (!state.sheetOpen) return;
+      if (!access.allowed || !access.adult) throw { code: "FUEL_LOCKED" };
+      state.step = "choose"; state.error = ""; renderSheet();
+    } catch (e) {
+      if (seq !== state.loadSeq) return;
+      state.busy = false; showFormError(describeError(e));
+    }
+  }
+
+  function showLockedNotice(couldNotCheck) {
     if (doc.getElementById("fuelLockOverlay")) return;
     var overlay = doc.createElement("div");
     overlay.id = "fuelLockOverlay";
@@ -1320,8 +1469,8 @@
     overlay.innerHTML =
       '<section class="fuel-lock-sheet" role="dialog" aria-modal="true" aria-labelledby="fuelLockTitle">' +
         '<div class="fuel-lock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>' +
-        '<h2 id="fuelLockTitle">Fuel is locked</h2>' +
-        '<p>Fuel will only be available for coaching clients.</p>' +
+        '<h2 id="fuelLockTitle">' + (couldNotCheck ? "Fuel couldn’t open" : "Fuel is locked") + "</h2>" +
+        "<p>" + (couldNotCheck ? "We couldn’t check your Fuel access. Check your connection and try again." : "Fuel isn’t open on your account yet. We’re testing it with a small group first.") + "</p>" +
         '<button type="button" class="fuel-lock-btn" data-fuel-lock-close>Got it</button>' +
       '</section>';
     doc.body.appendChild(overlay);
@@ -1342,7 +1491,7 @@
   }
 
   function open(source) {
-    if (isLocked()) { showLockedNotice(); return false; }
+    if (isLocked()) { checkAccess(source); return false; }
     if (!isEnabled() || !fuelScreen()) return false;
     var active = doc.querySelector(".screen.active");
     state.returnScreen = active && active.id && active.id !== SCREEN_ID ? active.id : "screen-trends";
@@ -1373,6 +1522,7 @@
     resetData();
     state.userId = null; state.loading = false; state.loadError = null; state.status = "";
     state.busy = false; state.noteText = "";
+    state.access = null; syncEntryPoints();
     var host = $("fuelRoot"); if (host) host.innerHTML = "";
     var body = sheetBody(); if (body) body.innerHTML = "";
   }

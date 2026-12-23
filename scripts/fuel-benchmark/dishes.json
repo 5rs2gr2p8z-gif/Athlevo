@@ -1,0 +1,30 @@
+{
+  "about": "What to photograph for the Fuel model comparison: about four plates of each, 100 in all. 'names' are answers that count as naming the main dish correctly. Weigh every food; do not guess.",
+  "dishes": [
+    { "id": "chicken-adobo", "names": ["adobo"], "with": "rice" },
+    { "id": "pork-adobo", "names": ["adobo"], "with": "rice" },
+    { "id": "sinigang-baboy", "names": ["sinigang", "tamarind soup", "sour soup"], "with": "rice" },
+    { "id": "tinola", "names": ["tinola", "ginger soup", "chicken soup"], "with": "rice" },
+    { "id": "nilaga", "names": ["nilaga", "bulalo", "beef soup", "boiled beef"], "with": "rice" },
+    { "id": "kare-kare", "names": ["kare-kare", "kare kare", "peanut stew"], "with": "rice" },
+    { "id": "sisig", "names": ["sisig"], "with": "rice" },
+    { "id": "lechon-kawali", "names": ["lechon", "crispy pork", "fried pork belly", "bagnet"], "with": "rice" },
+    { "id": "menudo", "names": ["menudo", "afritada", "kaldereta", "caldereta", "tomato stew"], "with": "rice" },
+    { "id": "bicol-express", "names": ["bicol express", "coconut"], "with": "rice" },
+    { "id": "laing", "names": ["laing", "taro leaves"], "with": "rice" },
+    { "id": "ginataang-kalabasa", "names": ["ginataang", "ginataan", "coconut milk"], "with": "rice" },
+    { "id": "pinakbet", "names": ["pinakbet", "pakbet"], "with": "rice" },
+    { "id": "monggo", "names": ["monggo", "munggo", "mung bean"], "with": "rice" },
+    { "id": "tortang-talong", "names": ["tortang talong", "eggplant omelet", "eggplant omelette"], "with": "rice" },
+    { "id": "inihaw-na-bangus", "names": ["bangus", "milkfish", "grilled fish"], "with": "rice" },
+    { "id": "chicken-inasal", "names": ["inasal", "grilled chicken"], "with": "rice" },
+    { "id": "tapsilog", "names": ["tapsilog", "tapa"], "with": "garlic rice and egg" },
+    { "id": "longsilog", "names": ["longsilog", "longganisa"], "with": "garlic rice and egg" },
+    { "id": "pancit-canton", "names": ["pancit", "stir-fried noodles"], "with": "" },
+    { "id": "pancit-palabok", "names": ["palabok", "malabon"], "with": "" },
+    { "id": "lumpiang-shanghai", "names": ["lumpia", "lumpiang", "spring roll"], "with": "rice" },
+    { "id": "arroz-caldo", "names": ["arroz caldo", "lugaw", "rice porridge", "congee"], "with": "" },
+    { "id": "champorado", "names": ["champorado", "chocolate rice"], "with": "" },
+    { "id": "pandesal-with-filling", "names": ["pandesal", "bread roll"], "with": "egg or peanut butter" }
+  ]
+}

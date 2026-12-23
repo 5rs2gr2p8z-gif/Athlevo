@@ -1,0 +1,8 @@
+[
+  {
+    "photo": "adobo-01.jpg",
+    "dish": "chicken-adobo",
+    "note": "one cup of rice",
+    "actual": { "grams": 340, "calories": 610, "carbs_g": 52, "protein_g": 38, "fat_g": 26 }
+  }
+]

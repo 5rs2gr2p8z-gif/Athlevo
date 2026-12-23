@@ -13,3 +13,6 @@ partner-codes/
 
 # Staging test-account passwords (synthetic accounts; share privately, never commit)
 scripts/staging/test-accounts.md
+
+# Fuel model comparison: photos and results stay on this computer
+scripts/fuel-benchmark/photos/

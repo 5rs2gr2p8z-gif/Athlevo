@@ -285,13 +285,13 @@ section("Coach Home and navigation");
     /<h1>My Athletes<\/h1>/.test(cm) && /openCoachAthletePage\(row\.getAttribute\("data-open-athlete"\), "training"\)/.test(cm));
 }
 
-section("Fuel is locked for now");
+section("Fuel opens only for accounts the server lets in");
 {
   const fuel = read("./js/fuel.js");
-  test("a single switch in appMode.js locks Fuel (set it to false to open Fuel again)", /root\.ATHLEVO_FUEL_LOCKED = true/.test(appMode));
-  test("with the lock on, opening Fuel shows the notice and never opens the screen",
-    /function open\(source\) \{\s*if \(isLocked\(\)\) \{ showLockedNotice\(\); return false; \}/.test(fuel) &&
-    /Fuel is locked/.test(fuel) && /Fuel will only be available for coaching clients\./.test(fuel));
+  test("the lock is on in appMode.js", /root\.ATHLEVO_FUEL_LOCKED = true/.test(appMode));
+  test("with the lock on, opening Fuel asks the server first and shows the notice when refused",
+    /function open\(source\) \{\s*if \(isLocked\(\)\) \{ checkAccess\(source\); return false; \}/.test(fuel) &&
+    /Fuel is locked/.test(fuel) && /if \(access && access\.allowed\) open\(source\); else showLockedNotice\(failed\);/.test(fuel));
   test("the Home entry stays visible and shows a lock instead of the arrow",
     /entry\.classList\.toggle\("is-locked", isLocked\(\)\)/.test(fuel) && /\.home-fuel\.is-locked \.arr\{display:none\}/.test(html) && /class="fuel-lock-glyph"/.test(html));
   test("the notice sheet sits above the tab bar", /\.fuel-lock-overlay\{[^}]*z-index:1200/.test(html));

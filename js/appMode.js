@@ -31,8 +31,9 @@
   root.ATHLEVO_MORNING_PROMPT = false;
   // Where free athletes pick a coaching program (Settings > Upgrade to coaching).
   root.ATHLEVO_PROGRAMS_URL = "https://programs.athlevo.org";
-  // TEMPORARY: Fuel shows a "locked, coaching clients only" notice instead of opening.
-  // Set to false to open Fuel again. (js/fuel.js reads this; index.html styles the sheet.)
+  // Fuel opens only for accounts the server lets in (GET /api/fuel/status, setting FUEL_MODE);
+  // everyone else sees a "locked" notice. Keep this true: the server refuses them either way.
+  // (js/fuel.js reads this; index.html styles the sheet.)
   root.ATHLEVO_FUEL_LOCKED = true;
   // CSS hook: html.coach-led hides AI-chat and upgrade surfaces (see index.html).
   try {
