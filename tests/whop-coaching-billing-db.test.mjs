@@ -590,6 +590,60 @@ await test("the paywall rollback removes only its two functions", async () => {
   assert.equal((await one(`select to_regproc('public.athlevo_start_self_serve_trial') as f`)).f, null);
   await db.exec(SELF);
 });
+// Production's sign-up rule (Dec 16) puts every new athlete on the coach's roster and logs it.
+const SIGNUP = read("db/whop-billing/20261223000100_signup_auto_assignment.sql");
+await sql(`create table if not exists public.coach_assignment_backfill_20261216 (athlete_id uuid primary key, logged_at timestamptz not null default now())`);
+async function signUpWithRule(k, created = "now() + interval '2 minutes'") {
+  X[k] = (await one(`insert into auth.users (email, created_at) values ($1, ${created}) returning id`, [`signup-${k}@test`])).id;
+  await sql(`insert into public.coach_athlete_assignments (coach_id, athlete_id, status, permission_level, created_by) values ($1, $2, 'active', 'read_write', $1)`, [COACH, X[k]]);
+  await sql(`insert into public.coach_assignment_backfill_20261216 (athlete_id) values ($1)`, [X[k]]);
+  return X[k];
+}
+await test("before the sign-up fix, an account auto-assigned at sign-up is wrongly refused a trial", async () => {
+  await signUpWithRule("s1");
+  assert.equal(await selfState(X.s1), "legacy_account");
+});
+await test("the sign-up fix changes no existing row, is safe to run twice, and keeps manual clients protected", async () => {
+  const before = await everyWhopRow();
+  await db.exec(SIGNUP); await db.exec(SIGNUP);
+  assert.equal(await everyWhopRow(), before);
+  assert.equal(await legacySnapshot(), SNAPSHOT_AFTER_MIGRATION);
+  assert.equal(await selfState(L1), "legacy_account");
+  assert.equal(await selfState(L2), "legacy_account");
+});
+await test("an account auto-assigned at sign-up can start a trial, keeping that one coach assignment", async () => {
+  assert.equal(await selfState(X.s1), "eligible");
+  const auto = await assignment(X.s1);
+  const r = await selfStart(X.s1, "coaching", "monthly", COACH);
+  assert.equal(r.state, "ok");
+  assert.equal((await sub(X.s1)).assignment_id, auto.id);
+  await apply("membership.activated", { membership: trialMembership(r.checkout_ref, "mem_SIGNUP_s1") });
+  assert.equal((await sub(X.s1)).status, "trialing");
+  assert.equal((await one(`select count(*)::int as n from public.coach_athlete_assignments where athlete_id = $1 and status = 'active'`, [X.s1])).n, 1);
+  assert.equal((await enrollments(X.s1)).length, 1);
+  await apply("membership.deactivated", { membership: { id: "mem_SIGNUP_s1", status: "expired", checkout_ref: r.checkout_ref, updated_at: iso(T0 + 7 * DAY) }, now: T0 + 7 * DAY });
+  assert.equal((await sub(X.s1)).status, "expired");
+  assert.equal((await one(`select status from public.coach_athlete_assignments where id = $1`, [auto.id])).status, "ended");
+});
+await test("a coach assignment made by hand after sign-up still marks the account as manually coached", async () => {
+  await signUpWithRule("s2");
+  await sql(`update public.coach_athlete_assignments set status = 'ended' where athlete_id = $1`, [X.s2]);
+  await sql(`insert into public.coach_athlete_assignments (coach_id, athlete_id, status, permission_level, created_by, created_at) values ($1, $2, 'active', 'read_write', $1, now() + interval '3 days')`, [COACH, X.s2]);
+  assert.equal(await selfState(X.s2), "legacy_account");
+  await signUpWithRule("s3", "now() - interval '400 days'");
+  assert.equal(await selfState(X.s3), "legacy_account");
+});
+await test("the sign-up fix rollback restores the previous check and keeps every row", async () => {
+  await signUpWithRule("s4");
+  assert.equal(await selfState(X.s4), "eligible");
+  const before = await everyWhopRow();
+  await db.exec(read("db/whop-billing/20261223000100_signup_auto_assignment.rollback.sql"));
+  assert.equal(await everyWhopRow(), before);
+  assert.equal(await selfState(X.s4), "legacy_account");
+  assert.equal((await one(`select to_regproc('public.athlevo_signup_auto_assignment') as f`)).f, null);
+  await db.exec(SIGNUP);
+  assert.equal(await selfState(X.s4), "eligible");
+});
 await test("the offer rollback refuses while the new offer is in use, and works once it is not", async () => {
   await rejectsExec(OFFER_BACK, /keep this migration/);
   await sql(`delete from public.coaching_enrollments where athlete_id = any($1)`, [Object.values(X)]);
