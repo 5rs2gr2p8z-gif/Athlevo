@@ -462,7 +462,8 @@
     clear(main);
     main.appendChild(h("h1", null, "Subscription"));
     if (r.billing_mode !== "whop_managed") {
-      main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, "Managed by the Athlevo team"), h("p", null, r.message), h("p", { class: "cb-note" }, "Your free app features and training history are always yours.")]));
+      main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, r.title || "Managed by the Athlevo team"), h("p", null, r.message), h("p", { class: "cb-note" }, "Your free app features and training history are always yours.")]));
+      if (r.trial_eligible) main.appendChild(h("a", { class: "cb-btn", href: "/trial?offer=coaching&period=monthly" }, "Start your free trial"));
       main.appendChild(h("a", { class: "cb-btn cb-btn-ghost", href: "/" }, "Back to the app"));
       return;
     }
