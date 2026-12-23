@@ -51,6 +51,7 @@ import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
 import { makeCoachingBillingHandler } from "../../lib/server/whopCoachingEndpoint.js";
 import { sendEmail as sendTransactionalEmail } from "../../lib/server/signupNotifications.js";
 import { fuelAnalyzeMealHandler, fuelMealsHandler } from "../../lib/server/fuelEndpoint.js";
+import { aiUsageReportHandler } from "../../lib/server/aiUsage.js";
 // Beta analytics aggregation (admin_analytics action). Folded into this
 // gateway so the founder dashboard does not consume a separate Vercel
 // serverless slot — keeping the Whop webhook within the Hobby 12-fn limit.
@@ -5109,6 +5110,11 @@ export default async function handler(request, response) {
     if (action === "admin_analytics") {
       if (request.method !== "GET") { response.setHeader("Allow", "GET"); return response.status(405).json({ error: "Method not allowed." }); }
       return actionAdminAnalytics(request, response);
+    }
+
+    // AI cost report: staff only (ADMIN_USER_IDS), totals only.
+    if (action === "ai_usage_report") {
+      return aiUsageReportHandler(request, response, { authenticate: requireUser });
     }
 
     if (action === "weather_context") {

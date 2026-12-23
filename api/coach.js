@@ -1,4 +1,5 @@
 import "../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
+import { beginAiCall, aiBudgetBody } from "../lib/server/aiUsage.js";
 import { randomUUID } from "node:crypto";
 import { coachLed } from "../lib/server/appMode.js";
 import { handleCors } from "../lib/server/cors.js";
@@ -472,6 +473,9 @@ export default async function handler(req, res) {
   };
 
   let usageCommitted = freeUsage.paid === true;
+  let aiCall = null;
+  // Until the provider reports token counts, assume the call was charged (timeouts, disconnects).
+  let aiOutcome = { failed: true, charged: true };
   try {
     const athlevoMethodPrompt = buildAthlevoMethodPrompt();
     const controller = new AbortController();
@@ -479,6 +483,12 @@ export default async function handler(req, res) {
 
     // Cancel the upstream request if the client disconnects mid-stream.
     req.on("close", () => controller.abort());
+
+    aiCall = await beginAiCall({ feature: "coach", userId: authenticatedUser.id, model: "gpt-5.5" });
+    if (!aiCall.allowed) {
+      clearTimeout(timeout);
+      return res.status(503).json(aiBudgetBody());
+    }
 
     let openAIResponse;
     try {
@@ -538,6 +548,7 @@ ${cleanQuestion}
     }
 
     if (!openAIResponse.ok) {
+      aiOutcome = { failed: true };
       console.warn(JSON.stringify({
         event: "coach_request_failed",
         endpoint: "coach",
@@ -592,6 +603,8 @@ ${cleanQuestion}
             accumulated += event.delta;
             res.write(`data: ${JSON.stringify({ type: "delta", text: event.delta })}\n\n`);
           }
+
+          if (event.response?.usage) aiOutcome = { usage: event.response.usage };
 
           if (event.type === "response.failed" || event.type === "response.incomplete") {
             streamFailed = true;
@@ -675,6 +688,7 @@ ${cleanQuestion}
       });
     }
   } finally {
+    if (aiCall) await aiCall.finish(aiOutcome);
     if (!usageCommitted && freeUsage.allowed && freeUsage.paid !== true) {
       await releaseFreeUsage(
         authenticatedUser.id,

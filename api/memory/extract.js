@@ -1,4 +1,5 @@
 import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
+import { meteredOpenAI, AiBudgetError, aiBudgetBody } from "../../lib/server/aiUsage.js";
 import { checkAiRateLimit, rateLimitResponse } from "../../lib/server/rateLimit.js";
 import { handleCors } from "../../lib/server/cors.js";
 import { requireAiConsent, sendAiConsentRequired } from "../../lib/server/aiConsent.js";
@@ -180,11 +181,12 @@ async function loadExistingMemories(userId) {
 }
 
 async function extractMemories({
+  userId,
   message,
   existingMemories
 }) {
-  const response = await fetch(
-    "https://api.openai.com/v1/responses",
+  const response = await meteredOpenAI(
+    { feature: "memory-extract", userId },
     {
       method: "POST",
 
@@ -666,6 +668,7 @@ export default async function handler(
 
     const extraction =
       await extractMemories({
+        userId: user.id,
         message,
         existingMemories
       });
@@ -730,6 +733,7 @@ export default async function handler(
         saved.length
     });
   } catch (error) {
+    if (error instanceof AiBudgetError) return sendJson(res, error.status, aiBudgetBody());
     console.error(
       "Memory extraction API error:",
       error

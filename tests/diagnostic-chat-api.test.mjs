@@ -22,7 +22,7 @@ const index = readFileSync("./index.html", "utf8");
 assert.match(source, /text:\s*\{\s*format:\s*ROUTER_SCHEMA/);
 assert.match(source, /type:\s*"json_schema"/);
 assert.match(source, /strict:\s*true/);
-assert.match(source, /https:\/\/api\.openai\.com\/v1\/responses/);
+assert.match(source, /meteredOpenAI\(\{ feature: "diagnostic-chat" \}/, "the one AI call goes through the metered OpenAI wrapper");
 assert.match(source, /model:\s*"gpt-5.5"/);
 assert.match(source, /checkAnonymousAiRateLimit/);
 assert.doesNotMatch(source, /req\.body\.user_id/);

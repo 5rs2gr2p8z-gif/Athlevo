@@ -1,4 +1,5 @@
 import "../../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
+import { meteredOpenAI, AiBudgetError, aiBudgetBody } from "../../lib/server/aiUsage.js";
 import { withoutScreenshots } from "../../lib/server/workoutScreenshots.js";
 import { randomUUID } from "node:crypto";
 import { handleCors } from "../../lib/server/cors.js";
@@ -880,6 +881,7 @@ function extractResponseText(data) {
 }
 
 async function generateWeeklyPlan({
+  userId,
   profile,
   memories,
   activitySummary,
@@ -905,8 +907,8 @@ async function generateWeeklyPlan({
   const athlevoMethodPrompt =
     buildAthlevoMethodPrompt();
 
-  const response = await fetch(
-    "https://api.openai.com/v1/responses",
+  const response = await meteredOpenAI(
+    { feature: "generate-plan", userId },
     {
       method: "POST",
 
@@ -2103,6 +2105,7 @@ const weekEnd =
 
     const generatedPlan =
       await generateWeeklyPlan({
+        userId: user.id,
         profile,
         memories,
         activitySummary,
@@ -2257,6 +2260,7 @@ const weekEnd =
       }
     );
   } catch (error) {
+    if (error instanceof AiBudgetError) return sendJson(response, error.status, aiBudgetBody());
     // Full detail to the server log ONLY.
     console.error(
       "Training plan generation failed:",

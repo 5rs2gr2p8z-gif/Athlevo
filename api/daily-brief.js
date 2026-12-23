@@ -1,4 +1,5 @@
 import "../lib/server/environmentGuard.js"; // keeps each deployment on its own database (see file)
+import { meteredOpenAI, AiBudgetError, aiBudgetBody } from "../lib/server/aiUsage.js";
 import { withoutScreenshots } from "../lib/server/workoutScreenshots.js";
 import { buildAthlevoMethodPrompt } from "../lib/server/athlevoMethod.js";
 import { checkAiRateLimit } from "../lib/server/rateLimit.js";
@@ -630,6 +631,7 @@ function extractResponseText(data) {
 }
 
 async function generateBriefing({
+  userId,
   profile,
   memories,
   activityContext,
@@ -640,8 +642,8 @@ async function generateBriefing({
   const methodPrompt =
     buildAthlevoMethodPrompt();
 
-  const response = await fetch(
-    "https://api.openai.com/v1/responses",
+  const response = await meteredOpenAI(
+    { feature: "daily-brief", userId },
     {
       method: "POST",
 
@@ -1038,6 +1040,7 @@ export default async function handler(req, res) {
 
     const briefing =
       await generateBriefing({
+        userId: user.id,
         profile,
         memories,
         activityContext,
@@ -1068,6 +1071,7 @@ export default async function handler(req, res) {
       cached: false
     });
   } catch (error) {
+    if (error instanceof AiBudgetError) return sendJson(res, error.status, aiBudgetBody());
     console.error(
       "Daily briefing API error:",
       error
