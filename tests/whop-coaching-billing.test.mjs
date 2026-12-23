@@ -436,6 +436,12 @@ section("Billing state and renewals");
   const late = billingState({ account: { billing_mode: "whop_managed" }, subscriptions: [{ status: "active", first_paid_at: "x", current_period_end: "2026-12-23T16:00:00Z", created_at: "x" }], today });
   t("a protected client with nothing recorded is shown as manual, not unpaid", billingState({ account: { billing_mode: "legacy_manual", legacy_protected: true }, enrollments: [], today }).state === "manual_pending");
   t("a prepaid period that starts later shows its start date", /Starts 2027-01-04 · paid until 2027-04-03/.test(billingState({ account: { billing_mode: "legacy_manual", legacy_protected: true }, enrollments: [enr({ period_start: "2027-01-04", period_end: "2027-04-03" })], today }).detail));
+  const mt = billingState({ account: { billing_mode: "legacy_manual", legacy_protected: true }, enrollments: [enr({ is_trial: true, price_cents: 0, period_start: "2026-12-23", period_end: "2026-12-29" })], today });
+  t("a manual trial is shown as a free trial with its end date", mt.state === "trial" && /Ends 2026-12-29/.test(mt.detail) && mt.manual_trial.running);
+  const mtEnd = billingState({ account: { billing_mode: "legacy_manual", legacy_protected: true }, enrollments: [enr({ is_trial: true, price_cents: 0, period_start: "2026-12-01", period_end: "2026-12-07" })], today });
+  t("an ended manual trial is shown as trial ended, not as a paid client", mtEnd.label === "Trial ended");
+  const ad = renewalDisclosure({ tier: "coaching", period: "quarterly", priceCents: 459900, firstChargeAt: "2026-12-29T16:00:00Z", paidUntil: "2026-12-29", afterTrial: true, nowMs: Date.parse("2026-12-23T08:00:00Z") });
+  t("after a manual trial: no additional trial, nothing today, trial unchanged", ad.after_trial && ad.due_today_cents === 0 && ad.terms.some(x => /no additional free trial/i.test(x)) && /Free trial until/.test(ad.paid_until_label) && /Dec.*30/.test(ad.first_billing_date_display));
   t("Coach Studio shows Whop dates on the Manila calendar", /2026-12-24/.test(late.detail));
   const d = renewalDisclosure({ tier: "guided", period: "monthly", priceCents: 199800, firstChargeAt: "2027-01-09T16:00:00Z", paidUntil: "2027-01-09" });
   t("renewal terms: agreed price plus 12% tax, no trial, first charge after the paid period",

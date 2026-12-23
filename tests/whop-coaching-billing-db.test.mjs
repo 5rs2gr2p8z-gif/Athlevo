@@ -771,6 +771,84 @@ await test("browser roles cannot call the renewal functions", async () => {
   for (const f of ["athlevo_create_renewal(uuid, uuid, text, text, integer, timestamptz, timestamptz)", "athlevo_revoke_renewal(uuid, timestamptz)", "athlevo_switch_to_whop_billing(uuid, timestamptz)", "athlevo_apply_whop_coaching_event(jsonb, timestamptz)"])
     for (const role of ["anon", "authenticated"]) assert.equal((await one(`select has_function_privilege('${role}', 'public.${f}', 'execute') as x`)).x, false, f);
 });
+// ── Coach Studio manual trials (start, extend, convert with no extra trial) ───
+const MTRIAL = read("db/whop-billing/20261223000300_manual_trials.sql");
+const MTRIAL_BACK = read("db/whop-billing/20261223000300_manual_trials.rollback.sql");
+const mt = async (fn, args) => (await one(`select public.${fn} as r`, args)).r;
+async function newAthlete(k) {
+  X[k] = (await one(`insert into auth.users (email, created_at) values ($1, now()) returning id`, [`mt-${k}@test`])).id;
+  await sql(`insert into public.profiles (id, role, full_name) values ($1, 'athlete', $2) on conflict (id) do nothing`, [X[k], k]);
+  return X[k];
+}
+await test("the manual-trial update changes no existing row and is safe to run twice", async () => {
+  const enr = await manualSnapshot(X.r2);
+  await db.exec(MTRIAL);
+  const before = await everyWhopRow();
+  await db.exec(MTRIAL);
+  assert.equal(await everyWhopRow(), before);
+  assert.equal(await manualSnapshot(X.r2), enr);
+  assert.equal((await one(`select count(*)::int as n from public.coaching_enrollments where is_trial`)).n, 0);
+});
+await test("a manual trial is recorded at ₱0, blocks the public trial, and is given once", async () => {
+  const a = await newAthlete("t1");
+  assert.equal(await selfState(a), "eligible");
+  const today = (await one(`select (now() at time zone 'Asia/Manila')::date::text as d`)).d;
+  const end = (await one(`select ((now() at time zone 'Asia/Manila')::date + 6)::text as d`)).d;
+  const r = await mt("athlevo_start_manual_trial($1, $2, $3::date, $4::date)", [a, ADMIN, today, end]);
+  assert.equal(r.state, "ok");
+  const e = (await enrollments(a))[0];
+  assert.equal(e.is_trial, true); assert.equal(e.price_cents, 0); assert.equal(e.tier, "coaching");
+  assert.equal(await selfState(a), "legacy_account");
+  assert.equal((await mt("athlevo_start_manual_trial($1, $2, $3::date, $4::date)", [a, ADMIN, today, end])).state, "already_trialed");
+  // Paying clients and Whop subscribers cannot be given one.
+  await sql(`insert into public.profiles (id, role, full_name) values ($1, 'athlete', 'r2'), ($2, 'athlete', 'a1') on conflict (id) do nothing`, [X.r2, X.a1]);
+  assert.equal((await mt("athlevo_start_manual_trial($1, $2, $3::date, $4::date)", [X.r2, ADMIN, today, end])).state, "already_paid");
+  assert.equal((await mt("athlevo_start_manual_trial($1, $2, $3::date, $4::date)", [X.a1, ADMIN, today, end])).state, "already_subscribed");
+  assert.equal((await mt("athlevo_start_manual_trial($1, $2, $3::date, $4::date)", [await newAthlete("t0"), ADMIN, end, today])).state, "invalid_dates");
+});
+await test("extending a manual trial moves an unauthorised Whop link's first charge with it", async () => {
+  const a = X.t1;
+  const r = await createRenewal(a, { tier: "coaching", price: 199900 });
+  assert.equal(r.state, "ok");
+  const first0 = Date.parse((await sub(a)).renewal_first_charge_at);
+  const newEnd = (await one(`select ((now() at time zone 'Asia/Manila')::date + 9)::text as d`)).d;
+  assert.equal((await mt("athlevo_extend_manual_trial($1, $2::date)", [a, newEnd])).state, "ok");
+  assert.equal(Date.parse((await sub(a)).renewal_first_charge_at) - first0, 3 * DAY);
+  // The athlete chooses the duration: price follows; refused when the link does not allow a choice.
+  assert.equal((await mt("athlevo_choose_renewal_period($1, 'weekly', 59900)", [(await sub(a)).id])).state, "not_open");
+  assert.equal((await mt("athlevo_set_renewal_choice($1, true)", [(await sub(a)).id])).state, "ok");
+  assert.equal((await mt("athlevo_choose_renewal_period($1, 'quarterly', 459900)", [(await sub(a)).id])).state, "ok");
+  const s = await sub(a);
+  assert.equal(s.billing_period, "quarterly"); assert.equal(s.price_cents, 459900); assert.equal(s.trial_started_at, null);
+  // Once authorised, neither the trial end nor the duration can move.
+  await apply("membership.activated", { membership: { id: "mem_MT_t1", status: "scheduled", checkout_ref: s.checkout_ref, updated_at: iso(T0) } });
+  assert.equal((await mt("athlevo_extend_manual_trial($1, $2::date)", [a, newEnd])).state, "renewal_authorized");
+  assert.equal((await mt("athlevo_choose_renewal_period($1, 'weekly', 59900)", [s.id])).state, "not_open");
+  assert.equal((await mode(a)).billing_mode, "legacy_manual");
+});
+await test("the first charge after a manual trial moves the athlete to Whop billing, keeping the coach", async () => {
+  const a = X.t1;
+  await sql(`insert into public.coach_athlete_assignments (coach_id, athlete_id, status, permission_level) values ($1, $2, 'active', 'read_write')`, [COACH, a]);
+  const s = await sub(a);
+  const start = Date.parse(s.renewal_first_charge_at);
+  const m = { id: "mem_MT_t1", status: "active", checkout_ref: s.checkout_ref, cancel_at_period_end: false,
+              current_period_start: iso(start), current_period_end: iso(start + 90 * DAY), updated_at: iso(start) };
+  const pay = { id: "pay_MT_1", status: "succeeded", total_cents: 514888, membership_id: "mem_MT_t1", checkout_ref: s.checkout_ref, paid_at: iso(start) };
+  assert.equal((await apply("payment.succeeded", { membership: m, payment: pay, now: start, id: "msg_mt_paid" })).status, "active");
+  assert.equal((await mode(a)).billing_mode, "whop_managed");
+  assert.equal(await activeAssignments(a), 1);
+  assert.equal((await enrollments(a)).filter(e => e.is_trial).length, 1);
+});
+await test("browser roles cannot call the manual-trial functions, and the rollback refuses while trials exist", async () => {
+  for (const f of ["athlevo_start_manual_trial(uuid, uuid, date, date, timestamptz)", "athlevo_extend_manual_trial(uuid, date, timestamptz)", "athlevo_set_renewal_choice(uuid, boolean)", "athlevo_choose_renewal_period(uuid, text, integer)"])
+    for (const role of ["anon", "authenticated"]) assert.equal((await one(`select has_function_privilege('${role}', 'public.${f}', 'execute') as x`)).x, false, f);
+  await rejectsExec(MTRIAL_BACK, /manual trials/);
+  await sql(`delete from public.coaching_enrollments where athlete_id = $1`, [X.t1]);
+  await sql(`delete from public.coaching_subscriptions where athlete_id = $1`, [X.t1]);
+  await db.exec(MTRIAL_BACK);
+  assert.equal((await one(`select to_regproc('public.athlevo_start_manual_trial') as f`)).f, null);
+  await db.exec(MTRIAL);
+});
 await test("the renewal rollback refuses while renewals exist, and restores the handler once they are gone", async () => {
   await rejectsExec(RENEW_BACK, /keep this migration/);
   await sql(`delete from public.coaching_enrollments where athlete_id = any($1) and source = 'whop'`, [[X.r1]]);

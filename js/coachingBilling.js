@@ -357,34 +357,59 @@
       return;
     }
     steps(3);
-    main.appendChild(h("h1", null, "Renew your coaching"));
-    main.appendChild(h("p", { class: "cb-sub" }, "Your agreed price, billed automatically through Whop."));
+    var chosen = r.choices ? (r.selected_period || "monthly") : null;
+    main.appendChild(h("h1", null, d.title || "Renew your coaching"));
+    main.appendChild(h("p", { class: "cb-sub" }, r.choices ? "Choose how you pay. Billed automatically through Whop." : d.after_trial ? "Billed automatically through Whop." : "Your agreed price, billed automatically through Whop."));
     if (d.test_cycle) main.appendChild(h("p", { class: "cb-note" }, "Staging test: shortened billing period."));
-    main.appendChild(h("div", { class: "cb-card" }, [
-      h("dl", { class: "cb-key" }, [
-        h("dt", null, "Coaching"), h("dd", null, d.tier_name),
-        h("dt", null, "Price"), h("dd", null, d.price_display),
-        h("dt", null, "Tax"), h("dd", null, d.tax_display),
-        h("dt", null, "Total charge"), h("dd", null, h("b", null, d.total_display + d.per)),
-        d.paid_until_display ? h("dt", null, "Paid until") : null, d.paid_until_display ? h("dd", null, d.paid_until_display) : null,
-        h("dt", null, "Due today"), h("dd", null, d.due_today_display || "₱0"),
-        h("dt", null, "First charge"), h("dd", null, d.first_billing_date_display),
-        h("dt", null, "Then"), h("dd", null, cap(d.period_phrase || "every 30 days") + ", until you cancel")
-      ]),
-      h("ul", { class: "cb-terms" }, d.terms.map(function (t) { return h("li", null, t); }))
-    ]));
-    if (!r.checkout_enabled) { main.appendChild(h("p", { class: "cb-note" }, "Renewals open soon. Your coach will let you know.")); return; }
+    var PERIOD_NAME = { weekly: "Weekly", monthly: "Monthly", quarterly: "Every 3 months" };
+    if (r.choices) {
+      main.appendChild(h("h2", { id: "cb-billing-title" }, "Choose how you pay"));
+      var group = h("div", { role: "radiogroup", "aria-labelledby": "cb-billing-title" });
+      r.choices.forEach(function (c) {
+        var input = h("input", { type: "radio", name: "period", value: c.period });
+        if (c.period === chosen) input.checked = true;
+        input.addEventListener("change", function () { chosen = c.period; d = c.disclosure; renderTerms(); });
+        group.appendChild(h("label", { class: "cb-offer" }, [input, h("div", { class: "cb-card" }, [
+          h("div", { class: "cb-offer-head" }, [h("h3", { class: "cb-period" }, PERIOD_NAME[c.period]), h("div", { class: "cb-price" }, [c.disclosure.price_display.replace(c.disclosure.per, ""), h("small", null, c.disclosure.per)])]),
+          h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + c.disclosure.tax_phrase + ": " + c.disclosure.total_display + c.disclosure.per + " in total")
+        ])]));
+        if (c.period === chosen) d = c.disclosure;
+      });
+      main.appendChild(group);
+      main.appendChild(h("p", { class: "cb-note", style: "margin:0 0 14px" }, "The coaching is the same whichever you choose."));
+    }
+    var termsBox = h("div");
+    var agreeText = h("span");
+    main.appendChild(termsBox);
+    function renderTerms() {
+      clear(termsBox).appendChild(h("div", { class: "cb-card" }, [
+        h("dl", { class: "cb-key" }, [
+          h("dt", null, "Coaching"), h("dd", null, d.tier_name),
+          h("dt", null, "Price"), h("dd", null, d.price_display),
+          h("dt", null, "Tax"), h("dd", null, d.tax_display),
+          h("dt", null, "Total charge"), h("dd", null, h("b", null, d.total_display + d.per)),
+          d.paid_until_display ? h("dt", null, d.paid_until_label || "Paid until") : null, d.paid_until_display ? h("dd", null, d.paid_until_display) : null,
+          h("dt", null, "Due today"), h("dd", null, d.due_today_display || "₱0"),
+          h("dt", null, "First charge"), h("dd", null, d.first_billing_date_display),
+          h("dt", null, "Then"), h("dd", null, cap(d.period_phrase || "every 30 days") + ", until you cancel")
+        ]),
+        h("ul", { class: "cb-terms" }, d.terms.map(function (t) { return h("li", null, t); }))
+      ]));
+      agreeText.textContent = "I understand that " + d.total_display + " (tax included) will be charged automatically on " + d.first_billing_date_display + " and " + (d.period_phrase || "every 30 days") + " after that, unless I cancel before then.";
+    }
+    renderTerms();
+    if (!r.checkout_enabled) { main.appendChild(h("p", { class: "cb-note" }, "Automatic billing opens soon. Your coach will let you know.")); return; }
     var agree = h("input", { type: "checkbox", id: "cb-agree" });
-    var go = h("button", { class: "cb-btn", type: "button", disabled: true }, "Set up automatic renewal");
+    var go = h("button", { class: "cb-btn", type: "button", disabled: true }, d.after_trial ? "Set up automatic billing" : "Set up automatic renewal");
     var err = h("p", { class: "cb-error", role: "alert" });
     agree.addEventListener("change", function () { go.disabled = !agree.checked; });
-    main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, h("span", null, "I understand that " + d.total_display + " (tax included) will be charged automatically on " + d.first_billing_date_display + " and " + (d.period_phrase || "every 30 days") + " after that, unless I cancel before then.")]));
+    main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, agreeText]));
     main.appendChild(err);
     main.appendChild(go);
     go.addEventListener("click", async function () {
       err.textContent = ""; go.disabled = true;
       try {
-        var st = await call("renewal_start", "POST", { ref: ref, accepted_terms: true });
+        var st = await call("renewal_start", "POST", chosen ? { ref: ref, accepted_terms: true, period: chosen } : { ref: ref, accepted_terms: true });
         renewalCheckout(main, st);
       } catch (e) { err.textContent = e.message; go.disabled = !agree.checked; }
     });
@@ -394,7 +419,7 @@
     steps(4);
     clear(main);
     var d = start.disclosure;
-    main.appendChild(h("h1", null, "Authorize your renewal"));
+    main.appendChild(h("h1", null, d.after_trial ? "Authorize automatic billing" : "Authorize your renewal"));
     main.appendChild(h("p", { class: "cb-sub" }, (d.due_today_cents ? d.total_display + " today, then " : "₱0 today. From " + d.first_billing_date_display + ": ") + d.price_display + " plus " + d.tax_phrase + ", " + d.total_display + " in total. Whop's form may show the price before tax. Your card is entered on Whop's secure form below; Athlevo never sees it."));
     var box = h("div", { id: "cb-checkout", class: "cb-card" }, h("p", { class: "cb-note" }, "Loading the secure payment form…"));
     main.appendChild(box);
