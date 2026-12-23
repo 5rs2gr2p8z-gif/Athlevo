@@ -118,6 +118,7 @@ function world({ plan = goodPlan(), openAiStatus = 200, openAiText = null,
       const rpcBody = JSON.parse(init.body || "{}");
       if (rpcBody.p_endpoint !== "free:initial_plan") {
         db.aiRateLimitCalls += 1;
+        db.aiLimiterEndpoints = [...(db.aiLimiterEndpoints || []), rpcBody.p_endpoint];
         return J(200, { allowed: true, current_count: 1 });
       }
       db.initialPlanCounterCalls += 1;
@@ -221,8 +222,9 @@ section("1. New athlete, completed profile, NO activities");
   t("no activity history did not block generation", w.db.aiCalls === 1);
   t("the first plan does not consume a pre-AI lifetime counter",
     w.db.initialPlanCounterCalls === 0);
-  t("the separate hourly AI limiter increments once",
-    w.db.aiRateLimitCalls === 1);
+  t("the hourly AI limiter and the shared daily one each increment once",
+    w.db.aiRateLimitCalls === 2 && w.db.aiLimiterEndpoints.filter(e => e === "daily:all-ai").length === 1,
+    JSON.stringify(w.db.aiLimiterEndpoints));
 }
 
 section("2. Athlete WITH connected history");
@@ -541,7 +543,7 @@ section("12. One athlete cannot reach another's plan");
     w.db.plans.every(p => p.user_id === "u1") &&
     w.db.sessions.every(s => s.user_id === "u1"));
 
-  const src = readFileSync("../Athlevo ai/api/training/generate-plan.js", "utf8");
+  const src = readFileSync("./api/training/generate-plan.js", "utf8");
   t("the athlete id comes from the verified token, never the request body",
     /const user\s*=\s*await getAuthenticatedUser\(/.test(src) &&
     !/user_id:\s*request\.body/.test(src));
@@ -598,7 +600,7 @@ section("Analytics/nonessential failures never block generation");
     /weekly-analysis[\s\S]{0,120}catch \(e\) \{ \/\* non-fatal \*\/ \}/.test(c));
 
   // Readiness/adaptation reads use optionalSupabaseRequest.
-  const src = readFileSync("../Athlevo ai/api/training/generate-plan.js", "utf8");
+  const src = readFileSync("./api/training/generate-plan.js", "utf8");
   t("readiness is loaded optionally, never fatally",
     /optionalSupabaseRequest\(\s*`daily_readiness/.test(src));
   const w = world();
@@ -608,7 +610,7 @@ section("Analytics/nonessential failures never block generation");
 
 section("Regression: the root cause cannot return");
 {
-  const src = readFileSync("../Athlevo ai/api/training/generate-plan.js", "utf8");
+  const src = readFileSync("./api/training/generate-plan.js", "utf8");
   const fn = src.slice(src.indexOf("async function generateWeeklyPlan"),
                        src.indexOf("function validateSessionDates"));
   t("recentReadiness is a declared parameter of generateWeeklyPlan",

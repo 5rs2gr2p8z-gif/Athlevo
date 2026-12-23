@@ -132,7 +132,7 @@ await test("a good scan is counted, costed as required, and says how far off it 
   assert.deepEqual([r.body.estimate, r.body.scans.remaining, log.released], [true, 9, 0]);
   assert.deepEqual([log.begin.required, log.begin.userId, log.begin.app], [true, "u1", "fuel"]);
   assert.equal(log.finish[0].usage.input_tokens, 10);
-  assert.equal(r.body.suggestion.items[0].margin_pct, 50);
+  assert.equal(r.body.suggestion.items[0].margin_pct, 65);
 });
 await test("a scan with no answer is given back; a cut-off answer still counts as money spent", async () => {
   let x = await analyze({ ai: () => { throw Object.assign(new Error("x"), { status: 500 }); } });

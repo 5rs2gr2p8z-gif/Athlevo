@@ -246,7 +246,7 @@
         name: it.name, quantity: it.quantity, unit: it.unit || "",
         grams: it.estimated_grams, calories: it.calories, carbs_g: it.carbs_g,
         protein_g: it.protein_g, fat_g: it.fat_g, ai_estimated: true,
-        confidence: it.confidence || "low", margin_pct: num(it.margin_pct) || 50
+        confidence: it.confidence || "low", margin_pct: num(it.margin_pct) || 65
       };
     });
     items.forEach(function (it) { it.base = itemBase(it); });
@@ -998,7 +998,7 @@
 
   function rangeText(d) {
     var r = estimateRange(d);
-    return r ? "The real meal could be anywhere from about " + fmtInt(r.low) + " to " + fmtInt(r.high) + " kcal." : "";
+    return r ? "The real meal is probably somewhere from about " + fmtInt(r.low) + " to " + fmtInt(r.high) + " kcal, but it can fall outside that." : "";
   }
 
   function reviewHtml() {

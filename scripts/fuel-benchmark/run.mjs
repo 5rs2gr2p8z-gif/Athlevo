@@ -30,7 +30,9 @@ const TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "
 for (const p of plates) {
   p.mime = TYPES[String(p.photo).split(".").pop().toLowerCase()];
   if (basename(String(p.photo)) !== p.photo || !p.mime || !existsSync(join(photos, p.photo))) stop(`Photo missing or not JPEG, PNG or WebP: ${p.photo}`);
-  if (!dishes[p.dish]) stop(`${p.photo}: unknown dish "${p.dish}" (see dishes.json)`);
+  if (Array.isArray(p.names) && p.names.length) p.known = { names: p.names }; // public datasets carry their own names
+  else if (dishes[p.dish]) p.known = dishes[p.dish];
+  else stop(`${p.photo}: unknown dish "${p.dish}" (see dishes.json)`);
   for (const k of ["calories", "carbs_g", "protein_g", "fat_g"]) if (!(p.actual?.[k] >= 0)) stop(`${p.photo}: actual.${k} is missing`);
 }
 
@@ -69,7 +71,7 @@ async function worker() {
       let estimate = null;
       try { estimate = normalizeAnalysis(JSON.parse(extractResponseText(data))); } catch { /* counted as unusable */ }
       row.estimate = estimate;
-      row.score = scorePlate(estimate, j.plate, dishes[j.plate.dish]);
+      row.score = scorePlate(estimate, j.plate, j.plate.known);
     } catch (e) {
       row.ms = Date.now() - t0;
       row.error = e.status ? `HTTP ${e.status}` : e.name === "AbortError" ? "timeout" : "network";
@@ -90,7 +92,7 @@ report();
 function report() {
   const pct = v => (v === null ? "n/a" : Math.round(v * 100) + "%");
   console.table(summarize(results).map(s => ({
-    model: s.model, input: s.input, plates: s.plates, "dish named": pct(s.named), "kcal error": pct(s.calorie_error), "kcal error (worst 10%)": pct(s.calorie_error_p90),
+    model: s.model, input: s.input, plates: s.plates, "main food named": pct(s.named), "kcal error": pct(s.calorie_error), "kcal error (worst 10%)": pct(s.calorie_error_p90),
     bias: s.calorie_bias === null ? "n/a" : (s.calorie_bias > 0 ? "+" : "") + pct(s.calorie_bias), "carb error": pct(s.carb_error), failed: pct(s.failed),
     "seconds": s.seconds.toFixed(1), "US$ per scan": s.usd_per_scan.toFixed(4), passes: s.input === "with note" ? (s.passes ? "yes" : "no") : ""
   })));

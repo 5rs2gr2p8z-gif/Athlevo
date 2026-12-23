@@ -364,8 +364,8 @@
     "sha256": "849fd1f42bc392f9de7a77008fbef586f9b2b795a957ecbad5708299fcba229d"
   },
   "js/fuel.js": {
-    "v": 9,
-    "sha256": "8b3307250912d099239a99ae5df040557dd243974985748fc5f9b1ade71022b9"
+    "v": 10,
+    "sha256": "1ebc397d23000e0100fc681f88ecacf7bf73f56c07534c586794c2abd6d31a7e"
   },
   "js/authenticatedOnboarding.js": {
     "v": 1,

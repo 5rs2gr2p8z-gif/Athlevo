@@ -30,6 +30,25 @@ Each plate is sent without its note and, if it has one, again with it. The run s
 Results are written to `photos/results.json` as they arrive, and running again continues where it stopped.
 `--report` prints the table again without sending anything.
 
+## First run without Filipino plates
+
+`node scripts/fuel-benchmark/import-nutrition5k.mjs` prepares 40 plates from Nutrition5k (Google Research,
+CC BY 4.0), then `run.mjs --photos scripts/fuel-benchmark/photos/nutrition5k` compares the models on them.
+Result on 2026-12-23, photo only, 40 plates, about $1.13 in total:
+
+| Model | Median kcal error | Mean kcal error | Median carb error | Seconds | US$ per scan |
+| --- | --- | --- | --- | --- | --- |
+| gpt-5.5 | 21% | 26% | 21% | 5.2 | 0.0158 |
+| gpt-6.1-terra | 19% | 29% | 36% | 6.0 | 0.0031 |
+| gpt-6-sol | 24% | 29% | 34% | 3.5 | 0.0056 |
+| gpt-5.4-mini | 22% | 32% | 29% | 3.5 | 0.0025 |
+| gpt-6-luna | 27% | 35% | 44% | 4.5 | 0.0004 |
+
+Limits: simple Californian cafeteria plates photographed from above, public since 2021 so a model may have
+seen them, and too few to separate the models on calories. "Main food named" compares with the ingredient
+that has the most calories, which can be the oil, so do not read much into it here. It says nothing about
+Filipino meals.
+
 ## Reading the result
 
 | Measure | Proposed pass mark |
