@@ -135,10 +135,12 @@
     });
 
     function listRow(t, c, active, draft) {
-      function warm() { store.prefetch([store.conv(t.athlete_id, t.coach_id)]); }
+      var resting = null;
+      function rest() { clearTimeout(resting); resting = setTimeout(function () { if (!dead) store.prefetch([store.conv(t.athlete_id, t.coach_id)], "row"); }, 80); }
+      function pass() { clearTimeout(resting); }
       return h("div", { role: "listitem" }, h("button", {
         type: "button", class: "csm-row" + (active ? " is-active" : "") + (t.unread ? " is-unread" : ""), "aria-current": active ? "true" : null,
-        onclick: function () { show(t.athlete_id, t.coach_id); }, onpointerenter: warm, onpointerdown: warm, onfocus: warm
+        onclick: function () { pass(); show(t.athlete_id, t.coach_id); }, onpointerenter: rest, onpointerleave: pass, onpointerdown: pass, onfocus: rest, onblur: pass
       },
         h("span", { class: "cs-avatar csm-avatar" }, initials(t.athlete_name)),
         h("span", { class: "csm-row-main" },

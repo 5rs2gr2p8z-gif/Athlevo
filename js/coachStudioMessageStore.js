@@ -13,14 +13,20 @@
  *     in the inbox, is forgotten here too.
  *   - Loading ahead of time never marks a message as read. Only opening a conversation does.
  *
- *   create({ api, post, me, onUnread }) -> store
+ *   - Loading ahead uses one lane for all of Coach Studio: one small request at a time, and none
+ *     while something the coach asked for is still loading.
+ *
+ *   lane() -> { run(name, fn), enter(), leave() }
+ *   create({ api, post, me, onUnread, lane, liveSince }) -> store
+ *     liveSince() is when the live channel last connected, 0 without it. Since then every change is
+ *     reported, so a conversation loaded after it does not have to be asked for again on opening.
  *     api(op, params) and post(op, payload) are Coach Studio's own authenticated calls.
  */
 (function (global) {
   "use strict";
   var PAGE = 30;            // messages in the first page and in each older page
   var KEEP = 40;            // conversations kept in memory
-  var BATCH = 8;            // conversations per request when loading ahead
+  var BATCH = 6;            // conversations per request when loading ahead
   var WARM = 24;            // conversations loaded ahead of time: unread first, then the most recent
   var FRESH_MS = 60000;     // a conversation loaded ahead of time is good for this long
   var JUST_NOW_MS = 1500;   // opening again this quickly does not ask the server again
@@ -38,7 +44,30 @@
     return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   }
 
+  // Runs what is loaded ahead of time: one at a time, only while nothing else is loading. With a
+  // name, only the newest waiting request of that name is kept (moving over a list asks for the
+  // row the pointer stopped on, not for every row it passed).
+  function lane() {
+    var queue = [], running = false, busy = 0;
+    function next() {
+      if (running || busy || !queue.length) return;
+      var job = queue.shift();
+      running = true;
+      Promise.resolve().then(job.fn).then(job.done, job.done).then(function () { running = false; next(); });
+    }
+    return {
+      run: function (name, fn) {
+        if (name) queue = queue.filter(function (j) { if (j.name === name) j.done(); return j.name !== name; });
+        return new Promise(function (done) { queue.push({ name: name, fn: fn, done: function () { done(); } }); next(); });
+      },
+      enter: function () { busy += 1; },
+      leave: function () { busy = Math.max(0, busy - 1); next(); }
+    };
+  }
+
   function create(opts) {
+    var ahead = opts.lane || lane();
+    var liveSince = opts.liveSince || function () { return 0; };
     var me = String(opts.me.id);
     var convs = {};         // key -> conversation
     var threads = [];       // inbox rows, newest first
@@ -54,7 +83,7 @@
       var k = key(coachId, athleteId);
       if (!convs[k]) {
         convs[k] = { key: k, athlete_id: athleteId, coach_id: coachId || me, info: null, messages: [], loaded: false, before: null,
-          at: 0, asked: 0, applied: 0, call: null, olderCall: null, error: null, used: Date.now(),
+          at: 0, from: 0, changedAt: 0, asked: 0, applied: 0, call: null, olderCall: null, error: null, used: Date.now(),
           draft: "", photos: [], replyTo: null, scroll: null, seenAt: "", queue: Promise.resolve() };
         trim();
       }
@@ -156,7 +185,9 @@
       } else if (!c.loaded) c.before = d.thread.before || null;
       merge(c, list, startedAt);
       c.info = { athlete: d.athlete, coach: d.coach, can_send: d.thread.can_send, photos: d.thread.photos_enabled, replies: d.thread.replies_enabled };
-      c.loaded = true; c.at = Date.now(); c.error = null;
+      c.loaded = true; c.error = null;
+      // Something changed while this was on its way: use it, but ask again next time.
+      c.at = startedAt > c.changedAt || !c.changedAt ? Date.now() : 0; c.from = startedAt;
       return true;
     }
     function refused(c, e) {
@@ -195,11 +226,23 @@
       if (last && last.created_at > c.seenAt) c.seenAt = last.created_at;
       if (t && t.unread && c.info && c.info.coach.is_me && last && Date.parse(t.last.created_at) <= Date.parse(last.created_at) + 1) { t.unread = 0; publish(); }
     }
+    // Loaded while the live channel was already on, nothing reported since, and every photo link works.
+    function current(c) {
+      var since = liveSince();
+      return Boolean(since && c.from >= since && Date.now() - c.at < FRESH_MS && !behind(c) && c.messages.every(function (m) {
+        return (m.attachments || []).every(function (a) { return !a.deferred && (!a.until || a.until > Date.now()); });
+      }));
+    }
+    // The list knows a newer message than the conversation does.
+    function behind(c) {
+      var t = row(c.key), last = newest(c);
+      return Boolean(t && t.last && (!last || Date.parse(t.last.created_at) > Date.parse(last.created_at)));
+    }
     // The coach opened it. Shows what is here at once; the refresh runs behind it.
     function open(c) {
       c.active = true; c.used = Date.now();
       var t = row(c.key);
-      if (c.loaded && !(t && t.unread) && Date.now() - c.at < JUST_NOW_MS) return Promise.resolve();
+      if (c.loaded && !c.error && !(t && t.unread) && (Date.now() - c.at < JUST_NOW_MS || current(c))) return Promise.resolve();
       return refresh(c, { mark: true });
     }
     function close(c) { c.active = false; c.used = Date.now(); }
@@ -219,7 +262,10 @@
     }
 
     /* ── ahead of time ── */
-    function prefetch(list) {
+    function prefetch(list, name) {
+      return ahead.run(name || null, function () { return dead ? null : loadAhead(list); });
+    }
+    function loadAhead(list) {
       var want = list.filter(function (c) { return !c.active && !c.call && !c.warming && (!c.loaded || Date.now() - c.at > FRESH_MS); });
       var mine = want.filter(function (c) { return c.coach_id === me; }).slice(0, BATCH);
       want.filter(function (c) { return c.coach_id !== me; }).slice(0, 2).forEach(function (c) { refresh(c); });
@@ -309,6 +355,7 @@
       }
       if (c && c.active && looking()) refresh(c, { mark: true, news: true });
       else if (c) { c.at = 0; noted[c.key] = c; }
+      if (c) c.changedAt = Date.now();
       if (note.kind === "reaction" && !noted[c && c.key]) return;
       clearTimeout(noteTimer);
       noteTimer = setTimeout(function () {
@@ -323,12 +370,12 @@
     return {
       me: me, conv: conv, info: info, row: function (c) { return row(c.key); }, find: find,
       threads: function () { return threads; }, isLoaded: function () { return loaded; }, unread: function () { return Math.max(0, unread); },
-      loadInbox: loadInbox, open: open, close: close, refresh: refresh, older: older, prefetch: prefetch, warm: warm,
+      loadInbox: loadInbox, open: open, close: close, refresh: refresh, older: older, behind: behind, prefetch: prefetch, warm: warm,
       send: send, retry: retry, discard: discard, react: react, changed: changed, stale: stale,
       on: function (fn) { listeners.push(fn); return function () { listeners = listeners.filter(function (x) { return x !== fn; }); }; },
       destroy: function () { dead = true; clearTimeout(noteTimer); listeners = []; convs = {}; threads = []; }
     };
   }
 
-  global.AthlevoStudioMessageStore = { create: create, PAGE: PAGE };
+  global.AthlevoStudioMessageStore = { create: create, lane: lane, PAGE: PAGE };
 })(typeof window !== "undefined" ? window : globalThis);

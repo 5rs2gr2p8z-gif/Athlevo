@@ -4338,11 +4338,20 @@ const handleAssessmentAction = makeAssessmentHandler({
  * Role from the caller's own profile, coaches scoped to ACTIVE assignments, admin-only finances. */
 const handleCoachingBilling = makeCoachingBillingHandler({ sendEmail: sendTransactionalEmail });
 
+// Like getCoachingUser, but a sign-in service that did not answer is reported as busy, not as an
+// expired session: the coach stays signed in and can try again.
+async function getStudioUser(token) {
+  const r = await fetch(`${process.env.SUPABASE_URL}/auth/v1/user`, {
+    headers: { Authorization: `Bearer ${token}`, apikey: process.env.SUPABASE_SERVICE_ROLE_KEY }
+  });
+  if (r.status >= 500 || r.status === 429) throw Object.assign(new Error("auth_unavailable"), { busy: true });
+  return r.ok ? r.json() : null;
+}
 const coachStudioDb = makeSupabaseService(process.env);
 const handleCoachStudio = makeCoachStudioHandler({
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
-  getUser: getCoachingUser,
+  getUser: getStudioUser,
   onMessageSent: notifyNewMessage,
   rpc: (fn, args) => coachStudioDb.rpc(fn, args)
 });

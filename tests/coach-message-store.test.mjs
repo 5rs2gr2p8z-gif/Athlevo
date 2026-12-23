@@ -17,7 +17,7 @@ const win = { crypto: globalThis.crypto, navigator: {}, setTimeout, clearTimeout
 vm.runInNewContext(read("js/coachStudioMessageStore.js"), { window: win, setTimeout, clearTimeout, Promise, Date, console });
 const ME = "coach", at = n => new Date(Date.UTC(2026, 11, 1) + n * 60000).toISOString();
 const msg = (who, n, more) => ({ id: `${who}-${String(n).padStart(4, "0")}`, sender_role: "athlete", body: `${who} ${n}`, created_at: at(n), read_at: null, ...more });
-function make(history) {
+function make(history, more) {
   const calls = [], held = [];
   const srv = { history, hold: false, fail: null, unread: {} };
   const page = (who, before) => {
@@ -36,7 +36,7 @@ function make(history) {
   const post = async (op, p) => { posts.push({ op, p }); await tick(1); if (srv.fail) throw Object.assign(new Error("no"), { status: srv.fail });
     if (op === "message_send") { const m = msg(p.athlete_id, 5000 + posts.length, { id: p.client_id, sender_role: "coach", body: p.body }); if (!srv.history[p.athlete_id].some(x => x.id === m.id)) srv.history[p.athlete_id].push(m); return { message: { ...m } }; } return { ok: true }; };
   const badges = [];
-  const store = win.AthlevoStudioMessageStore.create({ api, post, me: { id: ME }, onUnread: n => badges.push(n) });
+  const store = win.AthlevoStudioMessageStore.create({ api, post, me: { id: ME }, onUnread: n => badges.push(n), ...more });
   return { srv, calls, held, posts, store, badges };
 }
 const many = (who, n) => Array.from({ length: n }, (_, i) => msg(who, i + 1));
@@ -94,6 +94,29 @@ const many = (who, n) => Array.from({ length: n }, (_, i) => msg(who, i + 1));
   t("after sign-out nothing is kept and late answers are dropped", a.messages.length === 0 && store.threads().length === 0);
 }
 {
+  const seenRunning = [], lane = win.AthlevoStudioMessageStore.lane(); let running = 0;
+  const job = name => async () => { running += 1; seenRunning.push([name, running]); await tick(2); running -= 1; };
+  lane.enter(); const all = ["a", "b", "c"].map(n => lane.run("row", job(n))).concat(lane.run(null, job("page")), lane.run(null, async () => { throw new Error("x"); }), lane.run(null, job("last")));
+  await tick(5); t("loading ahead waits for what the coach asked for", seenRunning.length === 0);
+  lane.leave(); await Promise.all(all);
+  t("passing over many rows loads only the last one, one request at a time", seenRunning.map(x => x[0]).join() === "c,page,last" && seenRunning.every(x => x[1] === 1));
+}
+{
+  let since = Date.now() - 1000;
+  const { srv, calls, store } = make({ ana: many("ana", 3), ben: many("ben", 3) }, { liveSince: () => since });
+  await store.loadInbox(); const a = store.conv("ana"); await store.open(a); store.close(a);
+  a.at -= 5000; let n = calls.length; await store.open(a); store.close(a);
+  t("with the live channel an unchanged conversation is not asked for again", calls.length === n);
+  srv.hold = true; const late = store.refresh(a); store.changed({ kind: "reaction", by: "athlete", coach_id: ME, athlete_id: "ana" }, () => true); srv.hold = false;
+  t("a change during an answer is not lost", a.changedAt > 0);
+  await tick(400); a.at = 0; n = calls.length; await Promise.race([store.open(a), tick(20)]);
+  t("after a change it is asked for again", a.at === 0 || calls.length > n); store.close(a);
+  since = 0; const b = store.conv("ben"); await store.open(b); store.close(b); b.at -= 5000; n = calls.length; await store.open(b);
+  t("without the live channel opening always asks", calls.length === n + 1);
+  since = Date.now() + 5; await tick(10); b.at = Date.now() - 5000; store.close(b); n = calls.length; await store.open(b);
+  t("after the channel was away, opening asks again", calls.length === n + 1);
+}
+{
   const src = read("js/coachStudioMessageStore.js") + read("js/coachStudioMessages.js");
   t("conversations are never written to the device", !/localStorage|sessionStorage|indexedDB|caches\./.test(src));
   t("message text is only ever set as text", !/innerHTML|insertAdjacentHTML/.test(src));
@@ -145,6 +168,23 @@ t("ids from the browser must be real ids", !validateCoachMessage({ body: "x", cl
 const sql = read("db/coach-studio/20261223000300_message_replies_reactions_realtime.sql"), athlete = read("js/athleteMode.js"), studioMsgs = read("js/coachStudioMessages.js");
 t("server, database, Studio and app agree on the reactions", REACTIONS.every(e => sql.split(`'${e}'`).length === 3 && athlete.includes(`"${e}"`) && studioMsgs.includes(`"${e}"`)));
 t("live notes never carry message text", !/jsonb_build_object\([^;]*body/.test(sql));
+
+{
+  let auth = 0, busy = false, down = false, now = 0, most = 0;
+  const h2 = makeCoachStudioHandler({ sbWrite: async () => ({ ok: true, rows: [] }), env: {}, storage: null,
+    getUser: async () => { auth += 1; await tick(3); if (busy) throw Object.assign(new Error("x"), { busy: true }); return { id: D }; },
+    sbRead: async p => { now += 1; most = Math.max(most, now); await tick(2); now -= 1; if (down) return { ok: false, rows: [] };
+      if (p.startsWith("profiles?id=eq.")) return { ok: true, rows: [{ id: D, role: "coach" }] };
+      if (p.startsWith("coach_athlete_assignments?coach_id")) return { ok: true, rows: [{ coach_id: D, athlete_id: MINE, status: "active", permission_level: "read_write" }] };
+      if (p.startsWith("profiles?id=in")) return { ok: true, rows: [{ id: MINE, full_name: "N" }] };
+      return { ok: true, rows: [] }; } });
+  const ask = (tok, q) => new Promise(done => h2({ method: "GET", headers: { authorization: "Bearer " + tok }, query: q }, { setHeader() {}, status: c => ({ json: b => done({ status: c, body: b }) }) }));
+  const many12 = await Promise.all(Array.from({ length: 12 }, () => ask("t1", { op: "thread", athlete_id: MINE })));
+  t("twelve requests at once check the sign-in once", auth === 1 && many12.every(x => x.status === 200));
+  await ask("t1", { op: "overview", fresh: "1" }); t("one server never reads more than eight things at once", most <= 8, most);
+  down = true; t("a database that does not answer is not reported as no access", (await ask("t1", { op: "inbox" })).status === 503); down = false;
+  busy = true; t("a busy sign-in service does not sign the coach out", (await ask("t2", { op: "inbox" })).status === 503);
+}
 
 console.log(`coach-message-store: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

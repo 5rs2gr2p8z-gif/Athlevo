@@ -144,10 +144,10 @@
   function clearPageCache() { pageCache = { user: null, map: {} }; asking = {}; }
   // The same question asked twice at the same moment is one request.
   var asking = {};
-  function askOnce(uid, key, op, params) {
+  function askOnce(uid, key, op, params, ahead) {
     var id = uid + " " + key;
     if (!asking[id]) {
-      var mine = asking[id] = fetchApi(op, params).finally(function () { if (asking[id] === mine) delete asking[id]; });
+      var mine = asking[id] = fetchApi(op, params, null, null, ahead).finally(function () { if (asking[id] === mine) delete asking[id]; });
     }
     return asking[id];
   }
@@ -155,7 +155,7 @@
   async function warmPage(op, params) {
     var uid = await currentUserId(), map = cacheFor(uid), key = cacheKey(op, params);
     if (!uid || map[key]) return;
-    var data = await askOnce(uid, key, op, params);
+    var data = await askOnce(uid, key, op, params, true);
     if (pageCache.map === map && !map[key]) map[key] = { data: data, json: JSON.stringify(data), at: Date.now() };
   }
   // The Refresh button: skip both caches and read the database now.
@@ -233,7 +233,7 @@
       if (i >= list.length || !state.boot) return;
       var item = list[i++];
       var idle = global.requestIdleCallback || function (fn) { return setTimeout(fn, 300); };
-      idle(function () { warmPage(item[0], item[1]).catch(function () {}).then(next); });
+      idle(function () { background.run(null, function () { return state.boot ? warmPage(item[0], item[1]) : null; }).then(next); });
     })();
   }
 
@@ -245,7 +245,7 @@
       if (!a || !state.boot) return;
       var id = a.getAttribute("href").split("/")[2];
       clearTimeout(timer);
-      timer = setTimeout(function () { warmPage("athlete", { athlete_id: id }).catch(function () {}); }, e.type === "pointerover" ? 80 : 0);
+      timer = setTimeout(function () { background.run("profile", function () { return state.boot ? warmPage("athlete", { athlete_id: id }) : null; }); }, e.type === "pointerover" ? 80 : 0);
     }
     ["pointerover", "pointerdown", "focusin"].forEach(function (n) { doc.addEventListener(n, warm, { passive: true }); });
     doc.addEventListener("pointerout", function (e) { if (e.target.closest && e.target.closest('a[href^="#/athlete/"]')) clearTimeout(timer); }, { passive: true });
@@ -259,7 +259,15 @@
     rewarm._t = setTimeout(prefetch, 3000);
   }
 
-  async function fetchApi(op, params, method, payload) {
+  // What the coach asked for goes first: loading ahead waits until none of these is running.
+  var background = global.AthlevoStudioMessageStore ? global.AthlevoStudioMessageStore.lane()
+    : { run: function (name, fn) { return Promise.resolve().then(fn).catch(function () {}); }, enter: function () {}, leave: function () {} };
+  async function fetchApi(op, params, method, payload, ahead) {
+    if (ahead || op === "threads") return request(op, params, method, payload);
+    background.enter();
+    try { return await request(op, params, method, payload); } finally { background.leave(); }
+  }
+  async function request(op, params, method, payload) {
     var started = (global.performance && performance.now()) || Date.now();
     var tok = await token();
     if (!tok) { showGate("signin"); throw new Error("signed_out"); }
@@ -1579,11 +1587,11 @@
    * channel that says which conversation changed (never what was written); the store then asks the
    * server. Without the channel, polling does the same job a little later.
    */
-  var live = { channel: null, on: false };
+  var live = { channel: null, on: false, since: 0 };
   function looking() { return !doc.hidden; }
   function messageStore() {
     if (!state.store && state.boot && global.AthlevoStudioMessageStore) {
-      state.store = global.AthlevoStudioMessageStore.create({ api: api, post: post, me: state.boot.me, onUnread: setUnread });
+      state.store = global.AthlevoStudioMessageStore.create({ api: api, post: post, me: state.boot.me, onUnread: setUnread, lane: background, liveSince: function () { return live.on ? live.since : 0; } });
       goLive(state.store);
     }
     return state.store;
@@ -1599,7 +1607,7 @@
           var was = live.on;
           live.on = status === "SUBSCRIBED";
           // Anything that happened while the channel was away.
-          if (live.on && !was) syncMessages();
+          if (live.on && !was) { live.since = Date.now(); syncMessages(); }
         });
     } catch (e) { live.on = false; }
   }
@@ -1609,17 +1617,27 @@
     if (state.messages) { state.messages.destroy(); state.messages = null; }
     if (state.store) { state.store.destroy(); state.store = null; }
   }
-  // The open conversation and the list, now and then again: every minute with the live channel, every 15 seconds without.
-  function syncMessages() {
+  // The open conversation and the list, now and then again: every 15 seconds without the live channel.
+  // With it, every minute the list, and the conversation only if the list knows something newer
+  // (and every fifth time anyway, as a safety net).
+  function syncMessages(turn) {
     clearTimeout(syncMessages._t);
     var store = state.store;
     if (!store) return;
     if (state.messages && looking()) {
       var c = state.messages.active();
-      if (c) store.refresh(c, { mark: true });
-      store.loadInbox().catch(function () {});
+      var whole = !live.on || !turn || turn % 5 === 0;
+      if (c && whole) store.refresh(c, { mark: true });
+      store.loadInbox().then(function () {
+        if (!whole && c && state.messages && state.messages.active() === c && store.behind(c)) store.refresh(c, { mark: looking() });
+      }).catch(function () {});
     }
-    syncMessages._t = setTimeout(syncMessages, live.on ? 60000 : 15000);
+    nextSync((turn || 0) + 1);
+  }
+
+  function nextSync(turn) {
+    clearTimeout(syncMessages._t);
+    syncMessages._t = setTimeout(function () { syncMessages(turn); }, live.on ? 60000 : 15000);
   }
 
   async function pageMessages(main, route) {
@@ -1653,7 +1671,7 @@
     state.messages = global.AthlevoStudioMessages.mount(box, {
       store: messageStore(), api: api, post: post, go: go, toast: toast, athleteId: route.id, coachId: route.tab
     });
-    syncMessages._t = (clearTimeout(syncMessages._t), setTimeout(syncMessages, live.on ? 60000 : 15000));
+    nextSync(1);
   }
 
   // The inbox for the phone's Home page: what is known now, or the first answer.
@@ -1684,8 +1702,9 @@
   }
   async function pollUnread() {
     // On the messages screen the list itself carries the count, and the live channel reports changes at once.
-    var covered = looking() && (state.messages || live.on) && state.store && state.store.isLoaded() && !pollUnread.due;
-    pollUnread.due = !pollUnread.due && live.on && !state.messages; // with the channel: every other turn, as a safety net
+    // Also while the tab is in the background: the channel keeps working there.
+    pollUnread.turn = (pollUnread.turn || 0) + 1;
+    var covered = state.store && state.store.isLoaded() && ((looking() && state.messages) || (live.on && pollUnread.turn % 4)); // every fourth turn asks anyway, as a safety net
     try { if (state.boot && !covered) setUnread((await api("unread")).unread || 0); } catch (e) {}
     clearTimeout(pollUnread._t);
     pollUnread._t = setTimeout(pollUnread, 30000);
@@ -1720,9 +1739,12 @@
   function startPhone() {
     if (phoneQuery && phoneQuery.addEventListener) phoneQuery.addEventListener("change", function () { if (state.boot) router(); });
     $("cs-back").addEventListener("click", goBack);
+    var leftAt = 0;
     doc.addEventListener("visibilitychange", function () {
-      if (doc.hidden || !state.store) return;
-      if (!live.on) state.store.stale();
+      if (doc.hidden) { leftAt = Date.now(); return; }
+      if (!state.store) return;
+      // A phone may have paused the channel meanwhile: ask again when a conversation is opened.
+      if (!live.on || Date.now() - leftAt > 10000) state.store.stale();
       if (state.messages) syncMessages();
     });
     // Coming back to the app: refresh what is on screen, quietly.
