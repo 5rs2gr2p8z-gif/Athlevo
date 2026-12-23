@@ -12,7 +12,7 @@
 import crypto from "node:crypto";
 import {
   coachingBillingConfig, checkoutDisclosure, buildCoachingEvent, sanitizePayload, athleteSubscriptionView,
-  trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms
+  trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms, checkoutOpenFor
 } from "../lib/server/whopCoachingBilling.js";
 import { handleCoachingWebhook, makeCoachingBillingHandler } from "../lib/server/whopCoachingEndpoint.js";
 import { inviteStage, funnelBucket, followUps, conversionStats } from "../lib/server/coachStudio/trials.js";
@@ -47,6 +47,20 @@ section("Configuration");
   t("production fully configured but switch unset: checkout stays off", prodSwitchOff.configured && !prodSwitchOff.checkoutEnabled);
   const prodSandbox = coachingBillingConfig({ ...STAGING, ATHLEVO_ENV: "production" });
   t("production pointed at the sandbox is refused", !prodSandbox.configured);
+
+  // Controlled first run: "testers" opens checkout only for the listed sign-ins.
+  const PROD = { ...STAGING, ATHLEVO_ENV: "production", WHOP_ENVIRONMENT: "production" };
+  const testers = coachingBillingConfig({ ...PROD, WHOP_COACHING_BILLING_ENABLED: "testers", WHOP_COACHING_BILLING_TESTERS: " Tester@Example.com ,second@example.com" });
+  t("testers mode keeps checkout closed to everyone else", testers.configured && testers.checkoutEnabled === false &&
+    checkoutOpenFor(testers, null) === false && checkoutOpenFor(testers, { id: "x", email: "someone@example.com" }) === false &&
+    checkoutOpenFor(testers, { id: "x" }) === false);
+  t("testers mode opens checkout for a listed sign-in (email case and spaces ignored)",
+    checkoutOpenFor(testers, { id: "x", email: "tester@example.com" }) === true && checkoutOpenFor(testers, { id: "y", email: "SECOND@example.com" }) === true);
+  const testersUnconfigured = coachingBillingConfig({ ...PROD, WHOP_COACHING_API_KEY: "", WHOP_API_KEY: "", WHOP_COACHING_BILLING_ENABLED: "testers", WHOP_COACHING_BILLING_TESTERS: "tester@example.com" });
+  t("testers mode never opens checkout when billing is not fully configured", checkoutOpenFor(testersUnconfigured, { id: "x", email: "tester@example.com" }) === false);
+  const testersOff = coachingBillingConfig({ ...PROD, WHOP_COACHING_BILLING_ENABLED: "", WHOP_COACHING_BILLING_TESTERS: "tester@example.com" });
+  t("a tester list alone does not open checkout: the switch must say testers", checkoutOpenFor(testersOff, { id: "x", email: "tester@example.com" }) === false);
+  t("switched on for everyone: every sign-in may check out", checkoutOpenFor(coachingBillingConfig(PROD), { id: "z", email: "anyone@example.com" }) === true);
 }
 
 section("Environment guard");
