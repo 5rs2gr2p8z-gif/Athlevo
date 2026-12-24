@@ -80,4 +80,9 @@ test("the page opens on this month and keeps the long tables in Reports", () => 
   assert.match(src, /presets\(\)\[0\]/); const page = src.slice(src.indexOf("async function pageDashboard"), src.indexOf("async function pageReports"));
   assert.ok(!page.includes("tableOf(")); assert.ok(page.includes("Recorded MRR") && page.includes("Cash collected"));
 });
+test("a bar shows its exact value on a click, a tap or the keyboard", () => {
+  const src = readFileSync(new URL("../js/coachStudioBusiness.js", import.meta.url), "utf8"), part = src.slice(src.indexOf("function columns("), src.indexOf("function group("));
+  for (const needed of ['addEventListener("click"', '"Enter"', "show(v)"]) assert.ok(part.includes(needed), needed);
+  assert.ok(src.includes('"Cash collection growth"') && !src.includes('"Revenue growth"'));
+});
 console.log(passed + " passed");

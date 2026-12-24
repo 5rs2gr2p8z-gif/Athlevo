@@ -119,7 +119,8 @@
       return h("div", { class: "bx-kpi " + (cls || "") }, h("div", { class: "bx-label" }, h("span", null, label), info(label, about)), h("div", { class: "bx-value" + (value == null ? " is-none" : "") }, value == null ? "No data" : value), h("div", { class: "bx-sub" }, sub));
     }
     function answer(q, state, said, detail, link) {
-      return h("div", { class: "bx-answer is-" + state }, h("h3", null, q), h("p", { class: "bx-said" }, said), h("p", { class: "bx-detail" }, detail, link ? [" ", h("a", { href: link[1] }, link[0])] : null));
+      // On a phone each answer is one line, and the detail opens on a tap.
+      return h("details", { class: "bx-answer is-" + state, open: !global.matchMedia("(max-width: 760px)").matches }, h("summary", null, h("h3", null, q), h("p", { class: "bx-said" }, said)), h("p", { class: "bx-detail" }, detail, link ? [" ", h("a", { href: link[1] }, link[0])] : null));
     }
     // Round steps for the axis: 1, 2, 2.5 or 5 times a power of ten, three to five lines.
     function steps(top, whole) {
@@ -133,12 +134,13 @@
     function columns(o) {
       var rows = o.rows, top = Math.max.apply(null, [0].concat(rows.map(function (r) { return r[o.key] || 0; }))), ticks = steps(o.money ? top / 100 : top, !o.money).map(function (t) { return o.money ? t * 100 : t; }), max = ticks[ticks.length - 1];
       var name = function (r) { return new Date(r.month + "-15T00:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); }, show = function (v) { return o.money ? peso(v) : String(v); };
-      var tip = h("div", { class: "bx-tip", hidden: true }), empty_ = 0;
+      var tip = h("div", { class: "bx-tip", hidden: true }), empty_ = 0, kept = null;
+      var drop = function () { if (kept) kept.col.classList.remove("is-kept"); kept = null; tip.hidden = true; };
       while (empty_ < rows.length && rows[empty_][o.key] == null) empty_++;
       var plot = h("div", { class: "bx-plot" }, ticks.map(function (t) { return h("div", { class: "bx-line" + (t ? "" : " is-base"), style: "bottom:" + (t / max * 100) + "%" }, h("span", null, o.money ? short(t) : String(t))); }),
         h("div", { class: "bx-cols" }, rows.map(function (r) {
           var v = r[o.key], lines = o.lines(r), soft = o.soft && o.soft(r);
-          var col = h("div", { class: "bx-col", tabindex: "0", role: "img", "aria-label": name(r) + (r.complete ? "" : ", so far") + ": " + (v == null ? "no record" : show(v)) + ". " + lines.join(". ") },
+          var col = h("div", { class: "bx-col", tabindex: "0", role: "button", "aria-label": name(r) + (r.complete ? "" : ", so far") + ": " + (v == null ? "no record" : show(v)) + ". " + lines.join(". ") },
             v == null ? h("i", { class: "is-none" }) : h("i", { class: soft ? "is-soft" : r.complete ? "" : "is-open", style: "height:" + Math.max(v > 0 ? 1 : 0, v / max * 100).toFixed(2) + "%" }));
           var on = function () {
             clear(tip); append(tip, [h("span", null, name(r) + (r.complete ? "" : " so far")), h("b", null, v == null ? "No record" : show(v))].concat(lines.map(function (t) { return h("span", null, t); })));
@@ -146,8 +148,15 @@
             var box = plot.getBoundingClientRect(), c = col.getBoundingClientRect(), half = tip.offsetWidth / 2;
             tip.style.left = Math.max(half - 40, Math.min(c.left - box.left + c.width / 2, box.width - half)) + "px";
           };
-          ["pointerenter", "pointerdown", "focus"].forEach(function (n) { col.addEventListener(n, on); });
-          ["pointerleave", "blur"].forEach(function (n) { col.addEventListener(n, function (e) { if (n === "blur" || e.pointerType === "mouse") tip.hidden = true; }); });
+          // Passing over shows the value; a click, tap or Enter keeps it until the next one.
+          var pin = function () { var was = kept; drop(); if (was && was.col === col) return; kept = { col: col, on: on }; col.classList.add("is-kept"); on(); };
+          var off = function () { if (kept) kept.on(); else tip.hidden = true; };
+          col.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") on(); });
+          col.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") off(); });
+          col.addEventListener("focus", function () { if (col.matches(":focus-visible")) on(); });
+          col.addEventListener("blur", off);
+          col.addEventListener("click", function (e) { e.stopPropagation(); closeNote(); pin(); });
+          col.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pin(); } else if (e.key === "Escape") drop(); });
           return col;
         })), empty_ > 1 && o.gap ? h("p", { class: "bx-gap", style: "width:" + (empty_ / rows.length * 100) + "%" }, o.gap) : null, tip);
       return h("section", { class: "bx-card bx-chart " + (o.cls || "") }, h("header", null, h("div", null, h("h2", null, o.title, info(o.title, o.about)), h("p", null, o.note)), o.badge ? h("span", { class: "bx-badge" }, o.badge) : null),
@@ -190,7 +199,7 @@
           (m.mrr.definition || m.mrr.reason) + " This is not money received: that is Cash collected." + (gap ? " " + many(gap.clients, "client") + " paid in the four weeks before without coaching dates recorded, so the real figure is higher." : ""), "is-lead"),
         kpi("Cash collected", cash.value == null ? null : peso(cash.value), then && growth.prior_cents ? peso(growth.prior_cents) + " in " + then : cash.value == null ? "" : many(cash.count || 0, "payment"), cash.definition || cash.reason),
         kpi("Paying athletes", m.paying_users.value == null ? null : n(m.paying_users.value), gap ? "With coaching dates recorded" : x.paying_change.value != null ? [delta(x.paying_change.value), " from " + x.paying_change.prior] : "On a current paid plan" + on, (m.paying_users.definition || m.paying_users.reason) + (gap ? " " + many(gap.clients, "more client") + " paid in the four weeks before, but without coaching dates recorded." : "")),
-        kpi("Revenue growth", growth.value == null ? null : h("span", { class: growth.value < -0.0005 ? "is-down" : null }, (growth.value > 0 ? "+" : growth.value < 0 ? "\u2212" : "") + Math.abs(growth.value * 100).toFixed(1) + "%"), growth.value == null ? "Nothing complete to compare" : "Cash, compared with " + then,
+        kpi("Cash collection growth", growth.value == null ? null : h("span", { class: growth.value < -0.0005 ? "is-down" : null }, (growth.value > 0 ? "+" : growth.value < 0 ? "\u2212" : "") + Math.abs(growth.value * 100).toFixed(1) + "%"), growth.value == null ? "Nothing complete to compare" : "Compared with " + then,
           growth.value == null ? growth.reason : "Cash collected in these dates compared with " + then + ". MRR growth is not shown while coaching dates are missing, because it would mostly measure the records.")));
 
       var pair = q.growing.last_months, mon = function (k) { return new Date(k + "-15T00:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" }); };
