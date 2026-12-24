@@ -1,6 +1,6 @@
 # Fuel pilot: turning it on
 
-Nothing here is applied or switched on. Every step needs Dean's approval, on staging first.
+Both scripts are applied to staging (2026-12-24, with the two testers in `scripts/staging/seed-fuel-accounts.sql`). Nothing is applied or switched on in production; every step there needs Dean's approval.
 
 1. Check that `migrations/2026-09-30_fuel_tracking.sql` is applied, then run
    `20261224000100_ai_usage_and_spend_limits.sql` and `20261224000200_fuel_access.sql`.

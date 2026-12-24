@@ -1,5 +1,5 @@
 -- Who may use Athlevo Fuel, separate from every other subscription.
--- NOT APPLIED ANYWHERE YET. Run by hand, staging first, after Dean approves.
+-- Applied to STAGING on 2026-12-24. NOT applied to production: that needs Dean's approval.
 -- Rollback: 20261224000200_fuel_access.rollback.sql
 --
 -- One row per grant, for one Athlevo account, honoured by the Athlevo app and any future Fuel app:

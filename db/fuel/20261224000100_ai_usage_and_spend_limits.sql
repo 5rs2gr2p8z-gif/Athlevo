@@ -1,5 +1,5 @@
 -- AI usage log and spending limits, shared by every Athlevo app and feature.
--- NOT APPLIED ANYWHERE YET. Run by hand, staging first, after Dean approves.
+-- Applied to STAGING on 2026-12-24. NOT applied to production: that needs Dean's approval.
 -- Rollback: 20261224000100_ai_usage_and_spend_limits.rollback.sql
 --
 -- One row per AI call. The server reserves an estimated cost before calling the provider and
