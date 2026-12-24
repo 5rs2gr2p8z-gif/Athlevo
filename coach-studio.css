@@ -934,3 +934,14 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
   .bx-group dl > div { min-height: 44px; font-size: 14px; }
   .bx-foot { line-height: 1.6; }
 }
+
+/* Business: targets */
+.bz-targets { padding: 16px 20px; display: grid; gap: 14px; }
+.bz-targets header, .bz-targets.is-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bz-targets h2, .bz-targets p { margin: 0; }
+.bz-target { display: grid; gap: 6px; }
+.bz-target > div:first-child { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.bz-goal { position: relative; height: 8px; border-radius: 4px; background: rgba(127, 127, 127, .18); overflow: hidden; }
+.bz-goal i { position: absolute; inset: 0 auto 0 0; background: var(--ink); border-radius: 4px; }
+.bz-goal i.is-soft { background: #bfc0c4; }
+.bz-target small { color: var(--ink2); }
