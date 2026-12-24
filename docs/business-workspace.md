@@ -8,7 +8,7 @@ Company finances inside Coach Studio, for the founder only.
 - **MRR** comes only from subscription periods (weekly × 52 ÷ 12, quarterly ÷ 3, each client's agreed price). **Cash** comes only from payments. Trials are never revenue.
 - **Imports:** CSV or .xlsx, checked row by row before anything is recorded. Repeats are refused by the database. An import can be undone. Coach Studio's own periods always win over an import.
 - **Advertising:** spend is recorded only for campaigns the founder confirmed as Athlevo's.
-- **Whop payments:** off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment fields follow Whop's documentation and have not been checked against a live response.
+- **Whop payments:** off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment format matches the messages Whop sent to staging. The fee lines follow Whop's documentation and still need a check with a real key.
 
 ## Turning it on
 1. Apply the migration. 2. Set `BUSINESS_OWNER_USER_IDS`. 3. Deploy. Before step 1 the page says the update is missing; before step 2 nobody can open it.

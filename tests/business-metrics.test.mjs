@@ -116,6 +116,24 @@ await test("Whop reader only ever sends GET requests, with its own key", async (
   assert.ok(seen.every(s => s[0] === "GET" && s[1] === "Bearer read-only"));
   assert.equal(whopPaymentRows({ id: "pay_1", paid_at: "2026-12-01", currency: "php" }, { subsByMembership: new Map(), today: TODAY }).unreadable, true);
   assert.equal(whopFeeTotal([]), null, "a missing fee is unknown, not free");
+  assert.ok(seen[0][2].includes("/payments?account_id=biz_1&"));
+  const mixed = makeWhopReader(env, async () => ({ ok: true, json: async () => ({ data: [{ id: "a", account_id: "biz_1" }, { id: "b", account_id: "biz_2" }], page_info: {} }) }));
+  assert.deepEqual((await mixed.payments()).rows.map(p => p.id), ["a"], "another account's payments are never read in");
+});
+await test("a Whop payment in the format Whop really sends", () => {
+  const php = amount => ({ amount, currency: "php", decimals: 2, display_decimals: 2 });
+  const p = { id: "pay_x", account_id: "biz_1", currency: "php", status: "paid", paid_at: "2026-12-23T16:00:05.335Z", membership_id: "mem_1", total: php("2237.76"), subtotal: php("1998.00"), amount_after_fees: php("1784.01"),
+    tax: { amount: php("239.76"), behavior: "exclusive", breakdown: [], charged_amount: php("239.76") }, refunded_amount: php("0.00"), refunded_at: null, customer_email: "Tester@Example.com", user: { id: "user_1", name: "Tester", username: "t" } };
+  const ctx = { subsByMembership: new Map([["mem_1", { athlete_id: "ath" }]]), today: TODAY }, [row, ...more] = whopPaymentRows(p, ctx).rows;
+  assert.equal(more.length, 0);
+  assert.deepEqual([row.amount_cents, row.tax_cents, row.occurred_on, row.client_key, row.client_email, row.category], [223776, 23976, "2026-12-24", "a:ath", "tester@example.com", "coaching"]);
+  assert.equal(whopPaymentRows({ ...p, refunded_amount: php("1000.00"), refunded_at: "2026-12-24T03:00:00Z" }, ctx).rows[1].amount_cents, -100000);
+  assert.deepEqual(whopPaymentRows({ ...p, total: php("0.00") }, ctx), { rows: [] }, "a free trial start is not a payment");
+  assert.equal(whopPaymentRows({ ...p, total: { amount: "34.84", currency: "usd" } }, ctx).unreadable, true, "never read dollars as pesos");
+  assert.equal(whopPaymentRows({ ...p, total: null }, ctx).unreadable, true);
+  const fee = (origin, amount) => ({ type: "x", origin, amount: { amount: "1", currency: "usd" }, settlement_amount: php(amount) });
+  assert.equal(whopFeeTotal([fee("whop_processing_fee", "200.00"), fee("billing_percentage_fee", "13.99"), fee("sales_tax_remittance", "239.76")]), 21399, "tax passed on is not a fee");
+  assert.equal(whopFeeTotal([fee("sales_tax_remittance", "239.76")]), null);
 });
 
 await test("Coach Studio's own totals: a trial is neither revenue nor a lost client", () => {
