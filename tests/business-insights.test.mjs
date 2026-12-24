@@ -78,8 +78,8 @@ test("the action list: starting later, paid without an account", () => {
   assert.deepEqual(x.actions.starting.map(p => p.name), ["jan"]); assert.deepEqual(x.actions.unlinked.map(l => l.name), ["L"]);
 });
 test("an amount maps to the plan length it usually bought", () => {
-  assert.deepEqual([150000, 199800, 400000, 499800, 300000, 450000].map(c => planMonths(c).months), [1, 1, 1, 1, 3, 3]);
-  assert.equal(planMonths(1000000).sure, false); assert.equal(planMonths(400000).sure, true);
+  assert.deepEqual([150000, 199800, 400000, 499800, 500000, 600000, 800000, 300000, 450000, 1000000].map(c => planMonths(c).months), [1, 1, 1, 1, 1, 1, 1, 3, 3, 3]);
+  assert.equal(planMonths(1200000).sure, false); assert.equal(planMonths(400000).sure, true);
 });
 test("payments without dates: a part payment is one plan, a late payment keeps the client, the next payment ends the last", () => {
   const part = estimateClient([E("a", 200000, "2026-05-01"), E("a", 200000, "2026-05-10")]);
