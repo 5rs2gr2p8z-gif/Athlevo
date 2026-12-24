@@ -12,7 +12,7 @@
     var h = ctx.h, append = ctx.append, clear = ctx.clear, sheet = global.AthlevoBusinessSheet;
     var fmtDate = ctx.fmt.fmtDate, select = ctx.parts.select, field = ctx.parts.field;
     var range = null, imp = null;
-    var TABS = [["", "Dashboard"], ["leads", "Sales"], ["payments", "Payments"], ["periods", "Subscriptions"], ["ads", "Advertising"], ["expenses", "Expenses"], ["import", "Import"], ["reconcile", "Reconcile"]];
+    var TABS = [["", "Dashboard"], ["leads", "Sales"], ["payments", "Payments"], ["periods", "Subscriptions"], ["ads", "Advertising"], ["expenses", "Expenses"], ["reports", "Reports"], ["import", "Import"], ["reconcile", "Reconcile"]];
     var KIND = { payments: "payments", periods: "periods", ads: "ad_spend", expenses: "expenses" };
     var KIND_LABEL = { payments: "Payments and refunds", periods: "Subscription periods and agreed prices", ad_spend: "Advertising spend" };
     var BASIS = { actual: ["Actual", "green"], historical: ["Historical", "info"], estimated: ["Estimated", "amber"], unavailable: ["Not available", "gray"] };
@@ -40,7 +40,7 @@
       return [{ key: "month", label: "This month", from: first(0), to: t }, { key: "last", label: "Last month", from: first(-1), to: last(-1) }, { key: "quarter", label: "Last 3 months", from: first(-2), to: t },
         { key: "half", label: "Last 6 months", from: first(-5), to: t }, { key: "year", label: "This year", from: y + "-01-01", to: t }, { key: "twelve", label: "Last 12 months", from: first(-11), to: t }];
     }
-    function current() { if (!range) range = Object.assign({}, presets()[3]); return range; }
+    function current() { if (!range) range = Object.assign({}, presets()[0]); return range; }
     function rangeBar(extra) {
       var r = current(), from = h("input", { type: "date", class: "cs-input", value: r.from, "aria-label": "From" }), to = h("input", { type: "date", class: "cs-input", value: r.to, "aria-label": "To" });
       var pick = select(presets().concat([{ key: "custom", label: "Custom dates" }]), r.key, { class: "cs-input", "aria-label": "Date range" });
@@ -64,27 +64,118 @@
     function exportButton(kind) { var b = btn("Export CSV", function () { download(kind, b); }); return b; }
 
     /* ── Dashboard ── */
-    function tile(label, m, fmt, sub) {
-      var b = BASIS[m.basis];
-      return h("div", { class: "cs-card cs-kpi bz-kpi" }, h("div", { class: "cs-kpi-label" }, h("span", null, label), pill(b[0], b[1])),
-        m.value == null ? h("div", { class: "cs-unavailable" }, m.reason) : h("div", { class: "cs-kpi-value" }, fmt(m.value)),
-        h("div", { class: "cs-kpi-sub" }, m.value == null ? "" : sub || ""),
-        m.definition ? h("details", { class: "bz-how" }, h("summary", null, "How this is worked out"), h("p", null, m.definition)) : null);
+    // One small explanation at a time, opened by the "i" next to a figure. Works by tap, click and keyboard.
+    var note = null;
+    function closeNote() { if (note) { note.box.remove(); note.by.setAttribute("aria-expanded", "false"); note = null; } }
+    function info(label, text) {
+      if (!text) return null;
+      var b = h("button", { type: "button", class: "bx-i", "aria-label": "About " + label, "aria-expanded": "false" }, "i");
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var again = note && note.by === b;
+        closeNote();
+        if (again) return;
+        var box = h("div", { class: "bx-note", role: "note" }, h("b", null, label), h("p", null, text));
+        doc.body.appendChild(box);
+        var at = b.getBoundingClientRect(), w = box.offsetWidth, tall = box.offsetHeight, wide = doc.documentElement.clientWidth;
+        box.style.left = Math.max(12, Math.min(at.left - 16, wide - w - 12)) + "px";
+        box.style.top = (at.bottom + 8 + tall > global.innerHeight - 12 && at.top > tall + 16 ? at.top - tall - 8 : at.bottom + 8) + "px";
+        b.setAttribute("aria-expanded", "true");
+        note = { box: box, by: b };
+      });
+      return b;
     }
-    function bars(title, rows, key, note, none) {
-      if (none) return card(title, empty(none));
-      var top = Math.max.apply(null, [1].concat(rows.map(function (r) { return r[key]; })));
-      var tip = h("div", { class: "bz-tip", hidden: true }), readout = function (r) { return monthName(r.month) + ": " + peso(r[key]) + (r.complete ? "" : " so far") + (key === "mrr_cents" && r.basis === "historical" ? ", from records entered later" : ""); };
-      var last = rows.length - 1;
-      return card(title, [h("p", { class: "bz-note" }, note), h("div", { class: "bz-chart", role: "img", "aria-label": title + ". " + rows.map(readout).join("; ") },
-        rows.map(function (r, i) {
-          var pct = Math.max(0, r[key]) / top * 100;
-          return h("div", { class: "bz-col", tabindex: "0", onmouseenter: function () { show(r); }, onfocus: function () { show(r); }, onmouseleave: hide, onblur: hide },
-            h("div", { class: "bz-plot" }, i === last ? h("span", { class: "bz-val" }, peso(r[key])) : null, h("i", { class: r.complete ? "" : "is-open", style: "height:" + pct.toFixed(1) + "%" })),
-            h("span", { class: "bz-x" }, rows.length <= 12 || i % Math.ceil(rows.length / 12) === 0 ? monthName(r.month) : ""));
-        })), tip]);
-      function show(r) { tip.textContent = readout(r); tip.hidden = false; }
-      function hide() { tip.hidden = true; }
+    doc.addEventListener("click", function (e) { if (note && !note.box.contains(e.target)) closeNote(); });
+    doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && note) { var b = note.by; closeNote(); b.focus(); } });
+    global.addEventListener("scroll", closeNote, true);
+    global.addEventListener("hashchange", closeNote);
+
+    function days(r) {
+      var a = new Date(r.from + "T00:00:00Z"), b = new Date(r.to + "T00:00:00Z"), y = b.getUTCFullYear() !== Number(ctx.fmt.todayKey().slice(0, 4));
+      var f = function (d, o) { return d.toLocaleDateString("en-US", Object.assign({ timeZone: "UTC", month: "short" }, o)); };
+      var whole = r.from.slice(8) === "01" && new Date(b.getTime() + 864e5).getUTCDate() === 1;
+      if (whole && r.from.slice(0, 7) === r.to.slice(0, 7)) return f(a, { month: "long", year: y ? "numeric" : undefined });
+      var tail = r.from.slice(0, 7) === r.to.slice(0, 7) ? String(b.getUTCDate()) : f(b, { day: "numeric" });
+      return f(a, { day: "numeric" }) + (r.from === r.to ? "" : "\u2013" + tail) + (y ? ", " + b.getUTCFullYear() : "");
+    }
+    function short(c) { var v = c / 100; return "\u20b1" + (v >= 1e6 ? (v / 1e6).toFixed(v < 1e7 ? 1 : 0).replace(/\.0$/, "") + "M" : v >= 1000 ? (v / 1000).toFixed(v < 10000 && v % 1000 ? 1 : 0) + "K" : Math.round(v)); }
+    function delta(v) {
+      var flat = Math.abs(v) < 0.0005;
+      return h("span", { class: "bx-delta" + (flat ? "" : v > 0 ? " is-up" : " is-down") }, (flat ? "" : v > 0 ? "\u25b2 " : "\u25bc ") + Math.abs(v * 100).toFixed(Math.abs(v) >= 0.1 ? 0 : 1) + "%");
+    }
+    function filters(prior) {
+      var r = current(), short = { month: "This month", last: "Last month", quarter: "3 months", half: "6 months", year: "This year" };
+      var from = h("input", { type: "date", class: "cs-input", value: r.from, "aria-label": "From" }), to = h("input", { type: "date", class: "cs-input", value: r.to, "aria-label": "To" });
+      var own = h("div", { class: "bx-own", hidden: r.key !== "custom" }, from, h("span", null, "to"), to, btn("Show", function () {
+        if (!from.value || !to.value || from.value > to.value) return ctx.toast("The start date must be before the end date.");
+        range = { key: "custom", from: from.value, to: to.value }; ctx.router();
+      }));
+      var chip = function (key, label, act) { return h("button", { type: "button", class: "bx-chip", "aria-pressed": String(r.key === key), onclick: act }, label); };
+      return h("div", { class: "bx-filters" }, h("div", { class: "bx-chips", role: "group", "aria-label": "Dates" },
+        presets().filter(function (p) { return short[p.key]; }).map(function (p) { return chip(p.key, short[p.key], function () { range = Object.assign({}, p); ctx.router(); }); }), chip("custom", "Custom", function () { own.hidden = !own.hidden; if (!own.hidden) from.focus(); })),
+        own, h("p", { class: "bx-when" }, h("b", null, days(r)), prior.comparable ? " compared with " + days(prior) : ""));
+    }
+    function kpi(label, value, sub, about, cls) {
+      return h("div", { class: "bx-kpi " + (cls || "") }, h("div", { class: "bx-label" }, h("span", null, label), info(label, about)), h("div", { class: "bx-value" + (value == null ? " is-none" : "") }, value == null ? "No data" : value), h("div", { class: "bx-sub" }, sub));
+    }
+    function answer(q, state, said, detail, link) {
+      // On a phone each answer is one line, and the detail opens on a tap.
+      return h("details", { class: "bx-answer is-" + state, open: !global.matchMedia("(max-width: 760px)").matches }, h("summary", null, h("h3", null, q), h("p", { class: "bx-said" }, said)), h("p", { class: "bx-detail" }, detail, link ? [" ", h("a", { href: link[1] }, link[0])] : null));
+    }
+    // Round steps for the axis: 1, 2, 2.5 or 5 times a power of ten, three to five lines.
+    function steps(top, whole) {
+      if (!(top > 0)) return [0, 1];
+      var raw = top / 4, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), s = [1, 2, 2.5, 5, 10].filter(function (k) { return k * p >= raw - 1e-9; })[0] * p;
+      if (whole) s = Math.max(1, Math.ceil(s));
+      var out = [0]; while (out[out.length - 1] < top - 1e-9) out.push(out[out.length - 1] + s);
+      return out;
+    }
+    /** Columns by month. A month still running is striped; a month with an incomplete client list is grey. */
+    function columns(o) {
+      var rows = o.rows, top = Math.max.apply(null, [0].concat(rows.map(function (r) { return r[o.key] || 0; }))), ticks = steps(o.money ? top / 100 : top, !o.money).map(function (t) { return o.money ? t * 100 : t; }), max = ticks[ticks.length - 1];
+      var name = function (r) { return new Date(r.month + "-15T00:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); }, show = function (v) { return o.money ? peso(v) : String(v); };
+      var tip = h("div", { class: "bx-tip", hidden: true }), empty_ = 0, kept = null;
+      var drop = function () { if (kept) kept.col.classList.remove("is-kept"); kept = null; tip.hidden = true; };
+      while (empty_ < rows.length && rows[empty_][o.key] == null) empty_++;
+      var plot = h("div", { class: "bx-plot" }, ticks.map(function (t) { return h("div", { class: "bx-line" + (t ? "" : " is-base"), style: "bottom:" + (t / max * 100) + "%" }, h("span", null, o.money ? short(t) : String(t))); }),
+        h("div", { class: "bx-cols" }, rows.map(function (r) {
+          var v = r[o.key], lines = o.lines(r), soft = o.soft && o.soft(r);
+          var col = h("div", { class: "bx-col", tabindex: "0", role: "button", "aria-label": name(r) + (r.complete ? "" : ", so far") + ": " + (v == null ? "no record" : show(v)) + ". " + lines.join(". ") },
+            v == null ? h("i", { class: "is-none" }) : h("i", { class: soft ? "is-soft" : r.complete ? "" : "is-open", style: "height:" + Math.max(v > 0 ? 1 : 0, v / max * 100).toFixed(2) + "%" }));
+          var on = function () {
+            clear(tip); append(tip, [h("span", null, name(r) + (r.complete ? "" : " so far")), h("b", null, v == null ? "No record" : show(v))].concat(lines.map(function (t) { return h("span", null, t); })));
+            tip.hidden = false;
+            var box = plot.getBoundingClientRect(), c = col.getBoundingClientRect(), half = tip.offsetWidth / 2;
+            tip.style.left = Math.max(half - 40, Math.min(c.left - box.left + c.width / 2, box.width - half)) + "px";
+          };
+          // Passing over shows the value; a click, tap or Enter keeps it until the next one.
+          var pin = function () { var was = kept; drop(); if (was && was.col === col) return; kept = { col: col, on: on }; col.classList.add("is-kept"); on(); };
+          var off = function () { if (kept) kept.on(); else tip.hidden = true; };
+          col.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") on(); });
+          col.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") off(); });
+          col.addEventListener("focus", function () { if (col.matches(":focus-visible")) on(); });
+          col.addEventListener("blur", off);
+          col.addEventListener("click", function (e) { e.stopPropagation(); closeNote(); pin(); });
+          col.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pin(); } else if (e.key === "Escape") drop(); });
+          return col;
+        })), empty_ > 1 && o.gap ? h("p", { class: "bx-gap", style: "width:" + (empty_ / rows.length * 100) + "%" }, o.gap) : null, tip);
+      return h("section", { class: "bx-card bx-chart " + (o.cls || "") }, h("header", null, h("div", null, h("h2", null, o.title, info(o.title, o.about)), h("p", null, o.note)), o.badge ? h("span", { class: "bx-badge" }, o.badge) : null),
+        plot, h("div", { class: "bx-months", "aria-hidden": "true" }, rows.map(function (r) { return h("span", null, new Date(r.month + "-15T00:00:00Z").toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })); })),
+        o.key_ ? h("p", { class: "bx-key" }, o.key_.map(function (k) { return h("span", null, h("i", { class: k[0] }), k[1]); })) : null);
+    }
+    function group(title, question, rows) {
+      // Closed on a phone, where the four answers above already say the main thing.
+      return h("details", { class: "bx-card bx-group", open: !global.matchMedia("(max-width: 760px)").matches }, h("summary", null, h("h2", null, title), h("p", { class: "bx-q" }, question)), h("dl", null, rows.filter(Boolean).map(function (r) {
+        var m = r.m, none = m.value == null;
+        return h("div", { class: r.total ? "is-total" : null }, h("dt", null, r.label, info(r.label, (r.about ? r.about + (none ? " " : "") : "") + (none ? m.reason : ""))),
+          h("dd", { class: none ? "is-none" : null }, none ? (r.add ? h("a", { href: r.add }, "Add") : r.none || "Not enough data") : r.fmt(m.value), !none && r.sub ? h("small", null, r.sub) : null));
+      })));
+    }
+    function todo(label, count, amount, names, link, urgent) {
+      var head = [h("span", { class: "bx-count" + (count ? urgent ? " is-red" : "" : " is-zero") }, String(count)), h("span", { class: "bx-what" }, label), amount ? h("span", { class: "bx-amount" }, amount) : null];
+      if (!count) return h("div", { class: "bx-todo is-zero" }, head);
+      return h("details", { class: "bx-todo" }, h("summary", null, head), h("ul", null, names.slice(0, 8).map(function (n) { return h("li", null, h("span", null, n[0]), h("span", null, n[1])); })),
+        names.length > 8 || link ? h("p", null, names.length > 8 ? "And " + (names.length - 8) + " more. " : "", link ? h("a", { href: link[1] }, link[0]) : null) : null);
     }
     function tableOf(heads, rows, none) {
       if (!rows.length) return empty(none);
@@ -98,35 +189,82 @@
         return h("div", { class: "cs-bar-row bz-share" }, h("span", null, k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ")), h("div", { class: "cs-bar" }, h("i", { style: "width:" + Math.round(map[k] / (total || 1) * 100) + "%" })), h("span", { class: "cs-num" }, peso(map[k]))); })));
     }
     async function pageDashboard(main) {
-      var r = current(), d = await get("dashboard", { from: r.from, to: r.to }), m = d.metrics, n = function (v) { return String(v); };
-      var ad = m.ad_spend, cov = d.coverage;
+      var r = current(), d = await get("dashboard", { from: r.from, to: r.to }), m = d.metrics, x = d.insights, a = x.actions, q = x.answers, n = function (v) { return String(v); }, pct = function (v) { return (v * 100).toFixed(v >= 0.1 || !v ? 0 : 1) + "%"; };
+      var gap = x.recorded_only, guess = x.mrr_estimate, then = x.prior.comparable ? days(x.prior) : null, cash = m.cash_collected, growth = x.cash_growth;
+      var live = d.range.to === d.range.today, on = live ? "" : " on " + fmtDate(d.range.to);
+      append(main, filters(x.prior));
+
+      append(main, h("div", { class: "bx-kpis" },
+        kpi("Recorded MRR", m.mrr.value == null ? null : peso(m.mrr.value), guess ? "About " + peso(guess.value) + " with estimates" : gap ? "Incomplete: " + many(gap.clients, "payer") + " missing" : x.mrr_change.value != null ? [delta(x.mrr_change.value), " from " + peso(x.mrr_change.prior)] : m.mrr.value == null ? "No coaching dates recorded" : "Monthly value of current plans" + on,
+          (m.mrr.definition || m.mrr.reason) + " This is not money received: that is Cash collected." + (gap ? " " + many(gap.clients, "client") + " paid in the four weeks before without coaching dates recorded, so the real figure is higher." : "") + (guess ? " The estimate adds " + many(guess.estimated_clients, "client") + " whose plan length is worked out from the amount they paid" + (guess.unsure ? "; for " + guess.unsure + " of them the length is uncertain" : "") + ". Nothing estimated is saved to a client\u2019s record." : ""), "is-lead"),
+        kpi("Cash collected", cash.value == null ? null : peso(cash.value), then && growth.prior_cents ? peso(growth.prior_cents) + " in " + then : cash.value == null ? "" : many(cash.count || 0, "payment"), cash.definition || cash.reason),
+        kpi("Paying athletes", m.paying_users.value == null ? null : n(m.paying_users.value), guess ? "About " + guess.paying + " with estimates" : gap ? "With coaching dates recorded" : x.paying_change.value != null ? [delta(x.paying_change.value), " from " + x.paying_change.prior] : "On a current paid plan" + on, (m.paying_users.definition || m.paying_users.reason) + (gap ? " " + many(gap.clients, "more client") + " paid in the four weeks before, but without coaching dates recorded." : "")),
+        kpi("Cash collection growth", growth.value == null ? null : h("span", { class: growth.value < -0.0005 ? "is-down" : null }, (growth.value > 0 ? "+" : growth.value < 0 ? "\u2212" : "") + Math.abs(growth.value * 100).toFixed(1) + "%"), growth.value == null ? "Nothing complete to compare" : "Compared with " + then,
+          growth.value == null ? growth.reason : "Cash collected in these dates compared with " + then + ". MRR growth is not shown while coaching dates are missing, because it would mostly measure the records.")));
+
+      var pair = q.growing.last_months, mon = function (k) { return new Date(k + "-15T00:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" }); };
+      append(main, h("section", { class: "bx-card bx-answers", "aria-label": "Four questions" },
+        answer("Are we growing?", q.growing.state, q.growing.state === "unknown" ? "Can\u2019t tell yet" : q.growing.state === "flat" ? "Cash is level" : "Cash is " + q.growing.state + " " + pct(Math.abs(q.growing.change)), q.growing.state === "unknown" ? growth.reason : pair ? mon(pair[1].month) + " closed at " + short(pair[1].cash_cents) + ", " + mon(pair[0].month) + " at " + short(pair[0].cash_cents) + "." : "Compared with " + then + "."),
+        answer("Are we profitable?", q.profitable.state, q.profitable.state === "unknown" ? "Can\u2019t tell yet" : (q.profitable.state === "up" ? "Yes, " : "No, ") + peso(q.profitable.value), q.profitable.state === "unknown" ? (q.profitable.lacking ? "Missing " + q.profitable.lacking.join(" and ") + "." : x.result.reason) : "After recorded ads, fees and expenses.", q.profitable.state === "unknown" && q.profitable.lacking ? (/^adv/.test(q.profitable.lacking[0]) && q.profitable.lacking.length === 1 ? ["Add ad spend", "#/business/ads"] : ["Add costs", "#/business/expenses"]) : null),
+        answer("How efficiently are we acquiring?", q.acquiring.state, q.acquiring.cac != null ? short(q.acquiring.cac) + " per client" : q.acquiring.new_clients != null ? many(q.acquiring.new_clients, "new client") : "Can\u2019t tell yet", (q.acquiring.cac != null ? many(q.acquiring.new_clients, "new client") + ". " : "") + (q.acquiring.prior != null ? q.acquiring.prior + " in " + then + ". " : "") + (q.acquiring.cac == null ? "Cost per client needs ad spend." : ""), q.acquiring.cac == null ? ["Add ad spend", "#/business/ads"] : null),
+        answer("Are we retaining them?", q.retaining.state, q.retaining.state === "known" ? (q.retaining.estimated ? "About " + pct(q.retaining.churn) + " leave a month" : pct(q.retaining.churn) + " left last month") : q.retaining.state === "partial" ? q.retaining.returned + " of " + q.retaining.clients + " paid again" : "Can\u2019t tell yet", q.retaining.state === "partial" ? "Within 100 days of their first payment. An estimate." : q.retaining.state === "known" ? q.retaining.estimated ? "Estimated from payments, " + mon(x.churn.months[0]) + " to " + mon(x.churn.months[x.churn.months.length - 1]) + "." : "Of clients paying when the month began." : x.second_payment.reason)));
+
+      if (gap) append(main, h("a", { class: "bx-alert", href: "#/business/reconcile" }, h("span", { class: "bx-dot" }), h("span", null, h("b", null, "MRR is incomplete. "), many(gap.clients, "client") + " paid " + peso(gap.cents) + (live ? " in the last four weeks" : " in the four weeks to " + fmtDate(d.range.to)) + " without coaching dates."), h("span", { class: "bx-go" }, "Review")));
+
+      var share = function (v) { return v == null ? null : peso(v) + " from returning clients"; }, hist = x.history, before = function (row) { return hist[hist.indexOf(row) - 1]; };
+      var softMrr = hist.some(function (h2) { return h2.estimate; });
+      append(main, h("div", { class: "bx-main" },
+        columns({ title: "Cash collected", cls: "bx-wide", note: "By month, on the day the money arrived", rows: hist, key: "cash_cents", money: true, about: "Payments received, including prepayments in full. It moves with when clients pay, so one month alone says little. Always the last 12 months, whichever dates are chosen above.",
+          key_: hist.some(function (y) { return !y.complete; }) ? [["", "Full month"], ["is-open", "Month so far"]] : null,
+          lines: function (y) { var b = before(y); return [many(y.payments, "payment"), share(y.returning_cents), y.complete && b && b.complete && b.cash_cents ? (y.cash_cents >= b.cash_cents ? "Up " : "Down ") + Math.abs((y.cash_cents / b.cash_cents - 1) * 100).toFixed(0) + "% on the month before" : null].filter(Boolean); } }),
+        h("section", { class: "bx-card bx-actions" }, h("h2", null, "Needs your attention"),
+          todo("Failed payments", a.failed.past_due, a.failed.past_due ? peso(a.failed.monthly_cents) + " a month" : null, [["Whop is retrying them", ""]], null, true),
+          a.awaiting.length ? todo("Ended, no renewal decision", a.awaiting.length, null, a.awaiting.map(function (y) { return [y.name, "ended " + fmtDate(y.ended)]; }), null, true) : null,
+          todo("Renewals in 30 days", a.renewals.count, a.renewals.count ? peso(a.renewals.value_cents) : null, a.renewals.clients.map(function (y) { return [y.name, fmtDate(y.ends) + " \u00b7 " + (y.price_cents == null ? "no price" : peso(y.price_cents))]; })),
+          todo("Pending paid enrollments", a.starting.length + a.unlinked.length, null, a.unlinked.map(function (y) { return [y.name, "no account yet"]; }).concat(a.starting.map(function (y) { return [y.name, "starts " + fmtDate(y.starts)]; })), a.unlinked.length ? ["Open Sales", "#/business/leads"] : null),
+          todo("Paid, no coaching dates", a.no_dates.length, null, a.no_dates.map(function (y) { return [y.name, peso(y.amount_cents) + " \u00b7 " + fmtDate(y.paid_on)]; }), ["Review in Reconcile", "#/business/reconcile"]),
+          a.no_terms.length ? h("details", { class: "bx-quiet" }, h("summary", null, many(a.no_terms.length, "coached athlete") + " with no price"), h("p", null, "Fine if they don\u2019t pay you: " + a.no_terms.map(function (y) { return y.name; }).join(", ") + ".")) : null),
+        columns({ title: softMrr ? "MRR with estimates" : "Recorded MRR", cls: "bx-half2", note: softMrr ? "Grey months include estimates from payments" : "At the end of each month", rows: hist.map(function (y) { return Object.assign({}, y, { shown_cents: y.estimate ? y.estimate.value : y.unrecorded ? null : y.mrr_cents }); }), key: "shown_cents", money: true, badge: softMrr ? "Estimated" : null, gap: "Too early to tell", about: "The monthly value of the plans clients were on at the end of each month. It is not cash. A grey month includes clients who paid without coaching dates recorded: how long their plan ran is worked out from the amount. Tap a month to see how much of it is recorded.",
+          soft: function (y) { return Boolean(y.estimate); }, lines: function (y) { return y.estimate ? [(y.mrr_cents == null ? "None" : peso(y.mrr_cents)) + " of it recorded", many(y.estimate.paying, "client") + ", " + y.estimate.estimated_clients + " estimated"] : [y.shown_cents == null ? null : many(y.paying, "client") + " with dates"].filter(Boolean); } }),
+        columns({ title: "New clients", cls: "bx-half2", note: "By first recorded payment", gap: "Too early to tell", rows: hist, key: "new_clients", about: "People whose first recorded payment fell in the month. An estimate: the same person written two ways counts twice, and payments without a name are left out. The first 90 days of the records are left empty, because someone who paid then may already have been a client.",
+          key_: hist.some(function (y) { return !y.complete; }) ? [["", "Full month"], ["is-open", "Month so far"]] : null, lines: function (y) { return [y.new_clients == null ? "Too early in the records to tell" : null, y.nameless && y.new_clients != null ? many(y.nameless, "payment") + " without a name left out" : null].filter(Boolean); } })));
+
+      var est = "est.", sub = function (v) { return v == null || !then ? null : "was " + v; };
+      append(main, h("div", { class: "bx-groups" },
+        group("Acquisition", "What does a new client cost and bring?", [
+          { label: "New clients", m: x.new_clients, fmt: n, sub: sub(x.new_clients.prior), about: "First recorded payment in these dates. An estimate." }, { label: "Coaching ad spend", m: x.ad_spend, fmt: peso, add: "#/business/ads", about: "Campaigns marked as Athlevo coaching, with the 12% VAT on Meta ads.", sub: x.ad_spend.days < x.ad_spend.of ? x.ad_spend.days + " of " + x.ad_spend.of + " days" : null },
+          { label: "Cost per new client (CAC)", m: x.cac, fmt: peso, sub: est, about: "Coaching ad spend \u00f7 new clients. Other sales costs are not included." }, { label: "Lifetime value (LTV)", m: x.ltv, fmt: peso, sub: x.ltv.days ? "first 6 months, " + est : est, about: x.ltv.days ? "Average cash a new client paid in their first " + x.ltv.days + " days, from " + many(x.ltv.clients, "client") + " who have had that long. Later payments are not projected, so the full value is higher." : "" }, { label: "LTV:CAC", m: x.ltv_cac, fmt: function (v) { return v.toFixed(1) + "\u00d7"; }, sub: est, about: "Lifetime value \u00f7 cost per new client in these dates." }, { label: "Free trials running", m: m.active_trials, fmt: n, sub: "today" }]),
+        group("Retention", "Do clients stay and pay again?", [
+          { label: "Paid again in 100 days", m: x.second_payment, fmt: pct, sub: est, about: "Of new clients whose first payment was more than 100 days ago, the share who paid again within 100 days. An estimate from payment names." }, { label: "Cash from returning clients", m: x.returning_cash, fmt: pct, sub: est, about: "Share of the cash in these dates from people who had paid before." },
+          { label: "Monthly churn", m: x.churn, fmt: pct, sub: x.churn.months ? est + " " + mon(x.churn.months[0]).slice(0, 3) + "\u2013" + mon(x.churn.months[x.churn.months.length - 1]).slice(0, 3) : x.churn.month ? mon(x.churn.month) : null, about: x.churn.months ? "Monthly average over these months: clients whose paid time ended and who did not pay again within 3 weeks \u00f7 clients active when each month began (" + x.churn.left + " of " + x.churn.open + "). Plan lengths are worked out from amounts paid where dates are missing." : "Clients who left \u00f7 clients paying at the start of the last full month." }, { label: "Recorded as not renewing", m: m.cancellations, fmt: n, about: m.cancellations.definition }, { label: "Coaching paid ahead", m: m.prepaid, fmt: peso, about: m.prepaid.definition }]),
+        group("Profitability", "What is left after costs?", [
+          { label: "Cash collected", m: cash, fmt: peso }, { label: "Refunds", m: m.refunds.value === 0 ? { value: null, reason: "Counted as none in the operating result." } : m.refunds, fmt: function (v) { return "\u2212" + peso(v); }, none: "None recorded", about: m.refunds.definition || "" }, { label: "Processing fees", m: m.fees, fmt: function (v) { return "\u2212" + peso(v); }, none: "Not recorded", sub: m.fees.unknown ? "partly recorded" : null, about: m.fees.definition },
+          { label: "Advertising", m: x.ad_spend, fmt: function (v) { return "\u2212" + peso(v); }, add: "#/business/ads" }, { label: "Operating expenses", m: x.expenses, fmt: function (v) { return "\u2212" + peso(v); }, add: "#/business/expenses", sub: x.expenses.months < x.expenses.of ? x.expenses.months + " of " + x.expenses.of + " months" : null, about: "Expenses you recorded, on the day they were paid." },
+          { label: "Operating result", m: x.result, fmt: peso, total: true, sub: est, about: "Cash collected minus refunds, recorded fees, coaching ads and expenses. Shown only when costs cover the dates." }])));
+      append(main, h("p", { class: "bx-foot" }, "Figures marked est. are estimates. Tap i for how each is worked out. ", h("a", { href: "#/business/reports" }, "Detailed reports")));
+    }
+
+    /* ── Reports: every figure and table behind the dashboard ── */
+    async function pageReports(main) {
+      var r = current(), d = await get("dashboard", { from: r.from, to: r.to }), m = d.metrics, x = d.insights, n = function (v) { return String(v); }, holes = Object.keys(x.gaps).some(function (k) { return x.gaps[k]; });
       append(main, rangeBar([exportButton("summary"), whopButton(d.whop)]));
-      if (cov.without_terms.length) append(main, h("div", { class: "cs-card cs-card-pad bz-alert" }, h("b", null, many(cov.without_terms.length, "coached athlete has", "coached athletes have") + " no current paid period or trial recorded."),
-        h("p", { class: "cs-small" }, "If any of them pay you, MRR is lower than it really is until their price and dates are recorded."),
-        h("details", null, h("summary", null, "Show names"), h("p", { class: "cs-small" }, cov.without_terms.map(function (a) { return a.name; }).join(", "))), h("a", { class: "cs-btn cs-btn-sm", href: "#/business/import" }, "Import their records")));
-      append(main, [h("h2", { class: "cs-section-title" }, "Recurring revenue on " + fmtDate(d.range.to, true)), h("div", { class: "cs-grid cs-kpis" },
-        tile("MRR", m.mrr, peso, m.mrr.unpriced ? many(m.mrr.unpriced, "client") + " without a price" : ""), tile("ARR", m.arr, peso, "MRR × 12"), tile("MRR growth", m.mrr_growth, percent, "since " + fmtDate(d.range.from, true)),
-        tile("Paying clients", m.paying_users, n), tile("New subscriptions", m.new_subscriptions, n), tile("Active trials", m.active_trials, n, "today"),
-        tile("Cancellations", m.cancellations, n, m.cancellations.leaving ? many(m.cancellations.leaving, "more client") + " leaving when paid time ends" : "")),
-      h("h2", { class: "cs-section-title" }, "Cash in this date range"), h("div", { class: "cs-grid cs-kpis" },
-        tile("Cash collected", m.cash_collected, peso, many(m.cash_collected.count || 0, "payment")), tile("Refunds", m.refunds, peso, many(m.refunds.count || 0, "refund")),
-        tile("Processing fees", m.fees, function (v) { return peso(v, true); }, m.fees.unknown ? "Not recorded for " + many(m.fees.unknown, "payment") : ""), tile("Net cash", m.net_cash, peso),
-        tile("Prepaid coaching", m.prepaid, peso, m.prepaid.unallocated ? many(m.prepaid.unallocated, "payment") + " not matched to a period" : "Paid for days still to come"),
-        tile("Coaching ad spend", ad, peso, ad.app_cents ? "Plus " + peso(ad.app_cents) + " for the app" : ""), tile("Operating expenses", m.expenses, peso)),
-      h("div", { class: "cs-grid bz-half" }, bars("MRR by month", d.trend, "mrr_cents", "On the last day of each month.", m.mrr.reason), bars("Cash collected by month", d.trend, "cash_cents", "On the day the money arrived, prepayments in full.", m.cash_collected.reason))]);
+      if (holes) append(main, h("p", { class: "cs-small cs-muted" }, "Some clients paid without coaching dates recorded. MRR, paying clients and who left are recorded figures only, and churn is left out for those months."));
+      var line = function (label, v, fmt, extra) { return [label, v.value == null ? "Not available" : fmt(v.value), v.value == null ? v.reason : [v.basis === "actual" ? "" : BASIS[v.basis][0] + ". ", v.definition || "", extra ? " " + extra : ""].join("")]; };
+      append(main, card("All figures", tableOf(["Figure", "Value", "How it is worked out"], [
+        line("MRR", m.mrr, peso, m.mrr.unpriced ? many(m.mrr.unpriced, "client") + " without a price." : ""), line("ARR", m.arr, peso), line("MRR growth", x.mrr_change.value == null && m.mrr_growth.value != null ? x.mrr_change : m.mrr_growth, percent), line("Paying clients", m.paying_users, n), line("New subscriptions", m.new_subscriptions, n), line("Active trials", m.active_trials, n),
+        line("Cancellations", m.cancellations, n, m.cancellations.leaving ? many(m.cancellations.leaving, "more client") + " leaving when paid time ends." : ""), line("Cash collected", m.cash_collected, peso, m.cash_collected.count ? many(m.cash_collected.count, "payment") + "." : ""), line("Refunds", m.refunds, peso), line("Processing fees", m.fees, function (v) { return peso(v, true); }, m.fees.unknown ? "Not recorded for " + many(m.fees.unknown, "payment") + "." : ""), line("Tax", m.tax, function (v) { return peso(v, true); }, m.tax.unknown ? "Not recorded for " + many(m.tax.unknown, "payment") + "." : ""), line("Net cash", m.net_cash, peso),
+        line("Prepaid coaching", m.prepaid, peso, m.prepaid.unallocated ? many(m.prepaid.unallocated, "payment") + " not matched to a period." : ""), line("Coaching ad spend", x.ad_spend, peso, m.ad_spend.app_cents ? "Plus " + peso(m.ad_spend.app_cents) + " for the app." : ""), line("Operating expenses", x.expenses, peso)], "")));
+      append(main, card("Month by month", [tableOf(["Month", "MRR", "Paying", "New", "Returning", "Left", "Churn", "Cash", "Refunds", "Coaching ads", "Expenses"], d.trend.slice().reverse().map(function (t) {
+        var g = x.gaps[t.month];
+        return [monthName(t.month) + (t.complete ? "" : " (so far)"), t.paying ? peso(t.mrr_cents) + (g ? " \u2020" : "") + (t.basis === "historical" ? " *" : "") : g ? "Not recorded" : peso(t.mrr_cents), t.paying || !g ? t.paying : "Not recorded", t.new_clients, t.returning_clients, t.churned_clients, g || t.churn_rate == null ? "\u2014" : (t.churn_rate * 100).toFixed(1) + "% of " + t.churn_base, peso(t.cash_cents), peso(t.refunds_cents), t.ad_spend_cents ? peso(t.ad_spend_cents) : "Not recorded", t.expenses_cents ? peso(t.expenses_cents) : "Not recorded"];
+      }), "No months in this range."), h("p", { class: "cs-def" }, "\u2020 Incomplete: clients paid without coaching dates recorded. * Historical: rebuilt from records entered after that month. New, returning and left count recorded coaching periods. Churn is clients who left \u00f7 clients paying at the start of the month.")]));
       var mv = d.movement;
       append(main, h("div", { class: "cs-grid bz-half" },
-        card("Why MRR changed", mv ? tableOf(["Change", "Clients", "MRR"], [["Before this range", "", peso(mv.start)], ["New clients", mv.new_clients, peso(mv.new)], ["Returning clients", mv.returning_clients, peso(mv.returning)], ["Higher prices", "", peso(mv.expansion)], ["Lower prices", "", peso(mv.contraction)], ["Clients who left", mv.churned_clients, peso(mv.churned)], ["At the end", "", peso(mv.end)]], "") : empty("No paid subscription period is recorded yet.")),
-        card("Upcoming renewals", [h("p", { class: "cs-small" }, d.renewals.map(function (x) { return x.days + " days: " + x.count + " (" + peso(x.value_cents) + ")"; }).join(" · ")),
-          tableOf(["Client", "Paid until", "Price"], d.renewals[2].clients.slice(0, 20).map(function (c) { return [c.name, fmtDate(c.ends, true), c.price_cents == null ? "No price" : peso(c.price_cents) + " " + c.billing_period]; }), "Nobody's paid time ends in the next 30 days."),
-          d.awaiting.length ? h("div", null, h("h3", { class: "cs-section-title" }, "Paid time ended, no decision recorded"), h("p", { class: "cs-small" }, d.awaiting.map(function (a) { return a.name + " (" + fmtDate(a.ended) + ")"; }).join(", ") + ". They are not counted in MRR.")) : null,
-          d.at_risk.past_due ? h("p", { class: "cs-small" }, many(d.at_risk.past_due, "Whop payment") + " failed and being retried, worth " + peso(d.at_risk.monthly_cents) + " a month.") : null])));
-      append(main, card("Month by month", [tableOf(["Month", "MRR", "Paying", "New", "Returning", "Left", "Churn", "Cash", "Refunds", "Coaching ads", "Expenses"], d.trend.slice().reverse().map(function (t) {
-        return [monthName(t.month) + (t.complete ? "" : " (so far)"), peso(t.mrr_cents) + (t.basis === "historical" ? " *" : ""), t.paying, t.new_clients, t.returning_clients, t.churned_clients, t.churn_rate == null ? "—" : (t.churn_rate * 100).toFixed(1) + "% of " + t.churn_base, peso(t.cash_cents), peso(t.refunds_cents), peso(t.ad_spend_cents), peso(t.expenses_cents)];
-      }), "No months in this range."), h("p", { class: "cs-def" }, "* Historical: rebuilt from records entered after that month. Churn is clients who left ÷ clients paying at the start of the month.")]));
+        card("Why recorded MRR changed", mv ? [holes ? h("p", { class: "cs-small cs-muted" }, "Part of this change comes from dates being recorded, not from the business.") : null, tableOf(["Change", "Clients", "MRR"], [["Before this range", "", peso(mv.start)], ["New clients", mv.new_clients, peso(mv.new)], ["Returning clients", mv.returning_clients, peso(mv.returning)], ["Higher prices", "", peso(mv.expansion)], ["Lower prices", "", peso(mv.contraction)], ["Clients who left", mv.churned_clients, peso(mv.churned)], ["At the end", "", peso(mv.end)]], "")] : empty("No paid subscription period is recorded yet.")),
+        card("Upcoming renewals", [h("p", { class: "cs-small" }, d.renewals.map(function (y) { return y.days + " days: " + y.count + " (" + peso(y.value_cents) + ")"; }).join(" \u00b7 ")),
+          tableOf(["Client", "Paid until", "Price"], d.renewals[2].clients.slice(0, 50).map(function (c) { return [c.name, fmtDate(c.ends, true), c.price_cents == null ? "No price" : peso(c.price_cents) + " " + c.billing_period]; }), "Nobody's paid time ends in the next 30 days.")])));
       var how = [share("MRR by plan", d.split.by_tier, m.mrr.value), share("MRR by billing period", d.split.by_billing, m.mrr.value), share("Cash by payment method", d.cash.by_method, d.cash.gross)].filter(Boolean);
       if (how.length) append(main, card("Where it comes from", how));
-      append(main, card("Not available yet", h("ul", { class: "cs-list" }, h("li", null, "Customer acquisition cost: " + m.cac.reason), h("li", null, "Lifetime value and LTV:CAC: " + m.ltv.reason))));
     }
     function whopButton(w) {
       if (!w.ready) return h("span", { class: "cs-muted cs-small" }, "Automatic Whop payments: not connected");
@@ -221,7 +359,7 @@
       if (!imp) imp = { kind: "payments", order: "", decisions: {} };
       var err = h("p", { class: "cs-error", role: "alert" });
       var kind = select(Object.keys(KIND_LABEL).map(function (k) { return { key: k, label: KIND_LABEL[k] }; }), imp.kind);
-      kind.addEventListener("change", function () { imp.kind = kind.value; imp.check = null; imp.decisions = {}; if (imp.data) imp.map = sheet.guess(imp.kind, imp.data.headers); draw(box); });
+      kind.addEventListener("change", function () { imp.kind = kind.value; imp.check = null; imp.vat = undefined; imp.decisions = {}; if (imp.data) imp.map = sheet.guess(imp.kind, imp.data.headers); draw(box); });
       var file = h("input", { type: "file", accept: ".csv,.xlsx,text/csv" });
       file.addEventListener("change", async function () {
         if (!file.files[0]) return;
@@ -233,19 +371,22 @@
       var cols = [{ key: "-1", label: "Not in this file" }].concat(imp.data.headers.map(function (n, i) { return { key: String(i), label: n }; }));
       var order = select([{ key: "", label: "Work it out from the file" }, { key: "mdy", label: "Month first (12/31/2026)" }, { key: "dmy", label: "Day first (31/12/2026)" }], imp.order);
       order.addEventListener("change", function () { imp.order = order.value; imp.check = null; draw(box); });
+      if (imp.vat === undefined) imp.vat = imp.kind === "ad_spend";
+      var vat = h("input", { type: "checkbox", checked: imp.vat ? true : null });
+      vat.addEventListener("change", function () { imp.vat = vat.checked; imp.check = null; draw(box); });
       var err2 = h("p", { class: "cs-error", role: "alert" });
       var go = h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: async function () {
         var gap = sheet.FIELDS[imp.kind].filter(function (f) { return f.need && !(imp.map[f.key] >= 0); });
         if (gap.length) { err2.textContent = "Choose the column for: " + gap.map(function (f) { return f.label.toLowerCase(); }).join(", ") + "."; return; }
         go.disabled = true; err2.textContent = "";
-        try { imp.rows = sheet.toRows(imp.kind, imp.data, imp.map); imp.check = await send("preview", { kind: imp.kind, rows: imp.rows, date_order: imp.order, decisions: imp.decisions }); imp.keep = {}; draw(box); }
+        try { imp.rows = sheet.toRows(imp.kind, imp.data, imp.map); imp.check = await send("preview", { kind: imp.kind, rows: imp.rows, date_order: imp.order, vat: imp.vat, decisions: imp.decisions }); imp.keep = {}; draw(box); }
         catch (e) { err2.textContent = e.message; go.disabled = false; }
       } }, "Check the file");
       append(box, card("2. Match the columns", h("div", null, h("div", { class: "bz-map" }, sheet.FIELDS[imp.kind].map(function (f) {
         var s = select(cols, String(imp.map[f.key]));
         s.addEventListener("change", function () { imp.map[f.key] = Number(s.value); if (imp.check) { imp.check = null; draw(box); } });
         return field(f.label + (f.need ? " (needed)" : ""), s);
-      }), field("Date format", order)), err2, h("div", { class: "cs-row" }, go))));
+      }), field("Date format", order)), imp.kind === "ad_spend" ? h("label", { class: "cs-small" }, vat, " Add 12% VAT (Meta shows spend before VAT)") : null, err2, h("div", { class: "cs-row" }, go))));
       if (imp.check) append(box, preview(box));
     }
     function preview(box) {
@@ -255,7 +396,7 @@
       save.addEventListener("click", async function () {
         save.disabled = true; err.textContent = "";
         try {
-          var r = await send("import", { kind: imp.kind, rows: imp.rows, date_order: imp.order, file_name: imp.name, decisions: imp.decisions, expected: total(), keep: Object.keys(imp.keep).filter(function (k) { return imp.keep[k]; }).map(Number) });
+          var r = await send("import", { kind: imp.kind, rows: imp.rows, date_order: imp.order, file_name: imp.name, decisions: imp.decisions, expected: total(), vat: imp.vat, keep: Object.keys(imp.keep).filter(function (k) { return imp.keep[k]; }).map(Number) });
           ctx.toast(many(r.added, "record") + " added"); imp = null; ctx.router();
         } catch (e) { err.textContent = e.message; if (e.status === 409) { imp.check = null; } save.disabled = false; }
       });
@@ -268,7 +409,7 @@
           s.addEventListener("change", async function () {
             if (s.value) imp.decisions[x.campaign_key] = s.value; else delete imp.decisions[x.campaign_key];
             s.disabled = true;
-            try { imp.check = await send("preview", { kind: imp.kind, rows: imp.rows, date_order: imp.order, decisions: imp.decisions }); imp.keep = {}; draw(box); } catch (e) { err.textContent = e.message; s.disabled = false; }
+            try { imp.check = await send("preview", { kind: imp.kind, rows: imp.rows, date_order: imp.order, vat: imp.vat, decisions: imp.decisions }); imp.keep = {}; draw(box); } catch (e) { err.textContent = e.message; s.disabled = false; }
           });
           return [x.campaign, peso(x.amount_cents, true), s];
         }), "")) : null;
@@ -317,7 +458,7 @@
       if (!sheet) throw new Error("The Business pages did not load completely. Refresh to try again.");
       if (tab === "leads") await pageLeads(body);
       else if (KIND[tab]) await pageRecords(body, tab);
-      else await ({ "": pageDashboard, import: pageImport, reconcile: pageReconcile }[tab])(body);
+      else await ({ "": pageDashboard, reports: pageReports, import: pageImport, reconcile: pageReconcile }[tab])(body);
     }
     return { page: page, reset: function () { imp = null; range = null; if (global.AthlevoStudioLeads) global.AthlevoStudioLeads.reset(); } };
   }
