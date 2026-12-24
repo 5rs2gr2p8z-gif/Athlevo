@@ -1148,15 +1148,14 @@
       tier = select(opts("tiers"), (e && e.tier) || "coaching");
       period = select([{ key: "weekly", label: "Weekly" }, { key: "monthly", label: "Monthly" }, { key: "quarterly", label: "Every 3 months" }], (e && ["weekly", "monthly", "quarterly"].indexOf(e.billing_period) >= 0 && e.billing_period) || "monthly");
       price = h("input", { type: "number", min: 1, step: 1, required: true, placeholder: "Agreed price in pesos, before tax" });
-      // Never prefilled: a negotiated first price is not the renewal rate until the client agrees to it.
+      if (e && e.price_cents != null) price.value = String(e.price_cents / 100);
       var paid = mt ? mt.period_end : e ? e.period_end : null;
       var minDate = paid ? new Date(Date.parse(paid + "T00:00:00Z") + 86400000).toISOString().slice(0, 10) : todayKey(0);
       first = h("input", { type: "date", value: minDate, min: minDate });
       choose = h("input", { type: "checkbox" });
       choose.checked = Boolean(mt);
       var fixed = h("div", null, h("div", { class: "cs-row" }, field("Tier", tier), field("Billing", period)),
-        field("Agreed renewal rate (₱ per billing period, before 12% tax)", price),
-        e && e.price_cents != null ? h("p", { class: "cs-muted cs-small" }, "The current period was recorded at ₱" + (e.price_cents / 100).toLocaleString("en-PH") + ". Enter the rate you agreed for the renewal.") : null);
+        field("Agreed renewal rate (₱ per billing period, before 12% tax)", price));
       var sync = function () { fixed.style.display = choose.checked ? "none" : ""; price.required = !choose.checked; };
       choose.addEventListener("change", sync); setTimeout(sync, 0);
       return [h("label", { class: "cs-check" }, choose, "Let the athlete choose weekly, monthly or every 3 months (published Athlevo Coaching prices)"),
