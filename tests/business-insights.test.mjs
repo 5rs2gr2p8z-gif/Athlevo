@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildDashboard } from "../lib/server/business/metrics.js";
+import { estimateClient, planMonths } from "../lib/server/business/estimates.js";
+import { prepareImport } from "../lib/server/business/importer.js";
 import { buildInsights, priorRange, coveredShare } from "../lib/server/business/insights.js";
 let passed = 0;
 const test = (n, f) => { f(); passed++; console.log("  ok  " + n); };
@@ -74,6 +76,37 @@ test("second payment is counted within 100 days, for a large enough group", () =
 test("the action list: starting later, paid without an account", () => {
   const x = run({ periods: [P("jan", 1, "2027-01-04", "2027-02-03"), P("now", 1, "2026-12-01", "2026-12-31"), P("now", 1, "2027-01-01", "2027-01-31"), P("trial", 0, "2027-01-04", "2027-01-10", { is_trial: true })], leads: [{ id: "1", full_name: "L", paid_cents: 5, settled_at: null }, { id: "2", full_name: "M", paid_cents: null, settled_at: null }] });
   assert.deepEqual(x.actions.starting.map(p => p.name), ["jan"]); assert.deepEqual(x.actions.unlinked.map(l => l.name), ["L"]);
+});
+test("an amount maps to the plan length it usually bought", () => {
+  assert.deepEqual([150000, 199800, 400000, 499800, 300000, 450000].map(c => planMonths(c).months), [1, 1, 1, 1, 3, 3]);
+  assert.equal(planMonths(1000000).sure, false); assert.equal(planMonths(400000).sure, true);
+});
+test("payments without dates: a part payment is one plan, a late payment keeps the client, the next payment ends the last", () => {
+  const part = estimateClient([E("a", 200000, "2026-05-01"), E("a", 200000, "2026-05-10")]);
+  assert.deepEqual(part.map(x => [x.start, x.end, x.monthly]), [["2026-05-01", "2026-05-28", 400000]]);
+  const late = estimateClient([E("a", 150000, "2026-05-01"), E("a", 150000, "2026-06-10")]);
+  assert.deepEqual(late.map(x => x.end), ["2026-06-09", "2026-07-07"]);
+  const early = estimateClient([E("a", 1000000, "2026-04-27"), E("a", 1000000, "2026-06-01")]);
+  assert.equal(early[0].end, "2026-05-31"); assert.equal(early[0].monthly, 1000000);
+});
+test("estimates stand beside the recorded figures and are marked, recorded dates win", () => {
+  const events = [E("old", 100, "2026-01-01"), E("a", 1, "2026-11-30"), E("b", 200000, "2026-12-10")];
+  const x = run({ periods: [P("a", 200000, "2026-12-01", "2026-12-31")], events });
+  assert.equal(x.mrr_estimate.value, 400000); assert.equal(x.mrr_estimate.estimated_clients, 1); assert.equal(x.history.at(-1).mrr_cents, 200000); assert.equal(x.history.at(-1).estimate.value, 400000);
+  assert.equal(run({ periods: [P("a", 200000, "2026-12-01", "2026-12-31")], events: events.slice(0, 2) }).mrr_estimate, null);
+});
+test("churn and client value are estimates, and need enough clients", () => {
+  const events = [E("old", 100, "2026-01-01")];
+  for (let i = 0; i < 20; i++) { events.push(E("c" + i, 150000, "2026-05-20")); if (i < 10) events.push(E("c" + i, 150000, "2026-06-20")); }
+  const x = run({ events, adSpend: [AD(5000, "2026-12-01", "2026-12-24")] });
+  assert.equal(x.ltv.value, 225000); assert.equal(x.ltv.basis, "estimated"); assert.equal(x.ltv_cac.value, null);
+  const few = run({ events: events.slice(0, 9) }); assert.equal(few.ltv.value, null); assert.equal(few.churn.value, null); assert.ok(few.churn.reason);
+  const july = run({ events, from: "2026-07-01", to: "2026-07-31" }); assert.equal(july.churn.basis, "estimated"); assert.deepEqual([july.churn.left, july.churn.open], [20, 30]);
+});
+test("Meta spend can be recorded with its 12% VAT", () => {
+  const row = [{ campaign: "A", campaign_id: "123456", date: "2026-12-01", amount: "100.00" }], ctx = { order: null, today: TODAY, athletesByEmail: new Map(), linkedNames: new Map(), known: { keys: [], events: [], periods: [], spend: [] }, decisions: new Map([["id123456", "coaching"]]) };
+  assert.equal(prepareImport("ad_spend", row, { ...ctx, vat: true }).results[0].value.amount_cents, 11200);
+  assert.equal(prepareImport("ad_spend", row, ctx).results[0].value.amount_cents, 10000);
 });
 test("the page opens on this month and keeps the long tables in Reports", () => {
   const src = readFileSync(new URL("../js/coachStudioBusiness.js", import.meta.url), "utf8");

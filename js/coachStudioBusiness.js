@@ -190,15 +190,15 @@
     }
     async function pageDashboard(main) {
       var r = current(), d = await get("dashboard", { from: r.from, to: r.to }), m = d.metrics, x = d.insights, a = x.actions, q = x.answers, n = function (v) { return String(v); }, pct = function (v) { return (v * 100).toFixed(v >= 0.1 || !v ? 0 : 1) + "%"; };
-      var gap = x.recorded_only, then = x.prior.comparable ? days(x.prior) : null, cash = m.cash_collected, growth = x.cash_growth;
+      var gap = x.recorded_only, guess = x.mrr_estimate, then = x.prior.comparable ? days(x.prior) : null, cash = m.cash_collected, growth = x.cash_growth;
       var live = d.range.to === d.range.today, on = live ? "" : " on " + fmtDate(d.range.to);
       append(main, filters(x.prior));
 
       append(main, h("div", { class: "bx-kpis" },
-        kpi("Recorded MRR", m.mrr.value == null ? null : peso(m.mrr.value), gap ? "Incomplete: " + many(gap.clients, "payer") + " missing" : x.mrr_change.value != null ? [delta(x.mrr_change.value), " from " + peso(x.mrr_change.prior)] : m.mrr.value == null ? "No coaching dates recorded" : "Monthly value of current plans" + on,
-          (m.mrr.definition || m.mrr.reason) + " This is not money received: that is Cash collected." + (gap ? " " + many(gap.clients, "client") + " paid in the four weeks before without coaching dates recorded, so the real figure is higher." : ""), "is-lead"),
+        kpi("Recorded MRR", m.mrr.value == null ? null : peso(m.mrr.value), guess ? "About " + peso(guess.value) + " with estimates" : gap ? "Incomplete: " + many(gap.clients, "payer") + " missing" : x.mrr_change.value != null ? [delta(x.mrr_change.value), " from " + peso(x.mrr_change.prior)] : m.mrr.value == null ? "No coaching dates recorded" : "Monthly value of current plans" + on,
+          (m.mrr.definition || m.mrr.reason) + " This is not money received: that is Cash collected." + (gap ? " " + many(gap.clients, "client") + " paid in the four weeks before without coaching dates recorded, so the real figure is higher." : "") + (guess ? " The estimate adds " + many(guess.estimated_clients, "client") + " whose plan length is worked out from the amount they paid" + (guess.unsure ? "; for " + guess.unsure + " of them the length is uncertain" : "") + ". Nothing estimated is saved to a client\u2019s record." : ""), "is-lead"),
         kpi("Cash collected", cash.value == null ? null : peso(cash.value), then && growth.prior_cents ? peso(growth.prior_cents) + " in " + then : cash.value == null ? "" : many(cash.count || 0, "payment"), cash.definition || cash.reason),
-        kpi("Paying athletes", m.paying_users.value == null ? null : n(m.paying_users.value), gap ? "With coaching dates recorded" : x.paying_change.value != null ? [delta(x.paying_change.value), " from " + x.paying_change.prior] : "On a current paid plan" + on, (m.paying_users.definition || m.paying_users.reason) + (gap ? " " + many(gap.clients, "more client") + " paid in the four weeks before, but without coaching dates recorded." : "")),
+        kpi("Paying athletes", m.paying_users.value == null ? null : n(m.paying_users.value), guess ? "About " + guess.paying + " with estimates" : gap ? "With coaching dates recorded" : x.paying_change.value != null ? [delta(x.paying_change.value), " from " + x.paying_change.prior] : "On a current paid plan" + on, (m.paying_users.definition || m.paying_users.reason) + (gap ? " " + many(gap.clients, "more client") + " paid in the four weeks before, but without coaching dates recorded." : "")),
         kpi("Cash collection growth", growth.value == null ? null : h("span", { class: growth.value < -0.0005 ? "is-down" : null }, (growth.value > 0 ? "+" : growth.value < 0 ? "\u2212" : "") + Math.abs(growth.value * 100).toFixed(1) + "%"), growth.value == null ? "Nothing complete to compare" : "Compared with " + then,
           growth.value == null ? growth.reason : "Cash collected in these dates compared with " + then + ". MRR growth is not shown while coaching dates are missing, because it would mostly measure the records.")));
 
@@ -207,12 +207,12 @@
         answer("Are we growing?", q.growing.state, q.growing.state === "unknown" ? "Can\u2019t tell yet" : q.growing.state === "flat" ? "Cash is level" : "Cash is " + q.growing.state + " " + pct(Math.abs(q.growing.change)), q.growing.state === "unknown" ? growth.reason : pair ? mon(pair[1].month) + " closed at " + short(pair[1].cash_cents) + ", " + mon(pair[0].month) + " at " + short(pair[0].cash_cents) + "." : "Compared with " + then + "."),
         answer("Are we profitable?", q.profitable.state, q.profitable.state === "unknown" ? "Can\u2019t tell yet" : (q.profitable.state === "up" ? "Yes, " : "No, ") + peso(q.profitable.value), q.profitable.state === "unknown" ? (q.profitable.lacking ? "Missing " + q.profitable.lacking.join(" and ") + "." : x.result.reason) : "After recorded ads, fees and expenses.", q.profitable.state === "unknown" && q.profitable.lacking ? (/^adv/.test(q.profitable.lacking[0]) && q.profitable.lacking.length === 1 ? ["Add ad spend", "#/business/ads"] : ["Add costs", "#/business/expenses"]) : null),
         answer("How efficiently are we acquiring?", q.acquiring.state, q.acquiring.cac != null ? short(q.acquiring.cac) + " per client" : q.acquiring.new_clients != null ? many(q.acquiring.new_clients, "new client") : "Can\u2019t tell yet", (q.acquiring.cac != null ? many(q.acquiring.new_clients, "new client") + ". " : "") + (q.acquiring.prior != null ? q.acquiring.prior + " in " + then + ". " : "") + (q.acquiring.cac == null ? "Cost per client needs ad spend." : ""), q.acquiring.cac == null ? ["Add ad spend", "#/business/ads"] : null),
-        answer("Are we retaining them?", q.retaining.state, q.retaining.state === "known" ? pct(q.retaining.churn) + " left last month" : q.retaining.state === "partial" ? q.retaining.returned + " of " + q.retaining.clients + " paid again" : "Can\u2019t tell yet", q.retaining.state === "partial" ? "Within 100 days of their first payment. An estimate." : q.retaining.state === "known" ? "Of clients paying when the month began." : x.second_payment.reason)));
+        answer("Are we retaining them?", q.retaining.state, q.retaining.state === "known" ? (q.retaining.estimated ? "About " + pct(q.retaining.churn) + " leave a month" : pct(q.retaining.churn) + " left last month") : q.retaining.state === "partial" ? q.retaining.returned + " of " + q.retaining.clients + " paid again" : "Can\u2019t tell yet", q.retaining.state === "partial" ? "Within 100 days of their first payment. An estimate." : q.retaining.state === "known" ? q.retaining.estimated ? "Estimated from payments, " + mon(x.churn.months[0]) + " to " + mon(x.churn.months[x.churn.months.length - 1]) + "." : "Of clients paying when the month began." : x.second_payment.reason)));
 
       if (gap) append(main, h("a", { class: "bx-alert", href: "#/business/reconcile" }, h("span", { class: "bx-dot" }), h("span", null, h("b", null, "MRR is incomplete. "), many(gap.clients, "client") + " paid " + peso(gap.cents) + (live ? " in the last four weeks" : " in the four weeks to " + fmtDate(d.range.to)) + " without coaching dates."), h("span", { class: "bx-go" }, "Review")));
 
       var share = function (v) { return v == null ? null : peso(v) + " from returning clients"; }, hist = x.history, before = function (row) { return hist[hist.indexOf(row) - 1]; };
-      var softMrr = hist.some(function (h2) { return h2.mrr_cents != null && h2.unrecorded; });
+      var softMrr = hist.some(function (h2) { return h2.estimate; });
       append(main, h("div", { class: "bx-main" },
         columns({ title: "Cash collected", cls: "bx-wide", note: "By month, on the day the money arrived", rows: hist, key: "cash_cents", money: true, about: "Payments received, including prepayments in full. It moves with when clients pay, so one month alone says little. Always the last 12 months, whichever dates are chosen above.",
           key_: hist.some(function (y) { return !y.complete; }) ? [["", "Full month"], ["is-open", "Month so far"]] : null,
@@ -224,19 +224,19 @@
           todo("Pending paid enrollments", a.starting.length + a.unlinked.length, null, a.unlinked.map(function (y) { return [y.name, "no account yet"]; }).concat(a.starting.map(function (y) { return [y.name, "starts " + fmtDate(y.starts)]; })), a.unlinked.length ? ["Open Sales", "#/business/leads"] : null),
           todo("Paid, no coaching dates", a.no_dates.length, null, a.no_dates.map(function (y) { return [y.name, peso(y.amount_cents) + " \u00b7 " + fmtDate(y.paid_on)]; }), ["Review in Reconcile", "#/business/reconcile"]),
           a.no_terms.length ? h("details", { class: "bx-quiet" }, h("summary", null, many(a.no_terms.length, "coached athlete") + " with no price"), h("p", null, "Fine if they don\u2019t pay you: " + a.no_terms.map(function (y) { return y.name; }).join(", ") + ".")) : null),
-        columns({ title: "Recorded MRR", cls: "bx-half2", note: softMrr ? "Grey months miss clients, so don\u2019t read them as growth" : "At the end of each month", rows: hist, key: "mrr_cents", money: true, badge: softMrr ? "Incomplete" : null, gap: "No coaching dates recorded", about: "The monthly value of the plans clients were on at the end of each month. It is not cash. A month is grey when clients had paid without coaching dates recorded, and empty when no dates were recorded at all.",
-          soft: function (y) { return y.unrecorded > 0; }, lines: function (y) { return [y.mrr_cents == null ? null : many(y.paying, "client") + " with dates", y.unrecorded ? many(y.unrecorded, "payer") + " without dates" : null].filter(Boolean); } }),
+        columns({ title: softMrr ? "MRR with estimates" : "Recorded MRR", cls: "bx-half2", note: softMrr ? "Grey months include estimates from payments" : "At the end of each month", rows: hist.map(function (y) { return Object.assign({}, y, { shown_cents: y.estimate ? y.estimate.value : y.unrecorded ? null : y.mrr_cents }); }), key: "shown_cents", money: true, badge: softMrr ? "Estimated" : null, gap: "Too early to tell", about: "The monthly value of the plans clients were on at the end of each month. It is not cash. A grey month includes clients who paid without coaching dates recorded: how long their plan ran is worked out from the amount. Tap a month to see how much of it is recorded.",
+          soft: function (y) { return Boolean(y.estimate); }, lines: function (y) { return y.estimate ? [(y.mrr_cents == null ? "None" : peso(y.mrr_cents)) + " of it recorded", many(y.estimate.paying, "client") + ", " + y.estimate.estimated_clients + " estimated"] : [y.shown_cents == null ? null : many(y.paying, "client") + " with dates"].filter(Boolean); } }),
         columns({ title: "New clients", cls: "bx-half2", note: "By first recorded payment", gap: "Too early to tell", rows: hist, key: "new_clients", about: "People whose first recorded payment fell in the month. An estimate: the same person written two ways counts twice, and payments without a name are left out. The first 90 days of the records are left empty, because someone who paid then may already have been a client.",
           key_: hist.some(function (y) { return !y.complete; }) ? [["", "Full month"], ["is-open", "Month so far"]] : null, lines: function (y) { return [y.new_clients == null ? "Too early in the records to tell" : null, y.nameless && y.new_clients != null ? many(y.nameless, "payment") + " without a name left out" : null].filter(Boolean); } })));
 
       var est = "est.", sub = function (v) { return v == null || !then ? null : "was " + v; };
       append(main, h("div", { class: "bx-groups" },
         group("Acquisition", "What does a new client cost and bring?", [
-          { label: "New clients", m: x.new_clients, fmt: n, sub: sub(x.new_clients.prior), about: "First recorded payment in these dates. An estimate." }, { label: "Coaching ad spend", m: x.ad_spend, fmt: peso, add: "#/business/ads", about: "Campaigns you confirmed as Athlevo coaching.", sub: x.ad_spend.days < x.ad_spend.of ? x.ad_spend.days + " of " + x.ad_spend.of + " days" : null },
-          { label: "Cost per new client (CAC)", m: x.cac, fmt: peso, sub: est, about: "Coaching ad spend \u00f7 new clients. Other sales costs are not included." }, { label: "Lifetime value (LTV)", m: x.ltv, fmt: peso, sub: est }, { label: "LTV:CAC", m: x.ltv_cac, fmt: function (v) { return v.toFixed(1) + "\u00d7"; }, sub: est }, { label: "Free trials running", m: m.active_trials, fmt: n, sub: "today" }]),
+          { label: "New clients", m: x.new_clients, fmt: n, sub: sub(x.new_clients.prior), about: "First recorded payment in these dates. An estimate." }, { label: "Coaching ad spend", m: x.ad_spend, fmt: peso, add: "#/business/ads", about: "Campaigns marked as Athlevo coaching, with the 12% VAT on Meta ads.", sub: x.ad_spend.days < x.ad_spend.of ? x.ad_spend.days + " of " + x.ad_spend.of + " days" : null },
+          { label: "Cost per new client (CAC)", m: x.cac, fmt: peso, sub: est, about: "Coaching ad spend \u00f7 new clients. Other sales costs are not included." }, { label: "Lifetime value (LTV)", m: x.ltv, fmt: peso, sub: x.ltv.days ? "first 6 months, " + est : est, about: x.ltv.days ? "Average cash a new client paid in their first " + x.ltv.days + " days, from " + many(x.ltv.clients, "client") + " who have had that long. Later payments are not projected, so the full value is higher." : "" }, { label: "LTV:CAC", m: x.ltv_cac, fmt: function (v) { return v.toFixed(1) + "\u00d7"; }, sub: est, about: "Lifetime value \u00f7 cost per new client in these dates." }, { label: "Free trials running", m: m.active_trials, fmt: n, sub: "today" }]),
         group("Retention", "Do clients stay and pay again?", [
           { label: "Paid again in 100 days", m: x.second_payment, fmt: pct, sub: est, about: "Of new clients whose first payment was more than 100 days ago, the share who paid again within 100 days. An estimate from payment names." }, { label: "Cash from returning clients", m: x.returning_cash, fmt: pct, sub: est, about: "Share of the cash in these dates from people who had paid before." },
-          { label: "Monthly churn", m: x.churn, fmt: pct, sub: x.churn.month ? mon(x.churn.month) : null, about: "Clients who left \u00f7 clients paying at the start of the last full month." }, { label: "Recorded as not renewing", m: m.cancellations, fmt: n, about: m.cancellations.definition }, { label: "Coaching paid ahead", m: m.prepaid, fmt: peso, about: m.prepaid.definition }]),
+          { label: "Monthly churn", m: x.churn, fmt: pct, sub: x.churn.months ? est + " " + mon(x.churn.months[0]).slice(0, 3) + "\u2013" + mon(x.churn.months[x.churn.months.length - 1]).slice(0, 3) : x.churn.month ? mon(x.churn.month) : null, about: x.churn.months ? "Monthly average over these months: clients whose paid time ended and who did not pay again within 3 weeks \u00f7 clients active when each month began (" + x.churn.left + " of " + x.churn.open + "). Plan lengths are worked out from amounts paid where dates are missing." : "Clients who left \u00f7 clients paying at the start of the last full month." }, { label: "Recorded as not renewing", m: m.cancellations, fmt: n, about: m.cancellations.definition }, { label: "Coaching paid ahead", m: m.prepaid, fmt: peso, about: m.prepaid.definition }]),
         group("Profitability", "What is left after costs?", [
           { label: "Cash collected", m: cash, fmt: peso }, { label: "Refunds", m: m.refunds.value === 0 ? { value: null, reason: "Counted as none in the operating result." } : m.refunds, fmt: function (v) { return "\u2212" + peso(v); }, none: "None recorded", about: m.refunds.definition || "" }, { label: "Processing fees", m: m.fees, fmt: function (v) { return "\u2212" + peso(v); }, none: "Not recorded", sub: m.fees.unknown ? "partly recorded" : null, about: m.fees.definition },
           { label: "Advertising", m: x.ad_spend, fmt: function (v) { return "\u2212" + peso(v); }, add: "#/business/ads" }, { label: "Operating expenses", m: x.expenses, fmt: function (v) { return "\u2212" + peso(v); }, add: "#/business/expenses", sub: x.expenses.months < x.expenses.of ? x.expenses.months + " of " + x.expenses.of + " months" : null, about: "Expenses you recorded, on the day they were paid." },
@@ -359,7 +359,7 @@
       if (!imp) imp = { kind: "payments", order: "", decisions: {} };
       var err = h("p", { class: "cs-error", role: "alert" });
       var kind = select(Object.keys(KIND_LABEL).map(function (k) { return { key: k, label: KIND_LABEL[k] }; }), imp.kind);
-      kind.addEventListener("change", function () { imp.kind = kind.value; imp.check = null; imp.decisions = {}; if (imp.data) imp.map = sheet.guess(imp.kind, imp.data.headers); draw(box); });
+      kind.addEventListener("change", function () { imp.kind = kind.value; imp.check = null; imp.vat = undefined; imp.decisions = {}; if (imp.data) imp.map = sheet.guess(imp.kind, imp.data.headers); draw(box); });
       var file = h("input", { type: "file", accept: ".csv,.xlsx,text/csv" });
       file.addEventListener("change", async function () {
         if (!file.files[0]) return;
@@ -371,19 +371,22 @@
       var cols = [{ key: "-1", label: "Not in this file" }].concat(imp.data.headers.map(function (n, i) { return { key: String(i), label: n }; }));
       var order = select([{ key: "", label: "Work it out from the file" }, { key: "mdy", label: "Month first (12/31/2026)" }, { key: "dmy", label: "Day first (31/12/2026)" }], imp.order);
       order.addEventListener("change", function () { imp.order = order.value; imp.check = null; draw(box); });
+      if (imp.vat === undefined) imp.vat = imp.kind === "ad_spend";
+      var vat = h("input", { type: "checkbox", checked: imp.vat ? true : null });
+      vat.addEventListener("change", function () { imp.vat = vat.checked; imp.check = null; draw(box); });
       var err2 = h("p", { class: "cs-error", role: "alert" });
       var go = h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: async function () {
         var gap = sheet.FIELDS[imp.kind].filter(function (f) { return f.need && !(imp.map[f.key] >= 0); });
         if (gap.length) { err2.textContent = "Choose the column for: " + gap.map(function (f) { return f.label.toLowerCase(); }).join(", ") + "."; return; }
         go.disabled = true; err2.textContent = "";
-        try { imp.rows = sheet.toRows(imp.kind, imp.data, imp.map); imp.check = await send("preview", { kind: imp.kind, rows: imp.rows, date_order: imp.order, decisions: imp.decisions }); imp.keep = {}; draw(box); }
+        try { imp.rows = sheet.toRows(imp.kind, imp.data, imp.map); imp.check = await send("preview", { kind: imp.kind, rows: imp.rows, date_order: imp.order, vat: imp.vat, decisions: imp.decisions }); imp.keep = {}; draw(box); }
         catch (e) { err2.textContent = e.message; go.disabled = false; }
       } }, "Check the file");
       append(box, card("2. Match the columns", h("div", null, h("div", { class: "bz-map" }, sheet.FIELDS[imp.kind].map(function (f) {
         var s = select(cols, String(imp.map[f.key]));
         s.addEventListener("change", function () { imp.map[f.key] = Number(s.value); if (imp.check) { imp.check = null; draw(box); } });
         return field(f.label + (f.need ? " (needed)" : ""), s);
-      }), field("Date format", order)), err2, h("div", { class: "cs-row" }, go))));
+      }), field("Date format", order)), imp.kind === "ad_spend" ? h("label", { class: "cs-small" }, vat, " Add 12% VAT (Meta shows spend before VAT)") : null, err2, h("div", { class: "cs-row" }, go))));
       if (imp.check) append(box, preview(box));
     }
     function preview(box) {
@@ -393,7 +396,7 @@
       save.addEventListener("click", async function () {
         save.disabled = true; err.textContent = "";
         try {
-          var r = await send("import", { kind: imp.kind, rows: imp.rows, date_order: imp.order, file_name: imp.name, decisions: imp.decisions, expected: total(), keep: Object.keys(imp.keep).filter(function (k) { return imp.keep[k]; }).map(Number) });
+          var r = await send("import", { kind: imp.kind, rows: imp.rows, date_order: imp.order, file_name: imp.name, decisions: imp.decisions, expected: total(), vat: imp.vat, keep: Object.keys(imp.keep).filter(function (k) { return imp.keep[k]; }).map(Number) });
           ctx.toast(many(r.added, "record") + " added"); imp = null; ctx.router();
         } catch (e) { err.textContent = e.message; if (e.status === 409) { imp.check = null; } save.disabled = false; }
       });
@@ -406,7 +409,7 @@
           s.addEventListener("change", async function () {
             if (s.value) imp.decisions[x.campaign_key] = s.value; else delete imp.decisions[x.campaign_key];
             s.disabled = true;
-            try { imp.check = await send("preview", { kind: imp.kind, rows: imp.rows, date_order: imp.order, decisions: imp.decisions }); imp.keep = {}; draw(box); } catch (e) { err.textContent = e.message; s.disabled = false; }
+            try { imp.check = await send("preview", { kind: imp.kind, rows: imp.rows, date_order: imp.order, vat: imp.vat, decisions: imp.decisions }); imp.keep = {}; draw(box); } catch (e) { err.textContent = e.message; s.disabled = false; }
           });
           return [x.campaign, peso(x.amount_cents, true), s];
         }), "")) : null;
