@@ -17,3 +17,16 @@ Automatic deployments are off for this branch (`git.deploymentEnabled` in `verce
 
 ## Tests
 `node tests/business-metrics.test.mjs` and `PGLITE_DIR=... node tests/business-db.test.mjs`.
+
+## Sales CRM (phase 2)
+
+Database: `db/business/20261224000200_business_crm.sql` (+ rollback), after phase 1. Tables `biz_leads` and `biz_lead_events`.
+Code: `lib/server/business/leads.js` (rules), `leadsEndpoint.js` (operations), `js/coachStudioLeads.js` (page). Tests: `tests/business-crm.test.mjs`.
+
+- The stage is read from records (linked account, trial, paid period). Only "contacted" and "lost" are chosen by hand.
+- Paid before registering: the lead is "pending onboarding" (`paid_cents` set, `settled_at` and `athlete_id` empty). Amount, payment date, length, plan and coaching start are separate; what is unknown stays empty.
+- Linking is always confirmed by the founder. A match is offered only when the account's verified sign-in email is the lead's email. A link is final.
+- Linking a payer can record the paid period in Coach Studio, and protects the account from the free trial unless Whop already bills it. The first price is never used as a renewal rate.
+- A cash record is created only when the payment date is known, through the same duplicate checks as an import.
+
+Coach Studio also reports a paid period that has not started as "upcoming", so it is no longer counted as active or in its MRR.

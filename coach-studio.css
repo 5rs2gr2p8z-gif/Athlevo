@@ -797,6 +797,8 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 .bz-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
 .bz-check[hidden] { display: none; }
 .bz-campaigns { margin-bottom: 18px; }
+.bz-wait { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; }
+.bz-wait .cs-btn { flex: none; }
 @media (max-width: 900px) { .bz-half { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .bz .cs-kpis { grid-template-columns: minmax(0, 1fr); } .bz-x { font-size: 10px; } .bz-tabs { margin-right: -16px; } }
 .bz .cs-table-wrap { padding-bottom: 2px; }

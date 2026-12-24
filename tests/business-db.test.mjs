@@ -54,7 +54,7 @@ const billing = async () => JSON.stringify([await rows("select * from public.coa
 const before = await billing();
 
 await test("only the founder gets in: signed out, athletes, coaches and the other administrator are refused on every operation", async () => {
-  const ops = [["GET", ["dashboard", "records", "reconcile", "imports"]], ["POST", ["preview", "import", "undo_import", "void", "link_client", "ad_purpose", "whop_sync", "export"]]];
+  const ops = [["GET", ["dashboard", "records", "reconcile", "imports", "leads", "lead"]], ["POST", ["preview", "import", "undo_import", "void", "link_client", "ad_purpose", "whop_sync", "export", "lead_save", "lead_stage", "lead_note", "lead_link", "lead_delete"]]];
   for (const [method, list] of ops) for (const op of list) {
     assert.equal((await call(null, method, op)).status, 401);
     for (const who of [ANA, COACH, ADMIN2]) { const r = await call(who, method, op); assert.equal(r.status, 403, who + " " + op); assert.deepEqual(Object.keys(r.body), ["error"]); }
@@ -65,11 +65,11 @@ await test("only the founder gets in: signed out, athletes, coaches and the othe
 });
 
 await test("the browser roles cannot read a single financial table", async () => {
-  for (const t of ["biz_ledger", "biz_periods", "biz_ad_spend", "biz_ad_campaigns", "biz_imports", "biz_sync_runs", "biz_audit_log"]) for (const role of ["anon", "authenticated"]) {
+  for (const t of ["biz_ledger", "biz_periods", "biz_ad_spend", "biz_ad_campaigns", "biz_imports", "biz_sync_runs", "biz_audit_log", "biz_leads", "biz_lead_events"]) for (const role of ["anon", "authenticated"]) {
     assert.equal((await rows("select has_table_privilege($1,$2,'select') or has_table_privilege($1,$2,'insert') p", [role, "public." + t]))[0].p, false, role + " " + t);
     assert.equal((await rows("select relrowsecurity s from pg_class where oid=$1::regclass", ["public." + t]))[0].s, true);
   }
-  for (const f of ["athlevo_biz_import(text,text,text,uuid,jsonb,integer)", "athlevo_biz_undo_import(uuid,uuid)", "athlevo_biz_mirror_periods()", "athlevo_biz_link_client(text,uuid)", "athlevo_biz_decide_campaigns(jsonb,uuid)"])
+  for (const f of ["athlevo_biz_import(text,text,text,uuid,jsonb,integer)", "athlevo_biz_undo_import(uuid,uuid)", "athlevo_biz_mirror_periods()", "athlevo_biz_link_client(text,uuid)", "athlevo_biz_decide_campaigns(jsonb,uuid)", "athlevo_biz_lead_matches()", "athlevo_biz_link_lead(uuid,uuid,uuid,boolean,text,text,date,date)"])
     assert.equal((await rows("select has_function_privilege('authenticated',$1,'execute') p", ["public." + f]))[0].p, false, f);
 });
 

@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const read = f => readFileSync(join(ROOT, f), "utf8");
 export const MIGRATION = "db/business/20261224000100_business_phase1";
+export const CRM = "db/business/20261224000200_business_crm";
 
 export async function loadPGlite() {
   try {
@@ -29,7 +30,8 @@ export async function openDb(PGlite, { business = true } = {}) {
       paid_through timestamptz, refunded_at timestamptz, metadata jsonb, created_at timestamptz default now(), partner_code text);
     alter table public.payment_transactions add column if not exists provider_payment_id text, add column if not exists reference_number text, add column if not exists payment_method_type text,
       add column if not exists paid_at timestamptz, add column if not exists refunded_at timestamptz;`);
-  if (business) await db.exec(read(MIGRATION + ".sql"));
+  await db.exec("alter table auth.users add column if not exists email_confirmed_at timestamptz");
+  if (business) for (const m of [MIGRATION, CRM]) await db.exec(read(m + ".sql"));
   return db;
 }
 
@@ -59,15 +61,18 @@ export function postgrest(db) {
       try { return { ok: true, status: 200, rows: (await db.query(`select to_jsonb(q) j from (select ${cols} from public.${id(table)}${w.sql}${order} limit ${limit} offset ${Number(p.get("offset") || 0)}) q`, w.args)).rows.map(r => r.j) }; } catch (e) { return fail(e); }
     },
     async sbWrite(path, method, body) {
-      const [table, qs = ""] = path.split("?"), keys = Object.keys(body), vals = keys.map(k => body[k] && typeof body[k] === "object" ? JSON.stringify(body[k]) : body[k]);
+      const [table, qs = ""] = path.split("?"), keys = Object.keys(body || {}), vals = keys.map(k => body[k] && typeof body[k] === "object" ? JSON.stringify(body[k]) : body[k]);
       try {
         if (method === "POST") return { ok: true, status: 201, rows: await run(`insert into public.${id(table)} (${keys.map(id).join(",")}) values (${keys.map((_, i) => "$" + (i + 1)).join(",")}) returning *`, vals) };
-        const w = where(new URLSearchParams(qs)), shifted = w.sql.replace(/\$(\d+)/g, (m, n) => "$" + (Number(n) + vals.length));
+        const w = where(new URLSearchParams(qs));
+        if (method === "DELETE") return { ok: true, status: 200, rows: await run(`delete from public.${id(table)}${w.sql} returning *`, w.args) };
+        const shifted = w.sql.replace(/\$(\d+)/g, (m, n) => "$" + (Number(n) + vals.length));
         return { ok: true, status: 200, rows: await run(`update public.${id(table)} set ${keys.map((k, i) => `${id(k)} = $${i + 1}`).join(",")}${shifted} returning *`, [...vals, ...w.args]) };
       } catch (e) { return fail(e); }
     },
     async rpc(fn, args) {
       const keys = Object.keys(args), vals = keys.map(k => args[k] && typeof args[k] === "object" ? JSON.stringify(args[k]) : args[k]);
+      if (fn === "athlevo_biz_lead_matches") return json((await db.query("select * from public.athlevo_biz_lead_matches()")).rows);
       return json((await db.query(`select public.${id(fn)}(${keys.map((k, i) => `${id(k)} => $${i + 1}`).join(",")}) r`, vals)).rows[0].r);
     }
   };

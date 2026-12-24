@@ -12,7 +12,7 @@
     var h = ctx.h, append = ctx.append, clear = ctx.clear, sheet = global.AthlevoBusinessSheet;
     var fmtDate = ctx.fmt.fmtDate, select = ctx.parts.select, field = ctx.parts.field;
     var range = null, imp = null;
-    var TABS = [["", "Dashboard"], ["payments", "Payments"], ["periods", "Subscriptions"], ["ads", "Advertising"], ["import", "Import"], ["reconcile", "Reconcile"]];
+    var TABS = [["", "Dashboard"], ["leads", "Sales"], ["payments", "Payments"], ["periods", "Subscriptions"], ["ads", "Advertising"], ["import", "Import"], ["reconcile", "Reconcile"]];
     var KIND = { payments: "payments", periods: "periods", ads: "ad_spend" };
     var KIND_LABEL = { payments: "Payments and refunds", periods: "Subscription periods and agreed prices", ad_spend: "Advertising spend" };
     var BASIS = { actual: ["Actual", "green"], historical: ["Historical", "info"], estimated: ["Estimated", "amber"], unavailable: ["Not available", "gray"] };
@@ -287,6 +287,12 @@
       });
     }
 
+    /* ── Sales CRM (js/coachStudioLeads.js) ── */
+    async function pageLeads(main) {
+      if (!global.AthlevoStudioLeads) throw new Error("The Sales page did not load completely. Refresh to try again.");
+      await global.AthlevoStudioLeads.create({ ctx: ctx, h: h, append: append, clear: clear, select: select, field: field, btn: btn, peso: peso, many: many, pill: pill, card: card, empty: empty, tableOf: tableOf, fmtDate: fmtDate, get: get, send: send }).page(main, rangeBar, current());
+    }
+
     async function page(main, route) {
       var tab = TABS.some(function (t) { return t[0] === (route.id || ""); }) ? route.id || "" : "";
       ctx.setTitle("Business"); ctx.banner(null);
@@ -294,10 +300,11 @@
       var body = h("div", { class: "bz" });
       append(main, body);
       if (!sheet) throw new Error("The Business pages did not load completely. Refresh to try again.");
-      if (KIND[tab]) await pageRecords(body, tab);
+      if (tab === "leads") await pageLeads(body);
+      else if (KIND[tab]) await pageRecords(body, tab);
       else await ({ "": pageDashboard, import: pageImport, reconcile: pageReconcile }[tab])(body);
     }
-    return { page: page, reset: function () { imp = null; range = null; } };
+    return { page: page, reset: function () { imp = null; range = null; if (global.AthlevoStudioLeads) global.AthlevoStudioLeads.reset(); } };
   }
   global.AthlevoStudioBusiness = { create: create };
 })(typeof window !== "undefined" ? window : globalThis);
