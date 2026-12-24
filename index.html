@@ -8081,7 +8081,8 @@ async function doResetPassword() {
       return;
     }
 
-    // Success
+    // Success. The reset is over, so a login from this page may route into the app again.
+    window.__athlevoRecoveryIntent = false;
     msg.style.color = 'var(--success, #22863a)';
     msg.textContent = 'Password updated. You can now log in.';
     if (btn) { btn.textContent = 'Done'; btn.disabled = true; }
@@ -13042,7 +13043,10 @@ async function restoreSession(opts) {
   // session. We must NOT route into the app — the PASSWORD_RECOVERY
   // listener will show the reset form instead. Show the auth modal with
   // a brief loading state so the user sees a calm transition.
-  if (session && window.__athlevoRecoveryIntent && !window.__athlevoRecoveryHandled) {
+  if (session && window.__athlevoRecoveryIntent) {
+    // The event usually fires while this function is still validating the session, so the
+    // form can already be open here. Leave it open: routing on would hide it behind the app.
+    if (window.__athlevoRecoveryHandled) return false;
     console.log("Recovery session detected — waiting for PASSWORD_RECOVERY event.");
     document.getElementById('authModal').style.display = 'flex';
     document.getElementById('signupForm').style.display = 'none';
