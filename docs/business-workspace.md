@@ -13,5 +13,7 @@ Company finances inside Coach Studio, for the founder only.
 ## Turning it on
 1. Apply the migration. 2. Set `BUSINESS_OWNER_USER_IDS`. 3. Deploy. Before step 1 the page says the update is missing; before step 2 nobody can open it.
 
+Automatic deployments are off for this branch (`git.deploymentEnabled` in `vercel.json`), because previews of the live project use the production database. Remove that line before merging. Staging previews are deployed by hand to `athlevo-staging`, with `BUSINESS_OWNER_USER_IDS` set for this branch only.
+
 ## Tests
 `node tests/business-metrics.test.mjs` and `PGLITE_DIR=... node tests/business-db.test.mjs`.

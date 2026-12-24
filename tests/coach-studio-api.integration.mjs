@@ -49,7 +49,7 @@ const storage = {
   signUpload: async p => "https://upload.test/" + p,
   remove: async () => ({ ok: true })
 };
-const handler = makeCoachStudioHandler({ sbRead, sbWrite, getUser, storage, env: { ADMIN_USER_IDS: ID.dean, ATHLEVO_ENV: "staging" } });
+const handler = makeCoachStudioHandler({ sbRead, sbWrite, getUser, storage, env: { ADMIN_USER_IDS: ID.dean, BUSINESS_OWNER_USER_IDS: ID.dean, ATHLEVO_ENV: "staging" } });
 async function call(user, method, op, data) {
   let status = 0, payload = null;
   const res = { setHeader() {}, status(c) { status = c; return this; }, json(p) { payload = p; return this; } };
