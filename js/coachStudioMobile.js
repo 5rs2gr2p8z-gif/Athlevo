@@ -464,7 +464,7 @@
       }
       append(clear(main), [
         section("Coaching", null, h("div", { class: "csp-card csp-list" }, row("actions", "Priority actions", "Everything that needs a decision", counts.actions), row("onboarding", "Onboarding", "Athletes in their first weeks"))),
-        section("Business", null, h("div", { class: "csp-card csp-list" }, row("renewals", "Renewals", "Who is up next, and their decision"), row("trials", "Trials and billing", "Invitations, trials and payments"), row("analytics", "Analytics", "Retention, workload and results"))),
+        section("Business", null, h("div", { class: "csp-card csp-list" }, row("renewals", "Renewals", "Who is up next, and their decision"), row("trials", "Trials and billing", "Invitations, trials and payments"), row("analytics", "Analytics", "Retention, workload and results"), me.business ? row("business", "Company finances", "Revenue, sales, cash and imports") : null)),
         section("This phone", null, h("div", { class: "csp-card csp-list" }, notifyRow(), isStandalone() ? null :
           h("button", { type: "button", class: "csp-item", onclick: install }, h("span", { class: "csp-item-main" }, h("b", null, "Add to Home Screen"), h("span", { class: "csp-sub" }, "Open Coach Studio like an app")), h("span", { class: "csp-chev", "aria-hidden": "true" }, "›")))),
         section("Account", null, h("div", { class: "csp-card csp-list" }, h("div", { class: "csp-item" }, avatar(me.name), h("span", { class: "csp-item-main" }, h("b", null, me.name), h("span", { class: "csp-sub" }, me.role === "admin" ? "Administrator" : "Coach"))),

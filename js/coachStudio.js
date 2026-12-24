@@ -338,6 +338,7 @@
     { key: "trials", label: "Trials & Billing" },
     { sep: true },
     { key: "hub", label: "Coaching Hub", soon: true },
+    { key: "business", label: "Business", founder: true },
     { key: "analytics", label: "Analytics" },
     { key: "settings", label: "Settings" }
   ];
@@ -431,6 +432,7 @@
     renderBottomNav();
     var nav = clear($("cs-nav"));
     NAV.forEach(function (n) {
+      if (n.founder && !(state.boot && state.boot.me.business)) return;
       if (n.sep) { nav.appendChild(h("div", { class: "cs-nav-sep" })); return; }
       var current = state.route && (state.route.page === n.key || (n.key === "athletes" && state.route.page === "athlete"));
       nav.appendChild(h("a", { href: "#/" + n.key, "aria-current": current ? "page" : null, "aria-disabled": n.soon ? "true" : null },
@@ -519,7 +521,7 @@
       var week = function () { if (state.boot && state.route === route) global.AthlevoStudioTraining.preload(route.id, gateway, cacheFor(state.boot.me.id)); };
       if (route.tab === "training") week(); else setTimeout(week, 1200);
     }
-    var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, trials: pageTrials, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
+    var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, trials: pageTrials, hub: pageHub, business: pageBusiness, analytics: pageAnalytics, settings: pageSettings };
     var fn = (ui && ui.pages[route.page]) || pages[route.page] || (ui && ui.pages.overview) || pageOverview;
     // Pages draw into a detached box, swapped in when ready, so a slow page never shows half-drawn.
     // Messages mount a live, scrolling module: it draws straight into the page.
@@ -735,7 +737,7 @@
       kpi("Outstanding check-ins", m.outstanding_checkins.value, "past tier commitment", { def: m.outstanding_checkins.definition }),
       kpi("Upcoming expirations", m.upcoming_expirations.value, "no decision yet", { def: m.upcoming_expirations.definition }),
       kpi("Renewal rate", pct(m.renewal_rate.value), m.renewal_rate.period + (m.renewal_rate.cohort && m.renewal_rate.cohort.pending ? " · " + m.renewal_rate.cohort.pending + " pending" : ""), { def: m.renewal_rate.definition, unavailable: m.renewal_rate.unavailable }),
-      admin && m.mrr ? kpi("Monthly recurring revenue", peso(m.mrr.value_cents), m.mrr.inferred_count ? m.mrr.inferred_count + " from payment records" : "recorded enrollments", { def: m.mrr.definition }) : null);
+      m.mrr ? kpi("Monthly recurring revenue", peso(m.mrr.value_cents), m.mrr.inferred_count ? m.mrr.inferred_count + " from payment records" : "recorded enrollments", { def: m.mrr.definition }) : null);
     var queue = h("div", { class: "cs-card" },
       h("div", { class: "cs-card-head" }, h("h2", null, "Priority action queue"), h("a", { class: "cs-btn cs-btn-sm", href: "#/actions" }, "All " + d.open_actions + " open")),
       d.queue.length ? h("div", { class: "cs-queue" }, d.queue.map(function (a) { return actionItem(a, router); }))
@@ -784,7 +786,7 @@
     var f = dirFilters;
     if (f.q && (a.name + " " + (a.email || "") + " " + (a.objective || "")).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
     if (f.status === "active" && a.enrollment_state !== "active") return false;
-    if (f.status === "inactive" && ["active"].indexOf(a.enrollment_state) >= 0) return false;
+    if (f.status === "inactive" && ["active", "upcoming"].indexOf(a.enrollment_state) >= 0) return false;
     if (f.status === "new" && !a.newly_enrolled) return false;
     if (f.status === "attention" && ["red", "amber"].indexOf(a.attention.level) < 0) return false;
     if (f.status === "renewals" && !(a.days_to_expiry != null && a.days_to_expiry >= -14 && a.days_to_expiry <= 14)) return false;
@@ -817,7 +819,7 @@
           h("td", { "data-label": "Attention" }, levelPill(a.attention)),
           h("td", { "data-label": "Tier" }, tierTag(a.enrollment)),
           h("td", { "data-label": "Coach" }, a.coach_name || h("span", { class: "cs-sub" }, "Unassigned")),
-          h("td", { "data-label": "Subscription" }, h("div", null, a.billing ? billingTag(a.billing) : h("div", null, ({ active: "Active", recently_expired: "Recently expired", expired: "Expired", paused: "Paused", ended: "Ended", none: "—", unknown: "—" })[a.enrollment_state] || "—"),
+          h("td", { "data-label": "Subscription" }, h("div", null, a.billing ? billingTag(a.billing) : h("div", null, ({ active: "Active", upcoming: "Starts soon", recently_expired: "Recently expired", expired: "Expired", paused: "Paused", ended: "Ended", none: "—", unknown: "—" })[a.enrollment_state] || "—"),
             a.billing && a.billing.detail ? h("div", { class: "cs-sub" }, a.billing.detail) : a.enrollment ? h("div", { class: "cs-sub" }, "Ends " + fmtDate(a.enrollment.period_end, true)) : null)),
           h("td", { "data-label": "Objective" }, h("div", { class: "cs-sub", style: "max-width:200px;color:var(--ink)" }, a.objective || "—")),
           h("td", { "data-label": "Next race" }, a.next_race ? h("div", null, h("div", null, a.next_race.name), h("div", { class: "cs-sub" }, fmtDate(a.next_race.date) + " · " + a.next_race.days + "d")) : "—"),
@@ -1417,6 +1419,13 @@
       h("p", { class: "cs-muted" }, "Phase 1 focuses on athlete attention, check-ins, renewals, onboarding and training reports.")));
   }
 
+  // Company finances: for the founder only (js/coachStudioBusiness.js). The server refuses anyone else.
+  var business = null;
+  function pageBusiness(main, route) {
+    if (!state.boot.me.business || !global.AthlevoStudioBusiness) return pageOverview(main);
+    if (!business) business = global.AthlevoStudioBusiness.create(mobileContext());
+    return business.page(main, route);
+  }
   async function pageAnalytics(main) {
     setTitle("Analytics");
     var d = await api("analytics");
@@ -1731,7 +1740,7 @@
       reportFilter: function (v) { if (v) reportFilter = v; return reportFilter; },
       actionFilter: function (v) { if (v) actionFilter = v; return actionFilter; },
       fmt: { fmtDate: fmtDate, fmtDateTime: fmtDateTime, ago: ago, initials: initials, todayKey: todayKey, levelPill: levelPill, priPill: priPill, TIER_LABEL: TIER_LABEL, RULE_LABEL: RULE_LABEL },
-      modals: { checkin: checkinModal, resolve: resolveModal, followUp: followUpModal, actionNote: actionNoteModal, assign: assignModal, invite: inviteModal, findAthlete: findAthleteModal,
+      modals: { form: formModal, checkin: checkinModal, resolve: resolveModal, followUp: followUpModal, actionNote: actionNoteModal, assign: assignModal, invite: inviteModal, findAthlete: findAthleteModal,
         note: noteModal, commitment: commitmentModal, profile: profileModal, coachAssign: coachAssignModal, completeScheduled: completeScheduled },
       parts: { select: select, field: field, dl: dl, updateAction: updateAction, suggestFromRule: suggestFromRule, relationship: profileRelationship, progress: profileProgress, subscription: profileSubscription }
     };
@@ -1773,7 +1782,7 @@
       if (res.error) { errNode.textContent = "Those details did not work."; return; }
       boot();
     });
-    var signOut = async function () { if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); clearPageCache(); state.prefetched = false; await client.auth.signOut(); resetForSignOut(); global.location.hash = ""; showGate("signin"); };
+    var signOut = async function () { if (business) business.reset(); if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); clearPageCache(); state.prefetched = false; await client.auth.signOut(); resetForSignOut(); global.location.hash = ""; showGate("signin"); };
     client.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT" || event === "USER_UPDATED") clearPageCache(); if (event === "SIGNED_OUT") stopMessages(); });
     $("cs-signout").addEventListener("click", signOut);
     $("cs-denied-signout").addEventListener("click", signOut);

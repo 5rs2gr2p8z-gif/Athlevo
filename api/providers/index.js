@@ -48,6 +48,7 @@ import diagnosticChatHandler from "../../lib/server/diagnosticChatEndpoint.js";
 import coachAnonymousHandler from "../../lib/server/coachAnonymousEndpoint.js";
 import anonymousHandoffHandler from "../../lib/server/anonymousHandoffEndpoint.js";
 import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
+import { makeBusinessHandler } from "../../lib/server/business/endpoint.js";
 import { makeCoachingBillingHandler, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
 import { sendEmail as sendTransactionalEmail } from "../../lib/server/signupNotifications.js";
 import { fuelAnalyzeMealHandler, fuelMealsHandler } from "../../lib/server/fuelEndpoint.js";
@@ -4450,6 +4451,14 @@ const handleCoachStudio = makeCoachStudioHandler({
   rpc: (fn, args) => coachStudioDb.rpc(fn, args)
 });
 
+/* Business workspace (lib/server/business/endpoint.js): company finances, for the founder only. */
+const handleBusiness = makeBusinessHandler({
+  sbRead: sbCoachRead,
+  sbWrite: sbCoachWrite,
+  getUser: getStudioUser,
+  rpc: (fn, args) => coachStudioDb.rpc(fn, args)
+});
+
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";
 
 async function actionCoachingLibraryList(request, response) {
@@ -5249,6 +5258,11 @@ export default async function handler(request, response) {
     if (action === "coach_studio") {
       if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); return response.status(405).json({ error: "Method not allowed." }); }
       return handleCoachStudio(request, response);
+    }
+
+    if (action === "business") {
+      if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); return response.status(405).json({ error: "Method not allowed." }); }
+      return handleBusiness(request, response);
     }
 
     // Coach Dashboard actions (consolidated from api/coach-dashboard.js).
