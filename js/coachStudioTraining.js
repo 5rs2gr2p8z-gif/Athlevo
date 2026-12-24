@@ -15,6 +15,8 @@
  *
  *   AthlevoStudioTraining.mount(el, { athleteId, athleteName, gateway, toast, onChanged })
  *     gateway(action, method, payload, query) → Promise<body>, throws Error(message) with .status
+ *   On a phone (js/coachStudioMobile.js) it also gets { phone: true, sheet, view, weekCache } and draws
+ *   a swipeable week with a daily list instead of seven columns. Same data, same editor, same rules.
  */
 (function (root) {
   "use strict";
@@ -71,11 +73,39 @@
     pending: ["Today", "info"], upcoming: ["Planned", "muted"], planned: ["Not reported", "muted"]
   };
 
+  // Today where the team and the athletes are, not on the server (which counts in UTC).
+  function localToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date()); }
+
+  // One training week, kept in Coach Studio's page cache (memory only; any change the coach makes
+  // empties it). The same week asked for twice at the same moment is one request.
+  var asking = new WeakMap();
+  function readWeek(gw, weeks, athleteId, w) {
+    var cache = weeks, key = "week " + athleteId + " " + w;
+    if (!asking.has(cache)) asking.set(cache, {});
+    var running = asking.get(cache);
+    if (!running[key]) {
+      running[key] = (async function () {
+        var body = await gw("coaching_dashboard_athlete", "GET", null, { athlete_id: athleteId, week_start: w });
+        var hit = { data: body.athlete || body, at: Date.now() };
+        hit.json = JSON.stringify(hit.data);
+        cache[key] = hit;
+        return hit;
+      })().finally(function () { delete running[key]; });
+    }
+    return running[key];
+  }
+  // This week, ready before the training tab is opened.
+  function preload(athleteId, gw, cache) {
+    var w = mondayOf(localToday());
+    if (!cache["week " + athleteId + " " + w]) readWeek(gw, cache, athleteId, w).catch(function () {});
+  }
+
   function mount(el, opts) {
     var st = { week: null, data: null, athleteId: opts.athleteId, name: opts.athleteName || "Athlete" };
     var gw = opts.gateway;
     var toast = opts.toast || function () {};
     var first = String(st.name).split(" ")[0];
+    var phone = Boolean(opts.phone && opts.sheet), view = opts.view || {};
 
     function api(action, o) {
       // The shape js/coachPlanTools.js expects: { ok, status, body }.
@@ -100,15 +130,25 @@
     }
 
     async function load(weekStart) {
-      clear(el).appendChild(h("div", { class: "cs-loading" }, "Loading the training week…"));
+      if (phone) return loadPhone(weekStart ? mondayOf(weekStart) : null);
+      // A week already seen shows at once and is checked behind the scenes; the week on screen stays
+      // (dimmed) until a new one is ready. Same cache as the phone: any change the coach makes empties it.
+      var w = mondayOf(weekStart || localToday()), turn = load.turn = (load.turn || 0) + 1;
+      function show(hit) { st.data = hit.data; st.week = (hit.data.training_week && hit.data.training_week.week_start) || w; el.classList.remove("cst-loading"); draw(); }
+      var hit = weeks()[weekKey(w)];
+      if (hit) show(hit);
+      else if (st.data) el.classList.add("cst-loading");
+      else clear(el).appendChild(h("div", { class: "cs-loading" }, "Loading the training week…"));
+      if (hit && Date.now() - hit.at < 4000) return;
       try {
-        var q = { athlete_id: st.athleteId };
-        if (weekStart) q.week_start = weekStart;
-        var body = await gw("coaching_dashboard_athlete", "GET", null, q);
-        st.data = body.athlete || body;
-        st.week = (st.data.training_week && st.data.training_week.week_start) || weekStart;
-        draw();
+        var fresh = await fetchWeek(w);
+        if (turn !== load.turn) return; // the coach already moved to another week
+        if (!hit || (hit.json !== fresh.json && !busy() && !el.querySelector("details[open]"))) show(fresh);
+        [7, -7].forEach(function (n) { var k = addDays(w, n); if (!weeks()[weekKey(k)]) fetchWeek(k).catch(function () {}); });
       } catch (e) {
+        if (turn !== load.turn) return;
+        el.classList.remove("cst-loading");
+        if (hit) { toast("This week could not be refreshed."); return; }
         clear(el).appendChild(h("div", { class: "cs-card cs-card-pad" },
           h("p", null, e.status === 403
             ? "Only " + first + "'s assigned coach can program their training. " + (e.message || "")
@@ -133,7 +173,7 @@
           mondayOf(today) !== wk.week_start ? h("button", { class: "cs-btn cs-btn-sm cs-btn-ghost", type: "button", onclick: function () { load(today); } }, "This week") : null),
         canWrite ? h("div", { class: "cst-tools" },
           root.AthlevoCoachPlanTools ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () {
-            root.AthlevoCoachPlanTools.openCopyWeek({ api: api, athleteId: st.athleteId, weekStart: wk.week_start, weekLabel: rangeLabel(wk.week_start, wk.week_end), today: today, athletes: [], onDone: function () { load(wk.week_start); } });
+            copyWeek();
           } }, "Copy week") : null,
           drafts.length ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { publish(wk.week_start, true); } }, "Discard drafts") : null,
           drafts.length ? h("button", { class: "cs-btn cs-btn-sm cs-btn-primary", type: "button", onclick: function () { publish(wk.week_start, false); } }, "Publish " + drafts.length + " draft" + (drafts.length > 1 ? "s" : "")) : null) : null);
@@ -186,14 +226,232 @@
       return wrap;
     }
 
+    /* ── Phone: a week to swipe, a day by day list to read ───────────────── */
+    function weeks() { return (opts.weekCache && opts.weekCache()) || {}; }
+    function weekKey(w) { return "week " + st.athleteId + " " + w; }
+    function fetchWeek(w) { return readWeek(gw, weeks(), st.athleteId, w); }
+    function busy() { return Boolean(doc.querySelector(".cst-overlay, .cm-workout-overlay, .csp-sheet")); }
+
+    async function loadPhone(week, slide) {
+      var w = week || view.week || mondayOf(view.from || localToday());
+      if (!view.day || mondayOf(view.day) !== w) view.day = mondayOf(localToday()) === w ? localToday() : w;
+      st.week = view.week = w;
+      var hit = weeks()[weekKey(w)] || (view.last && view.last.week === w ? { data: view.last.data, json: view.last.json, at: 0 } : null);
+      st.data = hit ? hit.data : null;
+      drawPhone(slide);
+      if (!hit || Date.now() - hit.at > 4000) {
+        try {
+          var fresh = await fetchWeek(w);
+          view.last = { week: w, data: fresh.data, json: fresh.json };
+          if (st.week !== w || !el.isConnected) return;
+          st.data = fresh.data;
+          if (!hit || (hit.json !== fresh.json && !busy())) drawPhone();
+        } catch (e) {
+          if (st.week !== w) return;
+          if (!hit) drawPhone(null, e); else toast("This week could not be refreshed.");
+          return;
+        }
+      }
+      [-7, 7].forEach(function (n) { var k = addDays(w, n); if (!weeks()[weekKey(k)]) fetchWeek(k).catch(function () {}); });
+    }
+    function changeWeek(n) { view.day = null; loadPhone(addDays(st.week, n * 7), n > 0 ? "next" : "prev"); }
+
+    function drawPhone(slide, error) {
+      var d = st.data, w = st.week, today = localToday();
+      var wk = (d && d.training_week) || { sessions: [], activities: [] };
+      var canWrite = Boolean(d && d.assignment_permission === "read_write");
+      var reports = (d && d.workout_reports) || {};
+      var drafts = wk.sessions.filter(function (s) { return !s.published; });
+      var strip = h("div", { class: "cst-strip", role: "group", "aria-label": "Days of this week" });
+      var list = h("div", { class: "cst-agenda" });
+      for (var i = 0; i < 7; i++) (function (key) {
+        var sessions = wk.sessions.filter(function (s) { return s.date === key; });
+        var acts = (wk.activities || []).filter(function (a) { return a.date === key; });
+        var date = new Date(key + "T00:00:00Z");
+        strip.appendChild(h("button", { type: "button", "data-day": key, class: (key === today ? "is-today " : "") + (key === view.day ? "is-on" : ""), "aria-pressed": key === view.day ? "true" : "false",
+          "aria-label": dayLabel(key) + (key === today ? ", today" : "") + ", " + (sessions.length ? sessions.length + (sessions.length > 1 ? " workouts" : " workout") : "no workouts"),
+          onclick: function () { pickDay(key); } },
+          h("span", null, date.toLocaleDateString("en", { weekday: "short", timeZone: "UTC" }).slice(0, 1)), h("b", null, String(date.getUTCDate())),
+          h("i", { "aria-hidden": "true" }, sessions.slice(0, 3).map(function (s) { return h("em", { class: s.published ? (STATUS[s.execution_status] || STATUS.upcoming)[1] : "draft" }); }), !sessions.length && acts.length ? h("em", { class: "info" }) : null)));
+        var day = h("section", { class: "cst-aday" + (key < today ? " is-past" : ""), "data-day": key },
+          h("div", { class: "cst-aday-head" }, h("h3", null, date.toLocaleDateString("en", { weekday: "long", timeZone: "UTC" }), h("span", null, date.toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" })), key === today ? h("em", null, "Today") : null),
+            canWrite && key >= today && (d.multi_workout_enabled || !sessions.length) ? h("button", { type: "button", class: "cst-plus", "aria-label": "Add a workout on " + dayLabel(key), onclick: function () { addSheet(key); } }, "+") : null));
+        if (!d) day.appendChild(h("div", { class: "csp-skel-row" }));
+        sessions.forEach(function (s) { day.appendChild(phoneCard(s, reports[s.id], canWrite)); });
+        acts.forEach(function (a) { day.appendChild(activityCard(a)); });
+        if (d && !sessions.length && !acts.length) day.appendChild(h("p", { class: "cst-rest" }, "Nothing planned"));
+        list.appendChild(day);
+      })(addDays(w, i));
+
+      var head = h("div", { class: "cst-wk" },
+        h("div", { class: "cst-wk-bar" },
+          h("button", { type: "button", class: "csp-icon", "aria-label": "Previous week", onclick: function () { changeWeek(-1); } }, "‹"),
+          h("b", { "aria-live": "polite" }, rangeLabel(w, addDays(w, 6)).replace(/, \d{4}$/, "")),
+          h("button", { type: "button", class: "csp-icon", "aria-label": "Next week", onclick: function () { changeWeek(1); } }, "›"),
+          h("span", { class: "cst-wk-gap" }),
+          mondayOf(today) !== w ? h("button", { type: "button", class: "cst-today", onclick: function () { var n = mondayOf(today); view.day = today; loadPhone(n, n > w ? "next" : "prev"); } }, "Today") : null,
+          canWrite ? h("button", { type: "button", class: "csp-icon", "aria-label": "Week options", onclick: weekSheet }, "•••") : null),
+        strip);
+      var bar = doc.querySelector(".cs-topbar");
+      if (bar) head.style.top = Math.round(bar.offsetHeight + (parseFloat(root.getComputedStyle(bar).top) || 0)) + "px";
+      clear(el);
+      add(el, [head,
+        d && !canWrite ? h("p", { class: "csp-sub cst-note" }, "View only: your assignment to " + first + " does not allow programming.") : null,
+        drafts.length && canWrite ? h("div", { class: "csp-card cst-drafts" }, h("span", null, h("b", null, drafts.length + (drafts.length > 1 ? " drafts" : " draft")), " " + first + " cannot see " + (drafts.length > 1 ? "them" : "it") + " yet."),
+          h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { publish(w, false); } }, "Publish")) : null,
+        error ? h("div", { class: "csp-card" }, h("p", null, error.status === 403 ? "Only " + first + "'s assigned coach can program their training." : "This week could not be loaded. " + (error.message || "")),
+          h("button", { type: "button", class: "cs-btn", onclick: function () { loadPhone(w); } }, "Try again")) : list]);
+      if (slide) { strip.classList.add("slide-" + slide); list.classList.add("slide-" + slide); }
+      swipe(head, strip, list); swipe(list, strip, list);
+      // The first time a week opens, start at today (or the workout the coach came to see).
+      if (d && !view.shown) { view.shown = true; if (view.day !== w) setTimeout(function () { scrollToDay(view.day); }, 30); }
+    }
+    function scrollToDay(key, smooth) {
+      var row = el.querySelector('.cst-aday[data-day="' + key + '"]'), head = el.querySelector(".cst-wk");
+      if (!row || !head) return;
+      var calm = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      root.scrollTo({ top: Math.max(0, row.getBoundingClientRect().top + root.scrollY - (parseFloat(head.style.top) || 0) - head.offsetHeight - 6), behavior: smooth && !calm ? "smooth" : "auto" });
+    }
+    function pickDay(key) {
+      view.day = key;
+      el.querySelectorAll(".cst-strip button").forEach(function (b) { var on = b.getAttribute("data-day") === key; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+      scrollToDay(key, true);
+    }
+    // Follows the finger sideways; up and down stays an ordinary scroll.
+    function swipe(zone, strip, list) {
+      var x0 = null, y0 = 0, dx = 0, sideways = null;
+      function move(px) { [strip, list].forEach(function (n) { n.style.transform = px ? "translateX(" + px + "px)" : ""; }); }
+      zone.addEventListener("touchstart", function (e) {
+        var t = e.touches[0];
+        // The left edge belongs to the phone's own back gesture.
+        x0 = e.touches.length === 1 && t.clientX > 24 ? t.clientX : null; y0 = t.clientY; dx = 0; sideways = null;
+      }, { passive: true });
+      zone.addEventListener("touchmove", function (e) {
+        if (x0 == null) return;
+        var t = e.touches[0], ax = t.clientX - x0, ay = t.clientY - y0;
+        if (sideways == null && Math.max(Math.abs(ax), Math.abs(ay)) > 10) sideways = Math.abs(ax) > Math.abs(ay) * 1.4;
+        if (!sideways) return;
+        if (e.cancelable) e.preventDefault();
+        dx = ax; move(dx);
+      }, { passive: false });
+      function end(e) {
+        if (x0 == null) return;
+        x0 = null;
+        move(0);
+        if (sideways && Math.abs(dx) > 60 && e.type === "touchend") changeWeek(dx < 0 ? 1 : -1);
+      }
+      zone.addEventListener("touchend", end); zone.addEventListener("touchcancel", end);
+    }
+
+    function phoneCard(s, report, canWrite) {
+      var stt = STATUS[s.execution_status] || STATUS.upcoming, safety = report && report.safety;
+      return h("div", { class: "csp-card cst-pcard is-" + stt[1] + (s.published ? "" : " is-draft") + (safety ? " is-safety" : "") },
+        h("button", { type: "button", class: "cst-pmain", onclick: function () { openEditor(s, report, canWrite); } },
+          h("b", null, s.title || s.type || "Workout"), plain(s) ? h("span", { class: "csp-sub" }, plain(s)) : null,
+          h("span", { class: "cst-badges" },
+            !s.published ? h("span", { class: "cst-badge draft" }, "Draft") : null,
+            s.strength ? h("span", { class: "cst-badge" }, "Strength") : s.structure ? h("span", { class: "cst-badge" }, "Structured") : null,
+            h("span", { class: "cst-badge " + stt[1] }, stt[0]),
+            safety ? h("span", { class: "cst-badge bad" }, "Pain reported") : null,
+            report && !report.reviewed ? h("span", { class: "cst-badge info" }, "New report") : null)),
+        canWrite ? h("button", { type: "button", class: "csp-icon", "aria-label": "Options for " + (s.title || "this workout"), onclick: function () { cardSheet(s, report); } }, "•••") : null);
+    }
+    function activityCard(a) {
+      var pace = a.pace_sec_per_km ? Math.floor(a.pace_sec_per_km / 60) + ":" + ("0" + a.pace_sec_per_km % 60).slice(-2) + " /km" : null;
+      return h("div", { class: "csp-card cst-synced" }, h("span", { class: "csp-eyebrow" }, "Synced activity"), h("b", null, a.title || "Activity"),
+        h("span", { class: "csp-sub" }, [a.distance_km ? a.distance_km + " km" : null, a.duration_minutes ? Math.round(a.duration_minutes) + " min" : null, pace, a.avg_heart_rate ? a.avg_heart_rate + " bpm" : null].filter(Boolean).join(" · ") || "No details"));
+    }
+
+    function addSheet(key) {
+      opts.sheet("Add to " + dayLabel(key), [
+        { label: "Run", sub: "Easy, workout or long run", onclick: function () { openEditor({ date: key, sport: "run", type: "Run", title: "", published: false }, null, true, "run"); } },
+        { label: "Strength", sub: "Exercises, sets and reps", onclick: function () { openEditor({ date: key, sport: "strength", type: "Strength", title: "Strength", published: false }, null, true, "strength"); } },
+        { label: "Rest day", onclick: function () { quick(key, { title: "Rest day", session_type: "Rest day", sport: "rest" }); } },
+        { label: "Note", sub: "A message on this day of the plan", onclick: function () {
+          var t = h("textarea", { class: "cs-input", rows: 4, maxlength: 1200, "aria-label": "Note", placeholder: "Note for " + first });
+          var sh = opts.sheet("Note for " + dayLabel(key), h("div", { class: "cs-form" }, t, h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () {
+            if (!t.value.trim()) return;
+            sh.close(); quick(key, { title: "Coach note", session_type: "Note", sport: "other", description: t.value.trim() });
+          } }, "Add note")));
+          t.focus();
+        } }
+      ]);
+    }
+    function cardSheet(s, report) {
+      opts.sheet(s.title || "Workout", [
+        { label: s.can_edit ? "Edit" : "Open", onclick: function () { openEditor(s, report, true); } },
+        s.can_edit ? { label: "Move to another day", onclick: function () { moveSheet(s); } } : null,
+        root.AthlevoCoachPlanTools ? { label: "Duplicate", sub: "Copies are saved as drafts", onclick: function () { duplicate(s); } } : null,
+        s.can_remove ? { label: "Delete", danger: true, onclick: function () { removeWorkout(s); } } : null
+      ]);
+    }
+    function weekSheet() {
+      var drafts = st.data.training_week.sessions.filter(function (s) { return !s.published; }).length;
+      opts.sheet("This week", [
+        root.AthlevoCoachPlanTools ? { label: "Copy week", sub: "Onto a later week, as drafts", onclick: copyWeek } : null,
+        drafts ? { label: "Publish " + drafts + (drafts > 1 ? " drafts" : " draft"), onclick: function () { publish(st.week, false); } } : null,
+        drafts ? { label: "Discard drafts", danger: true, onclick: function () { publish(st.week, true); } } : null,
+        { label: "Refresh", onclick: function () { delete weeks()[weekKey(st.week)]; loadPhone(st.week); } }
+      ]);
+    }
+    function moveSheet(s) {
+      var today = localToday(), chosen = null, chips = h("div", { class: "cst-days", role: "group", "aria-label": "Move to" });
+      var other = h("input", { class: "cs-input", type: "date", min: today, "aria-label": "Another date", onchange: function () { choose(other.value); } });
+      var go = h("button", { type: "button", class: "cs-btn cs-btn-primary", disabled: true }, "Choose a day");
+      var err = h("p", { class: "cs-error", role: "alert" });
+      function choose(key) {
+        chosen = key && key >= today && key !== s.date ? key : null;
+        Array.prototype.forEach.call(chips.children, function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-day") === chosen ? "true" : "false"); });
+        go.disabled = !chosen; go.textContent = chosen ? "Move to " + dayLabel(chosen) : "Choose a day";
+      }
+      for (var k = today, end = addDays(mondayOf(today), 13); k <= end; k = addDays(k, 1)) {
+        if (k !== s.date) (function (key) { chips.appendChild(h("button", { type: "button", "data-day": key, "aria-pressed": "false", onclick: function () { other.value = ""; choose(key); } }, dayLabel(key))); })(k);
+      }
+      var sh = opts.sheet("Move " + (s.title || "workout"), h("div", { class: "cs-form" }, chips, fld("Or another date", other),
+        s.published ? h("p", { class: "csp-sub" }, first + " will see the change straight away.") : null, err, go));
+      go.addEventListener("click", async function () {
+        go.disabled = true; err.textContent = "";
+        // The server saves a whole workout, so everything it already has goes along with the new date.
+        var w = { session_date: chosen, title: s.title, session_type: s.type, sport: s.sport, duration_minutes: s.duration_minutes, distance_km: s.distance_km, intensity: s.intensity,
+          target_rpe: s.target_rpe, pace_guidance: s.pace_guidance, heart_rate_guidance: s.heart_rate_guidance, description: s.description, notes: s.notes };
+        if (s.strength) w.strength = s.strength; else if (s.structure) w.structure = s.structure;
+        var r = await api("workout", { method: "PATCH", body: { athlete_id: st.athleteId, session_id: s.id, workout: w, publish: false } });
+        if (!r.ok) { err.textContent = (r.body && r.body.error) || "The workout could not be moved."; go.disabled = false; return; }
+        sh.close(); toast("Moved to " + dayLabel(chosen) + "."); view.day = chosen;
+        load(mondayOf(chosen));
+      });
+    }
+    function duplicate(s) {
+      root.AthlevoCoachPlanTools.openDuplicate({ api: api, athleteId: st.athleteId, session: s, today: st.data.today_key, athletes: [], onDone: function () { load(st.week); } });
+    }
+    function copyWeek() {
+      var today = st.data.today_key || localToday();
+      root.AthlevoCoachPlanTools.openCopyWeek({ api: api, athleteId: st.athleteId, weekStart: st.week, weekLabel: rangeLabel(st.week, addDays(st.week, 6)), today: today, athletes: [], onDone: function () { load(st.week); } });
+    }
+    function ask(question, yes, run) {
+      if (!phone) { if (root.confirm(question)) run(); return; }
+      opts.sheet(question, [{ label: yes, danger: true, onclick: run }, { label: "Cancel", onclick: function () {} }]);
+    }
+    function removeWorkout(s, done, failed) {
+      ask("Remove this workout from " + first + "'s plan?", "Remove workout", async function () {
+        var r = await api("workout", { method: "DELETE", body: { athlete_id: st.athleteId, session_id: s.id } });
+        if (!r.ok) { (failed || toast)((r.body && r.body.error) || "The workout could not be removed."); return; }
+        if (done) done();
+        toast("Workout removed."); load(st.week);
+      });
+    }
+
     async function quick(key, w) {
       var r = await api("workout", { method: "POST", body: { athlete_id: st.athleteId, workout: Object.assign({ session_date: key }, w) } });
       if (!r.ok) { toast(r.body.error || "It could not be added."); return; }
       toast("Added as a draft."); load(st.week);
     }
 
-    async function publish(weekStart, discard) {
-      if (discard && !root.confirm("Discard every draft in this week? Published workouts are not affected.")) return;
+    function publish(weekStart, discard) {
+      if (!discard) return publishNow(weekStart, false);
+      ask("Discard every draft in this week? Published workouts are not affected.", "Discard drafts", function () { publishNow(weekStart, true); });
+    }
+    async function publishNow(weekStart, discard) {
       var r = await api("publish", { method: "POST", body: { athlete_id: st.athleteId, week_start: weekStart, discard: discard } });
       if (!r.ok) { toast(r.body.error || "That did not work."); return; }
       toast(discard ? "Drafts discarded." : "Published to " + first + ".");
@@ -214,6 +472,8 @@
       doc.addEventListener("keydown", onKey);
       overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
 
+      // On a phone a finished workout reads as text, not as a form of greyed-out boxes.
+      var reading = phone && !editable;
       var f = {};
       var err = h("p", { class: "cs-error", role: "alert" });
       f.date = h("input", { class: "cs-input", type: "date", value: s.date || "", disabled: !editable || null, min: st.data.today_key || null });
@@ -234,17 +494,19 @@
         h("div", { class: "cst-dialog-head" },
           h("h2", null, isNew ? (strength ? "New strength workout" : "New workout") : (s.title || "Workout")),
           h("button", { class: "cs-btn cs-btn-ghost cs-btn-sm", type: "button", "aria-label": "Close", onclick: close }, "✕")),
-        !editable && !isNew ? h("p", { class: "cs-sub" }, canWrite ? "This workout is in the past or already reported, so it can no longer be changed." : "View only.") : null,
+        !editable && !isNew ? h("p", { class: "cs-sub" }, canWrite || (phone && s.can_edit === false && st.data.assignment_permission === "read_write") ? "This workout is in the past or already reported, so it can no longer be changed." : "View only.") : null,
         report ? reportPanel(s, report, canWrite, close) : null,
-        h("div", { class: "cst-fields" }, fld("Date", f.date), fld("Title", f.title), strength ? null : fld("Type", f.type)),
-        strength ? null : plainFields,
+        reading ? readOnlyFacts(s) : h("div", { class: "cst-fields" }, fld("Date", f.date), fld("Title", f.title), strength ? null : fld("Type", f.type)),
+        strength || reading ? null : plainFields,
         builderHost,
-        fld("Purpose", f.description), fld("Notes for " + first, f.notes),
+        reading ? null : fld("Purpose", f.description), reading ? null : fld("Notes for " + first, f.notes),
         err
       ]);
 
       var builder = null, strengthB = null;
-      if (strength && root.AthlevoCoachStrengthBuilder) {
+      if (reading && !s.strength && !s.structure) {
+        // Nothing structured to show.
+      } else if (strength && root.AthlevoCoachStrengthBuilder) {
         strengthB = root.AthlevoCoachStrengthBuilder.mount(builderHost, { strength: s.strength || null, readOnly: !editable, library: editable ? library(true) : null,
           onLoadLibraryItem: function (item) { if (!f.title.value || f.title.value === "Strength") f.title.value = item.name; } });
       } else if (!strength && root.AthlevoCoachWorkoutBuilder) {
@@ -262,8 +524,7 @@
         save.addEventListener("click", function () { submit(false, [save, pub]); });
         pub.addEventListener("click", function () { submit(true, [save, pub]); });
         if (!isNew && root.AthlevoCoachPlanTools) actions.appendChild(h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () {
-          close();
-          root.AthlevoCoachPlanTools.openDuplicate({ api: api, athleteId: st.athleteId, session: s, today: st.data.today_key, athletes: [], onDone: function () { load(st.week); } });
+          close(); duplicate(s);
         } }, "Duplicate"));
         if (!isNew && s.can_remove) actions.appendChild(h("button", { class: "cs-btn cs-btn-ghost cst-danger", type: "button", onclick: remove }, "Remove"));
         actions.appendChild(save); actions.appendChild(pub);
@@ -277,7 +538,9 @@
       async function submit(publishNow, buttons) {
         err.textContent = "";
         var w = { session_date: f.date.value, title: f.title.value, session_type: strength ? "Strength" : f.type.value, sport: strength ? "strength" : (s.sport || "run"),
-          description: f.description.value, notes: f.notes.value };
+          description: f.description.value, notes: f.notes.value,
+          // Not shown in this form: without them, saving would erase guidance already on the workout.
+          heart_rate_guidance: s.heart_rate_guidance || null };
         if (strength) {
           var chk = strengthB ? strengthB.validate() : { ok: false, error: "The strength editor did not load." };
           if (!chk.ok) { err.textContent = chk.error; return; }
@@ -288,6 +551,7 @@
           w.structure = c2.value;
         } else {
           if (s.structure) { w.structure = null; w.clear_structure = true; }
+          else w.pace_guidance = s.pace_guidance || null;
           w.duration_minutes = f.duration.value; w.distance_km = f.distance.value; w.intensity = f.intensity.value; w.target_rpe = f.rpe.value;
         }
         buttons.forEach(function (b) { b.disabled = true; });
@@ -295,16 +559,19 @@
         buttons.forEach(function (b) { b.disabled = false; });
         if (!r.ok) { err.textContent = (r.body && r.body.error) || "The workout could not be saved." + (r.body && r.body.detail ? " (" + r.body.detail + ")" : ""); return; }
         close();
-        toast(publishNow ? "Saved and published to " + first + "." : "Saved as a draft.");
+        toast(publishNow ? "Saved and published to " + first + "." : r.body && r.body.published ? "Changes saved." : "Saved as a draft.");
+        view.day = w.session_date || s.date;
         load(mondayOf(w.session_date || s.date));
         if (opts.onChanged) opts.onChanged();
       }
-      async function remove() {
-        if (!root.confirm("Remove this workout from " + first + "'s plan?")) return;
-        var r = await api("workout", { method: "DELETE", body: { athlete_id: st.athleteId, session_id: s.id } });
-        if (!r.ok) { err.textContent = (r.body && r.body.error) || "The workout could not be removed."; return; }
-        close(); toast("Workout removed."); load(st.week);
-      }
+      function remove() { removeWorkout(s, close, function (m) { err.textContent = m; }); }
+    }
+    function readOnlyFacts(s) {
+      var dl = h("dl", { class: "cs-dl" });
+      [["Date", s.date ? dayLabel(s.date) : null], ["Type", s.type], ["Planned", plain(s)], ["Target effort", s.target_rpe], ["Pace", s.pace_guidance], ["Heart rate", s.heart_rate_guidance], ["Purpose", s.description], ["Notes for " + first, s.notes]].forEach(function (p) {
+        if (p[1]) { dl.appendChild(h("dt", null, p[0])); dl.appendChild(h("dd", null, p[1])); }
+      });
+      return dl;
     }
 
     function fld(label, control) { return h("label", { class: "cs-field" }, h("span", null, label), control); }
@@ -367,5 +634,5 @@
     return { reload: function () { load(st.week); } };
   }
 
-  root.AthlevoStudioTraining = { mount: mount };
+  root.AthlevoStudioTraining = { mount: mount, preload: preload };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -54,6 +54,10 @@
   var _seenReady = false;          // false until the first thread render
   var _pollTimer = null;
   var _pendingPhotos = [];   // photos uploaded for the next message: { path, bytes, preview, uploading }
+  var REACTIONS = ["👍", "❤️", "🔥", "💪", "😂", "🙏"]; // the same six the server accepts
+  var _replyTo = null;       // the message being answered
+  var _actionsFor = null;    // message whose reply / react buttons are showing
+  var _liveChannel = null;   // private channel that says "something changed", never what
   var _unreadTimer = null;
   var _unreadCount = 0;
   var _requestGeneration = 0;
@@ -572,10 +576,11 @@
       var isNew = animateNew && message.id && !_seenMessageIds[message.id];
       return separator + '<article class="am-human-message ' + (athlete ? "is-athlete" : "is-coach") +
         (first ? " is-first" : "") + (sameRunAsNext ? "" : " is-last") +
-        (isNew ? " is-new" : "") + (message.pending ? " is-pending" : "") + '">' +
-        '<div class="am-bubble">' + humanPhotosHtml(message) + (message.photo_only ? "" : esc(message.body)) +
+        (isNew ? " is-new" : "") + (message.pending ? " is-pending" : "") + '" data-am-message="' + esc(message.id || "") + '">' +
+        '<div class="am-bubble">' + humanQuoteHtml(message.reply_to) + humanPhotosHtml(message) + (message.photo_only ? "" : esc(message.body)) +
         '<time datetime="' + esc(message.created_at || "") + '">' +
           (message.pending ? "Sending…" : esc(humanClock(message.created_at))) + '</time></div>' +
+        humanReactionsHtml(message) + (message.id === _actionsFor ? humanActionsHtml(message) : "") +
         (athlete && message.id === lastReadAthleteId ? '<p class="am-human-receipt">Read</p>' : "") +
       '</article>';
     }).join("");
@@ -598,6 +603,111 @@
     });
   }
 
+  function humanQuoteHtml(quoted) {
+    if (!quoted) return "";
+    var name = quoted.sender_role === "athlete" ? "You" : quoted.sender_role === "coach" ? coachIdentity().label : "Earlier message";
+    return '<span class="am-quote"><b>' + esc(name) + '</b><span>' + esc(quoted.body || "Message unavailable") + '</span></span>';
+  }
+
+  function humanReactionsHtml(message) {
+    var list = [message.coach_reaction, message.athlete_reaction].filter(function (r) { return REACTIONS.indexOf(r) >= 0; });
+    if (!list.length) return "";
+    return '<p class="am-reactions" aria-label="Reactions">' + (list[0] === list[1] ? list[0] + " 2" : list.join(" ")) + '</p>';
+  }
+
+  // Tapping a message shows these under it; tapping it again hides them.
+  function humanActionsHtml(message) {
+    return '<div class="am-message-actions" role="group" aria-label="Reply or react">' + REACTIONS.map(function (face) {
+      var on = message.athlete_reaction === face;
+      return '<button type="button" data-am-react="' + face + '" aria-pressed="' + on + '" aria-label="' + (on ? "Remove reaction " : "React ") + face + '">' + face + '</button>';
+    }).join("") + '<button type="button" class="am-reply-btn" data-am-reply>Reply</button></div>';
+  }
+
+  function onHumanThreadClick(event) {
+    var hit = event.target;
+    if (!hit || !hit.closest || !_thread || _thread.replies_enabled !== true || hit.closest("a")) return;
+    var article = hit.closest("[data-am-message]");
+    var id = article && article.getAttribute("data-am-message");
+    var message = id && _thread.messages.filter(function (m) { return m.id === id; })[0];
+    if (!message || message.pending) return;
+    var face = hit.closest("[data-am-react]");
+    if (face) { reactToMessage(message, face.getAttribute("data-am-react")); return; }
+    if (hit.closest("[data-am-reply]")) {
+      _actionsFor = null;
+      setHumanReply(message);
+      renderHumanThread();
+      var input = document.getElementById("amHumanCoachInput");
+      if (input) input.focus();
+      return;
+    }
+    if (!hit.closest(".am-bubble") || String(window.getSelection ? window.getSelection() : "")) return;
+    _actionsFor = _actionsFor === id ? null : id;
+    renderHumanThread();
+    var row = document.querySelector(".am-message-actions");
+    if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
+  }
+
+  function setHumanReply(message) {
+    _replyTo = message ? { id: message.id, sender_role: message.sender_role, body: String(message.body || "").slice(0, 160) } : null;
+    var bar = document.getElementById("amHumanCoachReply");
+    if (!bar) return;
+    bar.hidden = !_replyTo;
+    bar.innerHTML = _replyTo ? humanQuoteHtml(_replyTo) + '<button type="button" aria-label="Stop replying to this message">×</button>' : "";
+    var stop = bar.querySelector("button");
+    if (stop) stop.addEventListener("click", function () { setHumanReply(null); });
+  }
+
+  async function reactToMessage(message, face) {
+    var before = message.athlete_reaction || null, next = before === face ? null : face;
+    var generation = _requestGeneration;
+    message.athlete_reaction = next;
+    _actionsFor = null;
+    renderHumanThread();
+    try {
+      var t = await token();
+      var r = await fetch("/api/providers?action=athlete_messages", {
+        method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+        body: JSON.stringify({ react: { message_id: message.id, emoji: next } })
+      });
+      if (!r.ok) throw new Error("reaction");
+    } catch (e) {
+      if (generation !== _requestGeneration) return;
+      message.athlete_reaction = before;
+      renderHumanThread();
+      var status = document.getElementById("amHumanCoachStatus");
+      if (status) status.textContent = "The reaction could not be saved. Try again.";
+    }
+  }
+
+  /* The server announces that this conversation changed on a private channel only this athlete can
+     hear. The note never contains the message: the app then loads the thread as usual. Without the
+     channel the timers below do the same job, a little later. */
+  async function startLiveMessages() {
+    var c = sb();
+    if (_liveChannel || !c || typeof c.channel !== "function" || !c.realtime) return;
+    _liveChannel = "starting";
+    var generation = _requestGeneration;
+    try {
+      var session = await c.auth.getSession();
+      var id = session && session.data && session.data.session && session.data.session.user && session.data.session.user.id;
+      if (!id) { _liveChannel = null; return; }
+      await c.realtime.setAuth();
+      if (generation !== _requestGeneration) { _liveChannel = null; return; }
+      _liveChannel = c.channel("coach-messages:" + id, { config: { private: true } })
+        .on("broadcast", { event: "changed" }, function (m) {
+          var note = m && m.payload || {};
+          if (generation !== _requestGeneration || note.by === "athlete") return; // this athlete's own doing
+          refreshHumanMessagesQuietly();
+          peekUnread();
+        }).subscribe();
+    } catch (e) { _liveChannel = null; }
+  }
+  function stopLiveMessages() {
+    var c = sb();
+    if (_liveChannel && _liveChannel !== "starting" && c && c.removeChannel) { try { c.removeChannel(_liveChannel); } catch (e) { /* already gone */ } }
+    _liveChannel = null;
+  }
+
   function humanPhotosHtml(message) {
     var list = Array.isArray(message.attachments) ? message.attachments : [];
     if (!list.length) return "";
@@ -611,7 +721,7 @@
     }).join("") + '</span>';
   }
 
-  async function athleteMessageRequest(method, message, attachments) {
+  async function athleteMessageRequest(method, message, attachments, replyTo) {
     var t = await token();
     if (!t) throw new Error("auth");
     var options = { method: method, cache: "no-store", headers: { Authorization: "Bearer " + t } };
@@ -620,6 +730,7 @@
       // The server validates { message: { body, attachments } } (same shape the coach side sends).
       var payload = { body: message };
       if (attachments && attachments.length) payload.attachments = attachments;
+      if (replyTo) payload.reply_to = replyTo;
       options.body = JSON.stringify({ message: payload });
     }
     var response = await fetch("/api/providers?action=athlete_messages", options);
@@ -664,6 +775,9 @@
   }
 
   function stopUnreadPolling() {
+    stopLiveMessages();
+    _replyTo = null;
+    _actionsFor = null;
     if (_unreadTimer !== null) clearInterval(_unreadTimer);
     _unreadTimer = null;
     setUnreadBadge(0);
@@ -734,7 +848,7 @@
       if (requestGeneration !== _requestGeneration || _mode !== "human_coached" || _sendInFlight) return;
       // New messages, or a "Read" receipt that changed.
       var signature = function (th) {
-        return (th && Array.isArray(th.messages) ? th.messages : []).map(function (m) { return m.id + ":" + (m.read_at || ""); }).join(",");
+        return (th && Array.isArray(th.messages) ? th.messages : []).map(function (m) { return [m.id, m.read_at || "", m.coach_reaction || "", m.athlete_reaction || ""].join(":"); }).join(",");
       };
       if (signature(nextThread) === signature(_thread)) return;
       _thread = nextThread;
@@ -768,6 +882,7 @@
       renderHumanThread();
       ensureMessagePolling();
       ensureUnreadPolling();
+      startLiveMessages();
     }
   }
 
@@ -785,8 +900,10 @@
     }
     var photos = _pendingPhotos.map(function (p) { return { path: p.path, bytes: p.bytes, preview: p.preview }; });
     if (_mode !== "human_coached" || (!clean && !photos.length) || _sendInFlight) return;
+    var replyTo = _replyTo;
     _pendingPhotos = [];
     renderPendingPhotos();
+    setHumanReply(null);
     var input = document.getElementById("amHumanCoachInput");
     var button = document.getElementById("amHumanCoachSend");
     var status = document.getElementById("amHumanCoachStatus");
@@ -798,7 +915,7 @@
     _thread = Object.assign({}, base, {
       messages: base.messages.concat([{
         id: pendingId, sender_role: "athlete", body: clean || "Photo", photo_only: !clean && photos.length > 0,
-        attachments: photos, created_at: new Date().toISOString(), pending: true
+        attachments: photos, created_at: new Date().toISOString(), pending: true, reply_to: replyTo
       }])
     });
     if (input) {
@@ -816,7 +933,7 @@
     renderHumanThread({ forceLatest: true });
 
     try {
-      var nextThread = await athleteMessageRequest("POST", clean, photos.map(function (p) { return { path: p.path, bytes: p.bytes }; }));
+      var nextThread = await athleteMessageRequest("POST", clean, photos.map(function (p) { return { path: p.path, bytes: p.bytes }; }), replyTo && replyTo.id);
       if (requestGeneration !== _requestGeneration || _mode !== "human_coached") return;
       markMessagesSeen(nextThread.messages); // the confirmed bubble must not animate in a second time
       _thread = nextThread;
@@ -832,6 +949,7 @@
           field.value = clean;
           field.dispatchEvent(new Event("input", { bubbles: true }));
         }
+        if (replyTo && !_replyTo) setHumanReply(replyTo);
         if (photos.length && !_pendingPhotos.length) { _pendingPhotos = photos; renderPendingPhotos(); }
       }
       var failedStatus = document.getElementById("amHumanCoachStatus");
@@ -887,6 +1005,7 @@
       '<div class="am-human-coach-thread" id="amHumanCoachThread" aria-label="Conversation with ' + coachName + '"></div>' +
       '<button class="am-human-coach-latest" id="amHumanCoachLatest" type="button" hidden>Jump to latest</button>' +
       '<form class="am-human-coach-composer" id="amHumanCoachComposer">' +
+        '<div class="am-reply-bar" id="amHumanCoachReply" hidden></div>' +
         '<div class="am-photo-chips" id="amHumanCoachPhotos" hidden></div>' +
         '<div class="composer am-human-compose-box">' +
           '<button type="button" class="am-photo-attach" id="amHumanCoachAttach" aria-label="Attach a photo" hidden>' +
@@ -923,6 +1042,8 @@
       syncHumanSendState();
     });
     var log = document.getElementById("amHumanCoachThread");
+    if (log) log.addEventListener("click", onHumanThreadClick);
+    setHumanReply(_replyTo);
     if (log) log.addEventListener("scroll", function () {
       if (_threadScrollFrame !== null) return;
       _threadScrollFrame = requestAnimationFrame(function () {

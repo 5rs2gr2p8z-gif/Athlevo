@@ -6,9 +6,21 @@
   <title>Coach Studio | Athlevo</title>
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#141416">
+  <meta name="theme-color" content="#141416" media="(min-width: 761px)">
+  <meta name="theme-color" content="#eeeeec" media="(max-width: 760px)">
   <link rel="icon" type="image/png" href="/assets/athlevo-ae-icon.png">
-  <link rel="stylesheet" href="/coach-studio.css?v=cs6">
+  <link rel="stylesheet" href="/coach-studio.css?v=cs14">
+  <!-- The athlete app's heading typeface, used by the phone layout only. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" media="(max-width: 760px)" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
+  <!-- Coach Studio installs as its own Home Screen app, separate from the athlete app. -->
+  <link rel="manifest" href="/coach-studio.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/pwa/studio-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Coach Studio">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <script src="/js/appEnvironment.js?v=f22ae5e6"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -45,6 +57,7 @@
     <div class="cs-scrim" id="cs-scrim" hidden></div>
     <div class="cs-main-wrap">
       <header class="cs-topbar">
+        <button class="cs-back" type="button" id="cs-back" aria-label="Back" hidden>‹</button>
         <button class="cs-menu" type="button" id="cs-menu" aria-label="Open navigation" aria-controls="cs-sidebar" aria-expanded="false"><span></span><span></span><span></span></button>
         <h1 class="cs-title" id="cs-title">Overview</h1>
         <div class="cs-top-actions" id="cs-top-actions"></div>
@@ -54,13 +67,6 @@
     </div>
     <!-- Phone navigation (shown under 760px wide): the five things a coach does every day. -->
     <nav class="cs-bottomnav" id="cs-bottomnav" aria-label="Coach Studio"></nav>
-  </div>
-
-  <div class="cs-sheet" id="cs-more" hidden role="dialog" aria-modal="true" aria-label="More">
-    <div class="cs-sheet-card">
-      <div class="cs-sheet-grab" aria-hidden="true"></div>
-      <nav class="cs-sheet-nav" id="cs-more-nav"></nav>
-    </div>
   </div>
 
   <div class="cs-modal" id="cs-modal" hidden role="dialog" aria-modal="true" aria-labelledby="cs-modal-title">
@@ -77,10 +83,15 @@
   <script src="/js/coachWorkoutBuilder.js?v=2"></script>
   <script src="/js/coachStrengthBuilder.js?v=1"></script>
   <script src="/js/coachPlanTools.js?v=2"></script>
-  <script src="/js/coachStudioTraining.js?v=cs3"></script>
+  <script src="/js/coachStudioTraining.js?v=cs5"></script>
   <script src="/js/screenshotUpload.js?v=cs1"></script>
   <script src="/js/messagePush.js?v=1"></script>
-  <script src="/js/coachStudioMessages.js?v=cs2"></script>
-  <script src="/js/coachStudio.js?v=cs15"></script>
+  <script src="/js/coachStudioMessageStore.js?v=cs2"></script>
+  <script src="/js/coachStudioMessages.js?v=cs5"></script>
+  <script src="/js/businessSheet.js?v=bz1"></script>
+  <script src="/js/coachStudioLeads.js?v=bz2"></script>
+  <script src="/js/coachStudioBusiness.js?v=bz6"></script>
+  <script src="/js/coachStudioMobile.js?v=cs3"></script>
+  <script src="/js/coachStudio.js?v=cs25"></script>
 </body>
 </html>

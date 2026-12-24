@@ -1,13 +1,16 @@
 /*
- * Coach Studio · Messages (inbox + per-athlete conversation).
+ * Coach Studio · Messages (inbox + per-athlete conversation). Drawing only: the conversations
+ * themselves, loading, caching and sending live in js/coachStudioMessageStore.js.
  *
- * window.AthlevoStudioMessages.mount(el, opts)
- *   opts: { api(op, params), post(op, payload), go(path), toast(msg), me: { id, role },
- *           athleteId?, coachId?, onUnread(count) }
+ * window.AthlevoStudioMessages.mount(el, opts) -> { open(athleteId, coachId), close(), active(), destroy() }
+ *   opts: { store, api(op, params), post(op, payload), go(path), athleteId?, coachId? }
  *
- * Everything goes through Coach Studio's server (op=inbox / thread / message_send /
- * message_upload / message_search), which checks the assignment on every call. Nothing is sent
- * unless the coach presses Send: there are no automatic or scheduled messages.
+ * Switching is instant because every conversation has its own panel (messages, composer, draft,
+ * scroll position). Opening one puts its panel on screen and updates it behind the scenes. A panel
+ * only ever draws the conversation it was made for, so quick switching cannot mix athletes up.
+ * Messages are matched by id: only what changed is redrawn.
+ *
+ * Nothing is sent unless the coach presses Send: there are no automatic or scheduled messages.
  * Photos are shrunk in the browser (AthlevoScreenshots.shrink when loaded), uploaded to a one-time
  * signed link inside this conversation's private folder, and shown through 10-minute links.
  */
@@ -15,7 +18,8 @@
   "use strict";
   var doc = global.document;
   var MAX_PHOTOS = 4;
-  var POLL_MS = 15000;
+  var PANELS = 10; // conversations whose panel is kept ready
+  var REACTIONS = ["👍", "❤️", "🔥", "💪", "😂", "🙏"];
 
   function h(tag, attrs) {
     var el = doc.createElement(tag);
@@ -86,250 +90,436 @@
   }
 
   function mount(el, opts) {
-    var st = { threads: [], filter: "", results: null, active: null, data: null, pending: [], timer: null, dead: false, sending: false };
+    var store = opts.store, panels = {}, current = null, dead = false;
+    var filter = "", results = null, listScroll = 0;
     var listBox = h("div", { class: "csm-list", role: "list" });
-    var pane = h("section", { class: "csm-pane", "aria-live": "polite" });
+    var pane = h("section", { class: "csm-pane" });
     var search = h("input", { class: "cs-input csm-search", type: "search", placeholder: "Search names or message text", "aria-label": "Search messages" });
-    var root = h("div", { class: "csm" },
-      h("aside", { class: "csm-side" }, search, listBox),
-      pane);
+    var root = h("div", { class: "csm" }, h("aside", { class: "csm-side" }, search, listBox), pane);
     clear(el).appendChild(root);
+    function phone() { return Boolean(global.matchMedia && global.matchMedia("(max-width: 760px)").matches); }
 
-    var searchTimer = null;
+    /*
+     * Makes the children of `box` match `items` ([key, signature, build]) and touches only the
+     * ones that are new or different. `made` remembers what is there.
+     */
+    function sync(box, made, items) {
+      var at = box.firstChild, keep = {};
+      items.forEach(function (it) {
+        var had = made[it[0]];
+        keep[it[0]] = true;
+        if (!had || had.sig !== it[1]) {
+          var node = it[2]();
+          if (had) { if (at === had.node) at = node; had.node.replaceWith(node); }
+          had = made[it[0]] = { node: node, sig: it[1] };
+        }
+        if (had.node === at) at = at.nextSibling; else box.insertBefore(had.node, at);
+      });
+      Object.keys(made).forEach(function (k) { if (!keep[k]) { made[k].node.remove(); delete made[k]; } });
+    }
+
+    /* ───────────── the list ───────────── */
+    var rowsMade = {}, searchTimer = null, searchSeq = 0;
     search.addEventListener("input", function () {
-      st.filter = search.value.trim();
+      filter = search.value.trim();
       clearTimeout(searchTimer);
-      if (st.filter.length < 2) { st.results = null; drawList(); return; }
+      var seq = ++searchSeq;
+      if (filter.length < 2) { results = null; drawList(); return; }
       searchTimer = setTimeout(async function () {
-        try { st.results = (await opts.api("message_search", { q: st.filter })).results; }
-        catch (e) { st.results = []; }
-        drawList();
+        var found;
+        try { found = (await opts.api("message_search", { q: filter })).results; } catch (e) { found = []; }
+        if (dead || seq !== searchSeq) return;
+        results = found; drawList();
       }, 300);
       drawList();
     });
 
-    function threadKey(t) { return t.coach_id + ":" + t.athlete_id; }
-
+    function listRow(t, c, active, draft) {
+      var resting = null;
+      function rest() { clearTimeout(resting); resting = setTimeout(function () { if (!dead) store.prefetch([store.conv(t.athlete_id, t.coach_id)], "row"); }, 80); }
+      function pass() { clearTimeout(resting); }
+      return h("div", { role: "listitem" }, h("button", {
+        type: "button", class: "csm-row" + (active ? " is-active" : "") + (t.unread ? " is-unread" : ""), "aria-current": active ? "true" : null,
+        onclick: function () { pass(); show(t.athlete_id, t.coach_id); }, onpointerenter: rest, onpointerleave: pass, onpointerdown: pass, onfocus: rest, onblur: pass
+      },
+        h("span", { class: "cs-avatar csm-avatar" }, initials(t.athlete_name)),
+        h("span", { class: "csm-row-main" },
+          h("span", { class: "csm-row-top" }, h("b", null, t.athlete_name), t.last ? h("span", { class: "csm-time" }, when(t.last.created_at)) : null),
+          draft ? h("span", { class: "csm-row-sub" }, h("em", { class: "csm-draft" }, "Draft: "), draft)
+            : h("span", { class: "csm-row-sub" }, t.last ? (t.last.sender_role === "coach" ? (t.is_mine ? "You: " : t.coach_name + ": ") : "") + t.last.body : "No messages yet"),
+          !t.is_mine ? h("span", { class: "csm-tag" }, "Coach: " + t.coach_name + " · view only") : (!t.active ? h("span", { class: "csm-tag" }, "Not currently assigned") : null)),
+        t.unread ? h("span", { class: "cs-count", "aria-label": t.unread + " unread" }, String(t.unread)) : null));
+    }
+    function hitRow(m) {
+      return h("div", { role: "listitem" }, h("button", { type: "button", class: "csm-row csm-hit", onclick: function () { show(m.athlete_id, m.coach_id, m.id); } },
+        h("span", { class: "csm-row-main" },
+          h("span", { class: "csm-row-top" }, h("b", null, m.athlete_name), h("span", { class: "csm-time" }, when(m.created_at))),
+          h("span", { class: "csm-row-sub" }, (m.sender_role === "coach" ? (m.is_mine ? "You: " : m.coach_name + ": ") : "") + m.body))));
+    }
     function drawList() {
-      clear(listBox);
-      var f = st.filter.toLowerCase();
-      var rows = st.threads.filter(function (t) { return !f || t.athlete_name.toLowerCase().indexOf(f) >= 0 || t.coach_name.toLowerCase().indexOf(f) >= 0; });
-      if (!rows.length && !(st.results && st.results.length)) {
-        listBox.appendChild(h("div", { class: "cs-empty" }, st.threads.length ? "No conversations match." : "No athletes to message yet. Conversations appear here once an athlete is assigned to you."));
+      if (dead) return;
+      if (!store.isLoaded()) {
+        sync(listBox, rowsMade, [0, 1, 2, 3, 4, 5].map(function (i) { return ["skel" + i, "", function () { return h("div", { class: "csp-skel-row csm-skel" }); }]; }));
+        return;
       }
-      rows.forEach(function (t) {
-        var isActive = st.active && threadKey(st.active) === threadKey(t);
-        listBox.appendChild(h("button", {
-          type: "button", role: "listitem", class: "csm-row" + (isActive ? " is-active" : "") + (t.unread ? " is-unread" : ""),
-          onclick: function () { open(t.athlete_id, t.coach_id); }
-        },
-          h("span", { class: "cs-avatar csm-avatar" }, initials(t.athlete_name)),
-          h("span", { class: "csm-row-main" },
-            h("span", { class: "csm-row-top" }, h("b", null, t.athlete_name), t.last ? h("span", { class: "csm-time" }, when(t.last.created_at)) : null),
-            h("span", { class: "csm-row-sub" },
-              t.last ? (t.last.sender_role === "coach" ? (t.is_mine ? "You: " : t.coach_name + ": ") : "") + t.last.body : "No messages yet"),
-            !t.is_mine ? h("span", { class: "csm-tag" }, "Coach: " + t.coach_name + " · view only") : (!t.active ? h("span", { class: "csm-tag" }, "Not currently assigned") : null)),
-          t.unread ? h("span", { class: "cs-count", "aria-label": t.unread + " unread" }, String(t.unread)) : null));
+      var f = filter.toLowerCase(), all = store.threads(), items = [];
+      all.forEach(function (t) {
+        if (f && t.athlete_name.toLowerCase().indexOf(f) < 0 && t.coach_name.toLowerCase().indexOf(f) < 0) return;
+        var k = t.coach_id + ":" + t.athlete_id, active = Boolean(current && current.c.key === k), p = panels[k];
+        var draft = !active && p ? p.c.draft.trim().replace(/\s+/g, " ").slice(0, 80) : "";
+        items.push([k, JSON.stringify([t, active, draft, t.last ? when(t.last.created_at) : ""]), function () { return listRow(t, k, active, draft); }]);
       });
-      if (st.results && st.filter.length >= 2) {
-        listBox.appendChild(h("div", { class: "csm-sep" }, st.results.length ? "Messages containing “" + st.filter + "”" : "No messages contain “" + st.filter + "”"));
-        st.results.forEach(function (m) {
-          listBox.appendChild(h("button", { type: "button", class: "csm-row csm-hit", onclick: function () { open(m.athlete_id, m.coach_id); } },
-            h("span", { class: "csm-row-main" },
-              h("span", { class: "csm-row-top" }, h("b", null, m.athlete_name), h("span", { class: "csm-time" }, when(m.created_at))),
-              h("span", { class: "csm-row-sub" }, (m.sender_role === "coach" ? (m.is_mine ? "You: " : m.coach_name + ": ") : "") + m.body))));
-        });
+      if (!items.length && !(results && results.length)) items.push(["empty", String(Boolean(all.length)), function () {
+        return h("div", { class: "cs-empty" }, all.length ? "No conversations match." : "No athletes to message yet. Conversations appear here once an athlete is assigned to you.");
+      }]);
+      if (results && filter.length >= 2) {
+        items.push(["sep", filter + results.length, function () { return h("div", { class: "csm-sep" }, results.length ? "Messages containing “" + filter + "”" : "No messages contain “" + filter + "”"); }]);
+        results.forEach(function (m) { items.push(["hit" + m.id, m.body, function () { return hitRow(m); }]); });
       }
+      sync(listBox, rowsMade, items);
     }
 
-    async function loadInbox() {
-      var d = await opts.api("inbox");
-      st.threads = d.threads || [];
-      if (opts.onUnread) opts.onUnread(d.unread || 0);
-      drawList();
-      return d;
+    /* ───────────── one conversation's panel ───────────── */
+    function backButton() {
+      return h("button", { type: "button", class: "csm-back", "aria-label": "Back to all conversations", onclick: function () { opts.go("messages"); } }, "‹");
+    }
+    function makePanel(c) {
+      var p = { c: c, made: {}, used: 0, headSig: null, footSig: null, footer: null, input: null };
+      p.head = h("div", { class: "csm-head" }, backButton());
+      p.note = h("div", { class: "csm-note", role: "status", hidden: true });
+      p.list = h("div", { class: "csm-thread", role: "log", "aria-label": "Messages", tabindex: "0" });
+      p.jump = h("button", { type: "button", class: "csm-jump", hidden: true, onclick: function () { toEnd(p); } }, "New message ↓");
+      p.foot = h("div", { class: "csm-foot" });
+      p.root = h("div", { class: "csm-panel" }, p.head, p.note, h("div", { class: "csm-body" }, p.list, p.jump), p.foot);
+      var ticking = false;
+      p.list.addEventListener("scroll", function () {
+        if (ticking) return;
+        ticking = true;
+        global.requestAnimationFrame(function () { ticking = false; if (current === p) remember(p); });
+      }, { passive: true });
+      // A photo that arrives late must not push the newest message out of view.
+      p.list.addEventListener("load", function () { if (current === p && atEnd(p)) p.list.scrollTop = p.list.scrollHeight; }, true);
+      messageActions(p);
+      return p;
+    }
+    function atEnd(p) { return !p.c.scroll || p.c.scroll.end; }
+    function place(p) { var l = p.list; p.c.scroll = { top: l.scrollTop, end: l.scrollHeight - l.scrollTop - l.clientHeight < 80 }; }
+    function remember(p) {
+      var l = p.list;
+      place(p);
+      if (p.c.scroll.end) p.jump.hidden = true;
+      if (l.scrollTop < 400 && p.c.before && !p.c.olderCall && !p.olderFailed) loadOlder(p);
+    }
+    function toEnd(p) { p.c.scroll = null; p.jump.hidden = true; p.list.scrollTop = p.list.scrollHeight; }
+    function loadOlder(p) {
+      var call = store.older(p.c);
+      draw(p);
+      return call.catch(function () { return false; });
     }
 
-    function bubble(m, data) {
-      var mine = m.sender_role === "coach";
-      var who = mine ? (m.sender_name || data.coach.name || "Coach") : (data.athlete.name || "Athlete");
+    function quote(r, data) {
+      var who = r.sender_role === "coach" ? (data.coach.is_me ? "You" : data.coach.name) : r.sender_role ? data.athlete.name : "Earlier message";
+      return [h("b", null, who), h("span", null, r.body || "Message unavailable")];
+    }
+    function photos(m, who) {
+      if (!m.attachments || !m.attachments.length) return null;
+      return h("div", { class: "csm-photos" }, m.attachments.map(function (a, i) {
+        var own = m.previews && m.previews[i];
+        if (own || a.url) {
+          return h("a", { href: a.url || own, target: "_blank", rel: "noopener" }, h("img", { src: own || a.url, alt: "Photo from " + who, loading: "lazy", decoding: "async", width: 220, height: 200 }));
+        }
+        return h("span", { class: "csm-photo-wait" + (a.deferred ? "" : " csm-photo-missing") }, a.deferred ? "" : "Photo unavailable");
+      }));
+    }
+    function bubble(p, m, data) {
+      var mine = m.sender_role === "coach", c = p.c;
+      var who = mine ? (m.sender_name || data.coach.name || "Coach") : data.athlete.name;
       var status = null;
-      if (mine && data.coach.is_me) status = m.read_at ? "Read " + when(m.read_at) : "Sent";
-      return h("div", { class: "csm-msg " + (mine ? "is-coach" : "is-athlete") },
+      if (m.local === "sending") status = h("div", { class: "csm-status" }, "Sending…");
+      else if (m.local === "failed") status = h("div", { class: "csm-status is-failed", role: "alert" }, "Not sent. " + (m.problem || ""),
+        h("button", { type: "button", onclick: function () { store.retry(c, m.id); } }, "Try again"),
+        h("button", { type: "button", onclick: function () { store.discard(c, m.id); } }, "Delete"));
+      else if (mine && data.coach.is_me) status = h("div", { class: "csm-status" + (m.read_at ? " is-read" : "") }, m.read_at ? "Read " + when(m.read_at) : "Sent");
+      var reactions = [m.coach_reaction, m.athlete_reaction].filter(Boolean);
+      return h("div", { class: "csm-msg " + (mine ? "is-coach" : "is-athlete") + (m.local ? " is-local" : ""), "data-id": m.id },
         h("div", { class: "csm-meta" }, h("b", null, who), " · ", h("time", { datetime: m.created_at }, when(m.created_at))),
-        h("div", { class: "csm-bubble" },
-          m.attachments && m.attachments.length ? h("div", { class: "csm-photos" }, m.attachments.map(function (a) {
-            return a.url
-              ? h("a", { href: a.url, target: "_blank", rel: "noopener" }, h("img", { src: a.url, alt: "Photo from " + who, loading: "lazy" }))
-              : h("span", { class: "csm-photo-missing" }, "Photo unavailable");
-          })) : null,
-          m.photo_only ? null : h("div", { class: "csm-text" }, m.body)),
-        status ? h("div", { class: "csm-status" + (m.read_at ? " is-read" : "") }, status) : null);
+        h("div", { class: "csm-line" },
+          h("div", { class: "csm-bubble" },
+            m.reply_to ? h("button", { type: "button", class: "csm-quote", "aria-label": "Show the message this answers", onclick: function () { reveal(p, m.reply_to.id); } }, quote(m.reply_to, data)) : null,
+            photos(m, who),
+            m.photo_only ? null : h("div", { class: "csm-text" }, m.body)),
+          data.replies && data.can_send && !m.local ? h("button", { type: "button", class: "csm-more", "aria-label": "Reply or react", onclick: function (e) { menu(p, m.id, e.currentTarget); } }, "⋯") : null),
+        reactions.length ? h("div", { class: "csm-reactions", role: "img", "aria-label": [m.athlete_reaction ? data.athlete.name + " reacted " + m.athlete_reaction : null, m.coach_reaction ? (data.coach.is_me ? "You" : data.coach.name) + " reacted " + m.coach_reaction : null].filter(Boolean).join(", ") },
+          reactions[0] === reactions[1] ? reactions[0] + " 2" : reactions.join(" ")) : null,
+        status);
+    }
+    function signature(m, data) {
+      return JSON.stringify([m.body, m.local, m.problem, m.read_at ? when(m.read_at) : 0, when(m.created_at), m.coach_reaction, m.athlete_reaction, m.reply_to, m.sender_name,
+        (m.attachments || []).map(function (a) { return Boolean(a.url); }), data.athlete.name, data.coach.name, data.can_send, data.replies]);
     }
 
-    function drawThread() {
-      var data = st.data;
-      clear(pane);
-      if (!data) { pane.appendChild(h("div", { class: "cs-empty csm-empty" }, "Choose a conversation.")); return; }
-      var t = data.thread;
-      var head = h("div", { class: "csm-head" },
-        h("button", { type: "button", class: "csm-back", "aria-label": "Back to all conversations", onclick: function () { opts.go("messages"); } }, "‹"),
-        h("span", { class: "cs-avatar" }, initials(data.athlete.name)),
-        h("div", { class: "csm-head-main" },
+    function draw(p) {
+      var c = p.c, data = store.info(c), list = p.list;
+      drawHead(p, data);
+      // The first load failed: say so and offer another try. Later failures keep what is on screen.
+      var gone = c.error && !c.loaded, status = c.error && (c.error.status === 403 || c.error.status === 404);
+      p.note.hidden = !(c.error && c.loaded);
+      if (!p.note.hidden && !p.note.firstChild) add(p.note, ["Showing saved messages. ", h("button", { type: "button", onclick: function () { store.refresh(c, { mark: true }); } }, "Refresh")]);
+      var items = [];
+      if (gone) items.push(["gone", String(c.error.message), function () {
+        return h("div", { class: "cs-card cs-empty" }, h("b", null, status ? "Not available to you" : "Could not open this conversation"), String(c.error.message),
+          status ? null : h("p", null, h("button", { type: "button", class: "cs-btn", onclick: function () { c.error = null; draw(p); store.refresh(c, { mark: true }); } }, "Try again")));
+      }]);
+      else if (!c.loaded) [0, 1, 2, 3].forEach(function (i) { items.push(["wait" + i, "", function () { return h("div", { class: "csm-wait" + (i % 2 ? " is-coach" : ""), "aria-hidden": "true" }); }]); });
+      if (c.loaded && c.before) items.push(["older", c.olderCall ? "1" : p.olderFailed ? "2" : "0", function () {
+        return h("div", { class: "csm-older" }, c.olderCall ? "Loading earlier messages…" : h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { p.olderFailed = false; loadOlder(p); } }, p.olderFailed ? "Could not load. Try again" : "Earlier messages"));
+      }]);
+      if (c.loaded && !c.messages.length) items.push(["none", data.athlete.name, function () { return h("div", { class: "cs-empty" }, "No messages yet. Anything you send appears in " + data.athlete.name + "'s Athlevo app under Coach."); }]);
+      var day = null;
+      if (data) c.messages.forEach(function (m) {
+        var d = new Date(m.created_at).toDateString();
+        if (d !== day) { day = d; var label = dayLabel(m.created_at); items.push(["day " + d, label, function () { return h("div", { class: "csm-day" }, label); }]); }
+        items.push([m.id, signature(m, data), function () { return bubble(p, m, data); }]);
+      });
+      sync(list, p.made, items);
+      list.classList.toggle("can-act", Boolean(data && data.replies && data.can_send));
+      drawFoot(p, data);
+    }
+    function drawHead(p, data) {
+      var sig = JSON.stringify([data && data.athlete, data && data.coach]);
+      if (p.headSig === sig) return;
+      p.headSig = sig;
+      clear(p.head).appendChild(backButton());
+      if (!data) return;
+      add(p.head, [h("span", { class: "cs-avatar" }, initials(data.athlete.name)),
+        h("a", { class: "csm-head-main", href: "#/athlete/" + data.athlete.id },
           h("b", null, data.athlete.name),
           h("div", { class: "cs-sub" }, data.coach.is_me ? "Your conversation" : "Conversation with " + data.coach.name + " (view only)")),
         h("div", { class: "csm-head-tools" },
           h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id); } }, "Profile"),
-          h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id + "/training"); } }, "Training")));
-      var list = h("div", { class: "csm-thread" });
-      fillMessages(list, data);
-      pane.appendChild(head);
-      pane.appendChild(list);
-      pane.appendChild(t.can_send ? composer(data) : h("div", { class: "csm-readonly" },
-        data.coach.is_me ? "This assignment is view-only, so you cannot send messages." : "Only " + data.coach.name + " can reply in this conversation."));
-      list.scrollTop = list.scrollHeight;
+          h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id + "/training"); } }, "Training"))]);
+    }
+    // The composer is made once and then left alone, so a draft is never redrawn away.
+    function drawFoot(p, data) {
+      var sig = !data ? "" : data.can_send ? "write" : "read" + data.coach.is_me + data.coach.name;
+      if (p.footSig !== sig) {
+        p.footSig = sig;
+        clear(p.foot); p.input = null;
+        if (sig === "write") p.foot.appendChild(composer(p, data));
+        else if (sig) p.foot.appendChild(h("div", { class: "csm-readonly" }, data.coach.is_me ? "This assignment is view-only, so you cannot send messages." : "Only " + data.coach.name + " can reply in this conversation."));
+      }
+      if (p.sayPhotos) p.sayPhotos(data);
     }
 
-    function fillMessages(list, data) {
-      clear(list);
-      var lastDay = null;
-      if (!data.thread.messages.length) list.appendChild(h("div", { class: "cs-empty" }, "No messages yet. Anything you send appears in " + data.athlete.name + "'s Athlevo app under Coach."));
-      data.thread.messages.forEach(function (m) {
-        var day = new Date(m.created_at).toDateString();
-        if (day !== lastDay) { list.appendChild(h("div", { class: "csm-day" }, dayLabel(m.created_at))); lastDay = day; }
-        list.appendChild(bubble(m, data));
-      });
-    }
-
-    // New messages without touching the composer: the draft, focus and keyboard stay as they are.
-    function refreshMessages() {
-      var list = pane.querySelector(".csm-thread");
-      if (!list || !st.data) { drawThread(); return; }
-      var nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-      fillMessages(list, st.data);
-      if (nearBottom) list.scrollTop = list.scrollHeight;
-    }
-
-    function composer(data) {
-      var text = h("textarea", { class: "csm-input", rows: 1, maxlength: 4000, placeholder: "Write to " + data.athlete.name + "…", "aria-label": "Message", enterkeyhint: "enter" });
+    function composer(p, data) {
+      var c = p.c;
+      var text = p.input = h("textarea", { class: "csm-input", rows: 1, maxlength: 4000, placeholder: "Write to " + data.athlete.name + "…", "aria-label": "Message", enterkeyhint: "enter" });
+      function grow() { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 160) + "px"; }
       // Grows with the text up to a few lines, then scrolls.
-      text.addEventListener("input", function () { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 160) + "px"; });
+      text.addEventListener("input", function () { c.draft = text.value; grow(); });
+      p.grow = function () { if (text.value) grow(); };
+      text.value = c.draft;
       var file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif", multiple: true, hidden: true });
-      var chips = h("div", { class: "csm-chips" });
+      var chips = h("div", { class: "csm-chips" }), answering = h("div", { class: "csm-answering", hidden: true });
       var err = h("div", { class: "cs-error", role: "alert" });
-      var sendBtn = h("button", { type: "submit", class: "cs-btn cs-btn-primary" }, "Send");
-      var attachBtn = h("button", { type: "button", class: "cs-btn", disabled: data.thread.photos_enabled ? null : true, title: data.thread.photos_enabled ? "Attach photos" : "Photos need the messaging database update" }, "Photo");
-      attachBtn.addEventListener("click", function () { file.click(); });
+      var attach = h("button", { type: "button", class: "cs-btn", onclick: function () { file.click(); } }, "Photo");
+      p.sayPhotos = function (d) { var off = !(d && (d.photos || d.partial)); attach.disabled = off || Boolean(d.partial); attach.title = off ? "Photos need the messaging database update" : "Attach photos"; };
       function drawChips() {
         clear(chips);
-        st.pending.forEach(function (p, i) {
-          chips.appendChild(h("span", { class: "csm-chip" },
-            p.preview ? h("img", { src: p.preview, alt: "" }) : null,
-            p.uploading ? "Uploading…" : null,
-            h("button", { type: "button", "aria-label": "Remove photo", onclick: function () { st.pending.splice(i, 1); drawChips(); } }, "×")));
+        c.photos.forEach(function (ph) {
+          chips.appendChild(h("span", { class: "csm-chip" }, ph.preview ? h("img", { src: ph.preview, alt: "" }) : null, ph.uploading ? "Uploading…" : null,
+            h("button", { type: "button", "aria-label": "Remove photo", onclick: function () { c.photos = c.photos.filter(function (x) { return x !== ph; }); drawChips(); } }, "×")));
         });
       }
+      p.answer = function (m) {
+        c.replyTo = m || null;
+        clear(answering); answering.hidden = !m;
+        if (m) add(answering, [h("div", { class: "csm-quote" }, quote({ sender_role: m.sender_role, body: m.body }, store.info(c) || data)), h("button", { type: "button", "aria-label": "Stop replying to this message", onclick: function () { p.answer(null); text.focus(); } }, "×")]);
+      };
       file.addEventListener("change", async function () {
         err.textContent = "";
         var files = Array.prototype.slice.call(file.files || []);
         file.value = "";
         for (var i = 0; i < files.length; i += 1) {
-          if (st.pending.length >= MAX_PHOTOS) { err.textContent = "You can attach up to " + MAX_PHOTOS + " photos."; break; }
+          if (c.photos.length >= MAX_PHOTOS) { err.textContent = "You can attach up to " + MAX_PHOTOS + " photos."; break; }
           var slot = { uploading: true };
-          st.pending.push(slot); drawChips();
-          try { Object.assign(slot, await uploadPhoto(opts.post, data.athlete.id, files[i]), { uploading: false }); }
-          catch (e) { st.pending.splice(st.pending.indexOf(slot), 1); err.textContent = e.message; }
+          c.photos.push(slot); drawChips();
+          try { Object.assign(slot, await uploadPhoto(opts.post, c.athlete_id, files[i]), { uploading: false }); }
+          catch (e) { c.photos = c.photos.filter(function (x) { return x !== slot; }); err.textContent = e.message; }
           drawChips();
         }
       });
-      var form = h("form", { class: "csm-compose" }, chips, h("div", { class: "csm-compose-row" }, attachBtn, text, sendBtn), err, file,
+      var form = h("form", { class: "csm-compose" }, answering, chips, h("div", { class: "csm-compose-row" }, attach, text, h("button", { type: "submit", class: "cs-btn cs-btn-primary" }, "Send")), err, file,
         h("div", { class: "cs-sub" }, "Sent as you. " + data.athlete.name + " sees your name and replies in the Athlevo app."));
       text.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); form.requestSubmit(); } });
-      form.addEventListener("submit", async function (e) {
+      form.addEventListener("submit", function (e) {
         e.preventDefault();
-        if (st.sending) return;
-        if (st.pending.some(function (p) { return p.uploading; })) { err.textContent = "Wait for the photo to finish uploading."; return; }
-        var body = text.value.trim();
-        var photos = st.pending.map(function (p) { return { path: p.path, bytes: p.bytes }; });
-        if (!body && !photos.length) { err.textContent = "Write a message or attach a photo."; return; }
-        st.sending = true; sendBtn.disabled = true; err.textContent = "";
-        try {
-          var out = await opts.post("message_send", { athlete_id: data.athlete.id, body: body, attachments: photos });
-          st.pending = [];
-          st.data.thread = out.thread;
-          text.value = ""; text.style.height = "";
-          drawChips();
-          sendBtn.disabled = false;
-          refreshMessages();
-          var list = pane.querySelector(".csm-thread");
-          if (list) list.scrollTop = list.scrollHeight;
-          loadInbox().catch(function () {});
-        } catch (ex) {
-          err.textContent = ex.message;
-          sendBtn.disabled = false;
-        }
-        st.sending = false;
+        if (c.photos.some(function (x) { return x.uploading; })) { err.textContent = "Wait for the photo to finish uploading."; return; }
+        var words = text.value.trim(), pics = c.photos, answer = c.replyTo;
+        if (!words && !pics.length) { err.textContent = "Write a message or attach a photo."; return; }
+        err.textContent = ""; text.value = ""; text.style.height = ""; c.draft = ""; c.photos = [];
+        p.answer(null); drawChips();
+        c.scroll = null;
+        store.send(c, words, pics, answer);
       });
-      if (!touchDevice()) setTimeout(function () { try { text.focus(); } catch (e) {} }, 0);
+      p.answer(c.replyTo); drawChips();
       return form;
     }
 
-    async function open(athleteId, coachId) {
-      var me = opts.me && opts.me.id;
-      var path = "messages/" + athleteId + (coachId && coachId !== me ? "/" + coachId : "");
-      if (String(global.location.hash).replace(/^#\/?/, "") !== path) { opts.go(path); return; }
-      await show(athleteId, coachId || me);
+    /* ───────────── reply and react ───────────── */
+    var openMenu = null;
+    function closeMenu(back) {
+      if (!openMenu) return;
+      var m = openMenu; openMenu = null;
+      m.node.remove();
+      doc.removeEventListener("pointerdown", m.outside, true); doc.removeEventListener("keydown", m.key, true);
+      if (back && m.from && m.from.isConnected) m.from.focus({ preventScroll: true });
+    }
+    function menu(p, id, from) {
+      closeMenu();
+      var c = p.c, m = store.find(c, id), data = store.info(c);
+      if (!m || m.local || !data || !data.replies || !data.can_send) return;
+      var node = h("div", { class: "csm-menu", role: "dialog", "aria-label": "Reply or react" },
+        h("div", { class: "csm-menu-faces" }, REACTIONS.map(function (face) {
+          return h("button", { type: "button", "aria-pressed": m.coach_reaction === face ? "true" : "false", "aria-label": (m.coach_reaction === face ? "Remove reaction " : "React ") + face,
+            onclick: function () { closeMenu(true); store.react(c, id, face).catch(function (e) { if (opts.toast) opts.toast(e.message); }); } }, face);
+        })),
+        h("button", { type: "button", class: "csm-menu-item", onclick: function () { closeMenu(); startReply(p, id); } }, "Reply"),
+        m.photo_only || !(global.navigator.clipboard) ? null : h("button", { type: "button", class: "csm-menu-item", onclick: function () { closeMenu(true); global.navigator.clipboard.writeText(m.body).then(function () { if (opts.toast) opts.toast("Copied"); }, function () {}); } }, "Copy text"));
+      root.appendChild(node);
+      var box = from.getBoundingClientRect(), w = node.offsetWidth, tall = node.offsetHeight;
+      node.style.left = Math.max(8, Math.min(box.left + box.width / 2 - w / 2, global.innerWidth - w - 8)) + "px";
+      node.style.top = Math.max(8, box.top - tall - 8 > 8 ? box.top - tall - 8 : Math.min(box.bottom + 8, global.innerHeight - tall - 8)) + "px";
+      openMenu = { node: node, from: from,
+        outside: function (e) { if (!node.contains(e.target)) closeMenu(); },
+        key: function (e) { if (e.key === "Escape") { e.stopPropagation(); closeMenu(true); } } };
+      doc.addEventListener("pointerdown", openMenu.outside, true); doc.addEventListener("keydown", openMenu.key, true);
+      node.querySelector("button").focus({ preventScroll: true });
+    }
+    function startReply(p, id) {
+      var m = store.find(p.c, id);
+      if (!m || !p.answer) return;
+      p.answer(m); p.input.focus();
+    }
+    // Press and hold (or right-click) opens the menu; swiping a message to the right answers it.
+    function messageActions(p) {
+      var hold = null, start = null;
+      function target(e) { var n = e.target.closest && e.target.closest(".csm-msg"); return n && !n.classList.contains("is-local") ? n : null; }
+      function allowed() { var d = store.info(p.c); return Boolean(d && d.replies && d.can_send); }
+      function stop() { clearTimeout(hold); if (start) start.node.style.transform = ""; start = null; }
+      p.list.addEventListener("contextmenu", function (e) {
+        var n = target(e);
+        if (!n || !allowed() || e.target.closest("a") || String(global.getSelection())) return;
+        e.preventDefault(); stop();
+        if (!openMenu) menu(p, n.getAttribute("data-id"), n.querySelector(".csm-bubble"));
+      });
+      p.list.addEventListener("touchstart", function (e) {
+        stop();
+        var n = target(e);
+        if (!n || !allowed() || e.touches.length !== 1 || e.touches[0].clientX < 24) return;
+        start = { node: n, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, side: null };
+        hold = setTimeout(function () { var id = n.getAttribute("data-id"); stop(); menu(p, id, n.querySelector(".csm-bubble")); }, 450);
+      }, { passive: true });
+      p.list.addEventListener("touchmove", function (e) {
+        if (!start) return;
+        var dx = e.touches[0].clientX - start.x, dy = e.touches[0].clientY - start.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > 10) { clearTimeout(hold); if (start.side == null) start.side = dx > Math.abs(dy) * 1.4; }
+        if (!start.side) return;
+        if (e.cancelable) e.preventDefault();
+        start.dx = Math.max(0, Math.min(dx, 72));
+        start.node.style.transform = "translateX(" + start.dx + "px)";
+      }, { passive: false });
+      p.list.addEventListener("touchend", function () {
+        var done = start && start.side && start.dx > 48 ? start.node.getAttribute("data-id") : null;
+        stop();
+        if (done) startReply(p, done);
+      });
+      p.list.addEventListener("touchcancel", stop);
+    }
+    // Scrolls to a message, loading earlier pages when it is further back.
+    async function reveal(p, id) {
+      for (var i = 0; i < 6 && !store.find(p.c, id) && p.c.before; i += 1) if (!(await loadOlder(p))) break;
+      var had = p.made[id];
+      if (current !== p) return;
+      if (!had) { if (opts.toast) opts.toast("That message is further back. Scroll up to find it."); return; }
+      had.node.scrollIntoView({ block: "center" });
+      remember(p);
+      had.node.classList.add("is-found");
+      setTimeout(function () { had.node.classList.remove("is-found"); }, 1600);
     }
 
-    async function show(athleteId, coachId) {
-      st.pending = [];
-      st.active = { athlete_id: athleteId, coach_id: coachId };
-      root.classList.add("has-thread");
-      drawList();
-      clear(pane).appendChild(h("div", { class: "cs-empty" }, "Loading…"));
-      try {
-        st.data = await opts.api("thread", { athlete_id: athleteId, coach_id: coachId });
-        drawThread();
-        loadInbox().catch(function () {});
-      } catch (e) {
-        st.data = null;
-        clear(pane).appendChild(h("div", { class: "cs-card cs-empty" }, h("b", null, e.status === 403 ? "Not available to you" : "Could not open this conversation"), String(e.message || e)));
+    /* ───────────── switching ───────────── */
+    function show(athleteId, coachId, messageId) {
+      var c = store.conv(athleteId, coachId), path = "messages/" + athleteId + (c.coach_id !== store.me ? "/" + c.coach_id : "");
+      if (!current || current.c !== c) {
+        if (!current && phone()) listScroll = global.scrollY || 0;
+        leave();
+        var p = panels[c.key];
+        // A panel belongs to one conversation object; a forgotten one is made again.
+        if (!p || p.c !== c) p = panels[c.key] = makePanel(c);
+        current = p; p.used = Date.now();
+        clear(pane).appendChild(p.root);
+        root.classList.add("has-thread");
+        draw(p);
+        p.lastId = c.messages.length ? c.messages[c.messages.length - 1].id : null;
+        p.jump.hidden = true;
+        p.list.scrollTop = atEnd(p) ? p.list.scrollHeight : c.scroll.top;
+        if (p.grow) p.grow();
+        store.open(c);
+        drawList();
+        if (!touchDevice() && p.input) p.input.focus({ preventScroll: true });
+        spare();
       }
+      if (String(global.location.hash).replace(/^#\/?/, "") !== path) opts.go(path);
+      if (messageId) reveal(current, messageId);
+    }
+    function leave() {
+      closeMenu();
+      if (current) { if (current.root.isConnected) place(current); store.close(current.c); current = null; }
+    }
+    function close() {
+      var was = current;
+      leave();
+      root.classList.remove("has-thread");
+      if (!pane.firstChild || was) clear(pane).appendChild(h("div", { class: "cs-empty csm-empty" }, "Choose a conversation."));
+      drawList();
+      if (was && phone()) global.scrollTo(0, listScroll);
+    }
+    function spare() {
+      Object.keys(panels).map(function (k) { return panels[k]; }).filter(function (p) { return p !== current; })
+        .sort(function (a, b) { return b.used - a.used; }).slice(PANELS - 1).forEach(function (p) { delete panels[p.c.key]; });
     }
 
-    // While a conversation is open, new replies appear (and are marked read) without a refresh.
-    // Polling pauses while a message is being written so the draft is never redrawn away.
-    async function poll() {
-      if (st.dead || !doc.body.contains(root)) { st.dead = true; return; }
-      try {
-        if (st.active && st.data && !st.sending && !st.pending.length) {
-          var input = pane.querySelector(".csm-input");
-          var draft = input ? input.value : "";
-          var fresh = await opts.api("thread", { athlete_id: st.active.athlete_id, coach_id: st.active.coach_id });
-          var before = st.data.thread.messages.map(function (m) { return m.id + (m.read_at || ""); }).join();
-          var after = fresh.thread.messages.map(function (m) { return m.id + (m.read_at || ""); }).join();
-          if (before !== after) {
-            st.data = fresh;
-            if (pane.querySelector(".csm-input") || !fresh.thread.can_send) refreshMessages();
-            else { drawThread(); var again = pane.querySelector(".csm-input"); if (again && draft) again.value = draft; }
-          }
-        }
-        await loadInbox();
-      } catch (e) { /* keep the last view; the next poll retries */ }
-      st.timer = setTimeout(poll, POLL_MS);
-    }
-
-    (async function init() {
-      clear(pane).appendChild(h("div", { class: "cs-empty" }, "Loading…"));
-      await loadInbox();
-      if (opts.athleteId) await show(opts.athleteId, opts.coachId || (opts.me && opts.me.id));
-      else drawThread();
-      st.timer = setTimeout(poll, POLL_MS);
-    })().catch(function (e) {
-      clear(pane).appendChild(h("div", { class: "cs-card cs-empty" }, h("b", null, "Messages could not load"), String(e.message || e)));
+    var off = store.on(function (type, c) {
+      if (type === "inbox") { drawList(); if (current && !current.c.loaded) draw(current); return; }
+      if (!current || current.c !== c) return; // another conversation: its own panel draws it when opened
+      var p = current, l = p.list, end = atEnd(p), last = c.messages[c.messages.length - 1];
+      p.olderFailed = type === "older-failed";
+      if (type === "older") {
+        // Earlier messages go in above; what the coach is reading stays where it is.
+        var from = l.scrollHeight - l.scrollTop;
+        draw(p); l.scrollTop = l.scrollHeight - from;
+        return;
+      }
+      var top = l.scrollTop;
+      draw(p);
+      if (end) l.scrollTop = l.scrollHeight;
+      else { l.scrollTop = top; if (last && last.id !== p.lastId && last.sender_role === "athlete") p.jump.hidden = false; }
+      p.lastId = last && last.id;
     });
 
-    return { destroy: function () { st.dead = true; clearTimeout(st.timer); } };
+    drawList();
+    if (opts.athleteId) show(opts.athleteId, opts.coachId); else close();
+    store.loadInbox().then(function () { if (!dead) store.warm(); }, function (e) {
+      if (dead || store.isLoaded() || e.message === "signed_out") return;
+      clear(listBox); rowsMade = {};
+      listBox.appendChild(h("div", { class: "cs-empty" }, h("b", null, "Messages could not load"), String(e.message || e)));
+    });
+
+    return {
+      open: show, close: close, active: function () { return current && current.c; },
+      destroy: function () { dead = true; leave(); off(); clearTimeout(searchTimer); }
+    };
   }
 
   global.AthlevoStudioMessages = { mount: mount, MAX_PHOTOS: MAX_PHOTOS };

@@ -125,8 +125,12 @@
    * localStorage or sessionStorage), keyed by the signed-in user, emptied on sign-out
    * and on any change of user. Every write empties it, and for 20 seconds after a write
    * GETs ask the server to bypass its own short cache too, so nobody sees their own
-   * change undone. Messages, unread counts and searches are never cached here.
+   * change undone. Messages, unread counts and searches are never cached here: conversations
+   * have their own store (js/coachStudioMessageStore.js) with the same rules, because sending
+   * or reading a message must not throw the other pages away. After a message is sent the pages
+   * stay readable and refresh behind the scenes; a photo link or a reaction changes none of them.
    */
+  var QUIET_WRITES = { message_send: "refresh", message_upload: "keep", message_react: "keep" };
   var CACHEABLE = { overview: 1, athletes: 1, athlete: 1, actions: 1, reports: 1, checkins: 1, renewals: 1, onboarding: 1, analytics: 1 };
   var REVALIDATE_AFTER_MS = 4000;
   var pageCache = { user: null, map: {} };
@@ -137,9 +141,27 @@
     if (pageCache.user !== userId) pageCache = { user: userId, map: {} };
     return pageCache.map;
   }
-  function clearPageCache() { pageCache = { user: null, map: {} }; }
+  function clearPageCache() { pageCache = { user: null, map: {} }; asking = {}; }
+  // The same question asked twice at the same moment is one request.
+  var asking = {};
+  function askOnce(uid, key, op, params, ahead) {
+    var id = uid + " " + key;
+    if (!asking[id]) {
+      var mine = asking[id] = fetchApi(op, params, null, null, ahead).finally(function () { if (asking[id] === mine) delete asking[id]; });
+    }
+    return asking[id];
+  }
+  // Loads a page the coach is about to open, without marking it as part of the page on screen.
+  async function warmPage(op, params) {
+    var uid = await currentUserId(), map = cacheFor(uid), key = cacheKey(op, params);
+    if (!uid || map[key]) return;
+    var data = await askOnce(uid, key, op, params, true);
+    if (pageCache.map === map && !map[key]) map[key] = { data: data, json: JSON.stringify(data), at: Date.now() };
+  }
   // The Refresh button: skip both caches and read the database now.
   function hardRefresh() { clearPageCache(); freshUntil = Date.now() + 5000; router(); }
+  // What a page already loaded, without asking the server (phone headers and links).
+  function peek(op, params) { var hit = pageCache.map[cacheKey(op, params)]; return hit ? JSON.parse(hit.json) : null; }
   function cacheKey(op, params) {
     return op + "?" + Object.keys(params || {}).sort().filter(function (k) { return params[k] != null; })
       .map(function (k) { return k + "=" + params[k]; }).join("&");
@@ -160,9 +182,9 @@
       if (hit && uid) {
         if (Date.now() - hit.at > REVALIDATE_AFTER_MS && !hit.pending) {
           hit.pending = true;
-          fetchApi(op, params).then(function (fresh) {
+          askOnce(uid, key, op, params).then(function (fresh) {
             hit.pending = false;
-            if (pageCache.user !== uid) return;
+            if (pageCache.map !== map) return; // signed out, or a change emptied the cache meanwhile
             var changed = JSON.stringify(fresh) !== hit.json;
             map[key] = { data: fresh, json: JSON.stringify(fresh), at: Date.now() };
             if (changed) redrawIfShowing(key);
@@ -170,14 +192,17 @@
         }
         return JSON.parse(hit.json);
       }
-      var data = await fetchApi(op, params);
-      if (uid && pageCache.user === uid) map[key] = { data: data, json: JSON.stringify(data), at: Date.now() };
+      var data = uid ? await askOnce(uid, key, op, params) : await fetchApi(op, params);
+      if (uid && pageCache.map === map) map[key] = { data: data, json: JSON.stringify(data), at: Date.now() };
       return data;
     }
     if (method === "POST") {
       var out = await fetchApi(op, params, method, payload);
+      if (QUIET_WRITES[op] === "keep") return out;
+      if (QUIET_WRITES[op] === "refresh") { Object.keys(pageCache.map).forEach(function (k) { pageCache.map[k].at = 0; }); freshUntil = Date.now() + 20000; return out; }
       clearPageCache();
       freshUntil = Date.now() + 20000;
+      rewarm();
       return out;
     }
     return fetchApi(op, params, method, payload);
@@ -187,26 +212,62 @@
   // coach is typing, has a dialog open or a menu expanded. Scroll position is kept.
   function redrawIfShowing(key) {
     if (!state.renderKeys || !state.renderKeys[key]) return;
-    var active = doc.activeElement;
-    if (!$("cs-modal").hidden) return;
-    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && $("cs-main").contains(active)) return;
-    if ($("cs-main").querySelector("details[open]")) return;
+    if (coachIsBusy()) return;
     router({ silent: true });
+  }
+  function coachIsBusy() {
+    var active = doc.activeElement;
+    if (!$("cs-modal").hidden) return true;
+    // A workout editor or a bottom sheet is open: redrawing under it would lose its place.
+    if (doc.querySelector(".cst-overlay, .cm-workout-overlay, .csp-sheet")) return true;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && $("cs-main").contains(active)) return true;
+    return Boolean($("cs-main").querySelector("details[open]"));
   }
 
   // Warm the pages a coach opens most, one at a time, once the first page is on screen.
   function prefetch() {
     var list = [["athletes"], ["reports", { filter: "unreviewed" }], ["actions", { status: "open" }]];
+    if (onPhone()) list.push(["overview"], ["checkins"]);
     var i = 0;
     (function next() {
       if (i >= list.length || !state.boot) return;
       var item = list[i++];
       var idle = global.requestIdleCallback || function (fn) { return setTimeout(fn, 300); };
-      idle(function () { api(item[0], item[1]).catch(function () {}).then(next); });
+      idle(function () { background.run(null, function () { return state.boot ? warmPage(item[0], item[1]) : null; }).then(next); });
     })();
   }
 
-  async function fetchApi(op, params, method, payload) {
+  // Resting on, focusing or pressing a link to an athlete loads the profile before the tap is finished.
+  function watchIntent() {
+    var timer = null;
+    function warm(e) {
+      var a = e.target.closest && e.target.closest('a[href^="#/athlete/"]');
+      if (!a || !state.boot) return;
+      var id = a.getAttribute("href").split("/")[2];
+      clearTimeout(timer);
+      timer = setTimeout(function () { background.run("profile", function () { return state.boot ? warmPage("athlete", { athlete_id: id }) : null; }); }, e.type === "pointerover" ? 80 : 0);
+    }
+    ["pointerover", "pointerdown", "focusin"].forEach(function (n) { doc.addEventListener(n, warm, { passive: true }); });
+    doc.addEventListener("pointerout", function (e) { if (e.target.closest && e.target.closest('a[href^="#/athlete/"]')) clearTimeout(timer); }, { passive: true });
+  }
+
+  // A write empties the cache. On a phone, reload the everyday pages quietly once the coach
+  // pauses, so the next tab still opens at once.
+  function rewarm() {
+    if (!onPhone()) return;
+    clearTimeout(rewarm._t);
+    rewarm._t = setTimeout(prefetch, 3000);
+  }
+
+  // What the coach asked for goes first: loading ahead waits until none of these is running.
+  var background = global.AthlevoStudioMessageStore ? global.AthlevoStudioMessageStore.lane()
+    : { run: function (name, fn) { return Promise.resolve().then(fn).catch(function () {}); }, enter: function () {}, leave: function () {} };
+  async function fetchApi(op, params, method, payload, ahead) {
+    if (ahead || op === "threads") return request(op, params, method, payload);
+    background.enter();
+    try { return await request(op, params, method, payload); } finally { background.leave(); }
+  }
+  async function request(op, params, method, payload) {
     var started = (global.performance && performance.now()) || Date.now();
     var tok = await token();
     if (!tok) { showGate("signin"); throw new Error("signed_out"); }
@@ -246,7 +307,7 @@
     try { data = await r.json(); } catch (e) { data = null; }
     if (r.status === 401) { showGate("signin"); throw new Error("signed_out"); }
     if (!r.ok) { var err = new Error((data && data.error) || "Something went wrong."); err.status = r.status; err.body = data; throw err; }
-    if ((method || "GET") !== "GET") { clearPageCache(); freshUntil = Date.now() + 20000; }
+    if ((method || "GET") !== "GET") { clearPageCache(); freshUntil = Date.now() + 20000; rewarm(); }
     return data || {};
   }
 
@@ -277,6 +338,7 @@
     { key: "trials", label: "Trials & Billing" },
     { sep: true },
     { key: "hub", label: "Coaching Hub", soon: true },
+    { key: "business", label: "Business", founder: true },
     { key: "analytics", label: "Analytics" },
     { key: "settings", label: "Settings" }
   ];
@@ -288,12 +350,21 @@
    * pages: nothing about the desktop workspace changes.
    */
   var BOTTOM = [
-    { key: "overview", label: "Home", icon: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" },
-    { key: "athletes", label: "Athletes", icon: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21c0-4 4-6 8-6s8 2 8 6" },
-    { key: "messages", label: "Messages", count: "messages", icon: "M4 5h16v11H8l-4 4z" },
+    { key: "overview", label: "Home", icon: "M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-5.5h4V20" },
+    { key: "athletes", label: "Athletes", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
+    { key: "messages", label: "Messages", count: "messages", icon: "M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z" },
     { key: "reports", label: "Reports", count: "reports", icon: "M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3" },
-    { key: "more", label: "More", count: "actions", icon: "M5 12h.01M12 12h.01M19 12h.01" }
+    { key: "more", label: "More", icon: "M4 7h16M4 12h16M4 17h16" }
   ];
+  // Pages that belong to another tab on the phone; anything else sits under More.
+  var PHONE_PARENT = { athlete: "athletes", checkins: "reports" };
+  var phoneQuery = global.matchMedia ? global.matchMedia("(max-width: 760px)") : null;
+  function onPhone() { return Boolean(phoneQuery && phoneQuery.matches); }
+  var mobile = null; // js/coachStudioMobile.js, created on first use
+  function mobileUi() {
+    if (!mobile && global.AthlevoStudioMobile) mobile = global.AthlevoStudioMobile.create(mobileContext());
+    return mobile;
+  }
   function svgIcon(d) {
     var ns = "http://www.w3.org/2000/svg";
     var svg = doc.createElementNS(ns, "svg");
@@ -305,7 +376,7 @@
   }
   function currentKey() {
     var page = state.route && state.route.page;
-    if (page === "athlete") return "athletes";
+    if (PHONE_PARENT[page]) return PHONE_PARENT[page];
     return BOTTOM.some(function (b) { return b.key === page; }) ? page : "more";
   }
   function renderBottomNav() {
@@ -315,25 +386,24 @@
     var cur = currentKey();
     BOTTOM.forEach(function (b) {
       var n = b.count ? counts[b.count] : 0;
-      var attrs = { class: "cs-bn-item", "aria-current": cur === b.key ? "page" : null };
-      var inner = [svgIcon(b.icon), h("span", { class: "cs-bn-label" }, b.label), n ? h("span", { class: "cs-bn-count", "aria-label": n + (b.key === "more" ? " open priority actions" : " unread") }, n > 99 ? "99+" : String(n)) : null];
-      bar.appendChild(b.key === "more"
-        ? h("button", Object.assign(attrs, { type: "button", onclick: openMore }), inner)
-        : h("a", Object.assign(attrs, { href: "#/" + b.key }), inner));
+      bar.appendChild(h("a", { class: "cs-bn-item" + (cur === b.key ? " is-on" : ""), href: "#/" + b.key, "aria-current": cur === b.key ? "page" : null,
+        // Tapping the tab you are already on goes back to the top, as in any phone app.
+        onclick: function (e) { if (state.route && state.route.page === b.key && !state.route.id) { e.preventDefault(); global.scrollTo({ top: 0, behavior: "smooth" }); } } },
+        svgIcon(b.icon), h("span", { class: "cs-bn-label" }, b.label),
+        n ? h("span", { class: "cs-bn-count", "aria-label": n + (b.key === "messages" ? " unread" : " to review") }, n > 99 ? "99+" : String(n)) : null));
     });
   }
-  function openMore() {
-    var nav = clear($("cs-more-nav"));
-    NAV.forEach(function (n) {
-      if (n.sep || n.soon || BOTTOM.some(function (b) { return b.key === n.key; })) return;
-      nav.appendChild(h("a", { href: "#/" + n.key, onclick: closeMore },
-        h("span", null, n.label), n.count && counts[n.count] ? h("span", { class: "cs-count" }, String(counts[n.count])) : null));
-    });
-    nav.appendChild(h("div", { class: "cs-sheet-me" }, state.boot ? state.boot.me.name + " · " + (state.boot.me.role === "admin" ? "Administrator" : "Coach") : ""));
-    nav.appendChild(h("button", { type: "button", class: "cs-sheet-signout", onclick: function () { closeMore(); $("cs-signout").click(); } }, "Sign out"));
-    $("cs-more").hidden = false;
+  // The phone's back button: where the coach came from, or the tab this page belongs to.
+  var hops = 0;
+  function goBack() {
+    var here = global.location.hash;
+    if (hops <= 0) { go(currentKey()); return; }
+    hops -= 2;
+    global.history.back();
+    // Nothing to go back to after all (the phone's own back gesture was used before).
+    setTimeout(function () { if (global.location.hash === here) { hops = 0; go(currentKey()); } }, 400);
   }
-  function closeMore() { $("cs-more").hidden = true; }
+  function replaceRoute(path) { global.history.replaceState(null, "", "#/" + path); router(); }
 
   /*
    * The phone keyboard. visualViewport tells us how much of the screen is left above it,
@@ -362,6 +432,7 @@
     renderBottomNav();
     var nav = clear($("cs-nav"));
     NAV.forEach(function (n) {
+      if (n.founder && !(state.boot && state.boot.me.business)) return;
       if (n.sep) { nav.appendChild(h("div", { class: "cs-nav-sep" })); return; }
       var current = state.route && (state.route.page === n.key || (n.key === "athletes" && state.route.page === "athlete"));
       nav.appendChild(h("a", { href: "#/" + n.key, "aria-current": current ? "page" : null, "aria-disabled": n.soon ? "true" : null },
@@ -373,7 +444,7 @@
     var hash = String(global.location.hash || "").replace(/^#\/?/, "");
     var parts = hash.split("/");
     var page = parts[0] || "overview";
-    return { page: page, id: parts[1] || null, tab: parts[2] || null };
+    return { page: page, id: parts[1] || null, tab: parts[2] || null, extra: parts[3] || null };
   }
   function go(path) { global.location.hash = "#/" + path; }
 
@@ -408,12 +479,25 @@
    * A background refresh that finds new data redraws "silently", keeping scroll position.
    */
   var routeSeq = 0;
+  var scrollMemory = {};
   async function router(opts) {
     var silent = !!(opts && opts.silent === true);
     var seq = ++routeSeq;
     var route = parseRoute();
-    var samePage = state.route && state.route.page === route.page && state.route.id === route.id && state.route.tab === route.tab;
+    var before = state.route;
+    var samePage = before && before.page === route.page && before.id === route.id && before.tab === route.tab;
+    var phone = onPhone(), ui = phone ? mobileUi() : null;
+    // Coming back from an athlete or a conversation returns to the same place in the list.
+    if (phone && before && !samePage) scrollMemory[before.page + "/" + (before.id || "")] = global.scrollY || 0;
     state.route = route;
+    doc.body.dataset.page = route.page;
+    $("cs-back").hidden = !(phone && (route.id || !BOTTOM.some(function (b) { return b.key === route.page; })) && route.page !== "checkins");
+    // Between conversations nothing on the page is rebuilt: the messages screen swaps panels itself.
+    if (route.page === "messages" && state.messages && before && before.page === "messages") {
+      if (!silent) { if (route.id) state.messages.open(route.id, route.tab); else state.messages.close(); }
+      doc.body.classList.remove("cs-busy");
+      return;
+    }
     state.renderKeys = {};
     renderNav();
     $("cs-shell").classList.remove("nav-open");
@@ -424,12 +508,21 @@
     var busyTimer = null;
     if (!silent) {
       if (!main.firstChild) loading(main);
-      else busyTimer = setTimeout(function () { if (seq === routeSeq) doc.body.classList.add("cs-busy"); }, 80);
+      else busyTimer = setTimeout(function () {
+        if (seq !== routeSeq) return;
+        doc.body.classList.add("cs-busy");
+        // On a phone a tab opens at once: its outline shows until the data is there.
+        if (ui && !samePage && route.page !== "messages") { clear(main).appendChild(ui.skeleton(6)); global.scrollTo(0, 0); }
+      }, 80);
     }
     if (state.messages && route.page !== "messages") { state.messages.destroy(); state.messages = null; }
-    if (route.page === "messages" && state.messages && silent) return;
-    var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, trials: pageTrials, hub: pageHub, analytics: pageAnalytics, settings: pageSettings };
-    var fn = pages[route.page] || pageOverview;
+    // The week is read next to the profile, not after it; from another tab, once the profile is up.
+    if (route.page === "athlete" && route.id && global.AthlevoStudioTraining && !silent) {
+      var week = function () { if (state.boot && state.route === route) global.AthlevoStudioTraining.preload(route.id, gateway, cacheFor(state.boot.me.id)); };
+      if (route.tab === "training") week(); else setTimeout(week, 1200);
+    }
+    var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, trials: pageTrials, hub: pageHub, business: pageBusiness, analytics: pageAnalytics, settings: pageSettings };
+    var fn = (ui && ui.pages[route.page]) || pages[route.page] || (ui && ui.pages.overview) || pageOverview;
     // Pages draw into a detached box, swapped in when ready, so a slow page never shows half-drawn.
     // Messages mount a live, scrolling module: it draws straight into the page.
     var box = route.page === "messages" ? clear(main) : doc.createElement("div");
@@ -443,9 +536,17 @@
     doc.body.classList.remove("cs-busy");
     if (box !== main) clear(main).appendChild(box);
     if (silent || samePage) { main.scrollTop = mainScroll; if (silent) global.scrollTo(0, scrollY); }
-    else { global.scrollTo(0, 0); main.focus({ preventScroll: true }); }
+    else {
+      var back = phone && before && before.id && !route.id ? scrollMemory[route.page + "/"] : 0;
+      global.scrollTo(0, back || 0); main.focus({ preventScroll: true });
+    }
     try { timing.push({ route: route.page, ms: Math.round(((global.performance && performance.now()) || Date.now()) - started), silent: silent }); } catch (e) {}
-    if (!state.prefetched && !silent) { state.prefetched = true; prefetch(); }
+    if (!state.prefetched && !silent) {
+      state.prefetched = true;
+      prefetch();
+      // The conversations most likely to be opened next, before Messages is even opened.
+      if (route.page !== "messages") setTimeout(function () { var store = messageStore(); if (store) store.loadInbox().then(store.warm).catch(function () {}); }, 1200);
+    }
   }
 
   /* ─────────────────────────────── shared pieces ─────────────────────────────── */
@@ -511,7 +612,8 @@
     append(clear($("cs-modal-body")), content);
     $("cs-modal").hidden = false;
     var first = $("cs-modal-body").querySelector("input, select, textarea, button");
-    if (first) first.focus();
+    // On a phone, focusing a field would throw the keyboard over the form before it is read.
+    if (onPhone()) $("cs-modal-close").focus(); else if (first) first.focus();
   }
   function closeModal() { $("cs-modal").hidden = true; clear($("cs-modal-body")); }
   function field(label, control) { return h("label", { class: "cs-field" }, h("span", null, label), control); }
@@ -635,7 +737,7 @@
       kpi("Outstanding check-ins", m.outstanding_checkins.value, "past tier commitment", { def: m.outstanding_checkins.definition }),
       kpi("Upcoming expirations", m.upcoming_expirations.value, "no decision yet", { def: m.upcoming_expirations.definition }),
       kpi("Renewal rate", pct(m.renewal_rate.value), m.renewal_rate.period + (m.renewal_rate.cohort && m.renewal_rate.cohort.pending ? " · " + m.renewal_rate.cohort.pending + " pending" : ""), { def: m.renewal_rate.definition, unavailable: m.renewal_rate.unavailable }),
-      admin && m.mrr ? kpi("Monthly recurring revenue", peso(m.mrr.value_cents), m.mrr.inferred_count ? m.mrr.inferred_count + " from payment records" : "recorded enrollments", { def: m.mrr.definition }) : null);
+      m.mrr ? kpi("Monthly recurring revenue", peso(m.mrr.value_cents), m.mrr.inferred_count ? m.mrr.inferred_count + " from payment records" : "recorded enrollments", { def: m.mrr.definition }) : null);
     var queue = h("div", { class: "cs-card" },
       h("div", { class: "cs-card-head" }, h("h2", null, "Priority action queue"), h("a", { class: "cs-btn cs-btn-sm", href: "#/actions" }, "All " + d.open_actions + " open")),
       d.queue.length ? h("div", { class: "cs-queue" }, d.queue.map(function (a) { return actionItem(a, router); }))
@@ -680,6 +782,19 @@
   }
 
   var dirFilters = { q: "", status: "all", tier: "", coach: "", race: false };
+  function athleteMatches(a) {
+    var f = dirFilters;
+    if (f.q && (a.name + " " + (a.email || "") + " " + (a.objective || "")).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
+    if (f.status === "active" && a.enrollment_state !== "active") return false;
+    if (f.status === "inactive" && ["active", "upcoming"].indexOf(a.enrollment_state) >= 0) return false;
+    if (f.status === "new" && !a.newly_enrolled) return false;
+    if (f.status === "attention" && ["red", "amber"].indexOf(a.attention.level) < 0) return false;
+    if (f.status === "renewals" && !(a.days_to_expiry != null && a.days_to_expiry >= -14 && a.days_to_expiry <= 14)) return false;
+    if (f.tier && (!a.enrollment || a.enrollment.tier !== f.tier)) return false;
+    if (f.coach && a.coach_id !== f.coach) return false;
+    if (f.race && !(a.next_race && a.next_race.days <= 42)) return false;
+    return true;
+  }
   async function pageAthletes(main) {
     setTitle("Athletes", [
       state.boot.me.role === "admin" ? h("button", { class: "cs-btn", type: "button", onclick: findAthleteModal }, "Find or assign athlete") : null,
@@ -692,23 +807,10 @@
     list.forEach(function (a) { if (a.coach_id) coaches[a.coach_id] = a.coach_name; });
     var tbody = h("tbody");
     var countNode = h("span", { class: "cs-muted cs-small" });
-    function matches(a) {
-      var f = dirFilters;
-      if (f.q && (a.name + " " + (a.email || "") + " " + (a.objective || "")).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
-      if (f.status === "active" && a.enrollment_state !== "active") return false;
-      if (f.status === "inactive" && ["active"].indexOf(a.enrollment_state) >= 0) return false;
-      if (f.status === "new" && !a.newly_enrolled) return false;
-      if (f.status === "attention" && ["red", "amber"].indexOf(a.attention.level) < 0) return false;
-      if (f.status === "renewals" && !(a.days_to_expiry != null && a.days_to_expiry >= -14 && a.days_to_expiry <= 14)) return false;
-      if (f.tier && (!a.enrollment || a.enrollment.tier !== f.tier)) return false;
-      if (f.coach && a.coach_id !== f.coach) return false;
-      if (f.race && !(a.next_race && a.next_race.days <= 42)) return false;
-      return true;
-    }
     var order = { red: 0, amber: 1, gray: 2, green: 3 };
     function draw() {
       clear(tbody);
-      var rows = list.filter(matches).sort(function (x, y) { return (order[x.attention.level] - order[y.attention.level]) || x.name.localeCompare(y.name); });
+      var rows = list.filter(athleteMatches).sort(function (x, y) { return (order[x.attention.level] - order[y.attention.level]) || x.name.localeCompare(y.name); });
       countNode.textContent = rows.length + " of " + list.length + " athletes";
       if (!rows.length) { tbody.appendChild(h("tr", null, h("td", { colspan: 9 }, h("div", { class: "cs-empty" }, list.length ? "No athletes match these filters." : "No coached athletes yet. Athletes appear here once they are assigned to a coach or have an enrollment.")))); return; }
       rows.forEach(function (a) {
@@ -717,8 +819,8 @@
           h("td", { "data-label": "Attention" }, levelPill(a.attention)),
           h("td", { "data-label": "Tier" }, tierTag(a.enrollment)),
           h("td", { "data-label": "Coach" }, a.coach_name || h("span", { class: "cs-sub" }, "Unassigned")),
-          h("td", { "data-label": "Subscription" }, h("div", null, h("div", null, ({ active: "Active", recently_expired: "Recently expired", expired: "Expired", paused: "Paused", ended: "Ended", none: "—", unknown: "—" })[a.enrollment_state] || "—"),
-            a.enrollment ? h("div", { class: "cs-sub" }, "Ends " + fmtDate(a.enrollment.period_end, true)) : null)),
+          h("td", { "data-label": "Subscription" }, h("div", null, a.billing ? billingTag(a.billing) : h("div", null, ({ active: "Active", upcoming: "Starts soon", recently_expired: "Recently expired", expired: "Expired", paused: "Paused", ended: "Ended", none: "—", unknown: "—" })[a.enrollment_state] || "—"),
+            a.billing && a.billing.detail ? h("div", { class: "cs-sub" }, a.billing.detail) : a.enrollment ? h("div", { class: "cs-sub" }, "Ends " + fmtDate(a.enrollment.period_end, true)) : null)),
           h("td", { "data-label": "Objective" }, h("div", { class: "cs-sub", style: "max-width:200px;color:var(--ink)" }, a.objective || "—")),
           h("td", { "data-label": "Next race" }, a.next_race ? h("div", null, h("div", null, a.next_race.name), h("div", { class: "cs-sub" }, fmtDate(a.next_race.date) + " · " + a.next_race.days + "d")) : "—"),
           h("td", { "data-label": "Last report" }, ago(a.last_report_at)),
@@ -918,7 +1020,7 @@
   function profileTraining(a, reload) {
     var programme = h("div", { class: "cst-host" });
     if (global.AthlevoStudioTraining) {
-      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast });
+      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, weekCache: function () { return pageCache.map; } });
     } else {
       programme.appendChild(h("p", { class: "cs-sub" }, "The training editor could not be loaded. Refresh the page."));
     }
@@ -995,11 +1097,93 @@
       h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Onboarding milestones"),
         h("div", { class: "cs-milestones" }, o.milestones.map(function (m) { return h("div", { class: "cs-ms" + (m.done ? " done" : "") }, h("span", { class: "cs-ms-box" }, m.done ? "✓" : ""), h("span", null, m.label, h("span", { class: "cs-sub" }, " · " + m.source))); }))));
   }
+  var BILLING_TAG = { manual: "green", manual_pending: "amber", whop: "info", trial: "amber", expired: "red", unpaid: "gray" };
+  function billingTag(b) { return h("span", { class: "cs-pill lvl-" + (BILLING_TAG[b.state] || "gray") }, b.label); }
+  function billingCard(a, reload) {
+    var b = a.billing, admin = state.boot.me.role === "admin";
+    if (!b) return null;
+    var r = b.renewal, sub = b.subscription, mtrial = b.manual_trial;
+    var rows = [["Billing", billingTag(b)], b.detail ? ["Status", b.detail] : null,
+      admin ? ["Billing method", b.method === "whop" ? "Automatic (Whop)" : b.state === "unpaid" || b.state === "trial" ? "None yet" : "Manual (GCash, bank transfer)"] : null,
+      admin && sub ? ["Whop subscription", sub.status + " · " + (TIER_LABEL[sub.tier] || sub.tier) + " · " + sub.billing_period + (sub.price_cents ? " · " + peso(sub.price_cents) : "")] : null,
+      admin && mtrial ? ["Manual trial", fmtDate(mtrial.period_start, true) + " to " + fmtDate(mtrial.period_end, true)] : null,
+      admin && r ? ["Whop link", (r.authorized ? "Authorised · first charge " + fmtDate(r.first_charge_at, true) : "Sent, not yet authorised · first charge would be " + fmtDate(r.first_charge_at, true)) + " · " + (r.athlete_chooses && !r.authorized ? "athlete chooses weekly, monthly or 3 months" : peso(r.price_cents) + " " + r.billing_period)] : null];
+    // Renewal links are for clients with a recorded manual period (running or ended).
+    var canRenew = admin && b.method === "manual" && (b.state === "manual" || b.state === "expired" || (b.state === "trial" && mtrial)) && !sub && !(r && r.authorized);
+    var canStartTrial = admin && !sub && !mtrial && (b.state === "unpaid" || b.state === "manual_pending");
+    var canExtendTrial = admin && mtrial && mtrial.running && !(r && r.authorized);
+    return h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Billing"),
+      dl(rows),
+      admin ? h("div", { class: "cs-action-tools" },
+        canStartTrial ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { manualTrialModal(a, null, reload); } }, "Start manual trial") : null,
+        canExtendTrial ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { manualTrialModal(a, mtrial, reload); } }, "Change trial end") : null,
+        canRenew ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { renewalLinkModal(a, reload); } }, r ? "Change Whop link" : mtrial && b.state === "trial" ? "Create Whop link for after the trial" : "Create Whop renewal link") : null,
+        r && !r.authorized ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { copyText(location.origin + "/trial?renew=" + r.checkout_ref); } }, "Copy link") : null,
+        r && !r.authorized ? h("button", { class: "cs-btn cs-btn-sm cs-btn-ghost", type: "button", onclick: async function () {
+          try { await post("renewal_link_revoke", { athlete_id: a.id }); toast("Renewal link withdrawn"); reload(); } catch (ex) { toast(ex.message); }
+        } }, "Withdraw link") : null) : null,
+      h("p", { class: "cs-def" }, "Being on a coach's roster does not make an athlete paid. Paid coaching comes from a recorded manual period or a Whop subscription."));
+  }
+  function manualTrialModal(a, existing, reload) {
+    var start, end;
+    formModal((existing ? "Change trial end · " : "Start manual trial · ") + a.name, function () {
+      var s0 = existing ? existing.period_start : todayKey(0);
+      start = h("input", { type: "date", value: s0, disabled: Boolean(existing) });
+      var e0 = existing ? existing.period_end : new Date(Date.parse(s0 + "T00:00:00Z") + 6 * 86400000).toISOString().slice(0, 10);
+      end = h("input", { type: "date", value: e0, min: existing ? todayKey(0) : s0 });
+      if (!existing) start.addEventListener("change", function () { end.min = start.value; end.value = new Date(Date.parse(start.value + "T00:00:00Z") + 6 * 86400000).toISOString().slice(0, 10); });
+      return [h("div", { class: "cs-row" }, field("Trial starts", start), field("Trial ends (last day)", end)),
+        h("p", { class: "cs-muted cs-small" }, existing
+          ? "Moves the last day of the trial. A Whop link the athlete has not authorised yet moves with it."
+          : "Free coaching, recorded at ₱0, for athletes whose plan started before they could use the public 7-day trial. They will not be offered the public trial afterwards. Nothing is charged; to continue after the trial, create a Whop link.")];
+    }, existing ? "Save" : "Start trial", async function () {
+      if (existing) await post("manual_trial_extend", { athlete_id: a.id, end_date: end.value });
+      else await post("manual_trial_start", { athlete_id: a.id, start_date: start.value, end_date: end.value });
+      toast(existing ? "Trial updated" : "Manual trial started"); reload();
+    });
+  }
+  function renewalLinkModal(a, reload) {
+    var mt = a.billing && a.billing.manual_trial;
+    var e = mt ? null : a.enrollment && !a.enrollment.inferred ? a.enrollment : null;
+    var tier, period, price, first, choose;
+    formModal((mt ? "Whop link after the trial · " : "Whop renewal link · ") + a.name, function () {
+      tier = select(opts("tiers"), (e && e.tier) || "coaching");
+      period = select([{ key: "weekly", label: "Weekly" }, { key: "monthly", label: "Monthly" }, { key: "quarterly", label: "Every 3 months" }], (e && ["weekly", "monthly", "quarterly"].indexOf(e.billing_period) >= 0 && e.billing_period) || "monthly");
+      price = h("input", { type: "number", min: 1, step: 1, required: true, placeholder: "Agreed price in pesos, before tax" });
+      if (e && e.price_cents != null) price.value = String(e.price_cents / 100);
+      var paid = mt ? mt.period_end : e ? e.period_end : null;
+      var minDate = paid ? new Date(Date.parse(paid + "T00:00:00Z") + 86400000).toISOString().slice(0, 10) : todayKey(0);
+      first = h("input", { type: "date", value: minDate, min: minDate });
+      choose = h("input", { type: "checkbox" });
+      choose.checked = Boolean(mt);
+      var fixed = h("div", null, h("div", { class: "cs-row" }, field("Tier", tier), field("Billing", period)),
+        field("Agreed renewal rate (₱ per billing period, before 12% tax)", price));
+      var sync = function () { fixed.style.display = choose.checked ? "none" : ""; price.required = !choose.checked; };
+      choose.addEventListener("change", sync); setTimeout(sync, 0);
+      return [h("label", { class: "cs-check" }, choose, "Let the athlete choose weekly, monthly or every 3 months (published Athlevo Coaching prices)"),
+        fixed, field("First charge on", first),
+        h("p", { class: "cs-muted cs-small" }, (paid ? (mt ? "Trial until " : "Paid until ") + fmtDate(paid, true) + ". Whop never charges before " + fmtDate(minDate, true) + ". " : "Record this client's current paid period first. ") +
+          "No free trial. The client signs in, authorises the renewal on Whop and pays nothing until the first charge. They stay on manual billing until that charge succeeds.")];
+    }, "Create link", async function () {
+      var r = await post("renewal_link_create", choose.checked
+        ? { athlete_id: a.id, athlete_chooses: true, first_charge_date: first.value }
+        : { athlete_id: a.id, tier: tier.value, billing_period: period.value, price_cents: Math.round(Number(price.value) * 100), first_charge_date: first.value });
+      var linkInput = h("input", { readonly: true, value: r.link, onclick: function (ev) { ev.target.select(); } });
+      // formModal closes itself after this returns: show the link right after.
+      setTimeout(function () {
+        openModal("Renewal link ready", h("div", { class: "cs-form" },
+          h("p", null, "Send this link to " + a.name + ". Only their account can open it. First charge: " + fmtDate(r.first_charge_at, true) + "."),
+          field("Renewal link", linkInput),
+          h("div", { class: "cs-row" }, h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: function () { copyText(r.link); } }, "Copy link"), h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () { closeModal(); reload(); } }, "Done"))));
+      }, 0);
+    });
+  }
   function profileSubscription(a, reload) {
     var e = a.enrollment, admin = state.boot.me.role === "admin";
     var hist = a.enrollment_history || [];
     return h("div", { class: "cs-grid cs-two" },
       h("div", { class: "cs-grid" },
+        billingCard(a, reload),
         h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Current subscription"),
           e ? dl([["Coaching tier", TIER_LABEL[e.tier] || e.tier || "Unknown"], ["Billing", e.billing_period], ["Period", fmtDate(e.period_start, true) + " – " + fmtDate(e.period_end, true)],
             e.is_legacy_pricing ? ["Legacy arrangement", (e.legacy_label || "Earlier pricing") + " · kept as agreed"] : ["Pricing", "Current offer"],
@@ -1040,7 +1224,7 @@
     formModal((existing ? "Edit enrollment · " : previous ? "Record renewal · " : "Record enrollment · ") + name, function () {
       tier = select(opts("tiers"), e.tier || (previous && previous.tier) || "coaching");
       period = select(opts("billing_periods"), e.billing_period || (previous && previous.billing_period) || "monthly");
-      price = h("input", { type: "number", min: 0, step: 1, placeholder: "Leave blank for the published price" });
+      price = h("input", { type: "number", min: 0, step: 1, required: true, placeholder: "Amount this athlete actually paid" });
       if (e.price_cents != null) price.value = String(e.price_cents / 100);
       var startDefault = e.period_start || (previous ? previous.period_end : todayKey(0));
       start = h("input", { type: "date", value: startDefault, required: true });
@@ -1060,12 +1244,14 @@
       period.addEventListener("change", autoEnd); start.addEventListener("change", autoEnd); setTimeout(autoEnd, 0);
       return [h("div", { class: "cs-row" }, field("Tier", tier), field("Billing", period)),
         h("div", { class: "cs-row" }, field("Period start", start), field("Period end", end)),
-        field("Price this athlete pays (₱)", price), h("label", { class: "cs-check" }, legacy, "Legacy pricing arrangement"),
+        field("Amount paid for this period (₱)", price), h("label", { class: "cs-check" }, legacy, "Legacy pricing arrangement"),
         field("Legacy arrangement", arrangement), field("Benefits kept from the arrangement", entitlements),
         h("p", { class: "cs-muted cs-small" }, "Today's list prices: " + opts("tiers").map(function (t) { return t.label + " " + (t.weekly_cents ? peso(t.weekly_cents) + "/wk, " : "") + peso(t.monthly_cents) + "/mo or " + peso(t.quarterly_cents) + "/qtr"; }).join(" · ") + ". The tier is the coaching delivered; the price is what this athlete pays. Recording this changes nothing the athlete pays or can use.")];
     }, "Save", async function () {
       var payload = { athlete_id: athleteId, tier: tier.value, billing_period: period.value, period_start: start.value, period_end: end.value, is_legacy_pricing: legacy.checked,
         legacy_arrangement: arrangement.value || null, entitlements_note: entitlements.value };
+      // Never assume the public price: manual clients often have their own agreement.
+      if (price.value === "" && !(existing && existing.price_cents != null)) throw new Error("Enter the amount this athlete actually paid.");
       if (price.value !== "") payload.price_cents = Math.round(Number(price.value) * 100);
       if (existing) payload.enrollment_id = existing.id;
       if (!existing && previous && !previous.inferred) payload.previous_enrollment_id = previous.id;
@@ -1233,6 +1419,13 @@
       h("p", { class: "cs-muted" }, "Phase 1 focuses on athlete attention, check-ins, renewals, onboarding and training reports.")));
   }
 
+  // Company finances: for the founder only (js/coachStudioBusiness.js). The server refuses anyone else.
+  var business = null;
+  function pageBusiness(main, route) {
+    if (!state.boot.me.business || !global.AthlevoStudioBusiness) return pageOverview(main);
+    if (!business) business = global.AthlevoStudioBusiness.create(mobileContext());
+    return business.page(main, route);
+  }
   async function pageAnalytics(main) {
     setTitle("Analytics");
     var d = await api("analytics");
@@ -1398,6 +1591,64 @@
   }
 
   /* ─────────────────────────────── messages ─────────────────────────────── */
+  /*
+   * Conversations live in one store per signed-in coach. It is told about changes by a private live
+   * channel that says which conversation changed (never what was written); the store then asks the
+   * server. Without the channel, polling does the same job a little later.
+   */
+  var live = { channel: null, on: false, since: 0 };
+  function looking() { return !doc.hidden; }
+  function messageStore() {
+    if (!state.store && state.boot && global.AthlevoStudioMessageStore) {
+      state.store = global.AthlevoStudioMessageStore.create({ api: api, post: post, me: state.boot.me, onUnread: setUnread, lane: background, liveSince: function () { return live.on ? live.since : 0; } });
+      goLive(state.store);
+    }
+    return state.store;
+  }
+  async function goLive(store) {
+    try {
+      await client.realtime.setAuth(); // the channel is private: the server checks who is listening
+      if (state.store !== store) return;
+      live.channel = client.channel("coach-messages:" + store.me, { config: { private: true } })
+        .on("broadcast", { event: "changed" }, function (m) { if (state.store === store) store.changed(m.payload, looking); })
+        .subscribe(function (status) {
+          if (state.store !== store) return;
+          var was = live.on;
+          live.on = status === "SUBSCRIBED";
+          // Anything that happened while the channel was away.
+          if (live.on && !was) { live.since = Date.now(); syncMessages(); }
+        });
+    } catch (e) { live.on = false; }
+  }
+  function stopMessages() {
+    if (live.channel) { try { client.removeChannel(live.channel); } catch (e) {} }
+    live.channel = null; live.on = false; clearTimeout(syncMessages._t);
+    if (state.messages) { state.messages.destroy(); state.messages = null; }
+    if (state.store) { state.store.destroy(); state.store = null; }
+  }
+  // The open conversation and the list, now and then again: every 15 seconds without the live channel.
+  // With it, every minute the list, and the conversation only if the list knows something newer
+  // (and every fifth time anyway, as a safety net).
+  function syncMessages(turn) {
+    clearTimeout(syncMessages._t);
+    var store = state.store;
+    if (!store) return;
+    if (state.messages && looking()) {
+      var c = state.messages.active();
+      var whole = !live.on || !turn || turn % 5 === 0;
+      if (c && whole) store.refresh(c, { mark: true });
+      store.loadInbox().then(function () {
+        if (!whole && c && state.messages && state.messages.active() === c && store.behind(c)) store.refresh(c, { mark: looking() });
+      }).catch(function () {});
+    }
+    nextSync((turn || 0) + 1);
+  }
+
+  function nextSync(turn) {
+    clearTimeout(syncMessages._t);
+    syncMessages._t = setTimeout(function () { syncMessages(turn); }, live.on ? 60000 : 15000);
+  }
+
   async function pageMessages(main, route) {
     // Notifications: Web Push when the server has it set up (arrives even with Studio closed),
     // otherwise the browser's own alert while a Studio tab is open. Neither shows message text.
@@ -1414,7 +1665,7 @@
       toast(result === "denied" ? "Notifications are blocked in this browser's settings" : "Notifications could not be turned on");
       alerts.disabled = false;
     } }, "Turn on notifications");
-    setTitle("Messages", [alerts]);
+    setTitle("Messages", onPhone() ? null : [alerts]); // on a phone this lives under More
     if (global.AthlevoMessagePush) {
       global.AthlevoMessagePush.state().then(function (st) {
         state.pushOn = st === "on";
@@ -1423,14 +1674,22 @@
     } else if (global.Notification && global.Notification.permission === "default") alerts.hidden = false;
     banner(null);
     if (state.messages) { state.messages.destroy(); state.messages = null; }
-    if (!global.AthlevoStudioMessages) { failure(main, new Error("The messages module did not load. Refresh the page.")); return; }
+    if (!global.AthlevoStudioMessages || !messageStore()) { failure(main, new Error("The messages module did not load. Refresh the page.")); return; }
     var box = h("div");
     clear(main).appendChild(box);
     state.messages = global.AthlevoStudioMessages.mount(box, {
-      api: api, post: post, go: go, toast: toast, me: state.boot.me,
-      athleteId: route.id, coachId: route.tab,
-      onUnread: setUnread
+      store: messageStore(), api: api, post: post, go: go, toast: toast, athleteId: route.id, coachId: route.tab
     });
+    nextSync(1);
+  }
+
+  // The inbox for the phone's Home page: what is known now, or the first answer.
+  function loadInbox() {
+    var store = messageStore();
+    if (!store) return api("inbox");
+    var first = store.loadInbox();
+    function now() { return { unread: store.unread(), threads: store.threads() }; }
+    return store.isLoaded() ? Promise.resolve(now()) : first.then(now);
   }
 
   // Unread athlete messages: the nav badge, the tab title and (when allowed) a desktop alert.
@@ -1438,17 +1697,76 @@
   function setUnread(n) {
     var prev = counts.messages || 0;
     counts.messages = n;
-    if (n !== prev) renderNav();
+    if (n !== prev) { renderNav(); appBadge(n); }
     doc.title = doc.title.replace(/^\(\d+\) /, "");
     if (n > 0) doc.title = "(" + n + ") " + doc.title;
     if (n > prev && doc.hidden && !state.pushOn && global.Notification && global.Notification.permission === "granted") {
       try { new global.Notification("Athlevo Coach Studio", { body: n === 1 ? "1 unread athlete message" : n + " unread athlete messages", tag: "cs-unread" }); } catch (e) {}
     }
   }
+  // The number on the Home Screen icon, once Coach Studio is installed.
+  function appBadge(n) {
+    var nav = global.navigator;
+    try { if (nav && nav.setAppBadge) (n ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(function () {}); } catch (e) {}
+  }
   async function pollUnread() {
-    try { if (state.boot) setUnread((await api("unread")).unread || 0); } catch (e) {}
+    // On the messages screen the list itself carries the count, and the live channel reports changes at once.
+    // Also while the tab is in the background: the channel keeps working there.
+    pollUnread.turn = (pollUnread.turn || 0) + 1;
+    var covered = state.store && state.store.isLoaded() && ((looking() && state.messages) || (live.on && pollUnread.turn % 4)); // every fourth turn asks anyway, as a safety net
+    try { if (state.boot && !covered) setUnread((await api("unread")).unread || 0); } catch (e) {}
     clearTimeout(pollUnread._t);
     pollUnread._t = setTimeout(pollUnread, 30000);
+  }
+
+  /* ─────────────────────────────── phone ─────────────────────────────── */
+  function resetForSignOut() {
+    clearTimeout(rewarm._t); stopMessages(); clearPageCache(); appBadge(0);
+    $("cs-password").value = "";
+    state.boot = null; state.route = null; state.trainingView = null; scrollMemory = {}; hops = 0;
+    Object.keys(counts).forEach(function (k) { delete counts[k]; });
+    clear($("cs-main"));
+    doc.querySelectorAll(".csp-sheet, .cst-overlay, .cm-workout-overlay").forEach(function (el) { el.remove(); });
+  }
+  function mobileContext() {
+    return {
+      h: h, append: append, clear: clear, svgIcon: svgIcon, state: state, counts: counts, opts: opts,
+      api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function () { router(); },
+      hardRefresh: hardRefresh, setTitle: setTitle, banner: banner, schemaNote: schemaNote, renderNav: renderNav, inbox: loadInbox,
+      toast: toast, replyToReport: replyToReport, dirFilters: dirFilters, athleteMatches: athleteMatches,
+      signOut: function () { $("cs-signout").click(); },
+      // Training weeks already opened. Lives inside the page cache: same user, same privacy, emptied by every write.
+      weekCache: function () { return pageCache.map; },
+      reportFilter: function (v) { if (v) reportFilter = v; return reportFilter; },
+      actionFilter: function (v) { if (v) actionFilter = v; return actionFilter; },
+      fmt: { fmtDate: fmtDate, fmtDateTime: fmtDateTime, ago: ago, initials: initials, todayKey: todayKey, levelPill: levelPill, priPill: priPill, TIER_LABEL: TIER_LABEL, RULE_LABEL: RULE_LABEL },
+      modals: { form: formModal, checkin: checkinModal, resolve: resolveModal, followUp: followUpModal, actionNote: actionNoteModal, assign: assignModal, invite: inviteModal, findAthlete: findAthleteModal,
+        note: noteModal, commitment: commitmentModal, profile: profileModal, coachAssign: coachAssignModal, completeScheduled: completeScheduled },
+      parts: { select: select, field: field, dl: dl, updateAction: updateAction, suggestFromRule: suggestFromRule, relationship: profileRelationship, progress: profileProgress, subscription: profileSubscription }
+    };
+  }
+  function startPhone() {
+    if (phoneQuery && phoneQuery.addEventListener) phoneQuery.addEventListener("change", function () { if (state.boot) router(); });
+    $("cs-back").addEventListener("click", goBack);
+    var leftAt = 0;
+    doc.addEventListener("visibilitychange", function () {
+      if (doc.hidden) { leftAt = Date.now(); return; }
+      if (!state.store) return;
+      // A phone may have paused the channel meanwhile: ask again when a conversation is opened.
+      if (!live.on || Date.now() - leftAt > 10000) state.store.stale();
+      if (state.messages) syncMessages();
+    });
+    // Coming back to the app: refresh what is on screen, quietly.
+    var hiddenAt = 0;
+    doc.addEventListener("visibilitychange", function () {
+      if (doc.hidden) { hiddenAt = Date.now(); return; }
+      if (onPhone() && state.boot && hiddenAt && Date.now() - hiddenAt > 30000 && !coachIsBusy()) { router({ silent: true }); pollUnread(); }
+    });
+    if (!onPhone()) return;
+    try { global.history.scrollRestoration = "manual"; } catch (e) {}
+    // Needed to install on a Home Screen and to receive notifications there.
+    var nav = global.navigator;
+    if (nav && nav.serviceWorker) nav.serviceWorker.register("/service-worker.js", { updateViaCache: "none" }).catch(function () {});
   }
 
   /* ─────────────────────────────── boot ─────────────────────────────── */
@@ -1464,8 +1782,8 @@
       if (res.error) { errNode.textContent = "Those details did not work."; return; }
       boot();
     });
-    var signOut = async function () { if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); clearPageCache(); state.prefetched = false; await client.auth.signOut(); global.location.hash = ""; showGate("signin"); };
-    client.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT" || event === "USER_UPDATED") clearPageCache(); });
+    var signOut = async function () { if (business) business.reset(); if (global.AthlevoMessagePush) await global.AthlevoMessagePush.disable(token); clearPageCache(); state.prefetched = false; await client.auth.signOut(); resetForSignOut(); global.location.hash = ""; showGate("signin"); };
+    client.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT" || event === "USER_UPDATED") clearPageCache(); if (event === "SIGNED_OUT") stopMessages(); });
     $("cs-signout").addEventListener("click", signOut);
     $("cs-denied-signout").addEventListener("click", signOut);
     $("cs-modal-close").addEventListener("click", closeModal);
@@ -1473,10 +1791,10 @@
     doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("cs-modal").hidden) closeModal(); });
     $("cs-menu").addEventListener("click", function () { var open = $("cs-shell").classList.toggle("nav-open"); $("cs-scrim").hidden = !open; $("cs-menu").setAttribute("aria-expanded", open ? "true" : "false"); });
     $("cs-scrim").addEventListener("click", function () { $("cs-shell").classList.remove("nav-open"); $("cs-scrim").hidden = true; });
-    $("cs-more").addEventListener("click", function (e) { if (e.target === $("cs-more")) closeMore(); });
-    doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("cs-more").hidden) closeMore(); });
     watchKeyboard();
-    global.addEventListener("hashchange", function () { if (state.boot) router(); });
+    startPhone();
+    watchIntent();
+    global.addEventListener("hashchange", function () { hops += 1; if (state.boot) router(); });
     boot();
   }
   async function boot() {

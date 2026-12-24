@@ -48,7 +48,8 @@ import diagnosticChatHandler from "../../lib/server/diagnosticChatEndpoint.js";
 import coachAnonymousHandler from "../../lib/server/coachAnonymousEndpoint.js";
 import anonymousHandoffHandler from "../../lib/server/anonymousHandoffEndpoint.js";
 import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
-import { makeCoachingBillingHandler } from "../../lib/server/whopCoachingEndpoint.js";
+import { makeBusinessHandler } from "../../lib/server/business/endpoint.js";
+import { makeCoachingBillingHandler, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
 import { sendEmail as sendTransactionalEmail } from "../../lib/server/signupNotifications.js";
 import { fuelAnalyzeMealHandler, fuelMealsHandler, fuelStatusHandler } from "../../lib/server/fuelEndpoint.js";
 import { aiUsageReportHandler } from "../../lib/server/aiUsage.js";
@@ -4339,11 +4340,30 @@ const handleAssessmentAction = makeAssessmentHandler({
  * Role from the caller's own profile, coaches scoped to ACTIVE assignments, admin-only finances. */
 const handleCoachingBilling = makeCoachingBillingHandler({ sendEmail: sendTransactionalEmail });
 
+// Like getCoachingUser, but a sign-in service that did not answer is reported as busy, not as an
+// expired session: the coach stays signed in and can try again.
+async function getStudioUser(token) {
+  const r = await fetch(`${process.env.SUPABASE_URL}/auth/v1/user`, {
+    headers: { Authorization: `Bearer ${token}`, apikey: process.env.SUPABASE_SERVICE_ROLE_KEY }
+  });
+  if (r.status >= 500 || r.status === 429) throw Object.assign(new Error("auth_unavailable"), { busy: true });
+  return r.ok ? r.json() : null;
+}
+const coachStudioDb = makeSupabaseService(process.env);
 const handleCoachStudio = makeCoachStudioHandler({
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
-  getUser: getCoachingUser,
-  onMessageSent: notifyNewMessage
+  getUser: getStudioUser,
+  onMessageSent: notifyNewMessage,
+  rpc: (fn, args) => coachStudioDb.rpc(fn, args)
+});
+
+/* Business workspace (lib/server/business/endpoint.js): company finances, for the founder only. */
+const handleBusiness = makeBusinessHandler({
+  sbRead: sbCoachRead,
+  sbWrite: sbCoachWrite,
+  getUser: getStudioUser,
+  rpc: (fn, args) => coachStudioDb.rpc(fn, args)
 });
 
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";
@@ -4550,6 +4570,15 @@ async function actionAthleteMessages(request, response) {
       });
     }
 
+    // { react: { message_id, emoji } } sets or clears the athlete's own reaction.
+    const react = request.method === "POST" && request.body && request.body.react;
+    if (react) {
+      const out = await coachMessageStore().react({
+        coachId: resolved.coachId, athleteId: user.id, role: "athlete", messageId: react.message_id, emoji: react.emoji == null ? null : String(react.emoji)
+      });
+      return out.ok ? sendJson(response, 200, { ok: true }) : sendJson(response, out.status, { error: out.error });
+    }
+
     if (request.method === "POST") {
       // { message: { body } } is the contract; a bare string is accepted from older clients.
       const incoming = request.body && request.body.message;
@@ -4562,7 +4591,7 @@ async function actionAthleteMessages(request, response) {
         coachId: resolved.coachId, athleteId: user.id, senderId: user.id, senderRole: "athlete", value: validated.value
       });
       if (!saved.ok) return sendJson(response, 500, { error: saved.error });
-      await notifyNewMessage({ coachId: resolved.coachId, athleteId: user.id, senderRole: "athlete" });
+      if (!saved.duplicate) await notifyNewMessage({ coachId: resolved.coachId, athleteId: user.id, senderRole: "athlete" });
     }
 
     // ?peek=1 returns only the unread count (the Coach tab badge) without marking anything read.
@@ -5144,6 +5173,11 @@ export default async function handler(request, response) {
     if (action === "coach_studio") {
       if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); return response.status(405).json({ error: "Method not allowed." }); }
       return handleCoachStudio(request, response);
+    }
+
+    if (action === "business") {
+      if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); return response.status(405).json({ error: "Method not allowed." }); }
+      return handleBusiness(request, response);
     }
 
     // Coach Dashboard actions (consolidated from api/coach-dashboard.js).

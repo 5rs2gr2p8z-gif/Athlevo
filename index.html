@@ -2800,6 +2800,19 @@ body.layout-tablet .am-coach-mode-mount,body.layout-desktop .am-coach-mode-mount
 .am-msg-photos{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
 .am-msg-photos img{display:block;max-width:200px;max-height:220px;border-radius:12px;object-fit:cover}
 .am-msg-photo-missing{font-size:12px;opacity:.7}
+.am-quote{display:flex;flex-direction:column;margin:0 0 6px;padding:5px 9px;border-left:3px solid currentColor;border-radius:6px;background:rgba(127,127,127,.12);font-size:12.5px;text-align:left}
+.am-quote span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:.85}
+.am-reactions{position:relative;clear:both;width:max-content;margin:-3px 8px 2px;padding:1px 8px;border-radius:999px;background:#fff;border:1px solid rgba(20,20,22,.12);font-size:13px;line-height:1.5}
+.am-human-message.is-athlete .am-reactions{margin-left:auto}
+.am-message-actions{display:flex;flex-wrap:wrap;gap:2px;margin-top:4px}
+.am-human-message.is-athlete .am-message-actions{justify-content:flex-end}
+.am-message-actions button{min-width:40px;padding:0;min-height:44px;border:0;border-radius:12px;background:none;font-size:20px}
+.am-message-actions button[aria-pressed="true"]{background:rgba(127,127,127,.18)}
+.am-message-actions .am-reply-btn{padding:0 12px;font:600 14px/1 var(--sans);color:var(--text)}
+.am-reply-bar{display:flex;align-items:center;gap:6px;padding:0 4px 6px}
+.am-reply-bar[hidden]{display:none}
+.am-reply-bar .am-quote{flex:1;margin:0}
+.am-reply-bar button{width:44px;height:44px;border:0;background:none;font-size:20px}
 .am-human-receipt{margin:2px 4px 0;font-size:11px;color:var(--muted,#8e9197);text-align:right}
 .am-photo-chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 2px 6px}
 .am-photo-chip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:10px;overflow:hidden;background:var(--card,#f3f3f1);border:1px solid var(--line,#e6e6e2);font-size:10px}
@@ -2818,7 +2831,7 @@ body.layout-tablet .am-coach-mode-mount,body.layout-desktop .am-coach-mode-mount
 .am-human-message.is-first{margin-top:9px}
 .am-human-message .am-bubble{
   padding:8px 12px 6px;border-radius:18px;background:var(--paper);border:1px solid var(--line);color:var(--text);
-  font-size:var(--fs-body);line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap
+  font-size:var(--fs-body);line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap;display:flow-root
 }
 .am-human-message.is-athlete .am-bubble{
   background:color-mix(in srgb,var(--red) 11%,var(--paper));border-color:color-mix(in srgb,var(--red) 24%,var(--line))
@@ -8069,7 +8082,8 @@ async function doResetPassword() {
       return;
     }
 
-    // Success
+    // Success. The reset is over, so a login from this page may route into the app again.
+    window.__athlevoRecoveryIntent = false;
     msg.style.color = 'var(--success, #22863a)';
     msg.textContent = 'Password updated. You can now log in.';
     if (btn) { btn.textContent = 'Done'; btn.disabled = true; }
@@ -13030,7 +13044,10 @@ async function restoreSession(opts) {
   // session. We must NOT route into the app — the PASSWORD_RECOVERY
   // listener will show the reset form instead. Show the auth modal with
   // a brief loading state so the user sees a calm transition.
-  if (session && window.__athlevoRecoveryIntent && !window.__athlevoRecoveryHandled) {
+  if (session && window.__athlevoRecoveryIntent) {
+    // The event usually fires while this function is still validating the session, so the
+    // form can already be open here. Leave it open: routing on would hide it behind the app.
+    if (window.__athlevoRecoveryHandled) return false;
     console.log("Recovery session detected — waiting for PASSWORD_RECOVERY event.");
     document.getElementById('authModal').style.display = 'flex';
     document.getElementById('signupForm').style.display = 'none';
@@ -13751,7 +13768,7 @@ setTimeout(function () {
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
-<script src="js/athleteMode.js?v=89"></script>
+<script src="js/athleteMode.js?v=90"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/strengthWorkout.js?v=1"></script>
