@@ -12,11 +12,12 @@
     var h = ctx.h, append = ctx.append, clear = ctx.clear, sheet = global.AthlevoBusinessSheet;
     var fmtDate = ctx.fmt.fmtDate, select = ctx.parts.select, field = ctx.parts.field;
     var range = null, imp = null;
-    var TABS = [["", "Dashboard"], ["leads", "Sales"], ["payments", "Payments"], ["periods", "Subscriptions"], ["ads", "Advertising"], ["import", "Import"], ["reconcile", "Reconcile"]];
-    var KIND = { payments: "payments", periods: "periods", ads: "ad_spend" };
+    var TABS = [["", "Dashboard"], ["leads", "Sales"], ["payments", "Payments"], ["periods", "Subscriptions"], ["ads", "Advertising"], ["expenses", "Expenses"], ["import", "Import"], ["reconcile", "Reconcile"]];
+    var KIND = { payments: "payments", periods: "periods", ads: "ad_spend", expenses: "expenses" };
     var KIND_LABEL = { payments: "Payments and refunds", periods: "Subscription periods and agreed prices", ad_spend: "Advertising spend" };
     var BASIS = { actual: ["Actual", "green"], historical: ["Historical", "info"], estimated: ["Estimated", "amber"], unavailable: ["Not available", "gray"] };
     var PURPOSE = { coaching: "Athlevo coaching", app: "Athlevo app", not_athlevo: "Not Athlevo: leave out" };
+    var EXPENSE = { software: "Software and tools", people: "Coaches, staff and contractors", equipment: "Equipment", content: "Photo, video and design", events: "Events and travel", rent: "Rent and facilities", professional: "Accounting and legal", tax: "Taxes and permits", other: "Other" };
     var SOURCE = { import: "Import", manual: "Entered by hand", whop: "Whop", website: "Website", app: "App", enrollment: "Coach Studio" };
 
     function get(op, q) { return ctx.gateway("business", "GET", null, Object.assign({ op: op }, q || {})); }
@@ -111,7 +112,7 @@
         tile("Cash collected", m.cash_collected, peso, many(m.cash_collected.count || 0, "payment")), tile("Refunds", m.refunds, peso, many(m.refunds.count || 0, "refund")),
         tile("Processing fees", m.fees, function (v) { return peso(v, true); }, m.fees.unknown ? "Not recorded for " + many(m.fees.unknown, "payment") : ""), tile("Net cash", m.net_cash, peso),
         tile("Prepaid coaching", m.prepaid, peso, m.prepaid.unallocated ? many(m.prepaid.unallocated, "payment") + " not matched to a period" : "Paid for days still to come"),
-        tile("Coaching ad spend", ad, peso, ad.app_cents ? "Plus " + peso(ad.app_cents) + " for the app" : "")),
+        tile("Coaching ad spend", ad, peso, ad.app_cents ? "Plus " + peso(ad.app_cents) + " for the app" : ""), tile("Operating expenses", m.expenses, peso)),
       h("div", { class: "cs-grid bz-half" }, bars("MRR by month", d.trend, "mrr_cents", "On the last day of each month.", m.mrr.reason), bars("Cash collected by month", d.trend, "cash_cents", "On the day the money arrived, prepayments in full.", m.cash_collected.reason))]);
       var mv = d.movement;
       append(main, h("div", { class: "cs-grid bz-half" },
@@ -120,8 +121,8 @@
           tableOf(["Client", "Paid until", "Price"], d.renewals[2].clients.slice(0, 20).map(function (c) { return [c.name, fmtDate(c.ends, true), c.price_cents == null ? "No price" : peso(c.price_cents) + " " + c.billing_period]; }), "Nobody's paid time ends in the next 30 days."),
           d.awaiting.length ? h("div", null, h("h3", { class: "cs-section-title" }, "Paid time ended, no decision recorded"), h("p", { class: "cs-small" }, d.awaiting.map(function (a) { return a.name + " (" + fmtDate(a.ended) + ")"; }).join(", ") + ". They are not counted in MRR.")) : null,
           d.at_risk.past_due ? h("p", { class: "cs-small" }, many(d.at_risk.past_due, "Whop payment") + " failed and being retried, worth " + peso(d.at_risk.monthly_cents) + " a month.") : null])));
-      append(main, card("Month by month", [tableOf(["Month", "MRR", "Paying", "New", "Returning", "Left", "Churn", "Cash", "Refunds", "Coaching ads"], d.trend.slice().reverse().map(function (t) {
-        return [monthName(t.month) + (t.complete ? "" : " (so far)"), peso(t.mrr_cents) + (t.basis === "historical" ? " *" : ""), t.paying, t.new_clients, t.returning_clients, t.churned_clients, t.churn_rate == null ? "—" : (t.churn_rate * 100).toFixed(1) + "% of " + t.churn_base, peso(t.cash_cents), peso(t.refunds_cents), peso(t.ad_spend_cents)];
+      append(main, card("Month by month", [tableOf(["Month", "MRR", "Paying", "New", "Returning", "Left", "Churn", "Cash", "Refunds", "Coaching ads", "Expenses"], d.trend.slice().reverse().map(function (t) {
+        return [monthName(t.month) + (t.complete ? "" : " (so far)"), peso(t.mrr_cents) + (t.basis === "historical" ? " *" : ""), t.paying, t.new_clients, t.returning_clients, t.churned_clients, t.churn_rate == null ? "—" : (t.churn_rate * 100).toFixed(1) + "% of " + t.churn_base, peso(t.cash_cents), peso(t.refunds_cents), peso(t.ad_spend_cents), peso(t.expenses_cents)];
       }), "No months in this range."), h("p", { class: "cs-def" }, "* Historical: rebuilt from records entered after that month. Churn is clients who left ÷ clients paying at the start of the month.")]));
       var how = [share("MRR by plan", d.split.by_tier, m.mrr.value), share("MRR by billing period", d.split.by_billing, m.mrr.value), share("Cash by payment method", d.cash.by_method, d.cash.gross)].filter(Boolean);
       if (how.length) append(main, card("Where it comes from", how));
@@ -139,18 +140,32 @@
     /* ── Records ── */
     async function pageRecords(main, tab) {
       var kind = KIND[tab], r = current(), d = await get("records", { kind: kind, from: r.from, to: r.to });
-      append(main, rangeBar([exportButton(kind), btn(tab === "payments" ? "Add payment" : tab === "periods" ? "Add subscription" : "Add ad spend", function () { addModal(kind); }, "cs-btn-primary")]));
+      append(main, rangeBar([exportButton(kind), btn(tab === "payments" ? "Add payment" : tab === "periods" ? "Add subscription" : tab === "expenses" ? "Add expense" : "Add ad spend", function () { if (kind === "expenses") expenseModal(); else addModal(kind); }, "cs-btn-primary")]));
       var del = function (x) { return x.can_void ? btn("Remove", function () { voidModal(kind, x); }) : ""; }, src = function (x) { return SOURCE[x.source] || x.source; };
       if (kind === "payments") append(main, card(many(d.total, "record"), tableOf(["Date", "Client", "Type", "Amount", "Fee", "Method", "Reference", "Source", ""], d.rows.map(function (x) {
         return [fmtDate(x.date, true), x.name, x.kind.charAt(0).toUpperCase() + x.kind.slice(1) + (x.category === "coaching" ? "" : x.category === "app_pro" ? " (app)" : " (other)"), peso(x.amount_cents, true), x.fee_cents == null ? "Not recorded" : peso(x.fee_cents, true), x.method, x.reference, src(x), del(x)]; }), "No payments in this range.")));
       else if (kind === "periods") append(main, [h("p", { class: "cs-small cs-muted" }, "Periods recorded in Coach Studio are edited on the athlete's profile and always win over an import."), card(many(d.total, "period"), tableOf(["Client", "From", "To", "Billing", "Agreed price", "Status", "Source", ""], d.rows.map(function (x) {
         return [x.name, fmtDate(x.from, true), fmtDate(x.to, true), x.billing_period, x.is_trial ? "Free trial" : x.price_cents == null ? "No price" : peso(x.price_cents, true), x.renewal_status === "not_renewing" ? "Not renewing" : x.status, src(x), del(x)]; }), "No subscription periods in this range."))]);
+      else if (kind === "expenses") append(main, [h("p", { class: "cs-small cs-muted" }, "Advertising goes under Advertising and payment fees under Payments, so nothing is counted twice."), card(many(d.total, "expense"), tableOf(["Date", "Category", "For", "Paid to", "Amount", "Method", "Reference", ""], d.rows.map(function (x) {
+        return [fmtDate(x.date, true), EXPENSE[x.category], x.description, x.paid_to, peso(x.amount_cents, true), x.method, x.reference, del(x)]; }), "No operating expenses in this range."))]);
       else append(main, [card("Campaigns", [h("p", { class: "cs-small" }, "Every campaign you have reviewed. Spend is recorded only for campaigns confirmed as Athlevo's, and a new campaign is left out until you confirm it on the Import page."), tableOf(["Campaign", "Total recorded", "Purpose"], d.campaigns.map(function (c) {
         var s = select(Object.keys(PURPOSE).map(function (k) { return { key: k, label: PURPOSE[k] }; }), c.purpose, { class: "cs-input", "aria-label": "Purpose of " + c.campaign });
         s.addEventListener("change", async function () { s.disabled = true; try { await send("ad_purpose", { campaign_key: c.campaign_key, purpose: s.value }); ctx.toast("Saved"); } catch (e) { ctx.toast(e.message); } ctx.router(); });
         return [c.campaign, peso(c.amount_cents, true), s]; }), "No campaign has been reviewed yet.")]),
         card(many(d.total, "cost"), tableOf(["From", "To", "Campaign", "Amount", "Purpose", "Source", ""], d.rows.map(function (x) { return [fmtDate(x.from, true), fmtDate(x.to, true), x.campaign, peso(x.amount_cents, true), PURPOSE[x.purpose], src(x), del(x)]; }), "No advertising spend in this range."))]);
       if (d.total > d.rows.length) append(main, empty("Showing the newest " + d.rows.length + ". Export CSV has all " + d.total + "."));
+    }
+    function expenseModal() {
+      var day = h("input", { type: "date", value: ctx.fmt.todayKey() }), cat = select([{ key: "", label: "Choose a category" }].concat(Object.keys(EXPENSE).map(function (k) { return { key: k, label: EXPENSE[k] }; })), "");
+      var what = h("input", { type: "text", maxlength: 200 }), amount = h("input", { type: "text", inputmode: "decimal" }), who = h("input", { type: "text", maxlength: 160 }), method = h("input", { type: "text", maxlength: 60 }), ref = h("input", { type: "text", maxlength: 160 });
+      var box = h("input", { type: "checkbox" }), twice = h("label", { class: "bz-check", hidden: true }, box, h("span", null, "This is a separate expense"));
+      ctx.modals.form("Add expense", function () {
+        return [h("div", { class: "cs-row" }, field("Date paid", day), field("Amount in pesos", amount)), field("Category", cat), field("What it was for", what), h("div", { class: "cs-row" }, field("Paid to (optional)", who), field("Method (optional)", method)), field("Reference (optional)", ref), twice];
+      }, "Save", async function () {
+        try { await send("expense_add", { spent_on: day.value, amount: amount.value, category: cat.value, description: what.value, paid_to: who.value, method: method.value, reference: ref.value, separate: box.checked }); }
+        catch (e) { if (e.status === 409) { twice.hidden = false; throw new Error(e.message + " Tick the box if this one is separate."); } throw e; }
+        ctx.toast("Saved"); ctx.router();
+      });
     }
     function voidModal(kind, x) {
       var why = h("input", { maxlength: 300, placeholder: "e.g. Entered twice" });

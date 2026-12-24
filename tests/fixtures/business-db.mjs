@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const read = f => readFileSync(join(ROOT, f), "utf8");
 export const MIGRATION = "db/business/20261224000100_business_phase1";
+export const EXPENSES = "db/business/20261224000300_business_expenses";
 export const CRM = "db/business/20261224000200_business_crm";
 
 export async function loadPGlite() {
@@ -31,7 +32,7 @@ export async function openDb(PGlite, { business = true } = {}) {
     alter table public.payment_transactions add column if not exists provider_payment_id text, add column if not exists reference_number text, add column if not exists payment_method_type text,
       add column if not exists paid_at timestamptz, add column if not exists refunded_at timestamptz;`);
   await db.exec("alter table auth.users add column if not exists email_confirmed_at timestamptz");
-  if (business) for (const m of [MIGRATION, CRM]) await db.exec(read(m + ".sql"));
+  if (business) for (const m of [MIGRATION, CRM, EXPENSES]) await db.exec(read(m + ".sql"));
   return db;
 }
 

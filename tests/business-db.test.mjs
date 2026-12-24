@@ -54,7 +54,7 @@ const billing = async () => JSON.stringify([await rows("select * from public.coa
 const before = await billing();
 
 await test("only the founder gets in: signed out, athletes, coaches and the other administrator are refused on every operation", async () => {
-  const ops = [["GET", ["dashboard", "records", "reconcile", "imports", "leads", "lead"]], ["POST", ["preview", "import", "undo_import", "void", "link_client", "ad_purpose", "whop_sync", "export", "lead_save", "lead_stage", "lead_note", "lead_link", "lead_delete"]]];
+  const ops = [["GET", ["dashboard", "records", "reconcile", "imports", "leads", "lead"]], ["POST", ["preview", "import", "undo_import", "void", "link_client", "ad_purpose", "whop_sync", "export", "lead_save", "lead_stage", "lead_note", "lead_link", "lead_delete", "expense_add"]]];
   for (const [method, list] of ops) for (const op of list) {
     assert.equal((await call(null, method, op)).status, 401);
     for (const who of [ANA, COACH, ADMIN2]) { const r = await call(who, method, op); assert.equal(r.status, 403, who + " " + op); assert.deepEqual(Object.keys(r.body), ["error"]); }
@@ -65,7 +65,7 @@ await test("only the founder gets in: signed out, athletes, coaches and the othe
 });
 
 await test("the browser roles cannot read a single financial table", async () => {
-  for (const t of ["biz_ledger", "biz_periods", "biz_ad_spend", "biz_ad_campaigns", "biz_imports", "biz_sync_runs", "biz_audit_log", "biz_leads", "biz_lead_events"]) for (const role of ["anon", "authenticated"]) {
+  for (const t of ["biz_ledger", "biz_periods", "biz_ad_spend", "biz_ad_campaigns", "biz_imports", "biz_sync_runs", "biz_audit_log", "biz_leads", "biz_lead_events", "biz_expenses"]) for (const role of ["anon", "authenticated"]) {
     assert.equal((await rows("select has_table_privilege($1,$2,'select') or has_table_privilege($1,$2,'insert') p", [role, "public." + t]))[0].p, false, role + " " + t);
     assert.equal((await rows("select relrowsecurity s from pg_class where oid=$1::regclass", ["public." + t]))[0].s, true);
   }
@@ -240,6 +240,25 @@ await test("a read that fails shows no numbers at all", async () => {
   const h = make(env, { ...rest, sbRead: async p => p.startsWith("plan_signups") ? { ok: false, status: 500, rows: [] } : rest.sbRead(p) });
   const r = await call(FOUNDER, "GET", "dashboard", DEC, h);
   assert.equal(r.status, 503); assert.equal(r.body.metrics, undefined);
+});
+
+await test("operating expenses are typed in once, counted on their day, and removed only with a reason", async () => {
+  assert.equal((await get("dashboard", DEC)).body.metrics.expenses.value, null, "not shown as zero before the first one");
+  const x = { spent_on: "2026-12-15", category: "software", description: "TrainingPeaks", amount: "\u20b11,250.50" };
+  for (const bad of [{ spent_on: "2027-01-01" }, { spent_on: "" }, { category: "ads" }, { description: " " }, { amount: "0" }, { amount: "-5" }, { amount: "abc" }]) assert.equal((await post("expense_add", { ...x, ...bad })).status, 400, JSON.stringify(bad));
+  const was = (await get("dashboard", DEC)).body.metrics;
+  const id = (await post("expense_add", x)).body.id;
+  assert.equal((await post("expense_add", x)).body.code, "possible_duplicate");
+  assert.equal((await post("expense_add", { ...x, separate: true })).status, 200);
+  await post("expense_add", { ...x, spent_on: "2026-11-30", amount: "99" });
+  const m = (await get("dashboard", DEC)).body.metrics;
+  assert.equal(m.expenses.value, 250100); assert.equal(m.mrr.value, was.mrr.value); assert.equal(m.cash_collected.value, was.cash_collected.value); assert.equal(m.ad_spend.value, was.ad_spend.value);
+  assert.equal((await get("records", { kind: "expenses", ...DEC })).body.total, 2);
+  assert.equal((await post("export", { kind: "expenses", ...DEC })).status, 200);
+  await assert.rejects(rows("update biz_expenses set amount_cents = 1"), /cannot be edited/); await assert.rejects(rows("delete from biz_expenses"), /voided, not deleted/);
+  assert.equal((await post("void", { kind: "expenses", id })).status, 400);
+  assert.equal((await post("void", { kind: "expenses", id, reason: "Twice" })).status, 200);
+  assert.equal((await get("dashboard", DEC)).body.metrics.expenses.value, 125050);
 });
 
 await test("more than one page of records is counted in full", async () => {

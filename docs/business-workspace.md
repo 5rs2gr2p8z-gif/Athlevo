@@ -30,3 +30,9 @@ Code: `lib/server/business/leads.js` (rules), `leadsEndpoint.js` (operations), `
 - A cash record is created only when the payment date is known, through the same duplicate checks as an import.
 
 Coach Studio also reports a paid period that has not started as "upcoming", so it is no longer counted as active or in its MRR.
+
+## Operating expenses
+
+`db/business/20261224000300_business_expenses.sql` adds `biz_expenses` (after phase 1). The founder types each expense on the Expenses page; the same amount on the same day must be confirmed as separate. Advertising and payment fees keep their own place, so nothing is counted twice.
+
+Typed by hand while Whop reading is off (`WHOP_REPORTING_API_KEY` not set): payments, subscription periods, ad spend and expenses here; enrollments on the athlete's Subscription tab.

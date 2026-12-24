@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { loadPGlite, openDb, postgrest, read, CRM } from "./fixtures/business-db.mjs";
 import { makeBusinessHandler } from "../lib/server/business/endpoint.js";
+import { buildBusinessMetrics, resolveEnrollments } from "../lib/server/coachStudio/enrollments.js";
 import { enrollmentState } from "../lib/server/coachStudio/engine.js";
 
 const PGlite = await loadPGlite();
@@ -137,6 +138,12 @@ await test("Coach Studio: a paid period that has not started is upcoming, not ac
   assert.equal(enrollmentState(e, "2026-12-24", s).state, "upcoming");
   assert.equal(enrollmentState(e, "2027-01-04", s).state, "active");
   assert.equal(enrollmentState({ ...e, status: "ended" }, "2026-12-24", s).state, "ended");
+  const person = (id, ...list) => { const { current, history } = resolveEnrollments(list.map((x, i) => ({ id: id + i, athlete_id: id, tier: "coaching", billing_period: "monthly", price_cents: 100000, renewal_status: "upcoming", status: "active", ...x })), [], id, "2026-12-24");
+    return { id, enrollment: current, history, evaluation: { attention: { level: "green" }, candidates: [], facts: {} } }; };
+  const now = { period_start: "2026-12-20", period_end: "2027-01-03" };
+  const m = buildBusinessMetrics({ athletes: [person("a", now, e), person("b", e), person("c", now)], today: "2026-12-24", includeFinancial: true });
+  assert.equal(m.active_athletes.value, 2, "a client with a current period and a recorded next one is still active; one who starts in January is not");
+  assert.equal(m.mrr.value_cents, 200000);
 });
 
 await test("applying twice is safe, and the rollback leaves payments and periods alone", async () => {
