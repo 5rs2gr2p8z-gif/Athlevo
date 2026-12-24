@@ -613,7 +613,6 @@
       "destination": "/method-pages/lessons/:slug.html"
     }
   ],
-  "git": { "deploymentEnabled": { "claude/project-thread-nju5ub": false } },
   "crons": [
     { "path": "/api/providers?action=coaching_billing&op=reminders", "schedule": "0 0 * * *" }
   ]
