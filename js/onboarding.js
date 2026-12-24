@@ -1750,7 +1750,13 @@ async function obPayoffContinue() {
   if (obBusy) return;
   obBusy = true;
   const cta = document.getElementById("obBuildPlan");
-  if (cta) { cta.disabled = true; cta.textContent = "Getting things ready…"; }
+  if (cta) cta.disabled = true;
+  // Notification opt-in (js/athleteNotifications.js): benefits first, the system prompt only
+  // after "Enable Notifications". It always resolves, so declining never blocks onboarding.
+  try {
+    if (window.AthlevoAthleteNotifications) await window.AthlevoAthleteNotifications.optIn();
+  } catch (e) { /* never block onboarding */ }
+  if (cta) cta.textContent = "Getting things ready…";
   // Restore chrome defaults the connect flow expects, then hand off exactly as
   // the previous flow did (recent-race write, UI refresh, connect wizard).
   const foot = document.getElementById("ob2-foot");

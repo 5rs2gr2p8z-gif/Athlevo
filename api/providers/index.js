@@ -92,6 +92,7 @@ import {
 } from "../../lib/server/coachNotes.js";
 import { validateCoachMessage, makeMessageStore, makeMessageStorage } from "../../lib/server/coachMessaging.js";
 import { makePushService, messageNotification, PUSH_APPS } from "../../lib/server/pushNotifications.js";
+import { makeNotificationCenter } from "../../lib/server/notificationCenter.js";
 import {
   REPORT_EXECUTION_COLUMNS,
   REPORT_INBOX_DAYS,
@@ -2091,22 +2092,99 @@ function coachMessageStore() {
 function pushService() {
   return makePushService({ read: sbCoachRead, write: sbCoachWrite });
 }
-async function notifyNewMessage({ coachId, athleteId, senderRole }) {
+// Every message goes through the notification outbox (lib/server/notificationCenter.js): one
+// event per message id, so a retried request never notifies twice; the coach recipient is
+// re-checked against active assignments; the text is fixed and never contains the message.
+function notificationCenter() {
+  return makeNotificationCenter({ read: sbCoachRead, write: sbCoachWrite, push: pushService() });
+}
+async function notifyNewMessage({ coachId, athleteId, senderRole, messageId = null, kind = null }) {
   try {
-    const push = pushService();
-    if (!push.config.enabled) return;
-    const senderId = senderRole === "coach" ? coachId : athleteId;
-    const rows = await sbSelect(`profiles?id=eq.${enc(senderId)}&select=full_name`);
-    let name = (rows[0] && rows[0].full_name) || "";
-    if (senderRole === "coach") {
-      name = name && !/^coach\b/i.test(name) ? `Coach ${name}` : name;
-      await push.notify(athleteId, "athlete", messageNotification({ toApp: "athlete", fromName: name }));
-    } else {
-      await push.notify(coachId, "studio", messageNotification({ toApp: "studio", fromName: name, athleteId }));
+    const center = notificationCenter();
+    const eventKind = senderRole === "coach" ? (kind === "report_feedback" ? "report_feedback" : "coach_message") : "athlete_message";
+    const out = await center.emit({ kind: eventKind, athleteId, coachId, messageId });
+    // Database update not applied yet: fall back to the original direct message push.
+    if (out && out.unavailable) {
+      const push = pushService();
+      if (!push.config.enabled) return;
+      const senderId = senderRole === "coach" ? coachId : athleteId;
+      const rows = await sbSelect(`profiles?id=eq.${enc(senderId)}&select=full_name`);
+      let name = (rows[0] && rows[0].full_name) || "";
+      if (senderRole === "coach") {
+        name = name && !/^coach\b/i.test(name) ? `Coach ${name}` : name;
+        await push.notify(athleteId, "athlete", messageNotification({ toApp: "athlete", fromName: name }));
+      } else {
+        await push.notify(coachId, "studio", messageNotification({ toApp: "studio", fromName: name, athleteId }));
+      }
     }
   } catch {
     // Notifications are best effort.
   }
+}
+
+// A coach marked a workout report reviewed (once per workout).
+async function notifyReportReviewed({ coachId, athleteId, sessionId, sessionDate }) {
+  try {
+    await notificationCenter().emit({ kind: "report_reviewed", athleteId, coachId,
+      ref: sessionDate ? String(sessionDate).slice(0, 10) : null, messageId: sessionId ? String(sessionId) : null });
+  } catch { /* best effort */ }
+}
+
+// Plan published or changed by a coach: one notification per athlete per 10 minutes per kind,
+// so publishing a whole week or making several edits in a row sends a single alert.
+async function notifyPlanChange({ coachId, athleteId, kind, sessionDate }) {
+  try {
+    await notificationCenter().emit({ kind, athleteId, coachId, ref: sessionDate ? String(sessionDate).slice(0, 10) : null });
+  } catch { /* best effort */ }
+}
+
+/*
+ * In-app notifications (the bell and unread dots; they work whether or not push reached a device).
+ *   POST notifications_drain   delivers queued events (called by the database through pg_net and
+ *                              by the minute sweep). Takes no input and only delivers events that
+ *                              are already queued, each at most once, so it needs no secret.
+ *   GET  notifications         ?app=athlete|studio → the caller's own list and unread count
+ *   POST notifications_read    { app, ids? | kinds?, athlete_id? | all: true }
+ *   GET/POST notification_prefs  the athlete's own push switches
+ */
+async function actionNotifications(request, response, action) {
+  const center = notificationCenter();
+  if (action === "notifications_drain") {
+    if (request.method !== "POST") { response.setHeader("Allow", "POST"); return sendJson(response, 405, { error: "Method not allowed." }); }
+    const out = await center.drain();
+    return sendJson(response, 200, out);
+  }
+  const tok = bearer(request);
+  if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
+  const user = await getCoachingUser(tok);
+  if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
+  const q = request.query || {};
+  const body = request.body || {};
+  if (action === "notification_prefs") {
+    if (request.method === "GET") {
+      const out = await center.getPrefs(user.id);
+      return sendJson(response, 200, { prefs: out.prefs });
+    }
+    if (request.method !== "POST") { response.setHeader("Allow", "GET, POST"); return sendJson(response, 405, { error: "Method not allowed." }); }
+    const out = await center.savePrefs(user.id, body);
+    return sendJson(response, out.ok ? 200 : 503, out.ok ? { ok: true } : { error: "Your notification settings could not be saved." });
+  }
+  const app = String((request.method === "GET" ? q.app : body.app) || "athlete");
+  if (!PUSH_APPS.includes(app)) return sendJson(response, 400, { error: "Unknown app." });
+  if (app === "studio") {
+    const profile = await loadCoachProfile(user.id);
+    if (!canAccessCoachDashboard(profile) && !String(process.env.ADMIN_USER_IDS || "").split(",").map(s => s.trim()).includes(user.id)) {
+      return sendJson(response, 403, { error: "Coach access is required." });
+    }
+  }
+  if (action === "notifications") {
+    const out = await center.list(user.id, app, { limit: q.limit });
+    if (!out.ok) return sendJson(response, 200, { items: [], unread: 0, unavailable: true });
+    return sendJson(response, 200, { items: out.items, unread: out.unread });
+  }
+  if (request.method !== "POST") { response.setHeader("Allow", "POST"); return sendJson(response, 405, { error: "Method not allowed." }); }
+  const out = await center.markRead(user.id, app, { ids: body.ids, kinds: body.kinds, athleteId: body.athlete_id, all: body.all === true });
+  return sendJson(response, out.ok ? 200 : 400, { ok: out.ok });
 }
 
 async function actionPush(request, response, action) {
@@ -3501,7 +3579,7 @@ async function actionCoachingDashboardMessages(request, response) {
         coachId: user.id, athleteId, senderId: user.id, senderRole: "coach", value: validated.value
       });
       if (!saved.ok) return sendJson(response, 500, { error: saved.error });
-      await notifyNewMessage({ coachId: user.id, athleteId, senderRole: "coach" });
+      await notifyNewMessage({ coachId: user.id, athleteId, senderRole: "coach", messageId: saved.id });
     }
     const thread = await loadCoachMessageThread(user.id, athleteId, canSend, "coach");
     return sendJson(response, 200, { thread });
@@ -3632,7 +3710,7 @@ async function actionCoachingDashboardReportRespond(request, response) {
       });
       if (!saved.ok || !saved.rows[0]) return sendJson(response, 500, { error: "The reply could not be sent." });
       sent = true;
-      await notifyNewMessage({ coachId: user.id, athleteId, senderRole: "coach" });
+      await notifyNewMessage({ coachId: user.id, athleteId, senderRole: "coach", messageId: saved.rows[0].id, kind: "report_feedback" });
     }
 
     let reviewed = false;
@@ -3665,6 +3743,8 @@ async function actionCoachingDashboardReportRespond(request, response) {
       }
       reviewed = true;
     }
+    // Reviewed without a reply: tell the athlete (a reply already sent "Coach feedback").
+    if (reviewed && !sent) await notifyReportReviewed({ coachId: user.id, athleteId, sessionId: session.id, sessionDate: session.session_date });
     return sendJson(response, 200, { sent, reviewed });
   } catch {
     return sendJson(response, 500, { error: "The report could not be updated." });
@@ -3974,6 +4054,7 @@ async function actionCoachingDashboardWorkout(request, response) {
       }
       // Without the columns we cannot keep a workout hidden, so report it as published.
       const isPublished = publishNow || !publishTracked;
+      if (isPublished) await notifyPlanChange({ coachId: user.id, athleteId, kind: "plan_published", sessionDate: row.session_date });
       return sendJson(response, 201, { saved: true, workout_id: saved.rows[0].id, structure_saved: structureSaved, published: isPublished });
     }
 
@@ -4003,6 +4084,9 @@ async function actionCoachingDashboardWorkout(request, response) {
         "DELETE"
       );
       if (!removed.ok) return sendJson(response, 500, { error: "The workout could not be removed." });
+      if (session.coach_draft !== true) {
+        await notifyPlanChange({ coachId: user.id, athleteId, kind: "plan_updated", sessionDate: session.session_date });
+      }
       return sendJson(response, 200, { removed: true });
     }
 
@@ -4051,6 +4135,11 @@ async function actionCoachingDashboardWorkout(request, response) {
       }
       if (!saved.ok || !saved.rows[0]) return sendJson(response, 500, { error: "The workout could not be saved.", detail: saved.error || null });
       const isPublished = publishNow || !publishTracked ? true : session.coach_draft !== true;
+      // Changing a workout the athlete can already see is an update; releasing a draft is new training.
+      if (isPublished) {
+        await notifyPlanChange({ coachId: user.id, athleteId, kind: session.coach_draft === true ? "plan_published" : "plan_updated",
+          sessionDate: validated.value.session_date });
+      }
       return sendJson(response, 200, { saved: true, workout_id: saved.rows[0].id, structure_saved: structureSaved, published: isPublished });
     }
 
@@ -4294,6 +4383,10 @@ async function actionCoachingDashboardPublish(request, response) {
       if (published.status === 400) return sendJson(response, 200, { published: 0, already_visible: true });
       return sendJson(response, 500, { error: "The workouts could not be published.", detail: published.error || null });
     }
+    if (published.rows.length) {
+      const first = published.rows.map(r => String(r.session_date || "")).filter(Boolean).sort()[0] || body.week_start || null;
+      await notifyPlanChange({ coachId: user.id, athleteId, kind: "plan_published", sessionDate: first });
+    }
     return sendJson(response, 200, { published: published.rows.length });
   } catch {
     return sendJson(response, 500, { error: "The workouts could not be published." });
@@ -4353,6 +4446,7 @@ const handleCoachStudio = makeCoachStudioHandler({
   sbWrite: sbCoachWrite,
   getUser: getStudioUser,
   onMessageSent: notifyNewMessage,
+  onReportReviewed: notifyReportReviewed,
   rpc: (fn, args) => coachStudioDb.rpc(fn, args)
 });
 
@@ -4581,7 +4675,7 @@ async function actionAthleteMessages(request, response) {
         coachId: resolved.coachId, athleteId: user.id, senderId: user.id, senderRole: "athlete", value: validated.value
       });
       if (!saved.ok) return sendJson(response, 500, { error: saved.error });
-      if (!saved.duplicate) await notifyNewMessage({ coachId: resolved.coachId, athleteId: user.id, senderRole: "athlete" });
+      if (!saved.duplicate) await notifyNewMessage({ coachId: resolved.coachId, athleteId: user.id, senderRole: "athlete", messageId: saved.id });
     }
 
     // ?peek=1 returns only the unread count (the Coach tab badge) without marking anything read.
@@ -5261,6 +5355,9 @@ export default async function handler(request, response) {
     if (action === "push_config" || action === "push_subscribe" || action === "push_unsubscribe") {
       return actionPush(request, response, action);
     }
+    if (action === "notifications" || action === "notifications_read" || action === "notifications_drain" || action === "notification_prefs") {
+      return actionNotifications(request, response, action);
+    }
     if (action === "athlete_message_upload" || action === "coaching_message_upload") {
       if (request.method !== "POST") { response.setHeader("Allow", "POST"); return response.status(405).json({ error: "Method not allowed." }); }
       return action === "athlete_message_upload"
@@ -5327,6 +5424,7 @@ export default async function handler(request, response) {
         "coaching_join_link", "coaching_join_accept", "coaching_grant_coach",
         "athlete_messages", "athlete_message_upload", "coaching_message_upload",
         "push_config", "push_subscribe", "push_unsubscribe",
+        "notifications", "notifications_read", "notifications_drain", "notification_prefs",
         "athlete_request_adjustment", "delete_account",
         "fuel_analyze_meal", "fuel_meals"
       ].includes(action) ? action : "unsupported"
