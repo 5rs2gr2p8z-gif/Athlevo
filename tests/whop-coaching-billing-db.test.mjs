@@ -884,6 +884,35 @@ await test("browser roles cannot call the manual-trial functions, and the rollba
   assert.equal((await one(`select to_regproc('public.athlevo_start_manual_trial') as f`)).f, null);
   await db.exec(MTRIAL);
 });
+const KEEP = read("db/whop-billing/20261225000100_trial_never_replaces_manual_billing.sql");
+const KEEP_BACK = read("db/whop-billing/20261225000100_trial_never_replaces_manual_billing.rollback.sql");
+const tryTrial = async (a, p = "monthly") => (await one(`select public.athlevo_start_self_serve_trial($1, 'coaching', $2, now(), $3) as r`, [a, p, COACH])).r;
+await test("a prepaid client with an unused renewal link can never turn it into a public trial", async () => {
+  await db.exec(KEEP); await db.exec(KEEP);
+  await manualClient("keep1");
+  assert.equal((await createRenewal(X.keep1, { price: 199800 })).state, "ok");
+  const row = async () => JSON.stringify(await sub(X.keep1));
+  const before = await row();
+  for (const p of ["weekly", "monthly", "quarterly"]) assert.equal((await tryTrial(X.keep1, p)).state, "legacy_account");
+  assert.equal(await row(), before);
+  // The undo brings back the old behaviour, which is exactly the gap this update closes.
+  await db.exec(KEEP_BACK);
+  await sql("begin"); assert.equal((await tryTrial(X.keep1)).state, "ok"); await sql("rollback");
+  await db.exec(KEEP);
+  assert.equal(await row(), before);
+});
+await test("a new athlete can still change the billing option, until a manual payment is recorded", async () => {
+  X.keep2 = (await one(`insert into auth.users (email) values ('keep2@test') returning id`)).id;
+  const first = await tryTrial(X.keep2, "monthly");
+  assert.equal(first.state, "ok");
+  const again = await tryTrial(X.keep2, "weekly");
+  assert.equal(again.state, "ok"); assert.equal(again.checkout_ref, first.checkout_ref); assert.equal(again.billing_period, "weekly");
+  await sql(`insert into public.coaching_enrollments (athlete_id, tier, billing_period, price_cents, period_start, period_end)
+             values ($1, 'guided', 'monthly', 199800, current_date, current_date + 30)`, [X.keep2]);
+  assert.equal((await tryTrial(X.keep2)).state, "legacy_account");
+  await sql(`delete from public.coaching_enrollments where athlete_id = $1`, [X.keep2]);
+  await sql(`delete from public.coaching_subscriptions where athlete_id = $1`, [X.keep2]);
+});
 await test("the renewal rollback refuses while renewals exist, and restores the handler once they are gone", async () => {
   await rejectsExec(RENEW_BACK, /keep this migration/);
   await sql(`delete from public.coaching_enrollments where athlete_id = any($1) and source = 'whop'`, [[X.r1]]);
