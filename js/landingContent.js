@@ -37,13 +37,14 @@
         headline: "A coach with you throughout your training.",
         price: "₱1,999/month",
         otherPrices: "or ₱599/week · ₱4,599/3 months, plus 12% tax",
-        description: "Personalized running and strength coaching, built around your goals and your schedule.",
+        description: "Personalized running, strength, and nutrition coaching for your goals and schedule.",
         bestFor: "Runners who want their training built, reviewed, and adjusted by a coach. The coaching is the same whichever way you pay.",
         features: [
           "Personalized running and strength training",
           "Progressive programming based on your fitness, goals, and schedule",
           "Weekly check-ins and training adjustments",
           "Coach guidance and feedback",
+          "General sports nutrition and fueling guidance",
           "Coaching calls",
           "Structured race preparation",
           "Full Athlevo app access"
@@ -119,11 +120,11 @@
       { question: "Can I train only three days per week?", answer: "Yes. Training can be structured around the days you can realistically sustain." },
       { question: "Can I keep strength training?", answer: "Yes. Strength work can remain part of the plan and should be considered alongside your total endurance load." },
       { question: "Can Athlevo account for tennis, cycling, hybrid training, or another sport?", answer: "Yes, when that activity and schedule context are available. Athlevo considers the work around your running instead of treating every session in isolation." },
-      { question: "What is the difference between Athlevo AI and Human Coaching?", answer: "Athlevo AI is an adaptive system for independent athletes. Human Coaching adds a dedicated person reviewing progress, making adjustments, and guiding the process." },
-      { question: "Can I move from AI to Human Coaching later?", answer: "Yes. You can start independently and speak with Athlevo when you want closer human support." },
-      { question: "What happens after I sign up?", answer: "You start with a short onboarding covering your goal, schedule, training history, and current fitness. With Athlevo AI, an adaptive plan is built from that so you know what to train next, and it keeps adjusting as you log sessions. With Athlevo Coaching, a coach uses your onboarding to build your program, then reviews and adjusts it over your training block." },
-      { question: "Is Human Coaching online?", answer: "Yes. Athlevo Human Coaching is delivered remotely, so review and guidance can continue wherever you train." },
-      { question: "Is strength training included?", answer: "Human Coaching can include personalized running and strength structure. Athlevo AI can also account for strength activity when that context is available." },
+      { question: "What is the difference between the free app and Athlevo Coaching?", answer: "The free app builds a training plan for athletes who train on their own. Athlevo Coaching gives you a real coach who builds your training, reviews your progress, makes adjustments, and guides the process." },
+      { question: "Can I move from the free app to coaching later?", answer: "Yes. You can start on your own and speak with Athlevo when you want a coach." },
+      { question: "What happens after I sign up?", answer: "You start with a short onboarding covering your goal, schedule, training history, and current fitness. In the free app, a training plan is built automatically from your answers so you know what to train next, and it keeps adjusting as you log sessions. With Athlevo Coaching, a coach uses your onboarding to build your program, then reviews and adjusts it over your training block." },
+      { question: "Is coaching online?", answer: "Yes. Athlevo Coaching is delivered remotely, so review and guidance can continue wherever you train." },
+      { question: "Are strength and nutrition part of the coaching?", answer: "Yes. Athlevo provides personalized running, strength, and nutrition coaching, built around your goals and your schedule. The nutrition side is general sports nutrition and fueling guidance that supports your training. It does not include individualized meal plans or replace advice from a doctor or dietitian." },
       { question: "Can I cancel anytime?", answer: "Yes. You can cancel to stop future recurring charges. Cancelling prevents further billing; it does not automatically refund previous payments unless required by applicable law or Athlevo’s refund policy." },
       { question: "Do you guarantee race results?", answer: "No responsible coaching can guarantee a result. Athlevo provides individualized structure, feedback, and decision-making support; outcomes still depend on training, health, recovery, and race-day conditions." }
     ]

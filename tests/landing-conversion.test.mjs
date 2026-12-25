@@ -35,7 +35,7 @@ test("openLegal handlers use straight-quoted string arguments only",
 test("toast handlers that shared the bug are also straight-quoted",
   !/toast\([‘’]/.test(html));
 
-console.log("\n──── 2. Human-tier CTAs enquire on Facebook; Athlevo AI enters /ai ────");
+console.log("\n──── 2. Human-tier CTAs enquire on Facebook; the free app enters /ai ────");
 const FACEBOOK_COACHING = "https://www.facebook.com/profile.php?id=61574957235305";
 test("no offer in landing content routes to the dead #coaching anchor",
   !/href:\s*"#coaching"/.test(content));
@@ -53,12 +53,12 @@ test("the free app card still enters through /ai, not Facebook or checkout", (()
 
 console.log("\n──── 3-4. Hero clarity + single dominant priced CTA ────");
 const hero = landing.slice(landing.indexOf('<header class="lp-hero"'), landing.indexOf("</header>"));
-test("hero shows the AI + human, one-philosophy positioning kicker",
-  /<span class="lp-kicker">ENDURANCE COACHING — AI \+ HUMAN, ONE PHILOSOPHY<\/span>/.test(hero));
+test("hero names the running, strength and nutrition coaching",
+  /<span class="lp-kicker">RUNNING, STRENGTH &amp; NUTRITION COACHING<\/span>/.test(hero));
 test("approved H1 is preserved",
   /<h1 class="lp-h1">Your training plan<br>should change<br>when your life<br>does\.<\/h1>/.test(hero));
-test("subheadline communicates the app-to-coach ladder",
-  /from an adaptive app you run yourself to a coach in your corner every week/.test(hero));
+test("subheadline leads with coaching, then the free app",
+  /from a coach in your corner every week, plus a free app if you train on your own/.test(hero));
 test("hero carries the supported proof line (300\\+ runners)",
   /<p class="lp-hero-proof">300\+ runners coached · marathon, hybrid &amp; performance goals\.<\/p>/.test(hero));
 test("no public landing CTA still says Install Athlevo — Free",
@@ -123,8 +123,8 @@ test("FAQ cancellation answer matches Terms §10 (no overpromise)",
 
 console.log("\n──── 11. Final CTA no longer loops to pricing ────");
 const finalCta = landing.slice(landing.indexOf('<section class="lp-final-brand">'));
-test("final primary CTA enters Athlevo AI through /ai",
-  /<a class="lp-btn light" href="\/ai" data-cta-location="final_ai" onclick="return landingStartFree\(this\)">Start with Athlevo AI<\/a>/.test(finalCta));
+test("final primary CTA enters the free app through /ai",
+  /<a class="lp-btn light" href="\/ai" data-cta-location="final_ai" onclick="return landingStartFree\(this\)">Start with the Free App<\/a>/.test(finalCta));
 test("final secondary CTA reaches the human-coaching Facebook profile",
   finalCta.includes(`href="${FACEBOOK_COACHING}" target="_blank" rel="noopener noreferrer">Talk to a Coach</a>`));
 test("enrollment continuation state is preserved",
@@ -138,6 +138,10 @@ test("FAQPage JSON-LD is present and valid JSON",
       .find(o => o && o["@type"] === "FAQPage");
     return !!faq && Array.isArray(faq.mainEntity) && faq.mainEntity.length === 12;
   })());
+test("the landing copy and search data carry no Athlevo AI branding, and the FAQ data matches the page",
+  !/\bAI\b/.test(landing.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, " ")) && !/\bAI\b/.test(content) &&
+  !/Athlevo AI/.test(html) &&
+  [...content.matchAll(/question: "([^"]+)", answer: "([^"]+)"/g)].every(([, q, a]) => html.includes(`"name": "${q}"`) && html.includes(`"text": "${a}"`)));
 test("no fabricated rating/review schema was introduced",
   !/AggregateRating|ratingValue|reviewCount|"@type":\s*"Review"/.test(html));
 test("Organization offer schema: the app is free and only coaching is paid",

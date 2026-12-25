@@ -21,6 +21,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SITE, HUB, LESSON_CTA, SAFETY_NOTE, LESSONS } from "../content/method.mjs";
+import { socialImageTags } from "./social-preview.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -140,9 +141,7 @@ function headBlock({ title, description, url, type, css, extra = "", ld }) {
     '<meta property="og:title" content="' + escAttr(title) + '">',
     '<meta property="og:description" content="' + escAttr(description) + '">',
     '<meta property="og:url" content="' + escAttr(url) + '">',
-    '<meta name="twitter:card" content="summary">',
-    '<meta name="twitter:title" content="' + escAttr(title) + '">',
-    '<meta name="twitter:description" content="' + escAttr(description) + '">',
+    ...socialImageTags({ title: escAttr(title), description: escAttr(description) }),
     '<meta name="theme-color" content="#0a0a0b">'
   ];
   if (extra) lines.push(extra);

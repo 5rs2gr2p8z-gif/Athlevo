@@ -210,6 +210,8 @@
         answer("Are we retaining them?", q.retaining.state, q.retaining.state === "known" ? (q.retaining.estimated ? "About " + pct(q.retaining.churn) + " leave a month" : pct(q.retaining.churn) + " left last month") : q.retaining.state === "partial" ? q.retaining.returned + " of " + q.retaining.clients + " paid again" : "Can\u2019t tell yet", q.retaining.state === "partial" ? "Within 100 days of their first payment. An estimate." : q.retaining.state === "known" ? q.retaining.estimated ? "Estimated from payments, " + mon(x.churn.months[0]) + " to " + mon(x.churn.months[x.churn.months.length - 1]) + "." : "Of clients paying when the month began." : x.second_payment.reason)));
 
       append(main, desk().targets(d.targets));
+      append(main, desk().adAlert(d.ads, d.range.today));
+      desk().freshen(d.ads);
 
       if (gap) append(main, h("a", { class: "bx-alert", href: "#/business/review" }, h("span", { class: "bx-dot" }), h("span", null, h("b", null, "MRR is incomplete. "), many(gap.clients, "client") + " paid " + peso(gap.cents) + (live ? " in the last four weeks" : " in the four weeks to " + fmtDate(d.range.to)) + " without coaching dates."), h("span", { class: "bx-go" }, "Review")));
 
@@ -290,11 +292,11 @@
         return [x.name, fmtDate(x.from, true), fmtDate(x.to, true), x.billing_period, x.is_trial ? "Free trial" : x.price_cents == null ? "No price" : peso(x.price_cents, true), x.renewal_status === "not_renewing" ? "Not renewing" : x.status, src(x), del(x)]; }), "No subscription periods in this range."))]);
       else if (kind === "expenses") append(main, [h("p", { class: "cs-small cs-muted" }, "Advertising goes under Advertising and payment fees under Payments, so nothing is counted twice."), card(many(d.total, "expense"), tableOf(["Date", "Category", "For", "Paid to", "Amount", "Method", "Reference", ""], d.rows.map(function (x) {
         return [fmtDate(x.date, true), EXPENSE[x.category], x.description, x.paid_to, peso(x.amount_cents, true), x.method, x.reference, del(x)]; }), "No operating expenses in this range."))]);
-      else append(main, [card("Campaigns", [h("p", { class: "cs-small" }, "Every campaign you have reviewed. Spend is recorded only for campaigns confirmed as Athlevo's, and a new campaign is left out until you confirm it on the Import page."), tableOf(["Campaign", "Total recorded", "Purpose"], d.campaigns.map(function (c) {
+      else append(main, [desk().adResults(d.results, r, PURPOSE), card("Campaigns", [h("p", { class: "cs-small" }, "Every campaign you have reviewed. Spend is recorded only for campaigns confirmed as Athlevo's, and a new campaign is left out until you confirm it on the Import page."), tableOf(["Campaign", "Total recorded", "Purpose"], d.campaigns.map(function (c) {
         var s = select(Object.keys(PURPOSE).map(function (k) { return { key: k, label: PURPOSE[k] }; }), c.purpose, { class: "cs-input", "aria-label": "Purpose of " + c.campaign });
         s.addEventListener("change", async function () { s.disabled = true; try { await send("ad_purpose", { campaign_key: c.campaign_key, purpose: s.value }); ctx.toast("Saved"); } catch (e) { ctx.toast(e.message); } ctx.router(); });
         return [c.campaign, peso(c.amount_cents, true), s]; }), "No campaign has been reviewed yet.")]),
-        card(many(d.total, "cost"), tableOf(["From", "To", "Campaign", "Amount", "Purpose", "Source", ""], d.rows.map(function (x) { return [fmtDate(x.from, true), fmtDate(x.to, true), x.campaign, peso(x.amount_cents, true), PURPOSE[x.purpose], src(x), del(x)]; }), "No advertising spend in this range."))]);
+        card(d.results ? "Added by hand or from a file" : many(d.total, "cost"), tableOf(["From", "To", "Campaign", "Amount", "Purpose", "Source", ""], d.rows.map(function (x) { return [fmtDate(x.from, true), fmtDate(x.to, true), x.campaign, peso(x.amount_cents, true), PURPOSE[x.purpose], src(x), del(x)]; }), d.results ? "None in this range that Meta\u2019s daily figures do not already cover." : "No advertising spend in this range."))]);
       if (d.total > d.rows.length) append(main, empty("Showing the newest " + d.rows.length + ". Export CSV has all " + d.total + "."));
     }
     function expenseModal() {

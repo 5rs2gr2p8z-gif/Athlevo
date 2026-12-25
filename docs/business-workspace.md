@@ -49,9 +49,7 @@ source `meta`, and the days a Meta run covered. Until it is applied the dashboar
 - **Whop duplicates.** A payment with the same amount as a hand-typed one (also after removing Whop's 12% tax) within 7 days
   for the same or a similar name, or 3 days for another name, waits in `biz_whop_held` and counts nowhere until answered.
   Later refunds go to the client of the payment it was matched with. The sync never writes to `coaching_*`.
-- **Meta** (`metaSync.js`) is off until `META_ADS_READ_TOKEN` and `META_ADS_ACCOUNT_IDS` are set. It sends GET requests only,
-  refuses a token with a permission to manage ads, reads pesos only, and stops two days before today. New campaigns wait in
-  Review. A run with nothing waiting marks its days as covered, so days without spend count in CAC, ROAS and profit.
+- **Meta**: see the next section.
 - **Trial to paid** counts recorded trials of all athletes; running trials are left out of the rate, and test accounts can be
   left out with "Not a client".
 - **Retention**: a plan counts as renewed when another starts within 21 days after it ends, and has no result before that.
@@ -59,3 +57,24 @@ source `meta`, and the days a Meta run covered. Until it is applied the dashboar
 - **Targets** hold from their month until a later month has its own. Recorded values are compared first, estimates separately.
 
 Tests: `PGLITE_DIR=... node tests/business-operations.test.mjs`.
+
+## Advertising from Meta
+
+Migration `db/business/20261225000200_business_ads_daily.sql` (after operations) adds `biz_ad_accounts` and `biz_ad_daily`.
+
+- **Key.** Off until `META_ADS_ACCOUNT_IDS` (numbers, comma separated) and `META_ADS_READ_TOKEN` are set. An account that needs
+  its own key uses `META_ADS_READ_TOKEN_<account id>`. Only GET requests are sent. A key without `ads_read`, or with a
+  permission to manage ads, is refused, and so is an account that is not in pesos.
+- **When.** Daily at 5 AM Manila (`op=ads_cron`, protected by `CRON_SECRET`), when the founder opens Business and the last
+  reading is over 3 hours old, and with "Refresh from Meta". Vercel's Hobby plan allows one scheduled run a day.
+- **What.** Each campaign and day: spend, impressions, clicks, link clicks, chats, leads and purchases. The first reading
+  starts on 2026-01-01; later ones read the last weeks again, because Meta corrects recent days.
+- **Only Athlevo.** A campaign nobody has reviewed waits in Review with its spend and is not stored in the daily figures. Once
+  confirmed, its past is read on the next sync. While one waits, CAC, ROAS and profit are not shown for the days concerned.
+- **Never twice.** One row per account, campaign and day. A reading replaces the days it covers in one transaction. Costs
+  recorded earlier for days the daily figures cover stay stored but are left out of the totals.
+- **Missing is not zero.** A day is zero only if it was read in full without spend. A failed reading, or an empty answer for
+  days that had spend, changes nothing and is shown with its reason on the dashboard and the Advertising page.
+- **VAT.** `net_cents` is Meta's amount and `spend_cents` adds the 12% VAT. All totals use the second.
+- **Attribution.** Leads and purchases are what Meta could trace. Meta knows the value of only some purchases, so there is no
+  ROAS per campaign. CAC and ROAS on the dashboard use recorded clients and payments.

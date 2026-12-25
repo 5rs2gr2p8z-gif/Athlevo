@@ -19,6 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as c from "../content/virtualRun.mjs";
+import { socialImageTags } from "./social-preview.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "virtual-run.html");
@@ -561,9 +562,7 @@ export function buildPage(existingHtml = "") {
     '  <meta property="og:title" content="' + attr(c.PAGE.ogTitle) + '">\n' +
     '  <meta property="og:description" content="' + attr(c.PAGE.ogDescription) + '">\n' +
     '  <meta property="og:url" content="' + attr(c.SITE.canonical) + '">\n' +
-    '  <meta name="twitter:card" content="summary">\n' +
-    '  <meta name="twitter:title" content="' + attr(c.PAGE.ogTitle) + '">\n' +
-    '  <meta name="twitter:description" content="' + attr(c.PAGE.ogDescription) + '">\n' +
+    socialImageTags({ title: attr(c.PAGE.ogTitle), description: attr(c.PAGE.ogDescription) }).map((line) => "  " + line + "\n").join("") +
     '  <link rel="icon" type="image/png" href="/assets/athlevo-ae-icon.png">\n' +
     '  <link rel="preconnect" href="https://fonts.googleapis.com">\n' +
     '  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n' +

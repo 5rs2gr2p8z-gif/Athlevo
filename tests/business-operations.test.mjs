@@ -124,32 +124,75 @@ await test("someone who prepaid by hand and also has a live Whop subscription is
   assert.equal(r.twice.length, 1); assert.equal(r.counts.urgent, 1);
 });
 
-await test("Meta: only GET, only an ads_read key, only pesos, every page", async () => {
-  const seen = [], answers = perms => async (url, o) => { seen.push([o.method, url, o.headers.Authorization]); const u = new URL(url);
-    const body = u.pathname.endsWith("/permissions") ? { data: perms.map(p => ({ permission: p, status: "granted" })) } : u.pathname.endsWith("/insights") ? (u.searchParams.get("after") ? { data: [{ campaign_id: "22222", campaign_name: "B", spend: "5", date_start: "2026-12-20", date_stop: "2026-12-20" }] } : { data: [{ campaign_id: "11111", campaign_name: "A", spend: "10.5", date_start: "2026-12-20", date_stop: "2026-12-20" }], paging: { next: "x", cursors: { after: "c" } } }) : { currency: "PHP" };
+const ACC = "1234567", ACC2 = "7654321";
+await test("Meta: only GET, only an ads_read key, only pesos, every page, one key per account when needed", async () => {
+  const seen = [], line = (id, day, spend, more = {}) => ({ campaign_id: id, campaign_name: "C" + id, spend, impressions: "100", clicks: "9", inline_link_clicks: "4", date_start: day, date_stop: day, ...more });
+  const answers = (perms, currency = "PHP") => async (url, o) => { seen.push([o.method, url, o.headers.Authorization]); const u = new URL(url);
+    const body = u.pathname.endsWith("/permissions") ? { data: perms.map(p => ({ permission: p, status: "granted" })) } : u.pathname.endsWith("/insights") ? (u.searchParams.get("after") ? { data: [line("22222", "2026-12-20", "5")] }
+      : { data: [line("11111", "2026-12-20", "10.5", { actions: [{ action_type: "omni_purchase", value: "2" }, { action_type: "lead", value: "3" }, { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "7" }], action_values: [{ action_type: "omni_purchase", value: "1998" }] })], paging: { next: "x", cursors: { after: "p2" } } }) : { currency, timezone_name: "Asia/Manila" };
     return { ok: true, json: async () => body }; };
-  const env = { META_ADS_READ_TOKEN: "secret", META_ADS_ACCOUNT_IDS: "act_1234567" };
-  await makeMetaReader(env, answers(["ads_read"])).check();
-  await assert.rejects(makeMetaReader(env, answers(["ads_read", "ads_management"])).check());
-  await assert.rejects(makeMetaReader(env, answers([])).check());
-  assert.equal((await makeMetaReader(env, answers(["ads_read"])).spend("1234567", "2026-12-01", "2026-12-20")).length, 2);
-  assert.ok(seen.every(([m, u]) => m === "GET" && !u.includes("secret")), "the key never goes in an address");
+  const env = { META_ADS_READ_TOKEN: "secret", META_ADS_READ_TOKEN_7654321: "other", META_ADS_ACCOUNT_IDS: "act_1234567,7654321" };
+  const days = ["2026-12-01", "2026-12-20"];
+  await assert.rejects(makeMetaReader(env, answers(["ads_read", "ads_management"])).daily(ACC, ...days)); await assert.rejects(makeMetaReader(env, answers([])).daily(ACC, ...days));
+  await assert.rejects(makeMetaReader(env, answers(["ads_read"], "USD")).daily(ACC, ...days));
+  const { rows: got } = await makeMetaReader(env, answers(["ads_read"])).daily(ACC, ...days);
+  assert.equal(got.length, 2); assert.deepEqual([got[0].net_cents, got[0].spend_cents, got[0].chats, got[0].leads, got[0].purchases, got[0].purchase_value_cents, got[1].purchases], [1050, 1176, 7, 3, 2, 199800, 0]);
+  assert.ok(seen.every(([m, u, k]) => m === "GET" && !u.includes("secret") && k === "Bearer secret"), "the key never goes in an address");
+  seen.length = 0; await makeMetaReader(env, answers(["ads_read"])).daily(ACC2, "2026-01-01", "2026-12-20"); assert.ok(seen.every(x => x[2] === "Bearer other"));
+  assert.equal(seen.filter(x => x[1].includes("insights") && !x[1].includes("after")).length, 12, "a year is read in parts");
 });
 
-await test("Meta: a new campaign waits, another business stays out, nothing is recorded twice, VAT is added", async () => {
-  const day = (id, name, d, amount) => ({ date: d, date_to: d, campaign: name, campaign_id: id, account: "1234567", amount, currency: "PHP", platform: "meta" });
-  const list = [day("10001", "Athlevo coaching", "2026-12-20", "100.00"), day("10002", "Dental clinic", "2026-12-20", "900.00")];
-  let asked; meta = { accounts: ["1234567"], check: async () => {}, spend: async (a, from, to) => { asked = [from, to]; return list; } };
-  const one = (await post("meta_sync")).body; assert.equal(one.added, 0); assert.equal(one.waiting.length, 2); assert.equal(asked[1], "2026-12-22");
-  assert.equal((await get("meta")).body.waiting.length, 2);
-  await post("meta_decide", { campaign_key: "id10001", purpose: "coaching" }); await post("meta_decide", { campaign_key: "id10002", purpose: "not_athlevo" });
-  assert.equal((await get("meta")).body.waiting.length, 0);
-  assert.equal((await post("meta_sync")).body.added, 1); assert.equal((await post("meta_sync")).body.added, 0);
-  const s = await rows("select amount_cents::int a, source, campaign from biz_ad_spend"); assert.deepEqual(s, [{ a: 11200, source: "meta", campaign: "Athlevo coaching" }]);
-  const d = (await get("dashboard", { from: "2026-12-01", to: "2026-12-22" })).body.insights;
-  assert.equal(d.ad_spend.days, 22, "days read in full count, even without spend"); assert.ok(d.roas.value > 0);
-  meta = { accounts: ["1234567"], check: async () => { throw Object.assign(new Error("x"), { reason: "The Meta key can change ads." }); } };
-  assert.equal((await post("meta_sync")).status, 502); assert.equal((await rows("select count(*)::int n from biz_ad_spend"))[0].n, 1);
+const row = (id, day, net, more = {}) => ({ campaign_key: "id" + id, campaign: "Campaign " + id, day, net_cents: net, spend_cents: Math.round(net * 1.12), impressions: 100, clicks: 9, link_clicks: 4, chats: 2, leads: 1, purchases: 0, purchase_value_cents: 0, ...more });
+const spendOf = async (from, to) => (await get("dashboard", { from, to })).body;
+let asked = [], list = [];
+await test("Meta: a new campaign waits, another business stays out, and a day is never counted twice", async () => {
+  list = [row("10001", "2026-11-05", 10000), row("10001", "2026-12-20", 10000), row("10002", "2026-12-20", 90000)];
+  meta = { accounts: [ACC], daily: async (a, from, to) => { asked = [from, to]; return { rows: list.filter(r => r.day >= from && r.day <= to), timezone: "Asia/Manila" }; } };
+  // The same days were typed in before, as a monthly total.
+  await rows("select athlevo_biz_decide_campaigns($1::jsonb,$2)", [JSON.stringify([{ campaign_key: "id10001", campaign: "Campaign 10001", account_ref: ACC, purpose: "coaching" }]), FOUNDER]);
+  await rows("select athlevo_biz_import('ad_spend','file',null,$1,$2::jsonb,1)", [FOUNDER, JSON.stringify([{ spent_from: "2026-12-01", spent_to: "2026-12-20", platform: "meta", account_ref: ACC, campaign: "Campaign 10001", campaign_key: "id10001", campaign_ref: "10001", amount_cents: 99900, purpose: "coaching", dedupe_key: "ad:id10001:2026-12-01:2026-12-20" }])]);
+  assert.equal((await spendOf("2026-12-01", "2026-12-24")).insights.ad_spend.value, 99900);
+  const one = await post("meta_sync"); assert.equal(one.status, 200, JSON.stringify(one.body)); assert.deepEqual([one.body.stored, one.body.waiting], [2, 1]); assert.deepEqual(asked, ["2026-01-01", "2026-12-24"]);
+  assert.equal((await rows("select count(*)::int n from biz_ad_daily where campaign_key='id10002'"))[0].n, 0, "an unreviewed campaign is not stored");
+  let d = await spendOf("2026-12-01", "2026-12-24"); assert.equal(d.insights.ad_spend.value, 11200); assert.equal(d.ads.waiting, 1); assert.equal(d.insights.cac.value, null, "not complete while a campaign waits");
+  assert.equal((await rows("select count(*)::int n from biz_ad_spend where voided_at is null"))[0].n, 1, "the earlier entry stays stored");
+  await post("meta_decide", { campaign_key: "id10002", purpose: "not_athlevo" }); assert.equal((await get("meta")).body.waiting.length, 0);
+  await post("meta_sync"); assert.equal(asked[0], "2026-11-26", "recent days are read again"); await post("meta_sync");
+  d = await spendOf("2026-12-01", "2026-12-24"); assert.equal(d.insights.ad_spend.value, 11200); assert.equal(d.insights.ad_spend.days, 24); assert.ok(d.insights.roas.value > 0); assert.equal(d.ads.waiting, 0);
+  assert.equal((await spendOf("2026-11-01", "2026-11-30")).insights.ad_spend.value, 11200);
+});
+await test("Meta: corrected days replace the old ones, and a campaign confirmed later gets its whole past", async () => {
+  list[1] = row("10001", "2026-12-20", 12000); list.push(row("10003", "2026-03-02", 5000), row("10003", "2026-12-22", 5000));
+  await post("meta_sync"); assert.equal((await spendOf("2026-12-01", "2026-12-24")).insights.ad_spend.value, 13440);
+  await post("meta_decide", { campaign_key: "id10003", purpose: "coaching" }); await post("meta_sync"); assert.equal(asked[0], "2026-01-01");
+  assert.equal((await spendOf("2026-03-01", "2026-03-31")).insights.ad_spend.value, 5600);
+  const r = (await get("records", { kind: "ad_spend", from: "2026-12-01", to: "2026-12-24" })).body;
+  assert.equal(r.rows.length, 0); assert.deepEqual([r.results.total.spend_cents, r.results.total.chats, r.results.campaigns.length, r.results.days[0].day], [19040, 4, 2, "2026-12-22"]);
+  await post("ad_purpose", { campaign_key: "id10003", purpose: "not_athlevo" }); assert.equal((await spendOf("2026-12-01", "2026-12-24")).insights.ad_spend.value, 13440);
+});
+await test("missing ad spend is never shown as zero, and a day read without spend is a real zero", async () => {
+  assert.equal((await spendOf("2025-11-01", "2025-11-30")).insights.ad_spend.value, null);
+  const d = await spendOf("2026-05-01", "2026-05-31"); assert.equal(d.insights.ad_spend.value, 0); assert.equal(d.insights.roas.value, null);
+});
+await test("Meta: a failure or a suspicious empty answer changes nothing, is reported, and one account does not stop the other", async () => {
+  const kept = await rows("select campaign_key, day, spend_cents from biz_ad_daily order by 1,2"), fine = meta;
+  meta = { accounts: [ACC], daily: async () => ({ rows: [], timezone: "Asia/Manila" }) }; assert.equal((await post("meta_sync")).status, 502);
+  meta = { accounts: [ACC], daily: async () => { throw Object.assign(new Error("x"), { reason: "The Meta key can change ads." }); } };
+  const bad = await post("meta_sync"); assert.equal(bad.status, 502); assert.match(bad.body.error, /4567: The Meta key can change ads/);
+  assert.deepEqual(await rows("select campaign_key, day, spend_cents from biz_ad_daily order by 1,2"), kept);
+  assert.match((await spendOf("2026-12-01", "2026-12-24")).ads.error, /can change ads/);
+  meta = { accounts: [ACC, ACC2], daily: async (a, ...r) => { if (a === ACC2) throw Object.assign(new Error("x"), { status: 403 }); return fine.daily(a, ...r); } };
+  assert.equal((await post("meta_sync")).status, 502);
+  const acc = await rows("select account_ref, last_error, covered_to::text from biz_ad_accounts order by 1"); assert.equal(acc[0].last_error, null); assert.match(acc[1].last_error, /refused the key/); assert.equal(acc[1].covered_to, null);
+  await rows("delete from biz_ad_accounts where account_ref=$1", [ACC2]); meta = fine; assert.equal((await post("meta_sync")).status, 200); assert.equal((await spendOf("2026-12-01", "2026-12-24")).ads.error, null);
+});
+await test("the daily schedule needs its secret, starts only the Meta reading and returns no amounts", async () => {
+  const cron = async (fn, secret) => { let status, body; await fn({ method: "GET", headers: secret ? { authorization: "Bearer " + secret } : {}, query: { op: "ads_cron" } }, { setHeader() {}, status(c) { status = c; return this; }, json(p) { body = p; return this; } }); return { status, body }; };
+  const withCron = make({ ...base, META_ADS_READ_TOKEN: "t", META_ADS_ACCOUNT_IDS: ACC, CRON_SECRET: "s3" });
+  for (const [fn, s] of [[withCron, null], [withCron, "wrong"], [on, ""], [on, "undefined"], [withCron, "tok:" + FOUNDER]]) assert.equal((await cron(fn, s)).status, 401);
+  const r = await cron(withCron, "s3"); assert.equal(r.status, 200); assert.deepEqual(Object.keys(r.body).sort(), ["failed", "read", "stored"]);
+  assert.ok((await cron(make({ ...base, CRON_SECRET: "s3" }), "s3")).body.skipped);
+  assert.equal((await rows("select details->>'by' b from biz_audit_log where action='meta_sync' order by created_at desc, id limit 1"))[0].b, "schedule");
 });
 
 await test("trial to paid counts every athlete once, and leaves out who is not a client", async () => {

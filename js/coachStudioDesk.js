@@ -123,10 +123,39 @@
     /* ── Meta ── */
     async function metaBar() {
       var m = await t.get("meta");
-      if (!m.ready) return h("span", { class: "cs-muted cs-small" }, "Automatic Meta spend: not connected");
-      return [doing("Update from Meta", async function () { var r = await t.send("meta_sync"); t.ctx.toast(r.added ? many(r.added, "cost") + " added" : "Meta is up to date"); }), m.last ? h("span", { class: "cs-muted cs-small" }, (m.last.status === "ok" ? "Updated " : "Failed ") + t.ctx.fmt.ago(m.last.finished_at) + (m.last.message ? ". " + m.last.message : "")) : null, m.waiting.length ? h("a", { href: "#/business/review" }, "Decide " + many(m.waiting.length, "new campaign")) : null];
+      if (!m.ready) return h("span", { class: "cs-muted cs-small" }, "Not connected to Meta: costs are added by hand");
+      return [doing("Refresh from Meta", async function () { var r = await t.send("meta_sync"); t.ctx.toast(r.waiting ? many(r.waiting, "new campaign") + " to review" : "Advertising is up to date"); }),
+        h("span", { class: m.error || m.stale ? "bz-bad cs-small" : "cs-muted cs-small" }, (m.last_ok_at ? "Last synced " + t.ctx.fmt.ago(m.last_ok_at) : "Not synced yet") + (m.error ? ". Last try failed: " + m.error : "")),
+        m.waiting.length ? h("a", { href: "#/business/review" }, "Decide " + many(m.waiting.length, "new campaign")) : null];
     }
-    return { review: review, retention: retention, targets: targets, metaBar: metaBar };
+    /** What Meta reports for the chosen dates. It never stands for days that were not read. */
+    function adResults(r, range, purposes) {
+      if (!r) return null;
+      var num = function (n) { return Number(n).toLocaleString("en-US"); }, some = function (n) { return n ? num(n) : "None"; }, each = function (c, n) { return n ? peso(Math.round(c / n)) : "\u2014"; };
+      var cells = function (x) { return [peso(x.spend_cents), num(x.impressions), num(x.link_clicks), some(x.chats), each(x.spend_cents, x.chats), some(x.leads), some(x.purchases), each(x.spend_cents, x.purchases)]; };
+      var heads = ["Spend", "Impressions", "Link clicks", "Chats", "Per chat", "Leads", "Purchases", "Per purchase"];
+      var part = r.from !== range.from || r.to !== range.to;
+      return [t.card("Results from Meta", [h("p", { class: "cs-small" }, "Coaching campaigns, " + fmtDate(r.from, true) + " to " + fmtDate(r.to, true) + ". Spend includes 12% VAT. Today is still running." + (part ? " Meta was not read for the other days you chose." : "")),
+        t.tableOf(["Campaign", "For"].concat(heads), [["All coaching campaigns", ""].concat(cells(r.total))].concat(r.campaigns.map(function (c) { return [c.campaign, purposes[c.purpose]].concat(cells(c)); })), ""),
+        h("p", { class: "cs-def" }, "Leads and purchases are what Meta could trace to an ad, mostly from Messenger, so they are fewer than your real clients. Meta knows the price of only some purchases, so no ROAS per campaign is shown. CAC and ROAS on the dashboard use your own payment records.")]),
+        t.card("Day by day", t.tableOf(["Day"].concat(heads), r.days.map(function (d) { return [fmtDate(d.day, true)].concat(cells(d)); }), "No coaching spend on these days."))];
+    }
+    /** Opening Business brings Meta up to date when the last reading is a few hours old. */
+    var asked = 0;
+    function freshen(ads) {
+      if (!ads || !ads.ready || Date.now() - asked < 3 * 36e5 || (ads.last_ok_at && Date.now() - Date.parse(ads.last_ok_at) < 3 * 36e5)) return;
+      asked = Date.now();
+      var here = location.hash;
+      t.send("meta_sync").then(function () { if (location.hash === here) refresh(); }, function () { if (location.hash === here) refresh(); });
+    }
+    function adAlert(ads, today) {
+      if (!ads) return null;
+      var late = !ads.recorded_to || ads.recorded_to < shift(today, -1), upto = ads.recorded_to ? "Ad spend is recorded up to " + fmtDate(ads.recorded_to, true) + ". " : "No ad spend is recorded. ";
+      var say = ads.waiting ? ["Review a new campaign. ", many(ads.waiting, "campaign") + " in Meta may be Athlevo\u2019s and is not counted yet.", "#/business/review"]
+        : ads.ready && (ads.error || ads.stale) ? ["Meta is not updating. ", upto + (ads.error || ""), "#/business/ads"] : !ads.ready && late ? ["Ad spend is behind. ", upto + "Automatic updates are not connected.", "#/business/ads"] : null;
+      return say && h("a", { class: "bx-alert", href: say[2] }, h("span", { class: "bx-dot" }), h("span", null, h("b", null, say[0]), say[1]), h("span", { class: "bx-go" }, "Open"));
+    }
+    return { review: review, retention: retention, targets: targets, metaBar: metaBar, adResults: adResults, adAlert: adAlert, freshen: freshen };
   }
   global.AthlevoStudioDesk = { create: create };
 })(typeof window !== "undefined" ? window : globalThis);

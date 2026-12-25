@@ -1,7 +1,7 @@
 {
   "name": "Athlevo Coaching",
   "short_name": "Athlevo Coaching",
-  "description": "Personalized endurance coaching that adapts to you. Adaptive training, Coach Brain, Athlete Score, and workout analysis for endurance athletes.",
+  "description": "Personalized running, strength, and nutrition coaching. See your training plan, log your workouts, follow your progress, and message your coach.",
   "id": "/",
   "start_url": "/?source=pwa",
   "scope": "/",
@@ -37,7 +37,7 @@
     {
       "name": "Coach",
       "short_name": "Coach",
-      "description": "Ask about your training",
+      "description": "Message your coach",
       "url": "/?screen=coach&source=shortcut",
       "icons": [{ "src": "/assets/pwa/icon-192.png", "sizes": "192x192" }]
     }

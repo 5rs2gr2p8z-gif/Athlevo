@@ -945,3 +945,4 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 .bz-goal i { position: absolute; inset: 0 auto 0 0; background: var(--ink); border-radius: 4px; }
 .bz-goal i.is-soft { background: #bfc0c4; }
 .bz-target small { color: var(--ink2); }
+.bz-bad { color: var(--red); }
