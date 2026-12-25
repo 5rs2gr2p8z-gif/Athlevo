@@ -4,6 +4,7 @@
  */
 (function (global) {
   "use strict";
+  var asked = 0; // when Meta was last asked by itself; kept while the page is redrawn
   function create(t) {
     var h = t.h, append = t.append, select = t.select, field = t.field, btn = t.btn, peso = t.peso, fmtDate = t.fmtDate, many = t.many, form = t.ctx.modals.form;
     var refresh = function () { t.ctx.router(); };
@@ -138,10 +139,9 @@
       return [t.card("Results from Meta", [h("p", { class: "cs-small" }, "Coaching campaigns, " + fmtDate(r.from, true) + " to " + fmtDate(r.to, true) + ". Spend includes 12% VAT. Today is still running." + (part ? " Meta was not read for the other days you chose." : "")),
         t.tableOf(["Campaign", "For"].concat(heads), [["All coaching campaigns", ""].concat(cells(r.total))].concat(r.campaigns.map(function (c) { return [c.campaign, purposes[c.purpose]].concat(cells(c)); })), ""),
         h("p", { class: "cs-def" }, "Leads and purchases are what Meta could trace to an ad, mostly from Messenger, so they are fewer than your real clients. Meta knows the price of only some purchases, so no ROAS per campaign is shown. CAC and ROAS on the dashboard use your own payment records.")]),
-        t.card("Day by day", t.tableOf(["Day"].concat(heads), r.days.map(function (d) { return [fmtDate(d.day, true)].concat(cells(d)); }), "No coaching spend on these days."))];
+        t.card("Day by day", h("details", { class: "bz-fold" }, h("summary", null, "Show " + many(r.days.length, "day") + " with activity"), t.tableOf(["Day"].concat(heads), r.days.map(function (d) { return [fmtDate(d.day, true)].concat(cells(d)); }), "No coaching spend on these days.")))];
     }
-    /** Opening Business brings Meta up to date when the last reading is a few hours old. */
-    var asked = 0;
+    /** Opening Business brings Meta up to date when the last reading is a few hours old. Tried once, also when it fails. */
     function freshen(ads) {
       if (!ads || !ads.ready || Date.now() - asked < 3 * 36e5 || (ads.last_ok_at && Date.now() - Date.parse(ads.last_ok_at) < 3 * 36e5)) return;
       asked = Date.now();

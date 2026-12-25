@@ -946,3 +946,4 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 .bz-goal i.is-soft { background: #bfc0c4; }
 .bz-target small { color: var(--ink2); }
 .bz-bad { color: var(--red); }
+.bz-fold > summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 14px; }
