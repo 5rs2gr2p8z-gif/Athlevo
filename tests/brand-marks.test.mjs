@@ -1,0 +1,17 @@
+/* The official AE logo is used wherever Athlevo shows its mark: no letter placeholders, and emails carry it. */
+import { readFileSync } from "node:fs";
+import { EMAIL_BRAND_HEADER } from "../lib/server/emailBrand.js";
+let fail = 0;
+const t = (name, ok) => { if (!ok) fail++; console.log((ok ? "PASS — " : "FAIL — ") + name); };
+const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+for (const f of ["subscription.html", "trial.html", "coach-studio.html"]) {
+  t(`${f} shows the AE logo, not a letter`, read(f).includes("/assets/athlevo-ae-mark.png") && !/brand-mark">A<|cb-mark">A</.test(read(f)));
+}
+t("the dark Coach Studio sidebar uses the logo made for dark backgrounds", read("coach-studio.html").includes("/assets/athlevo-ae-mark-dark.png"));
+t("the email header has the logo and still reads Athlevo without images", /icon-192\.png/.test(EMAIL_BRAND_HEADER) && EMAIL_BRAND_HEADER.replace(/<[^>]+>/g, "") === "Athlevo.");
+for (const f of ["lib/server/signupNotifications.js", "lib/server/virtualRunPayments.js", "lib/server/webinarRegistration.js", "api/providers/index.js"]) {
+  t(`${f} uses the shared email header`, read(f).includes("EMAIL_BRAND_HEADER"));
+}
+const sw = read("service-worker.js");
+t("notifications use a one-colour badge and the Coach Studio icon for coaches", sw.includes("/assets/pwa/badge-96.png") && sw.includes("/assets/pwa/studio-192.png"));
+process.exit(fail ? 1 : 0);

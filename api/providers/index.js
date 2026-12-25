@@ -174,6 +174,7 @@ import {
   dateRangeForTrends
 } from "../../lib/server/providerTrends.js";
 import { requirePaidAccess } from "../../lib/server/freemium.js";
+import { EMAIL_BRAND_HEADER } from "../../lib/server/emailBrand.js";
 import { fetchWeatherContext } from "../../lib/server/weatherProvider.js";
 import { deriveWeatherRisk } from "../../lib/server/weatherRisk.js";
 import {
@@ -2796,7 +2797,7 @@ async function sendCoachInviteEmail({ email, coachName, rawToken }) {
   acceptanceUrl.searchParams.set("invite", rawToken);
   const safeName = escapeInviteHtml(displayName);
   const safeUrl = escapeInviteHtml(acceptanceUrl.toString());
-  const html = `<!doctype html><html><body style="margin:0;background:#f6f6f4;color:#141416;font-family:Arial,sans-serif"><div style="max-width:560px;margin:0 auto;padding:36px 22px"><div style="font-size:22px;font-weight:700;margin-bottom:28px">Athlevo</div><p style="font-size:16px;line-height:1.6;margin:0 0 16px">${safeName} has invited you to join their coaching roster on Athlevo.</p><p style="font-size:16px;line-height:1.6;margin:0 0 24px">Accept this invitation to connect with your coach and start receiving personalized training.</p><a href="${safeUrl}" style="display:inline-block;background:#c0272d;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:999px">Accept Invitation</a><p style="font-size:13px;line-height:1.5;color:#6d7075;margin:24px 0 0">This invitation expires in 7 days.</p><p style="font-size:13px;line-height:1.5;color:#6d7075;margin:8px 0 0">If you didn't expect this invitation, you can ignore this email.</p></div></body></html>`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f6f6f4;color:#141416;font-family:Arial,sans-serif"><div style="max-width:560px;margin:0 auto;padding:36px 22px">${EMAIL_BRAND_HEADER}<p style="font-size:16px;line-height:1.6;margin:0 0 16px">${safeName} has invited you to join their coaching roster on Athlevo.</p><p style="font-size:16px;line-height:1.6;margin:0 0 24px">Accept this invitation to connect with your coach and start receiving personalized training.</p><a href="${safeUrl}" style="display:inline-block;background:#c0272d;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:999px">Accept Invitation</a><p style="font-size:13px;line-height:1.5;color:#6d7075;margin:24px 0 0">This invitation expires in 7 days.</p><p style="font-size:13px;line-height:1.5;color:#6d7075;margin:8px 0 0">If you didn't expect this invitation, you can ignore this email.</p></div></body></html>`;
 
   try {
     const r = await fetch("https://api.resend.com/emails", {

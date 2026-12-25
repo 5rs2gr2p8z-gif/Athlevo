@@ -105,7 +105,7 @@ section("Cache activation");
   stores.set("unrelated-library-cache", new Map());
   await dispatchLifecycle("activate");
 
-  test("cache version was bumped to v97 (premium activity cards, Upgrade to coaching)", currentCacheName === "athlevo-shell-v121");
+  test("cache version was bumped to v122 (Coach Studio alert icon, one-colour alert badge)", currentCacheName === "athlevo-shell-v122");
   test("every old Athlevo cache is deleted",
     deletedCaches.includes("athlevo-shell-v117") &&
     deletedCaches.includes("athlevo-runtime-v4"));
