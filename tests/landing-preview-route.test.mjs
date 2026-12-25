@@ -38,6 +38,8 @@ section("1. Preview route wiring");
 {
   t("vercel.json rewrites /landing-preview to landing-preview.html",
     vercel.rewrites.some(r => r.source === "/landing-preview" && r.destination === "/landing-preview.html"));
+  t("visitors to the retired preview are sent to the current landing page",
+    ["/landing-preview", "/landing-preview.html"].every(s => vercel.redirects.some(r => r.source === s && r.destination === "/landing")));
   t("landing-preview.html exists on disk and has real content",
     existsSync("./landing-preview.html") && preview.length > 5000);
   t("preview declares itself unpublished/noindex",
