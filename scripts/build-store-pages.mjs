@@ -26,6 +26,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
+import { socialImageTags } from "./social-preview.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -138,7 +139,8 @@ function headBlock(meta, structured) {
     '<meta property="og:type" content="website">',
     '<meta property="og:title" content="' + escapeAttr(meta.title) + '">',
     '<meta property="og:description" content="' + escapeAttr(meta.description) + '">',
-    '<meta property="og:url" content="' + escapeAttr(meta.url) + '">'
+    '<meta property="og:url" content="' + escapeAttr(meta.url) + '">',
+    ...socialImageTags({ title: escapeAttr(meta.title), description: escapeAttr(meta.description) })
   ];
   // JSON-LD (the /programs page only). "<" is escaped so no value can close the script tag.
   if (structured) {
