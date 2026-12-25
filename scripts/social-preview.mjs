@@ -2,11 +2,11 @@
  * by URL: when the picture changes, save it under a new file name and update it
  * here and in index.html, never overwrite the old file. */
 export const SOCIAL_IMAGE = {
-  url: "https://athlevo.org/assets/social/athlevo-coaching-share-202612.jpg",
+  url: "https://athlevo.org/assets/social/athlevo-coaching-share-202612b.jpg",
   type: "image/jpeg",
   width: 1200,
   height: 630,
-  alt: "Athlevo. Train smarter. Perform better. Personalized coaching from real coaches."
+  alt: "Athlevo. Train smarter. Perform better. Personalized running, strength, and nutrition coaching."
 };
 
 /* title and description must already be escaped for an HTML attribute. */

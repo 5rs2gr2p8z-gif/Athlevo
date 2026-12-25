@@ -19,6 +19,9 @@ for (const page of pages) {
     one(head, "twitter:title") === one(head, "og:title") && one(head, "twitter:description") === one(head, "og:description"));
   t(page + ": no AI branding in the preview", ![one(head, "og:title"), one(head, "og:description")].some((v) => /\bAI\b/.test(v)));
 }
+const home = readFileSync(new URL("index.html", root), "utf8");
+t("the home page's search description and company description carry no AI branding",
+  !/\bAI\b/.test(one(home, "description")) && !/\bAI\b/.test(home.match(/"@type": "Organization"[\s\S]*?"description": "([^"]*)"/)[1]));
 const jpg = readFileSync(new URL("." + new URL(SOCIAL_IMAGE.url).pathname, root));
 let at = 2, size = null;
 while (at < jpg.length && !size) {
