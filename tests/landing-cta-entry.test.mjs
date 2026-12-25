@@ -124,7 +124,7 @@ test("Start Training is an approved analytics cta_text",
   /APPROVED_CTA_TEXT = \{ "Build My Training Plan": true, "Start Training": true \}/.test(analytics) &&
   /APPROVED_CTA_TEXT = \{ "Build My Training Plan": true, "Start Training": true \}/.test(registry));
 test("cache-busted landing script prevents the stale fragment-link renderer from surviving deployment",
-  /<script src="js\/landingContent\.js\?v=84"><\/script>/.test(html));
+  /<script src="js\/landingContent\.js\?v=85"><\/script>/.test(html));
 
 console.log("\n──── Executable CTA routing ────");
 {

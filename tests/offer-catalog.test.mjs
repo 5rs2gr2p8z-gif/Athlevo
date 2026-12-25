@@ -22,9 +22,9 @@ const C = O.byTier.coaching;
 t("Athlevo Coaching is the only public offer: ₱599/week, ₱1,999/month, ₱4,599/3 months, monthly first",
   O.tiers.filter(x => x.public).map(x => x.key).join() === "coaching" && O.publicTier === C && C.name === "Athlevo Coaching" && C.defaultPeriod === "monthly" &&
   Object.values(C.prices).map(p => p.display + p.per).join(" | ") === "₱599/week | ₱1,999/month | ₱4,599/3 months" && C.selling.join() === "weekly,monthly,quarterly");
-t("it includes exactly the seven confirmed things", JSON.stringify(C.includes) === JSON.stringify([
+t("it includes exactly the eight confirmed things (nutrition guidance added by the owner, 2026-12-25)", JSON.stringify(C.includes) === JSON.stringify([
   "Personalized running and strength training", "Progressive programming based on your fitness, goals, and schedule",
-  "Weekly check-ins and training adjustments", "Coach guidance and feedback", "Coaching calls", "Structured race preparation", "Full Athlevo app access"]));
+  "Weekly check-ins and training adjustments", "Coach guidance and feedback", "General sports nutrition and fueling guidance", "Coaching calls", "Structured race preparation", "Full Athlevo app access"]));
 t("12% tax on top gives the confirmed totals",
   [59900, 199900, 459900, 99900, 499800].map(c => O.pesoExact(O.withTax(c))).join(" ") === "₱670.88 ₱2,238.88 ₱5,150.88 ₱1,118.88 ₱5,597.76");
 t("the private alternatives are ₱999 and ₱4,998 a month, monthly only, and not public",
