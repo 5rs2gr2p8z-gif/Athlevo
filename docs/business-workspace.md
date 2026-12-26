@@ -36,3 +36,47 @@ Coach Studio also reports a paid period that has not started as "upcoming", so i
 `db/business/20261224000300_business_expenses.sql` adds `biz_expenses` (after phase 1). The founder types each expense on the Expenses page; the same amount on the same day must be confirmed as separate. Advertising and payment fees keep their own place, so nothing is counted twice.
 
 Typed by hand while Whop reading is off (`WHOP_REPORTING_API_KEY` not set): payments, subscription periods, ad spend and expenses here; enrollments on the athlete's Subscription tab.
+
+## Operations (January 2027)
+
+Migration `db/business/20261225000100_business_operations.sql` adds `biz_reviews`, `biz_whop_held` and `biz_targets`, the
+source `meta`, and the days a Meta run covered. Until it is applied the dashboard works as before and the new pages answer 503.
+
+- **Review** lists what only the founder can answer: coaching dates of a payment, renewal prices, look-alike names, amounts
+  that do not match, payments without a name, and a Whop payment that may already be typed by hand. The usual plan length of
+  an amount is shown as a hint and never filled in. Answers write `biz_*` tables only; a current plan of a client with an
+  account is still recorded in Coach Studio, because that is what keeps the trial paywall away.
+- **Whop duplicates.** A payment with the same amount as a hand-typed one (also after removing Whop's 12% tax) within 7 days
+  for the same or a similar name, or 3 days for another name, waits in `biz_whop_held` and counts nowhere until answered.
+  Later refunds go to the client of the payment it was matched with. The sync never writes to `coaching_*`.
+- **Meta**: see the next section.
+- **Trial to paid** counts recorded trials of all athletes; running trials are left out of the rate, and test accounts can be
+  left out with "Not a client".
+- **Retention**: a plan counts as renewed when another starts within 21 days after it ends, and has no result before that.
+  Lengths of plans without recorded dates come from `estimates.js` and are labelled Estimated.
+- **Targets** hold from their month until a later month has its own. Recorded values are compared first, estimates separately.
+
+Tests: `PGLITE_DIR=... node tests/business-operations.test.mjs`.
+
+## Advertising from Meta
+
+Migration `db/business/20261225000200_business_ads_daily.sql` (after operations) adds `biz_ad_accounts` and `biz_ad_daily`.
+
+- **Key.** Off until `META_ADS_ACCOUNT_IDS` (numbers, comma separated) and `META_ADS_READ_TOKEN` are set. An account that needs
+  its own key uses `META_ADS_READ_TOKEN_<account id>`. Only GET requests are sent. A key without `ads_read`, or with a
+  permission to manage ads, is refused, and so is an account that is not in pesos.
+- **When.** Daily at 5 AM Manila (`op=ads_cron`, protected by `CRON_SECRET`), when the founder opens Business and the last
+  reading is over 3 hours old, and with "Refresh from Meta". Vercel's Hobby plan allows one scheduled run a day.
+- **What.** Each campaign and day: spend, impressions, clicks, link clicks, chats, leads and purchases. The first reading
+  starts on 2026-01-01; later ones read the last weeks again, because Meta corrects recent days.
+- **Only Athlevo.** A campaign nobody has reviewed waits in Review with its spend and is not stored in the daily figures. Once
+  confirmed, its past is read on the next sync. While one waits, CAC, ROAS and profit are not shown for the days concerned.
+- **Never twice.** One row per account, campaign and day. A reading replaces the days it covers in one transaction. Costs
+  recorded earlier for days the daily figures cover stay stored but are left out of the totals.
+- **Missing is not zero.** A day is zero only if it was read in full without spend. A failed reading, or an empty answer for
+  days that had spend, changes nothing and is shown with its reason on the dashboard and the Advertising page.
+- **VAT.** `net_cents` is Meta's amount and `spend_cents` adds the 12% VAT. All totals use the second.
+- **Two different ratios.** *Ad-attributed ROAS* is the purchase value Meta traced to coaching ads ÷ spend before VAT, as in Ads
+  Manager. When Meta has no value for some purchases it is shown as a minimum, and without any value it is not shown.
+  *Revenue ÷ ad spend* is all recorded coaching cash ÷ spend with VAT; it includes returning clients and people who never saw
+  an ad. CAC uses recorded new clients.

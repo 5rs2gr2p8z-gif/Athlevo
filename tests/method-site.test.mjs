@@ -72,7 +72,7 @@ section("2. SEO basics on every page");
     pages.every((p) => tag(p.html, /<meta property="og:title" content="([^"]*)">/) === titleOf(p.html) &&
       tag(p.html, /<meta property="og:description" content="([^"]*)">/) === descOf(p.html) &&
       tag(p.html, /<meta property="og:url" content="([^"]*)">/) === p.url &&
-      /<meta name="twitter:card" content="summary">/.test(p.html) &&
+      /<meta name="twitter:card" content="summary_large_image">/.test(p.html) &&
       tag(p.html, /<meta name="twitter:title" content="([^"]*)">/) === titleOf(p.html)));
   t("every page declares English and a mobile viewport",
     pages.every((p) => /<html lang="en">/.test(p.html) && /<meta name="viewport" content="width=device-width, initial-scale=1">/.test(p.html)));

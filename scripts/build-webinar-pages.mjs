@@ -17,6 +17,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DISTANCES, LANDING, SESSION, SITE, THANKS, TRAINING, sessionDetails } from "../content/webinar.mjs";
+import { socialImageTags } from "./social-preview.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -152,6 +153,7 @@ function landingPage(session, pasted) {
     '  <meta property="og:title" content="' + attr(L.ogTitle) + '">\n' +
     '  <meta property="og:description" content="' + attr(L.ogDescription) + '">\n' +
     '  <meta property="og:url" content="' + attr(SITE.canonical) + '">\n' +
+    socialImageTags({ title: attr(L.ogTitle), description: attr(L.ogDescription) }).map((line) => "  " + line + "\n").join("") +
     pixelSpot(pasted) + "\n" +
     HEAD_COMMON;
 

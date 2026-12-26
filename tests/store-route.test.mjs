@@ -293,7 +293,7 @@ section("4c. Shared storefront copy");
   // hub-only FAQs and the meta description are exempt. Everything else is still scanned.
   const scanBody = bodyOnly
     .replace(/<meta (name|property)="(og:)?description" content="[^"]*">/g, "")
-    .replace(/<meta property="og:description" content="[^"]*">/g, "")
+    .replace(/<meta (?:property|name)="(?:og|twitter):description" content="[^"]*">/g, "")
     .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, "")
     .replace(/<p class="intro-text">[\s\S]*?<\/p>/, "")
     .replace(/<section[^>]*id="faq"[\s\S]*?<\/section>/, "");

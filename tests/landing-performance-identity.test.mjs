@@ -34,7 +34,7 @@ function test(name, condition, detail = "") {
 
 console.log("\n──── Institutional brand structure ────");
 test("brand navigation names both coaching paths and the method",
-  ["Coaching", "AI", "Method", "Athletes", "About"].every(label =>
+  ["Coaching", "App", "Method", "Athletes", "About"].every(label =>
     landing.includes(`>${label}</a>`)));
 test("global brand CTA is Train With Athlevo linking to /ai",
   /<a class="lp-btn sm" href="\/ai">Train With Athlevo<\/a>/.test(landing));

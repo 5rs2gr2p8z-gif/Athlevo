@@ -27,6 +27,7 @@
     "Personalized running and strength plans",
     "Weekly check-ins and adjustments",
     "Coach guidance and feedback",
+    "General sports nutrition and fueling guidance",
     "Coaching calls and race preparation",
     "Full Athlevo app experience"
   ];

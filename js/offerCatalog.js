@@ -105,12 +105,13 @@
       public: true,
       defaultPeriod: "monthly",
       selling: ["weekly", "monthly", "quarterly"],
-      tagline: "Personalized running and strength coaching, built around your goals and your schedule.",
+      tagline: "Personalized running, strength, and nutrition coaching for your goals and schedule.",
       includes: [
         "Personalized running and strength training",
         "Progressive programming based on your fitness, goals, and schedule",
         "Weekly check-ins and training adjustments",
         "Coach guidance and feedback",
+        "General sports nutrition and fueling guidance",
         "Coaching calls",
         "Structured race preparation",
         "Full Athlevo app access"

@@ -159,8 +159,9 @@ self.addEventListener("push", event => {
     body,
     tag: typeof data.tag === "string" && data.tag ? data.tag.slice(0, 64) : "athlevo-message",
     renotify: true,
-    icon: "/assets/pwa/icon-192.png",
-    badge: "/assets/pwa/favicon-32.png",
+    icon: url.indexOf("/athlevo-coach-studio") === 0 ? "/assets/pwa/studio-192.png" : "/assets/pwa/icon-192.png",
+    // Android draws the badge from its transparency only, so it is a one-colour mark.
+    badge: "/assets/pwa/badge-96.png",
     data: { url, id: typeof data.id === "string" ? data.id.slice(0, 64) : null }
   }));
 });

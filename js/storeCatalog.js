@@ -211,12 +211,13 @@
   var OFFERS = {
     "coaching": {
       "name": "Athlevo Coaching",
-      "tagline": "Personalized running and strength coaching, built around your goals and your schedule.",
+      "tagline": "Personalized running, strength, and nutrition coaching for your goals and schedule.",
       "includes": [
         "Personalized running and strength training",
         "Progressive programming based on your fitness, goals, and schedule",
         "Weekly check-ins and training adjustments",
         "Coach guidance and feedback",
+        "General sports nutrition and fueling guidance",
         "Coaching calls",
         "Structured race preparation",
         "Full Athlevo app access"
@@ -260,8 +261,8 @@
       name: COACHING.name,
       hero: PHOTO.road,
       page: {
-        seoTitle: "Athlevo Coaching: Personalized Running and Strength Coaching",
-        headline: "Personalized running and strength coaching.",
+        seoTitle: "Athlevo Coaching: Running, Strength, and Nutrition Coaching",
+        headline: "Personalized running, strength, and nutrition coaching.",
         description: COACHING.tagline,
         price: COACHING.prices.monthly,
         prices: COACHING.prices,
