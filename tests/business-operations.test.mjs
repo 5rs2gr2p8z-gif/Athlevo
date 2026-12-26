@@ -170,6 +170,16 @@ await test("Meta: corrected days replace the old ones, and a campaign confirmed 
   assert.equal(r.rows.length, 0); assert.deepEqual([r.results.total.spend_cents, r.results.total.chats, r.results.campaigns.length, r.results.days[0].day], [19040, 4, 2, "2026-12-22"]);
   await post("ad_purpose", { campaign_key: "id10003", purpose: "not_athlevo" }); assert.equal((await spendOf("2026-12-01", "2026-12-24")).insights.ad_spend.value, 13440);
 });
+await test("ROAS from ads is Meta's own value over spend before VAT, a minimum when a value is unknown, and apart from revenue over ad spend", async () => {
+  const day = (d, more) => row("10001", d, 10000, more), roas = async () => (await spendOf("2026-12-01", "2026-12-24")).insights;
+  const was = list; list = [day("2026-12-10", {})]; await post("meta_sync"); assert.match((await roas()).meta_roas.reason, /no purchase/);
+  list = [day("2026-12-10", { purchases: 1 })]; await post("meta_sync"); assert.match((await roas()).meta_roas.reason, /no value/);
+  list = [day("2026-12-10", { purchases: 1, purchase_value_cents: 25000 })]; await post("meta_sync");
+  let i = await roas(); assert.equal(i.meta_roas.value, 2.5); assert.equal(i.meta_roas.at_least, false); assert.notEqual(i.roas.value, i.meta_roas.value);
+  list.push(day("2026-12-11", { purchases: 1 })); await post("meta_sync"); i = await roas(); assert.equal(i.meta_roas.value, 1.25); assert.equal(i.meta_roas.at_least, true); assert.equal(i.meta_roas.unpriced, 1);
+  assert.equal((await spendOf("2025-11-01", "2025-11-30")).insights.meta_roas.value, null);
+  list = was; await post("meta_sync");
+});
 await test("missing ad spend is never shown as zero, and a day read without spend is a real zero", async () => {
   assert.equal((await spendOf("2025-11-01", "2025-11-30")).insights.ad_spend.value, null);
   const d = await spendOf("2026-05-01", "2026-05-31"); assert.equal(d.insights.ad_spend.value, 0); assert.equal(d.insights.roas.value, null);

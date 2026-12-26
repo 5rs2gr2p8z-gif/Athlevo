@@ -76,5 +76,7 @@ Migration `db/business/20261225000200_business_ads_daily.sql` (after operations)
 - **Missing is not zero.** A day is zero only if it was read in full without spend. A failed reading, or an empty answer for
   days that had spend, changes nothing and is shown with its reason on the dashboard and the Advertising page.
 - **VAT.** `net_cents` is Meta's amount and `spend_cents` adds the 12% VAT. All totals use the second.
-- **Attribution.** Leads and purchases are what Meta could trace. Meta knows the value of only some purchases, so there is no
-  ROAS per campaign. CAC and ROAS on the dashboard use recorded clients and payments.
+- **Two different ratios.** *Ad-attributed ROAS* is the purchase value Meta traced to coaching ads ÷ spend before VAT, as in Ads
+  Manager. When Meta has no value for some purchases it is shown as a minimum, and without any value it is not shown.
+  *Revenue ÷ ad spend* is all recorded coaching cash ÷ spend with VAT; it includes returning clients and people who never saw
+  an ad. CAC uses recorded new clients.

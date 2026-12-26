@@ -133,12 +133,12 @@
     function adResults(r, range, purposes) {
       if (!r) return null;
       var num = function (n) { return Number(n).toLocaleString("en-US"); }, some = function (n) { return n ? num(n) : "None"; }, each = function (c, n) { return n ? peso(Math.round(c / n)) : "\u2014"; };
-      var cells = function (x) { return [peso(x.spend_cents), num(x.impressions), num(x.link_clicks), some(x.chats), each(x.spend_cents, x.chats), some(x.leads), some(x.purchases), each(x.spend_cents, x.purchases)]; };
-      var heads = ["Spend", "Impressions", "Link clicks", "Chats", "Per chat", "Leads", "Purchases", "Per purchase"];
+      var cells = function (x) { return [peso(x.spend_cents), num(x.impressions), num(x.link_clicks), some(x.chats), each(x.spend_cents, x.chats), some(x.leads), some(x.purchases), each(x.spend_cents, x.purchases), !x.purchases ? "\u2014" : !x.purchase_value_cents ? "No value" : (x.unpriced ? "At least " : "") + (x.purchase_value_cents / x.net_cents).toFixed(2) + "\u00d7"]; };
+      var heads = ["Spend", "Impressions", "Link clicks", "Chats", "Per chat", "Leads", "Purchases", "Per purchase", "Ad ROAS"];
       var part = r.from !== range.from || r.to !== range.to;
       return [t.card("Results from Meta", [h("p", { class: "cs-small" }, "Coaching campaigns, " + fmtDate(r.from, true) + " to " + fmtDate(r.to, true) + ". Spend includes 12% VAT. Today is still running." + (part ? " Meta was not read for the other days you chose." : "")),
-        t.tableOf(["Campaign", "For"].concat(heads), [["All coaching campaigns", ""].concat(cells(r.total))].concat(r.campaigns.map(function (c) { return [c.campaign, purposes[c.purpose]].concat(cells(c)); })), ""),
-        h("p", { class: "cs-def" }, "Leads and purchases are what Meta could trace to an ad, mostly from Messenger, so they are fewer than your real clients. Meta knows the price of only some purchases, so no ROAS per campaign is shown. CAC and ROAS on the dashboard use your own payment records.")]),
+        t.tableOf(["Campaign"].concat(heads), [["All coaching campaigns"].concat(cells(r.total))].concat(r.campaigns.map(function (c) { return [c.campaign + (c.purpose === "coaching" ? "" : " (" + purposes[c.purpose] + ")")].concat(cells(c)); })), ""),
+        h("p", { class: "cs-def" }, "Leads and purchases are what Meta could trace to an ad, so they are fewer than your real clients. Ad ROAS is the purchase value Meta traced \u00f7 spend before VAT, as in Ads Manager. \u201cAt least\u201d means Meta has no value for some of the purchases. Revenue \u00f7 ad spend on the dashboard is a different figure: it uses all the coaching payments you recorded.")]),
         t.card("Day by day", h("details", { class: "bz-fold" }, h("summary", null, "Show " + many(r.days.length, "day") + " with activity"), t.tableOf(["Day"].concat(heads), r.days.map(function (d) { return [fmtDate(d.day, true)].concat(cells(d)); }), "No coaching spend on these days.")))];
     }
     /** Opening Business brings Meta up to date when the last reading is a few hours old. Tried once, also when it fails. */
