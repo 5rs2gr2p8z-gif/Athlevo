@@ -3,7 +3,7 @@
  *   PGLITE_DIR=/folder/with/node_modules node tests/business-operations.test.mjs
  */
 import assert from "node:assert/strict";
-import { loadPGlite, openDb, postgrest, read, OPERATIONS } from "./fixtures/business-db.mjs";
+import { loadPGlite, openDb, postgrest, read, OPERATIONS, ADS } from "./fixtures/business-db.mjs";
 import { makeBusinessHandler } from "../lib/server/business/endpoint.js";
 import { makeMetaReader } from "../lib/server/business/metaSync.js";
 import { namesAlike } from "../lib/server/business/review.js";
@@ -249,6 +249,11 @@ await test("no subscription, price or billing setting was touched; applying twic
   const now = JSON.parse(await billing()), was = JSON.parse(before); assert.deepEqual(now[0], was[0]); assert.deepEqual(now[2], was[2]);
   await db.exec(read(OPERATIONS + ".sql"));
   const n = (await rows("select count(*)::int n from biz_ledger"))[0].n;
+  await db.exec(read(ADS + ".sql"));
+  const typed = (await rows("select count(*)::int n, sum(amount_cents)::bigint c from biz_ad_spend"))[0];
+  await db.exec(read(ADS + ".rollback.sql"));
+  assert.deepEqual((await rows("select count(*)::int n, sum(amount_cents)::bigint c from biz_ad_spend"))[0], typed, "costs recorded earlier stay");
+  assert.equal((await spendOf("2026-12-01", "2026-12-24")).insights.ad_spend.value, 99900, "and count again"); assert.equal((await get("review")).status, 200); assert.equal((await get("meta")).status, 503);
   await db.exec(read(OPERATIONS + ".rollback.sql"));
   assert.equal((await rows("select count(*)::int n from biz_ledger"))[0].n, n);
   assert.equal((await get("dashboard", { from: "2026-12-01", to: "2026-12-24" })).status, 200, "the dashboard works before the update"); assert.equal((await get("review")).status, 503);
