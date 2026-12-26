@@ -615,7 +615,7 @@
       "destination": "/method-pages/lessons/:slug.html"
     }
   ],
-  "git": { "deploymentEnabled": { "claude/project-thread-nju5ub": false } },
+  "ignoreCommand": "[ \"$VERCEL_PROJECT_ID\" != \"prj_jY2n9jh8NLLiTjthytv0IAunwSg4\" ]",
   "crons": [
     { "path": "/api/providers?action=coaching_billing&op=reminders", "schedule": "0 0 * * *" },
     { "path": "/api/providers?action=business&op=ads_cron", "schedule": "0 21 * * *" }
