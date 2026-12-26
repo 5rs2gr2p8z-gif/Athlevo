@@ -7,7 +7,10 @@
  *  with its own status and its own Mark done / Skip, then a way to message the coach. A day with a
  *  run and a strength session shows two cards, reported separately.
  *
- *  Additive: the card renders only when there is at least one published workout today. With none,
+ *  Below today: workouts of the last three days nobody reported yet, so a missed report is one tap
+ *  away, and until the first report ever, three lines on how reporting works.
+ *
+ *  Additive: the card renders only when there is a published workout today or one left to report. With none today,
  *  the existing Home (next workout, race, message coach) shows exactly as before.
  *  Reads through the athlete's own signed-in session (row-level security), never the service role.
  */
@@ -54,30 +57,49 @@
     return parts.join(" · ");
   }
 
-  var state = { items: [], busy: false };
+  var state = { items: [], late: [], firstTime: false, busy: false };
 
+  function shiftDay(key, n) {
+    var d = new Date(key + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+
+  var NONE = { items: [], late: [], firstTime: false };
   async function load() {
     var client = typeof supabaseClient !== "undefined" ? supabaseClient : null;
-    if (!client) return [];
+    if (!client) return NONE;
     var user = null;
     try { user = (await client.auth.getUser()).data.user; } catch (e) {}
-    if (!user) return [];
+    if (!user) return NONE;
     var day = todayKey();
     var res;
     try {
-      res = await client.from("training_sessions").select("*").eq("user_id", user.id).eq("session_date", day);
-    } catch (e) { return []; }
+      res = await client.from("training_sessions").select("*").eq("user_id", user.id).gte("session_date", shiftDay(day, -3)).lte("session_date", day);
+    } catch (e) { return NONE; }
     var rows = ((res && res.data) || []).filter(function (s) { return !isRestRow(s) && !isNote(s); });
-    rows.sort(function (a, b) { return (Number(a.slot) || 0) - (Number(b.slot) || 0); });
-    var execBy = {};
+    rows.sort(function (a, b) { return String(b.session_date).localeCompare(String(a.session_date)) || (Number(a.slot) || 0) - (Number(b.slot) || 0); });
+    var execBy = {}, known = false, firstTime = false;
     if (rows.length) {
       try {
         var ids = rows.map(function (s) { return s.id; });
         var ex = await client.from("workout_execution_records").select("*").eq("user_id", user.id).in("training_session_id", ids);
+        known = Boolean(ex && !ex.error);
         ((ex && ex.data) || []).forEach(function (e) { execBy[String(e.training_session_id)] = e; });
+        if (known && !ex.data.length) {
+          var any = await client.from("workout_execution_records").select("id").eq("user_id", user.id).limit(1);
+          firstTime = Boolean(any && !any.error && !any.data.length);
+        }
       } catch (e) {}
     }
-    return rows.map(function (s) { return { session: s, execution: execBy[String(s.id)] || null }; });
+    var all = rows.map(function (s) { return { session: s, execution: execBy[String(s.id)] || null }; });
+    function isToday(it) { return String(it.session.session_date).slice(0, 10) === day; }
+    return {
+      items: all.filter(isToday),
+      // Only when the reports could be read: never ask again for something already sent.
+      late: known ? all.filter(function (it) { return !isToday(it) && !it.execution; }).slice(0, 3) : [],
+      firstTime: firstTime
+    };
   }
 
   function statusChip(execution) {
@@ -91,14 +113,14 @@
   function render(host) {
     var items = state.items;
     var screen = document.getElementById("screen-today");
-    if (!items.length) {
+    if (!items.length && !state.late.length) {
       host.hidden = true;
       host.innerHTML = "";
       if (screen) screen.classList.remove(CLASS);
       return;
     }
     var many = items.length > 1;
-    var html = '<div class="hw-head"><h2 class="hw-title">' + (many ? "Today’s workouts" : "Today’s workout") + '</h2></div>';
+    var html = !items.length ? "" : '<div class="hw-head"><h2 class="hw-title">' + (many ? "Today’s workouts" : "Today’s workout") + '</h2></div>';
     items.forEach(function (it, n) {
       var s = it.session;
       var recorded = it.execution && (it.execution.status === "completed" || it.execution.status === "modified" || it.execution.status === "skipped");
@@ -110,6 +132,7 @@
       var what = WB && !isStrength ? WB.subtitle(s) : "";
       var rows = WB && !isStrength ? WB.rowsHtml(s, "wb") : "";
       if (rows) meta = "";
+      if (isStrength && window.AthlevoStrengthWorkout && window.AthlevoStrengthWorkout.previewHtml) rows = window.AthlevoStrengthWorkout.previewHtml(s.strength, 6);
       html += '<article class="hw-card" data-hw="' + esc(s.id) + '">' +
         '<div class="hw-top"><div class="hw-copy">' + (many ? '<span class="hw-kicker">Workout ' + (n + 1) + '</span>' : '') +
         '<h3 class="hw-name">' + esc(title) + '</h3>' + (what ? '<p class="hw-what">' + esc(what) + '</p>' : '') + (meta ? '<p class="hw-meta">' + esc(meta) + '</p>' : '') + '</div>' + statusChip(it.execution) + '</div>' + rows +
@@ -120,10 +143,24 @@
           : '<button type="button" class="hw-btn hw-btn--primary" data-hw-act="complete">Mark done</button><button type="button" class="hw-btn" data-hw-act="skip">Skip</button>') +
         '</div></article>';
     });
-    html += '<button type="button" class="hw-coach" data-hw-act="coach">Message your coach <i aria-hidden="true">›</i></button>';
+    if (state.firstTime) {
+      html += '<ol class="hw-how" aria-label="How to report a workout"><li>Do the workout.</li><li>Come back here and tap <b>Mark done</b>.</li><li>Add how it felt or a note if you like, then send. Your coach sees it right away.</li></ol>';
+    } else if (items.some(function (it) { return !it.execution; })) {
+      html += '<p class="hw-help">Finished? Tap <b>Mark done</b> so your coach sees it. Can’t do it today? Tap <b>Skip</b> and say why.</p>';
+    }
+    if (state.late.length) {
+      html += '<div class="hw-head"><h2 class="hw-title">Still to report</h2></div>';
+      state.late.forEach(function (it) {
+        var s = it.session;
+        html += '<div class="hw-late" data-hw="' + esc(s.id) + '"><span class="hw-late-copy"><b>' + esc((s.title && String(s.title).trim()) || s.session_type || "Workout") + '</b><small>' +
+          esc(new Date(String(s.session_date).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })) + '</small></span>' +
+          '<button type="button" class="hw-btn hw-btn--primary" data-hw-act="complete">Mark done</button><button type="button" class="hw-btn" data-hw-act="skip">Skip</button></div>';
+      });
+    }
+    if (items.length) html += '<button type="button" class="hw-coach" data-hw-act="coach">Message your coach <i aria-hidden="true">›</i></button>';
     host.innerHTML = html;
     host.hidden = false;
-    if (screen) screen.classList.add(CLASS);
+    if (screen) screen.classList.toggle(CLASS, items.length > 0);
   }
 
   function goTo(screenId) {
@@ -138,7 +175,7 @@
     if (act === "coach") { goTo("screen-coachai"); return; }
     var card = btn.closest("[data-hw]");
     var id = card && card.getAttribute("data-hw");
-    var item = state.items.filter(function (it) { return String(it.session.id) === String(id); })[0];
+    var item = state.items.concat(state.late).filter(function (it) { return String(it.session.id) === String(id); })[0];
     if (!item) return;
     if (act === "open") { goTo("screen-train"); return; }
     if (typeof window.openFeedbackSheet !== "function") return;
@@ -155,10 +192,10 @@
     if (!host || state.busy) return;
     state.busy = true;
     try {
-      state.items = await load();
+      Object.assign(state, await load());
       render(host);
     } catch (e) {
-      state.items = [];
+      Object.assign(state, NONE);
       render(host);
     } finally {
       state.busy = false;
