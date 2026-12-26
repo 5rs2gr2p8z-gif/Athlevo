@@ -162,6 +162,14 @@ test("quarterly subscription: period end is the real quarter end and MRR is a th
   assert.equal(ev(base({ enrollment: { ...q, period_end: d(13) } })).facts.renewal.bucket, "14");
 });
 
+test("a plan of another length is worth its price per 4-week month", () => {
+  const o = (price_cents, period_start, period_end) => monthlyRecurringCents({ billing_period: "other", price_cents, period_start, period_end });
+  assert.equal(o(100000, "2026-12-26", "2027-01-08"), 200000, "2 weeks");
+  assert.equal(o(600000, "2026-12-06", "2027-01-16"), 400000, "6 weeks");
+  assert.equal(o(1400000, "2026-10-29", "2027-02-24"), 329412, "17 weeks");
+  assert.equal(o(100000, "2026-12-26", "2026-12-28"), null, "a few days is not recurring");
+});
+
 test("check-in cadence follows the tier commitment", () => {
   const old = [{ id: "k1", status: "completed", reason: "routine", completed_at: d(-10) + "T03:00:00Z" }];
   const g = ev(base({ checkins: old }));
