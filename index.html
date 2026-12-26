@@ -5347,6 +5347,8 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
 
   <!-- Coach-led Home: today's workouts, one card each (js/homeWorkouts.js). Empty until there is a workout. -->
   <div class="home-wk" id="homeTodayWorkouts" hidden></div>
+  <!-- Streak, check-in, training balance, roadmap, week in review (js/retention.js). Hidden until available. -->
+  <div class="eg-home" id="homeRetention" hidden></div>
   <!-- Recent imported activities + truthful sync status (js/homeActivity.js). -->
   <section class="home-activity" id="homeRecentActivity" aria-label="Recent activity" hidden></section>
   <!-- Athlete Assessment card: appears only after a coach publishes it (js/athleteAssessment.js). -->
@@ -7157,6 +7159,9 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
 
   <!-- Notifications (Phase 1: local training reminders only) -->
   <div class="pad"><div class="section-title">Notifications</div></div>
+  <button class="rowlink" id="egSettingsRow" type="button" hidden onclick="AthlevoRetention.openSettings()">
+    <div><b>Reminders and coach reviews</b><small>Check-in, encouragement, week in review, quiet hours.</small></div><span class="arr">→</span>
+  </button>
   <div id="notifSettingsUnsupported" class="notif-unsupported" hidden>
     <p>Workout reminders are available in the Athlevo mobile app.</p>
   </div>
@@ -13725,7 +13730,7 @@ setTimeout(function () {
 <script src="js/trainingState.js?v=1"></script>
 <script src="js/trainingStatus.js?v=3"></script>
 <script src="js/socialAuth.js?v=75"></script>
-<script src="js/analyticsRegistry.js?v=75"></script>
+<script src="js/analyticsRegistry.js?v=76"></script>
 <script src="js/metaPixel.js?v=71"></script>
 <script src="js/analytics.js?v=78"></script>
 <script src="js/aiConsent.js?v=3"></script>
@@ -13761,6 +13766,7 @@ setTimeout(function () {
 <script src="js/workoutBreakdown.js?v=2"></script>
 <script src="js/trainCalendar.js?v=115"></script>
 <script src="js/homeWorkouts.js?v=3"></script>
+<script src="js/retention.js?v=1"></script>
 <script src="js/homeActivity.js?v=3"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>

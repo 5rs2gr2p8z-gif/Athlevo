@@ -108,8 +108,8 @@
     "sha256": "42c3f7156d322a807ac711ddcf6909a0e17622cd8ff3663443fa2aee868e80c0"
   },
   "js/analyticsRegistry.js": {
-    "v": 75,
-    "sha256": "c2568d6018867cab1a6f8ef65227967d1cd38eb880594764be858b5b4875960a"
+    "v": 76,
+    "sha256": "682287c1a9e5a6bfbf3c48a9f90d94a649ab279f6c131d1a3ffe8dbc45de8cba"
   },
   "js/metaPixel.js": {
     "v": 71,
@@ -234,6 +234,10 @@
   "js/homeWorkouts.js": {
     "v": 3,
     "sha256": "da447b02c3e92596891d8545397137a5ecc386eefd8f0b8a883e802856e715b4"
+  },
+  "js/retention.js": {
+    "v": 1,
+    "sha256": "17222fc521ec48765024a4f0d1d9558ab154449fadb170f322503f3fd0a78096"
   },
   "js/homeActivity.js": {
     "v": 3,

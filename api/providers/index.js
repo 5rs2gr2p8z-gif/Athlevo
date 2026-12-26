@@ -150,6 +150,7 @@ import {
 } from "../../lib/server/coachTraining.js";
 import { resolveAthletePaces } from "../../lib/server/coachPaces.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
+import { makeEngagement } from "../../lib/server/engagement/endpoint.js";
 import { makeCoachStudioHandler } from "../../lib/server/coachStudio/endpoint.js";
 import { requireAiConsent as requireAssessmentAiConsent } from "../../lib/server/aiConsent.js";
 import { sanitizeLibraryItem, shapeLibraryRow } from "../../lib/server/coachWorkoutLibrary.js";
@@ -4350,7 +4351,16 @@ async function getStudioUser(token) {
   return r.ok ? r.json() : null;
 }
 const coachStudioDb = makeSupabaseService(process.env);
+/* Streaks, readiness prompts, training balance, phases and coach acknowledgments. */
+const engagement = makeEngagement({
+  sbRead: sbCoachRead,
+  sbWrite: sbCoachWrite,
+  getUser: getStudioUser,
+  rpc: (fn, args) => coachStudioDb.rpc(fn, args),
+  push: pushService
+});
 const handleCoachStudio = makeCoachStudioHandler({
+  engagement,
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
   getUser: getStudioUser,
@@ -5162,6 +5172,9 @@ export default async function handler(request, response) {
       return handleCoachingBilling(request, response);
     }
 
+    if (action === "engagement") return engagement.athlete(request, response);
+    if (action === "engagement_dispatch") return engagement.dispatch(request, response);
+
     if (action === "coach_studio") {
       if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); return response.status(405).json({ error: "Method not allowed." }); }
       return handleCoachStudio(request, response);
@@ -5343,7 +5356,8 @@ export default async function handler(request, response) {
         "athlete_messages", "athlete_message_upload", "coaching_message_upload",
         "push_config", "push_subscribe", "push_unsubscribe",
         "athlete_request_adjustment", "delete_account",
-        "fuel_analyze_meal", "fuel_meals"
+        "fuel_analyze_meal", "fuel_meals",
+        "engagement", "engagement_dispatch"
       ].includes(action) ? action : "unsupported"
     });
     return response.status(500).json({ error: "Something went wrong. Please try again." });

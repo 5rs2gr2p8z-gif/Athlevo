@@ -1,0 +1,80 @@
+/* Retention Engine rules, and the promises the screens make. Pure: no database, no network. */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as E from "../lib/server/engagement/engine.js";
+const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+const day = n => E.addDays("2026-12-16", n), today = day(0); // a Wednesday
+
+/* streak: opening the app, rest days included */
+const run = E.computeStreak({ days: [day(-3), day(-2), day(-1)], today });
+assert.equal(run.current, 3, "today is not over, so it does not break a streak");
+assert.equal(E.computeStreak({ days: [day(-3), day(-1), today], today }).current, 2);
+const travel = [{ starts_on: day(-4), ends_on: day(-2) }];
+const kept = E.computeStreak({ days: [day(-6), day(-5), day(-1), today], today, ranges: travel });
+assert.deepEqual([kept.current, kept.best], [4, 4], "a break neither adds days nor ends the streak");
+assert.deepEqual(kept.week.map(w => w.state), ["opened", "opened", "protected", "protected", "protected", "opened", "opened"]);
+assert.equal(E.computeStreak({ days: [], today }).current, 0);
+assert.equal(E.protectedRanges([{ starts_on: today, ends_on: today, cancelled_at: "x" }], [{ kind: "break", starts_on: today, ends_on: today }, { kind: "build", starts_on: today, ends_on: today }]).length, 1);
+
+/* cups: prescribed work only, never past the prescription */
+const Z = (type, value, zone) => ({ type, duration: { unit: "min", value }, target: { kind: "zone", zone } });
+const S = (id, n, minutes, type, steps) => ({ id, session_date: day(n), title: type, session_type: type, sport: "run", duration_minutes: minutes, source: "coach", coach_draft: false, structure: steps ? { v: 1, sport: "run", steps } : null });
+const easy = S("a", -2, 40, "easy", [Z("steady", 40, "easy")]);
+const thr = S("b", -1, 45, "threshold", [Z("warmup", 15, "easy"), Z("work", 20, "threshold"), Z("cooldown", 10, "easy")]);
+const sessions = [easy, thr], start = E.weekStart(today), done = (id, more) => ({ training_session_id: id, status: "completed", ...more });
+assert.deepEqual(E.sessionMinutes(thr), { low: 25, high: 20, anaerobic: 0, strength: 0, estimated: false });
+const cup = (b, k) => b.cups.find(c => c.key === k);
+const plain = E.weekBalance({ sessions, executions: [done("a")], start });
+assert.deepEqual([cup(plain, "low").capacity, cup(plain, "low").filled, cup(plain, "high").filled, cup(plain, "anaerobic").in_plan], [65, 40, 0, false]);
+const more = E.weekBalance({ sessions, executions: [done("a", { actual_duration_minutes: 200 })], start });
+assert.equal(cup(more, "low").filled, 40, "running longer than prescribed does not fill the cup");
+const phase = { low_minutes: 30, high_minutes: 0, anaerobic_minutes: null };
+const coached = E.weekBalance({ sessions, executions: [done("a"), done("b")], phase, start });
+assert.deepEqual([cup(coached, "low").capacity, cup(coached, "low").filled, cup(coached, "low").source, cup(coached, "high").in_plan], [30, 30, "coach", false], "the coach's phase target sets the cup");
+assert.equal(E.doneShare(easy, { status: "modified", actual_duration_minutes: 20 }), 0.5);
+assert.equal(E.doneShare(easy, { status: "skipped" }), 0);
+
+/* measured load is separate, and a run sent by two services counts once */
+const act = (at, load) => ({ start_date: at, moving_time_seconds: 3600, distance_meters: 10000, training_load: load, zones: null });
+const m = E.measuredLoad([act(day(-1) + "T01:00:00Z", 60), act(day(-1) + "T01:01:00Z", 61), act(today + "T01:00:00Z", null)], start, d => d.slice(0, 10));
+assert.deepEqual([m.activities, m.minutes, m.training_load, m.heart_rate], [2, 120, 60, null]);
+
+/* roadmap */
+const road = E.roadmap({ today, raceDate: day(30), phases: [{ id: 2, name: "Build", kind: "build", starts_on: day(-9), ends_on: day(18) }, { id: 1, name: "Base", kind: "base", starts_on: day(-40), ends_on: day(-10) }, { id: 3, name: "Taper", kind: "taper", starts_on: day(19), ends_on: day(29) }] });
+assert.deepEqual(road.phases.map(p => p.state), ["completed", "current", "upcoming"]);
+assert.deepEqual([road.current.week, road.current.weeks, road.race.days], [2, 4, 30]);
+
+/* adherence: a session still to come is not a miss */
+const ad = E.weekAdherence({ sessions: [easy, thr, S("c", 2, 60, "long")], executions: [done("a")], start, today });
+assert.deepEqual([ad.planned, ad.completed, ad.unreported, ad.upcoming, ad.pct], [3, 1, 1, 1, 50]);
+
+/* reminders: one a day, quiet hours, silence on a break */
+assert.equal(E.inQuietHours(23 * 60, "21:00", "07:00"), true); assert.equal(E.inQuietHours(7 * 60, "21:00", "07:00"), false);
+const prefs = { motivation_on: true, checkin_on: true, weekly_on: true, remind_at: "07:00", quiet_from: "21:00", quiet_to: "07:00" };
+const due = (over, clock = { day: today, minute: 425 }) => E.dueNotification({ prefs, clock, checkedIn: false, sessionState: "rest", onBreak: false, lastOpenDay: day(-1), ...over });
+assert.equal(due().kind, "checkin"); assert.equal(due({ checkedIn: true }).kind, "motivation");
+assert.equal(due({}, { day: E.weekStart(today), minute: 425 }).kind, "weekly");
+assert.equal(due({ onBreak: true }), null); assert.equal(due({ lastOpenDay: day(-20) }), null); assert.equal(due({}, { day: today, minute: 800 }), null);
+assert.equal(due({ prefs: { ...prefs, quiet_from: "06:00", quiet_to: "09:00" } }), null, "quiet hours win over the reminder time");
+
+/* nothing the athlete reads pushes extra training or counts what is missing */
+const texts = []; for (let i = 0; i < 9; i += 1) for (const state of ["session", "rest", "done"]) texts.push(E.motivationText({ day: day(i), state }));
+const pushy = /\b(don't lose|lose your streak|keep your streak|more to go|left to fill|only \d+ left|catch up|make up|extra|push harder|burn|missing out)\b/i;
+for (const t of texts) assert.doesNotMatch(t, pushy);
+const ui = read("js/retention.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+assert.doesNotMatch(ui, pushy);
+assert.match(ui, /Training more than planned does not fill them, and a rest day never empties them/);
+assert.match(ui, /Plan completed/); assert.match(ui, /Recorded by your devices/);
+
+/* renewal comparison refuses small groups */
+const enrol = i => ({ id: "p" + i, days: Array.from({ length: 60 }, (_, d) => day(-d)), enrollments: [{ period_start: day(-60), period_end: day(-31) }, { period_start: day(-30), period_end: day(5) }] });
+assert.equal(E.renewalOutcomes([1, 2, 3].map(enrol), today, 90).all.rate, null);
+assert.equal(E.renewalOutcomes([1, 2, 3, 4, 5].map(enrol), today, 90).all.rate, 100);
+
+/* wiring */
+const html = read("index.html"), studio = read("coach-studio.html"), registry = read("js/analyticsRegistry.js");
+assert.match(html, /id="homeRetention" hidden/); assert.ok(html.indexOf('id="homeTodayWorkouts"') < html.indexOf('id="homeRetention"'), "today's workout stays first");
+assert.ok(studio.indexOf("coachStudioRetention.js") > 0 && studio.indexOf("coachStudioRetention.js") < studio.indexOf("/js/coachStudio.js"));
+for (const [, name] of ui.matchAll(/track\("([a-z_]+)"/g)) assert.match(registry, new RegExp("\\b" + name + ":"), name + " is registered");
+assert.match(ui, /if \(!data \|\| !data\.available\) \{ host\.hidden = true/, "nothing appears before the database update");
+console.log("retention-engine: all passed");

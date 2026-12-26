@@ -22,6 +22,15 @@
 
   // event → { kind, props }.  kind: "milestone" (once/athlete) | "behavioural".
   var EVENTS = {
+    // Retention engine (js/retention.js). Counts and switches only, never health or workout details.
+    engagement_home_viewed:       { kind: "behavioural", props: ["streak", "coached", "on_break"] },
+    engagement_push_opened:       { kind: "behavioural", props: ["kind"] },
+    engagement_setting_changed:   { kind: "behavioural", props: ["reviews", "checkin", "motivation", "weekly"] },
+    training_balance_opened:      { kind: "behavioural", props: ["has_phase"] },
+    roadmap_opened:               { kind: "behavioural", props: ["phases"] },
+    weekly_summary_opened:        { kind: "behavioural", props: ["planned", "completed"] },
+    training_break_started:       { kind: "behavioural", props: ["days"] },
+    training_break_ended:         { kind: "behavioural", props: [] },
     landing_viewed:               { kind: "behavioural", props: ["page_url", "page_path", "referrer", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"] },
     ai_landing_viewed:            { kind: "behavioural", props: ["source", "path", "page_path", "referrer", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "initial_referrer", "acquisition_intent"] },
     ai_signup_viewed:             { kind: "behavioural", props: ["from", "diagnostic_completed", "path", "page_path", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "initial_referrer", "signup_surface", "browser_type", "traffic_source"] },

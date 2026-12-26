@@ -131,7 +131,7 @@
    * stay readable and refresh behind the scenes; a photo link or a reaction changes none of them.
    */
   var QUIET_WRITES = { message_send: "refresh", message_upload: "keep", message_react: "keep" };
-  var CACHEABLE = { overview: 1, athletes: 1, athlete: 1, actions: 1, reports: 1, checkins: 1, renewals: 1, onboarding: 1, analytics: 1 };
+  var CACHEABLE = { overview: 1, athletes: 1, athlete: 1, actions: 1, reports: 1, checkins: 1, renewals: 1, onboarding: 1, analytics: 1, engagement: 1, athlete_engagement: 1 };
   var REVALIDATE_AFTER_MS = 4000;
   var pageCache = { user: null, map: {} };
   var freshUntil = 0;
@@ -333,6 +333,7 @@
     { key: "actions", label: "Priority Actions", count: "actions" },
     { key: "reports", label: "Training Reports", count: "reports" },
     { key: "checkins", label: "Check-ins" },
+    { key: "engagement", label: "Engagement" },
     { key: "renewals", label: "Renewals" },
     { key: "onboarding", label: "Onboarding" },
     { key: "trials", label: "Trials & Billing" },
@@ -521,7 +522,7 @@
       var week = function () { if (state.boot && state.route === route) global.AthlevoStudioTraining.preload(route.id, gateway, cacheFor(state.boot.me.id)); };
       if (route.tab === "training") week(); else setTimeout(week, 1200);
     }
-    var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, trials: pageTrials, hub: pageHub, business: pageBusiness, analytics: pageAnalytics, settings: pageSettings };
+    var pages = { messages: pageMessages, overview: pageOverview, athletes: pageAthletes, athlete: pageAthlete, actions: pageActions, reports: pageReports, checkins: pageCheckins, renewals: pageRenewals, onboarding: pageOnboarding, trials: pageTrials, hub: pageHub, business: pageBusiness, analytics: pageAnalytics, engagement: pageEngagement, settings: pageSettings };
     var fn = (ui && ui.pages[route.page]) || pages[route.page] || (ui && ui.pages.overview) || pageOverview;
     // Pages draw into a detached box, swapped in when ready, so a slow page never shows half-drawn.
     // Messages mount a live, scrolling module: it draws straight into the page.
@@ -1026,6 +1027,7 @@
     }
     return h("div", { class: "cs-grid" },
       h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Training plan"), programme),
+      retentionUi() ? retentionUi().panel(a.id) : null,
       profileTrainingHistory(a));
   }
   function profileTrainingHistory(a) {
@@ -1304,6 +1306,7 @@
           !r.reviewed ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function () { try { await post("report_review", { athlete_id: r.athlete_id, training_session_id: r.training_session_id }); toast("Marked reviewed"); router(); } catch (e) { toast(e.message); } } }, "Mark reviewed") : null,
           r.is_my_athlete ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { replyBox.hidden = false; reply.focus(); } }, "Reply") : null,
           h("a", { class: "cs-btn cs-btn-sm", href: "#/athlete/" + r.athlete_id + "/training" }, "Open workout and screenshots")));
+        append(item, retentionUi() && retentionUi().acks(r, router));
         item.appendChild(replyBox);
       }
       list.appendChild(item);
@@ -1427,6 +1430,14 @@
     if (!business) business = global.AthlevoStudioBusiness.create(mobileContext());
     return business.page(main, route);
   }
+  // Streaks, phases, one-tap acknowledgments and the Engagement page (js/coachStudioRetention.js).
+  var retention = null;
+  function retentionUi() {
+    if (!retention && global.AthlevoStudioRetention) retention = global.AthlevoStudioRetention.create({ h: h, append: append, clear: clear, api: api, post: post, toast: toast, setTitle: setTitle, modal: formModal, closeModal: closeModal, field: field, select: select, kpi: kpi, fmt: { fmtDate: fmtDate } });
+    return retention;
+  }
+  async function pageEngagement(main) { if (retentionUi()) return retentionUi().page(main); throw new Error("Refresh the page to open Engagement."); }
+
   async function pageAnalytics(main) {
     setTitle("Analytics");
     var d = await api("analytics");
@@ -1734,7 +1745,7 @@
       h: h, append: append, clear: clear, svgIcon: svgIcon, state: state, counts: counts, opts: opts,
       api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function () { router(); },
       hardRefresh: hardRefresh, setTitle: setTitle, banner: banner, schemaNote: schemaNote, renderNav: renderNav, inbox: loadInbox,
-      toast: toast, replyToReport: replyToReport, dirFilters: dirFilters, athleteMatches: athleteMatches,
+      toast: toast, replyToReport: replyToReport, retention: retentionUi, dirFilters: dirFilters, athleteMatches: athleteMatches,
       signOut: function () { $("cs-signout").click(); },
       // Training weeks already opened. Lives inside the page cache: same user, same privacy, emptied by every write.
       weekCache: function () { return pageCache.map; },
