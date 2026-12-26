@@ -13,6 +13,24 @@ Athlevo Coaching replaces Plan and Guided for new athletes (prices in `docs/offe
 - **Whop is the truth:** if an athlete pays in an older checkout tab, the record follows the plan Whop bills.
 - **When billing is switched on:** replace the Messenger buttons with the working checkout.
 
+## Four ways in (2026-12-27)
+
+| Who | Link or place | What happens |
+|---|---|---|
+| Ready to pay | `athlevo.org/join` (also `?period=weekly`, `?period=quarterly`) | No trial. Charged today, then every 30, 7 or 90 days. Monthly is preselected. |
+| Wants to try first | `athlevo.org/trial`, or a single-use link from Coach Studio, Trials & Billing | 7-day free trial, first charge on day 8. New athletes only, once. |
+| Free app only | `athlevo.org` | Normal registration. No payment page. |
+| Paid by hand (GCash, bank) | Coach Studio, athlete, Subscription, Record enrollment | No Whop checkout. Both links above answer "managed personally". |
+
+`/join` uses `coaching_subscriptions.kind = 'direct'` and `db/whop-billing/20261227000100_direct_checkout.sql`. At checkout the
+server creates a hidden, no-trial Whop plan under the Athlevo Coaching product (`WHOP_COACHING_PRODUCT_ID`), like renewals do, so
+no new Whop plan or setting is needed and the three trial plans are untouched. It obeys the same switch as the trial
+(`WHOP_COACHING_BILLING_ENABLED`). Both links share the athlete's one pending checkout reference: a second live membership from it
+is reported in Coach Studio, never applied. Apply the database update **before** deploying the code. To undo: deploy the previous
+version first, then run the `.rollback.sql` (it refuses once someone has bought directly).
+
+If `20261223000200_manual_renewals.sql` is ever run again, run `20261227000100_direct_checkout.rollback.sql` first and this update after it.
+
 ## What it does
 
 - Coaches create single-use trial invitation links in Coach Studio (**Trials & Billing**).
