@@ -644,6 +644,41 @@ await test("the sign-up fix rollback restores the previous check and keeps every
   await db.exec(SIGNUP);
   assert.equal(await selfState(X.s4), "eligible");
 });
+const PAID_FIRST = read("db/whop-billing/20261224000200_paid_before_registering.sql");
+await test("a client who paid before registering is never offered a trial; everyone else is unchanged", async () => {
+  const before = await everyWhopRow();
+  await db.exec(PAID_FIRST); await db.exec(PAID_FIRST);
+  assert.equal(await everyWhopRow(), before);
+  await sql(`insert into public.coaching_paid_unregistered (email, full_name) values ('signup-p1@test', 'Paid First')`);
+  await rejects(`insert into public.coaching_paid_unregistered (email) values ('Upper@Test')`, [], /check/);
+  await signUpWithRule("p1"); await signUpWithRule("p2");
+  await sql(`update auth.users set email = 'Signup-P1@Test' where id = $1`, [X.p1]);
+  assert.equal(await selfState(X.p1), "legacy_account");
+  assert.equal((await selfStart(X.p1, "coaching", "monthly", COACH)).state, "legacy_account");
+  assert.equal(await sub(X.p1), undefined);
+  assert.equal(await selfState(X.p2), "eligible");
+  assert.equal(await selfState(L1), "legacy_account");
+  for (const role of ["anon", "authenticated"]) for (const p of ["select", "insert"])
+    assert.equal((await one(`select has_table_privilege('${role}', 'public.coaching_paid_unregistered', '${p}') as x`)).x, false);
+});
+await test("an unlinked paid client in the Sales CRM is not offered a trial; linked, settled and unpaid ones are not held back by it", async () => {
+  await db.exec(`create table public.biz_leads (email text unique, paid_cents integer, athlete_id uuid, settled_at timestamptz)`);
+  await sql(`insert into public.biz_leads values ('signup-p2@test', 199800, null, null)`);
+  assert.equal(await selfState(X.p2), "legacy_account");
+  for (const set of ["paid_cents = null", "paid_cents = 1, athlete_id = gen_random_uuid()", "athlete_id = null, settled_at = now()"]) {
+    await sql(`update public.biz_leads set ${set}`);
+    assert.equal(await selfState(X.p2), "eligible", set);
+  }
+  await db.exec(`drop table public.biz_leads`);
+  assert.equal(await selfState(X.p2), "eligible");
+});
+await test("the paid-before-registering rollback restores the previous check", async () => {
+  await db.exec(read("db/whop-billing/20261224000200_paid_before_registering.rollback.sql"));
+  assert.equal((await one(`select to_regclass('public.coaching_paid_unregistered') as t`)).t, null);
+  assert.equal(await selfState(X.p2), "eligible");
+  assert.equal(await selfState(X.p1), "eligible");
+  await db.exec(PAID_FIRST);
+});
 await test("the offer rollback refuses while the new offer is in use, and works once it is not", async () => {
   await rejectsExec(OFFER_BACK, /keep this migration/);
   await sql(`delete from public.coaching_enrollments where athlete_id = any($1)`, [Object.values(X)]);
@@ -848,6 +883,35 @@ await test("browser roles cannot call the manual-trial functions, and the rollba
   await db.exec(MTRIAL_BACK);
   assert.equal((await one(`select to_regproc('public.athlevo_start_manual_trial') as f`)).f, null);
   await db.exec(MTRIAL);
+});
+const KEEP = read("db/whop-billing/20261225000100_trial_never_replaces_manual_billing.sql");
+const KEEP_BACK = read("db/whop-billing/20261225000100_trial_never_replaces_manual_billing.rollback.sql");
+const tryTrial = async (a, p = "monthly") => (await one(`select public.athlevo_start_self_serve_trial($1, 'coaching', $2, now(), $3) as r`, [a, p, COACH])).r;
+await test("a prepaid client with an unused renewal link can never turn it into a public trial", async () => {
+  await db.exec(KEEP); await db.exec(KEEP);
+  await manualClient("keep1");
+  assert.equal((await createRenewal(X.keep1, { price: 199800 })).state, "ok");
+  const row = async () => JSON.stringify(await sub(X.keep1));
+  const before = await row();
+  for (const p of ["weekly", "monthly", "quarterly"]) assert.equal((await tryTrial(X.keep1, p)).state, "legacy_account");
+  assert.equal(await row(), before);
+  // The undo brings back the old behaviour, which is exactly the gap this update closes.
+  await db.exec(KEEP_BACK);
+  await sql("begin"); assert.equal((await tryTrial(X.keep1)).state, "ok"); await sql("rollback");
+  await db.exec(KEEP);
+  assert.equal(await row(), before);
+});
+await test("a new athlete can still change the billing option, until a manual payment is recorded", async () => {
+  X.keep2 = (await one(`insert into auth.users (email) values ('keep2@test') returning id`)).id;
+  const first = await tryTrial(X.keep2, "monthly");
+  assert.equal(first.state, "ok");
+  const again = await tryTrial(X.keep2, "weekly");
+  assert.equal(again.state, "ok"); assert.equal(again.checkout_ref, first.checkout_ref); assert.equal(again.billing_period, "weekly");
+  await sql(`insert into public.coaching_enrollments (athlete_id, tier, billing_period, price_cents, period_start, period_end)
+             values ($1, 'guided', 'monthly', 199800, current_date, current_date + 30)`, [X.keep2]);
+  assert.equal((await tryTrial(X.keep2)).state, "legacy_account");
+  await sql(`delete from public.coaching_enrollments where athlete_id = $1`, [X.keep2]);
+  await sql(`delete from public.coaching_subscriptions where athlete_id = $1`, [X.keep2]);
 });
 await test("the renewal rollback refuses while renewals exist, and restores the handler once they are gone", async () => {
   await rejectsExec(RENEW_BACK, /keep this migration/);
