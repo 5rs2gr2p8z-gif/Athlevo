@@ -9,8 +9,8 @@
  *   - the pages (trial.html, subscription.html, coach-studio.html) and their JavaScript;
  *   - the server code: lib/server/whopCoachingEndpoint.js (athlete + cron handler),
  *     api/whop/webhook.js (signature check + routing), lib/server/coachStudio/trials.js;
- *   - the database: PostgreSQL (PGlite) with the Coach Studio phase 1 migration and the new
- *     Whop billing migration, so every state change runs through the real SQL functions.
+ *   - the database: PostgreSQL (PGlite) with the Coach Studio phase 1 migration and the
+ *     Whop billing migrations, so every state change runs through the real SQL functions.
  * What is EMULATED (because no Whop sandbox account or Supabase project is connected):
  *   - Supabase's REST and Auth endpoints: a small local stand-in that answers the same requests;
  *   - Whop: a local stand-in for the sandbox API, the embedded checkout frame and signed webhooks.
@@ -54,6 +54,7 @@ Object.assign(process.env, {
   WHOP_COACHING_VARIANT_MONTHLY: "plan_DemoMonthly1999",
   WHOP_COACHING_VARIANT_QUARTERLY: "plan_DemoQuarterly4599",
   WHOP_COACHING_VARIANT_ONE_ON_ONE: "plan_DemoOneOnOne4998",
+  WHOP_COACHING_PRODUCT_ID: "prod_DemoCoaching",
   WHOP_COACHING_BILLING_ENABLED: "true",
   APP_URL: ORIGIN,
   CRON_SECRET
@@ -83,7 +84,8 @@ passwords.set("coach.dean@athlevo-demo.test", "demo-coach-pass");
 passwords.set("carlo.mendoza@athlevo-demo.test", "demo-legacy-pass");
 // The billing migration: every account above becomes legacy/manual and protected.
 await db.exec(read("db/whop-billing/20261218000100_whop_coaching_billing.sql"));
-await db.exec(read("db/whop-billing/20261221000100_athlevo_coaching_offer.sql"));
+for (const f of ["20261221000100_athlevo_coaching_offer", "20261221000200_self_serve_trial", "20261223000100_signup_auto_assignment", "20261223000200_manual_renewals",
+  "20261223000300_manual_trials", "20261224000200_paid_before_registering", "20261225000100_trial_never_replaces_manual_billing", "20261227000100_direct_checkout"]) await db.exec(read(`db/whop-billing/${f}.sql`));
 
 /* ── Supabase REST stand-in (the subset the code uses) ─────────────────── */
 const IDENT = /^[a-z_][a-z0-9_]*$/;
@@ -181,7 +183,8 @@ const VARIANT_PRICE = { plan_DemoPlan999: "999.00", plan_DemoGuided1998: "1998.0
 function whopApi(method, path, body) {
   let m;
   if (method === "POST" && path === "/checkout_configurations") {
-    const c = { id: wid("ch"), plan_id: body.variant_id, metadata: body.metadata || {}, redirect_url: body.redirect_url, purchase_url: `https://sandbox.whop.com/checkout/${body.variant_id}` };
+    const v = body.variant || null; // an inline plan (direct purchase, renewal) or one of the configured trial plans
+    const c = { id: wid("ch"), plan_id: body.variant_id || wid("plan"), inline: v, trial_days: v ? Number(v.trial_period_days || 0) : 7, metadata: body.metadata || {}, redirect_url: body.redirect_url, purchase_url: `https://sandbox.whop.com/checkout/${body.variant_id}` };
     whop.configs.set(c.id, c); return [200, c];
   }
   if ((m = path.match(/^\/memberships\/([\w-]+)$/))) {
@@ -203,18 +206,34 @@ async function deliver(type, data) {
   console.log(`[whop-emulator] ${type} -> ${r.status} ${JSON.stringify(out)}`);
   return out;
 }
-async function completeCheckout(configId) {
+// What Whop collects today: the plan price plus 12% tax.
+const dueToday = c => c.trial_days ? 0 : Math.round(Number(c.inline ? c.inline.initial_price : VARIANT_PRICE[c.plan_id]) * 112) / 100;
+function payment(mem, c, t, extra = {}) {
+  const pay = Object.assign({ id: wid("pay"), status: "paid", substatus: "succeeded", membership_id: mem.id, membership: { id: mem.id }, plan: { id: mem.plan.id }, metadata: mem.metadata,
+    total: { amount: dueToday(c).toFixed(2), currency: "php" }, currency: "php", paid_at: iso(t), created_at: iso(t), billing_reason: "subscription_create" }, extra);
+  whop.payments.set(pay.id, pay);
+  return pay;
+}
+async function completeCheckout(configId, declined) {
   const c = whop.configs.get(configId);
   if (!c) throw new Error("unknown checkout");
   const t = now();
+  const end = t + (c.trial_days || Number(c.inline && c.inline.billing_period) || 30) * DAY;
   const mem = {
-    id: wid("mem"), status: "trialing", cancel_at_period_end: false, plan: { id: c.plan_id }, product: { id: "prod_DemoCoaching" },
+    id: wid("mem"), status: c.trial_days ? "trialing" : "active", cancel_at_period_end: false, plan: { id: c.plan_id }, product: { id: "prod_DemoCoaching" },
     user: { id: wid("user") }, metadata: c.metadata, created_at: iso(t), updated_at: iso(t),
-    current_period_start: iso(t), current_period_end: iso(t + 7 * DAY), renewal_period_start: iso(t), renewal_period_end: iso(t + 7 * DAY),
+    current_period_start: iso(t), current_period_end: iso(end), renewal_period_start: iso(t), renewal_period_end: iso(end),
     manage_url: `https://sandbox.whop.com/billing/manage/${configId}`
   };
   whop.memberships.set(mem.id, mem);
+  if (declined) {
+    mem.status = "past_due";
+    await deliver("payment.failed", payment(mem, c, t, { status: "open", substatus: "failed", paid_at: null, failure_message: "Your card was declined." }));
+    whop.memberships.delete(mem.id);
+    return null;
+  }
   await deliver("membership.activated", mem);
+  if (!c.trial_days) await deliver("payment.succeeded", payment(mem, c, t));
   return mem;
 }
 async function chargeFirstPayment(email) {
@@ -272,8 +291,12 @@ window.WhopElements = function () { return { checkout: { create: function (o) { 
    + '<div style="display:flex;gap:8px;margin-bottom:12px"><span style="flex:1;border:2px solid #111;border-radius:10px;padding:10px;text-align:center;font:600 14px -apple-system,sans-serif">Card</span><span style="flex:1;border:1px solid #ccc;border-radius:10px;padding:10px;text-align:center;font:600 14px -apple-system,sans-serif;background:#000;color:#fff"> Pay</span></div>'
    + '<label style="display:block;font:13px -apple-system,sans-serif;color:#555">Card number<input value="4242 4242 4242 4242" readonly style="display:block;width:100%;box-sizing:border-box;margin:4px 0 10px;padding:12px;border:1px solid #ccc;border-radius:10px;font:16px ui-monospace,monospace"></label>'
    + '<div style="display:flex;gap:8px"><label style="flex:1;font:13px -apple-system,sans-serif;color:#555">Expiry<input value="12 / 30" readonly style="display:block;width:100%;box-sizing:border-box;margin:4px 0 10px;padding:12px;border:1px solid #ccc;border-radius:10px;font:16px ui-monospace,monospace"></label><label style="flex:1;font:13px -apple-system,sans-serif;color:#555">CVC<input value="123" readonly style="display:block;width:100%;box-sizing:border-box;margin:4px 0 10px;padding:12px;border:1px solid #ccc;border-radius:10px;font:16px ui-monospace,monospace"></label></div>'
-   + '<div style="font:13px -apple-system,sans-serif;color:#555;margin:4px 0 12px">Due today: <b>₱0.00</b> · 7-day free trial</div>');
-  var b = document.createElement("button"); b.className = "cb-btn"; b.type = "button"; b.textContent = "Start free trial";
+   + '<div data-due style="font:13px -apple-system,sans-serif;color:#555;margin:4px 0 12px"></div>');
+  fetch("/__whop/config?id=" + encodeURIComponent(o.checkoutConfiguration)).then(function (r) { return r.json(); }).then(function (c) {
+    box.querySelector("[data-due]").innerHTML = "Due today: <b>₱" + Number(c.due_today).toLocaleString("en-PH", { minimumFractionDigits: 2 }) + "</b>" + (c.trial_days ? " · " + c.trial_days + "-day free trial" : " · no free trial");
+    b.textContent = c.trial_days ? "Start free trial" : "Pay and subscribe";
+  });
+  var b = document.createElement("button"); b.className = "cb-btn"; b.type = "button"; b.textContent = "Continue";
   b.onclick = async function () { b.disabled = true; b.textContent = "Processing…";
     var r = await fetch("/__whop/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config: o.checkoutConfiguration }) });
     if (r.ok) o.onComplete && o.onComplete(); else { b.disabled = false; b.textContent = "Try again"; } };
@@ -355,22 +378,23 @@ http.createServer(async (rq, rs) => {
     }
     // Whop stand-in for the browser
     if (p === "/__whop/elements.js") { res.writeHead(200, { "Content-Type": "text/javascript" }); return res.end(ELEMENTS_STANDIN); }
-    if (p === "/__whop/complete" && rq.method === "POST") { const b = await bodyOf(rq); const m = await completeCheckout(b.config); return json(res, 200, { ok: true, membership: m.id }); }
+    if (p === "/__whop/config") { const c = whop.configs.get(url.searchParams.get("id")); return c ? json(res, 200, { due_today: dueToday(c), trial_days: c.trial_days, plan: c.inline || c.plan_id }) : json(res, 404, {}); }
+    if (p === "/__whop/complete" && rq.method === "POST") { const b = await bodyOf(rq); const m = await completeCheckout(b.config, b.declined); return json(res, m ? 200 : 402, { ok: Boolean(m), membership: m && m.id }); }
     // Demo controls
     if (p === "/__demo/advance") { offsetMs += Number(url.searchParams.get("days") || 0) * DAY + Number(url.searchParams.get("hours") || 0) * 3600e3; return json(res, 200, { now: iso(now()) }); }
     if (p === "/__demo/reminders") return await billing({ method: "GET", headers: { authorization: `Bearer ${CRON_SECRET}` }, query: { op: "reminders" } }, res);
     if (p === "/__demo/charge") { const pay = await chargeFirstPayment(String(url.searchParams.get("email") || "").toLowerCase()); return json(res, 200, { ok: true, payment: pay.id }); }
     if (p === "/__demo/email") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(emailPage()); }
-    if (p === "/__demo/state") return json(res, 200, { now: iso(now()), subscriptions: (await db.query(`select s.status, s.tier, s.trial_ends_at, s.first_paid_at, u.email from public.coaching_subscriptions s join auth.users u on u.id = s.athlete_id order by s.created_at`)).rows, enrollments: (await db.query(`select e.tier, e.status, e.source, e.period_start, e.period_end, u.email from public.coaching_enrollments e join auth.users u on u.id = e.athlete_id order by e.created_at`)).rows, assignments: (await db.query(`select a.status, u.email from public.coach_athlete_assignments a join auth.users u on u.id = a.athlete_id`)).rows, webhooks: (await db.query(`select event_type, status, attempts from public.whop_webhook_events order by received_at`)).rows });
+    if (p === "/__demo/state") return json(res, 200, { now: iso(now()), subscriptions: (await db.query(`select s.kind, s.billing_period, s.price_cents, s.status, s.tier, s.trial_ends_at, s.first_paid_at, u.email from public.coaching_subscriptions s join auth.users u on u.id = s.athlete_id order by s.created_at`)).rows, enrollments: (await db.query(`select e.tier, e.status, e.source, e.period_start, e.period_end, u.email from public.coaching_enrollments e join auth.users u on u.id = e.athlete_id order by e.created_at`)).rows, assignments: (await db.query(`select a.status, u.email from public.coach_athlete_assignments a join auth.users u on u.id = a.athlete_id`)).rows, webhooks: (await db.query(`select event_type, status, attempts from public.whop_webhook_events order by received_at`)).rows });
     // Static pages
-    const file = p === "/" ? "/index.html" : (p === "/trial" || p === "/trial/" || p === "/trial/complete") ? "/trial.html" : (p === "/subscription" || p === "/subscription/") ? "/subscription.html" : p;
+    const file = p === "/" ? "/index.html" : (p === "/trial" || p === "/trial/" || p === "/trial/complete") ? "/trial.html" : (p === "/join" || p === "/join/" || p === "/join/complete") ? "/join.html" : (p === "/subscription" || p === "/subscription/") ? "/subscription.html" : p;
     if (PRIVATE.test(file)) { res.writeHead(404); return res.end(); }
     const full = join(ROOT, decodeURIComponent(file));
     if (!full.startsWith(ROOT) || !existsSync(full) || statSync(full).isDirectory()) { res.writeHead(404); return res.end("Not found"); }
     let data = readFileSync(full);
     if (extname(full) === ".html") {
       data = Buffer.from(String(data).replace(/(<script src="\/js\/appEnvironment\.js[^"]*"><\/script>)/,
-        `$1<script>window.AthlevoDeploy.supabaseUrl = location.origin + "/sb";</script>` + (file === "/trial.html" ? `<script src="/__whop/elements.js"></script>` : "")));
+        `$1<script>window.AthlevoDeploy.supabaseUrl = location.origin + "/sb";</script>` + (file === "/trial.html" || file === "/join.html" ? `<script src="/__whop/elements.js"></script>` : "")));
     }
     res.writeHead(200, { "Content-Type": TYPES[extname(full)] || "application/octet-stream", "Cache-Control": "no-store" });
     res.end(data);
