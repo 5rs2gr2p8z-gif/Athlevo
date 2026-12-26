@@ -306,7 +306,7 @@
     if (kind === "checkin" && !data.checkin.done_today && typeof window.openReadinessCheck === "function") window.openReadinessCheck({ source: "notification" });
   }
 
-  var CSS = ".eg-home{margin:18px 22px;display:grid;gap:12px}.eg-home[hidden]{display:none}@media(min-width:700px){.eg-home{width:min(100% - 44px,620px);margin-left:auto;margin-right:auto}}" +
+  var CSS = ".eg-home{margin:18px 22px;display:grid;gap:12px}.eg-home[hidden]{display:none}" +
     ".eg-card{box-sizing:border-box;width:100%;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);padding:18px;box-shadow:0 1px 2px rgba(0,0,0,.04);font-family:inherit}.eg-card p,.eg-card h2,.eg-card dl,.eg-card dd,.eg-card ol{margin:0;padding:0}" +
     ".eg-card small,.eg-sheet small{display:block;font-size:12.5px;line-height:1.45;color:var(--ink3);font-weight:450}.eg-card b{font-weight:650;font-size:14.5px}" +
     ".eg-streak{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}.eg-num{font-family:var(--serif);font-size:46px;line-height:.95;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.eg-unit{margin-top:6px!important;font-size:12.5px;color:var(--ink2);font-weight:600}" +
