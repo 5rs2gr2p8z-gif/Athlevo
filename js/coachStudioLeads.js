@@ -35,10 +35,18 @@
           return h("div", { class: "bz-wait" }, h("div", null, h("b", null, l.name), h("div", { class: "cs-small" }, paidText(l)), l.match ? h("div", { class: "cs-small" }, "Registered with the same verified email: " + l.match.name) : null), btn(l.match ? "Check and link" : "Link account", function () { link(l); }, l.match ? "cs-btn-primary" : ""));
         })));
       var due = data.leads.filter(function (l) { return l.follow_up_on && l.follow_up_on <= data.today; }).sort(function (a, b) { return a.follow_up_on < b.follow_up_on ? -1 : 1; });
-      if (due.length) append(main, t.card("Follow up now", h("ul", { class: "cs-list" }, due.map(function (l) { return h("li", { class: "bz-wait" }, h("div", null, h("b", null, l.name), h("div", { class: "cs-small" }, "Due " + fmtDate(l.follow_up_on, true) + (l.follow_up_note ? ": " + l.follow_up_note : ""))), btn("Open", function () { open(l); })); }))));
+      if (due.length) append(main, t.card("Follow up now", h("ul", { class: "cs-list" }, due.map(function (l) { return h("li", { class: "bz-wait" }, h("div", null, h("b", null, l.name), h("div", { class: "cs-small" }, "Due " + fmtDate(l.follow_up_on, true) + (l.follow_up_note ? ": " + l.follow_up_note : ""))), btn("Tomorrow", function () { later(l, 1); }), btn("In a week", function () { later(l, 7); }), btn("Open", function () { open(l); })); }))));
+      var soon = data.leads.filter(function (l) { return l.follow_up_on > data.today; }).length, idle = data.leads.filter(function (l) { return !l.follow_up_on && ["inquiry", "contacted", "registered", "trial"].indexOf(l.stage) >= 0; }).length;
+      if (soon || idle) append(main, h("p", { class: "cs-small" }, [soon ? t.many(soon, "reminder") + " coming up" : null, idle ? t.many(idle, "open lead") + " without a next step" : null].filter(Boolean).join(". ") + "."));
       var f = data.funnel;
       append(main, t.card("From inquiry to paid", f.inquiries ? [h("p", { class: "cs-small" }, "People who first asked in this date range, and how far they have come so far. Only people added here are counted."),
         t.tableOf(["Source", "Inquiries", "Registered", "Free trial", "Paid", "Lost"], [["All", f]].concat(f.by_source.map(function (s) { return [s.label, s]; })).map(function (r) { var s = r[1], of = function (n) { return n + " (" + Math.round(n / s.inquiries * 100) + "%)"; }; return [r[0], s.inquiries, of(s.registered), of(s.trial), of(s.paid), of(s.lost)]; }), "")] : t.empty("No inquiry is recorded in this date range.")));
+      var tr = data.trials, WORD = { paid: ["Paid", "green"], running: ["Running", "info"], not_paid: ["Did not pay", "gray"] };
+      append(main, t.card("Free trial to paid", tr.started ? [h("p", { class: "bx-value" }, tr.rate == null ? "Too early" : Math.round(tr.rate * 100) + "%"), h("p", { class: "cs-small" }, t.many(tr.started, "trial") + " started in this date range: " + tr.paid + " paid, " + tr.not_paid + " did not, " + tr.running + " still running. Running trials are left out of the rate. Everyone with a trial counts, with or without a lead."),
+        t.tableOf(["Athlete", "Trial", "Result", ""], tr.rows.slice(0, 100).map(function (r) { return [r.name, fmtDate(r.started, true) + " to " + fmtDate(r.ends, true), t.pill(WORD[r.state][0], WORD[r.state][1]), btn("Not a client", function () { notClient(r.client_key.slice(2), r.name); })]; }), "")] : t.empty("No free trial started in this date range.")));
+      if (data.by_campaign.length) append(main, t.card("By campaign", [h("p", { class: "cs-small" }, "Only leads you marked with a campaign. Spend counts costs that fall entirely inside the date range, with VAT."), t.tableOf(["Campaign", "Inquiries", "Paid", "Spend", "Cost per inquiry", "Cost per client"], data.by_campaign.map(function (c) { var per = function (n) { return c.spend_cents == null || !n ? "\u2014" : peso(Math.round(c.spend_cents / n)); }; return [c.campaign, c.inquiries, c.paid, c.spend_cents == null ? "Not recorded" : peso(c.spend_cents), per(c.inquiries), per(c.paid)]; }), "")]));
+      if (data.no_lead.length) append(main, h("details", { class: "cs-card cs-card-pad" }, h("summary", null, t.many(data.no_lead.length, "athlete account") + " not in Sales yet"), h("p", { class: "cs-small" }, "Add them to count them in the figures above. Their first contact is set to the day they registered."),
+        t.tableOf(["Athlete", "Registered", ""], data.no_lead.map(function (a) { return [a.name, a.joined ? fmtDate(a.joined, true) : "Not known", h("div", { class: "cs-action-tools" }, btn("Add", function () { fromAccount(a); }), btn("Not a client", function () { notClient(a.id, a.name); }))]; }), "")));
       var list = h("div"), search = input("search", filter.q, { class: "cs-input", placeholder: "Search name or contact", "aria-label": "Search leads" });
       var pick = select([{ key: "open", label: "Open leads" }, { key: "due", label: "Follow-up due" }, { key: "all", label: "Everyone" }].concat(opts(data.stages)), filter.stage, { class: "cs-input", "aria-label": "Stage" });
       search.addEventListener("input", function () { filter.q = search.value; draw(); });
@@ -53,6 +61,16 @@
       }
     }
 
+    async function later(l, days) {
+      try { await t.send("lead_follow", { id: l.id, on: new Date(Date.parse(data.today + "T00:00:00Z") + days * 864e5).toISOString().slice(0, 10) }); refresh(); } catch (e) { t.ctx.toast(e.message); }
+    }
+    function fromAccount(a) {
+      var source = select(opts(data.sources), "unknown");
+      form("Add " + a.name, function () { return field("Where they came from", source); }, "Add", async function () { await t.send("lead_from_account", { athlete_id: a.id, source: source.value }); t.ctx.toast("Added"); refresh(); });
+    }
+    function notClient(id, name) {
+      form("Leave " + name + " out?", function () { return h("p", null, "For test and staff accounts. They are left out of trial results and of this list. Their account and records do not change."); }, "Leave out", async function () { await t.send("review_answer", { key: "account:" + id, answer: "not_a_client" }); refresh(); });
+    }
     function edit(l) {
       var n = l || {}, f = {}, settled = l && l.paid_cents != null && l.stage !== "pending_onboarding";
       form(l ? "Edit " + l.name : "Add lead", function () {

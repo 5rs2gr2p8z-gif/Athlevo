@@ -616,6 +616,7 @@
     }
   ],
   "crons": [
-    { "path": "/api/providers?action=coaching_billing&op=reminders", "schedule": "0 0 * * *" }
+    { "path": "/api/providers?action=coaching_billing&op=reminders", "schedule": "0 0 * * *" },
+    { "path": "/api/providers?action=business&op=ads_cron", "schedule": "0 21 * * *" }
   ]
 }
