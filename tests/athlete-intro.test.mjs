@@ -8,7 +8,7 @@ let n = 0; const check = (name, fn) => { fn(); n += 1; console.log("PASS " + nam
 
 const today = "2026-12-27";
 const base = {
-  today, profile: { full_name: "Test Runner", goal: "Half marathon", target_race: "Spring Half", race_date: "2027-03-07", target_time: "1:55", weekly_distance: "20", experience_years: "2" },
+  today, profile: { created_at: "2026-12-25T00:00:00Z", full_name: "Test Runner", goal: "Half marathon", target_race: "Spring Half", race_date: "2027-03-07", target_time: "1:55", weekly_distance: "20", experience_years: "2" },
   assignment: { coach_id: "c", assigned_at: "2026-12-26T01:00:00Z" }, coach: { full_name: "Coach Test", profile_photo_url: "javascript:alert(1)" },
   sessions: [
     { session_date: "2026-12-29", title: "Easy run", session_type: "Easy", purpose: "Settle into the routine." },
@@ -29,6 +29,14 @@ check("only the athlete's published first seven days are used; rest days, drafts
 check("a past race date and an old assignment are not presented as new", () => {
   const i = buildIntro({ ...base, profile: { ...base.profile, race_date: "2026-01-01" }, assignment: { assigned_at: "2026-06-01T00:00:00Z" } });
   assert.equal(i.race_date, null); assert.equal(i.is_new, false);
+});
+check("existing athletes who were given a coach in bulk are not introduced to coaching they already have", () => {
+  const old = { ...base.profile, created_at: "2026-06-01T00:00:00Z" }, is = x => buildIntro({ ...base, profile: old, ...x }).is_new;
+  assert.equal(is({}), false, "an old account, assigned yesterday");
+  assert.equal(is({ enrollments: [{ period_start: "2026-08-01" }] }), false, "coached for months");
+  assert.equal(is({ enrollments: [{ period_start: "2026-12-20" }], reported: true }), false, "already training here");
+  assert.equal(is({ enrollments: [{ period_start: "2026-12-20" }] }), true, "an old free account that has just started coaching");
+  assert.equal(is({ enrollments: [{ period_start: "2026-12-20" }], assignment: null }), false);
 });
 check("without an assessment it says so, shows only what is known and never claims a coach's view", () => {
   const list = chapters({ assessment: null, intro: buildIntro(base) });
