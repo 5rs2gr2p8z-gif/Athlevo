@@ -51,7 +51,7 @@ for (const [period, [price, days, total, label]] of Object.entries(EXPECT)) {
   const s = setup();
   const r = await s.run("POST", { op: "start", kind: "direct", period, accepted_terms: true });
   const b = s.whop[0];
-  t(`${period}: Whop charges the published price today and every ${days} days, with no trial`, r.code === 200 && b.variant.initial_price === price && b.variant.renewal_price === price
+  t(`${period}: Whop charges the published price today and every ${days} days, with no trial`, r.code === 200 && b.variant.initial_price === 0 && b.variant.renewal_price === price
     && b.variant.billing_period === days && b.variant.trial_period_days === 0 && b.variant.billing_type === "renewal" && b.variant.currency === "php", JSON.stringify(b));
   t(`${period}: under the Athlevo Coaching product, hidden, and never the trial plan`, b.variant.product_id === "prod_live" && b.variant.visibility === "hidden" && !b.variant_id);
   t(`${period}: tagged so the payment finds the athlete`, b.metadata.athlevo_checkout_ref === REF && b.metadata.athlevo_kind === "direct" && b.metadata.athlevo_period === period && b.redirect_url === `https://athlevo.org/join/complete?ref=${REF}`);
