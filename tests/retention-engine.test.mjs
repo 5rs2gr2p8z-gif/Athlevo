@@ -56,6 +56,23 @@ assert.deepEqual([cup(coached, "low").capacity, cup(coached, "low").filled, cup(
 assert.equal(E.doneShare(easy, { status: "modified", actual_duration_minutes: 20 }), 0.5);
 assert.equal(E.doneShare(easy, { status: "skipped" }), 0);
 
+/* a planned run the watch recorded counts before it is reported, and only once */
+{
+  const dk = v => String(v).slice(0, 10), rec = (id, n, min, more) => ({ id, start_date: day(n) + "T01:00:00Z", moving_time_seconds: min * 60, activity_type: "Run", sport_type: "run", ...more });
+  const go = (executions, activities, list = sessions) => E.weekBalance({ sessions: list, executions: E.withRecordedRuns({ sessions: list, executions, activities, dayOf: dk }), start });
+  const lowOf = b => cup(b, "low").filled;
+  assert.deepEqual([lowOf(go([], [rec("x", -2, 40)])), go([], [rec("x", -2, 40)]).recorded], [40, 1]);
+  assert.equal(lowOf(go([], [rec("x", -2, 20)])), 20, "half the session recorded is half the session");
+  assert.equal(lowOf(go([], [rec("x", -2, 90)])), 40, "never past the prescription");
+  assert.equal(lowOf(go([], [rec("x", -2, 40), rec("y", -2, 41, { start_date: day(-2) + "T01:01:00Z" })])), 40, "one run from two services");
+  assert.deepEqual([lowOf(go([done("a")], [rec("x", -2, 40)])), go([done("a")], [rec("x", -2, 40)]).recorded], [40, 0], "a report wins");
+  assert.equal(lowOf(go([{ training_session_id: "a", status: "skipped" }], [rec("x", -2, 40)])), 0, "a skipped report is respected");
+  const second = S("a2", -2, 40, "easy", [Z("steady", 40, "easy")]);
+  assert.equal(lowOf(go([done("a")], [rec("x", -2, 40)], [...sessions, second])), 40, "a reported run cannot also fill the second session of that day");
+  assert.equal(lowOf(go([done("a", { imported_activity_id: "x" })], [rec("x", -2, 40)], [...sessions, second])), 40);
+  assert.equal(lowOf(go([], [rec("x", -2, 40, { activity_type: "Ride", sport_type: "ride" })])), 0, "a ride does not fill a run");
+}
+
 /* measured load is separate, and a run sent by two services counts once */
 const act = (at, load) => ({ start_date: at, moving_time_seconds: 3600, distance_meters: 10000, training_load: load, zones: null });
 const m = E.measuredLoad([act(day(-1) + "T01:00:00Z", 60), act(day(-1) + "T01:01:00Z", 61), act(today + "T01:00:00Z", null)], start, d => d.slice(0, 10));
@@ -71,6 +88,7 @@ const ad = E.weekAdherence({ sessions: [easy, thr, S("c", 2, 60, "long")], execu
 assert.deepEqual([ad.planned, ad.completed, ad.unreported, ad.upcoming, ad.pct], [3, 1, 1, 1, 50]);
 
 /* reminders: one a day, quiet hours, silence on a break */
+assert.equal(E.pushLifetime(12 * 60, { quiet_from: "21:00", quiet_to: "07:00" }, 3), 3 * 3600); assert.equal(E.pushLifetime(20 * 60 + 30, { quiet_from: "21:00", quiet_to: "07:00" }, 3), 1800, "never delivered into quiet hours"); assert.equal(E.pushLifetime(23 * 60, { quiet_from: "01:00", quiet_to: "06:00" }, 3), 7200);
 assert.equal(E.inQuietHours(23 * 60, "21:00", "07:00"), true); assert.equal(E.inQuietHours(7 * 60, "21:00", "07:00"), false);
 const prefs = { motivation_on: true, checkin_on: true, weekly_on: true, remind_at: "07:00", quiet_from: "21:00", quiet_to: "07:00" };
 const due = (over, clock = { day: today, minute: 425 }) => E.dueNotification({ prefs, clock, checkedIn: false, sessionState: "rest", onBreak: false, lastOpenDay: day(-1), ...over });

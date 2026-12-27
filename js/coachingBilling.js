@@ -241,6 +241,14 @@
     });
     main.appendChild(list);
     if (several) main.appendChild(h("p", { class: "cb-note", style: "margin:0 0 14px" }, "The coaching is the same whichever you choose."));
+    if (state.direct && !inv.checkout_enabled) {
+      // Card payment is still closed: say how to start today, never lead someone to a payment page that cannot open.
+      main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, "How to start today"),
+        h("p", null, "Online card payment on this page opens soon. To start now, reply to your Athlevo coach on Messenger. They will send you the payment details and activate your coaching."),
+        h("a", { class: "cb-btn", href: "/signup" }, "Create my Athlevo account"),
+        h("p", { class: "cb-note" }, "Creating an account is free. Your coach uses it to set up your training.")]));
+      return;
+    }
     main.appendChild(h("button", { class: "cb-btn", type: "button", onclick: async function () {
       var s = await session();
       if (s) review(main, state); else account(main, state);
