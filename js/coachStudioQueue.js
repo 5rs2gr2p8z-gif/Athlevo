@@ -33,8 +33,7 @@
         text = h("textarea", { class: "is-long", maxlength: 4000 });
         text.value = already || (x.draft && x.draft.text) || "";
         return [h("div", { class: "csq-form cs-form" }, ctx.field("Your message", text)),
-          h("p", { class: "cs-muted cs-small" }, already ? "This is the message you already started." : "A suggestion to start from. Change it so it sounds like you and fits what you know about them."),
-          h("p", { class: "cs-muted cs-small" }, "Nothing is sent yet. You read it once more in Messages and send it there.")];
+          h("p", { class: "cs-muted cs-small" }, already ? "This is the message you already started. " : "A suggestion to start from. Change it so it sounds like you and fits what you know about them. ", "Nothing is sent yet. You read it once more in Messages and send it there.")];
       }, "Continue in Messages", async function () {
         if (!text.value.trim()) throw new Error("Write a message first.");
         ctx.compose(x.athlete_id, text.value.trim());
@@ -80,7 +79,7 @@
         h("div", { class: "csq-head" }, h("a", { href: "#/athlete/" + x.athlete_id }, x.athlete_name), F.priPill(x.priority)),
         h("div", { class: "csq-who" }, [x.is_mine ? null : x.coach_name ? "Coach: " + x.coach_name : "No coach assigned", x.contacted_today ? "Contacted today" : null, x.follow_up_on ? "Back on " + F.fmtDate(x.follow_up_on) : null].filter(Boolean).join(" · ")),
         h("p", { class: "csq-say" }, h("b", null, x.situation.label + ". "), x.situation.detail),
-        h("ul", { class: "csq-why" }, x.reasons.map(function (r) {
+        h("ul", { class: "csq-why" }, x.reasons.filter(function (r) { return r.rule_key !== "renewal_upcoming" || !has("progress_review_due"); }).map(function (r) {
           return h("li", null, h("div", null, r.reason, r.recommended_action ? h("small", null, r.recommended_action) : null),
             x.can_write ? h("button", { type: "button", class: "csq-done", "aria-label": "Resolve: " + (F.RULE_LABEL[r.rule_key] || r.rule_key), onclick: function () { ctx.resolve(r, reload); } }, "Resolve") : null);
         })), facts(x), h("div", { class: "csq-acts" }, acts));
@@ -113,7 +112,7 @@
     /* ── progress review ── */
     function factText(k, f) {
       if (k === "sessions") return f.done + " of " + f.planned + " (" + f.pct + "%)";
-      if (k === "consistency") return f.trained + " of " + f.weeks + (f.longest_run > 2 ? ", " + f.longest_run + " in a row" : "");
+      if (k === "consistency") return f.trained + " of " + f.weeks + " planned weeks" + (f.longest_run > 2 ? ", " + f.longest_run + " in a row" : "");
       if (k === "volume") return plural(f.activities, "session") + ", " + f.hours + " hours" + (f.run_km ? ", " + f.run_km + " km running" : "");
       if (k === "longest_run") return f.km + " km on " + F.fmtDate(f.date);
       if (k === "results") return f.map(function (r) { return r.km + " km in " + clock(r.to.seconds) + ", " + clock(r.faster_by) + " faster than on " + F.fmtDate(r.from.date); }).join("; ");
@@ -157,7 +156,7 @@
           d.left_out.length ? h("p", { class: "cs-def" }, "Not shown: " + d.left_out.join(" ")) : null,
           h("h3", null, "Your assessment"), ctx.field("What you saw in their training", obs), ctx.field("Milestones and good moments (optional)", ach), ctx.field("What comes next", next), ctx.field("What they work toward", goal), ctx.field("Private note (optional)", note), status,
           d.can_write ? h("div", { class: "csq-share" }, h("p", { class: "cs-small" }, "When you share it, " + name + " can read it on Home, under your name. No notification is sent. The private note stays private."),
-            h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: async function (e) {
+            h("button", { type: "button", class: "cs-btn", onclick: async function (e) {
               var b = e.currentTarget; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Share now with " + name; return; }
               b.disabled = true;
               try { await save(true); ctx.closeModal(); ctx.toast("Shared with " + name); if (reload) reload(); tell(id, name, d); } catch (x) { status.textContent = x.message; b.disabled = false; b.dataset.sure = ""; b.textContent = "Share with athlete"; }

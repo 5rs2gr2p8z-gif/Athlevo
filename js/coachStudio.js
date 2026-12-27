@@ -1385,7 +1385,7 @@
         post("enrollment_save", { athlete_id: x.athlete_id, enrollment_id: e.id, renewal_status: ev.target.value }).then(function () { toast("Updated"); router(); }).catch(function (er) { toast(er.message); });
       } }) : h("span", { class: "cs-tag" }, e.renewal_status_label);
       return h("div", { class: "cs-rcard" },
-        h("div", { style: "display:flex;justify-content:space-between;gap:6px" }, h("a", { class: "cs-name", href: "#/athlete/" + x.athlete_id + "/subscription" }, x.athlete_name), tierTag(e)),
+        h("div", { style: "display:flex;justify-content:space-between;align-items:flex-start;gap:6px" }, h("a", { class: "cs-name", href: "#/athlete/" + x.athlete_id + "/subscription" }, x.athlete_name), tierTag(e)),
         x.why ? h("div", { class: "cs-small", style: "font-weight:600" }, x.why) : null,
         h("div", { class: "cs-sub" }, (x.days_to_expiry < 0 ? "Ended " : x.auto_renews ? "Renews " : "Ends ") + fmtDate(e.period_end, true) + (x.coach_name ? " · " + x.coach_name : "")),
         h("div", { class: "cs-small" }, "Adherence: " + (x.adherence.planned ? x.adherence.completed + "/" + x.adherence.planned : "—") + " · Last contact " + ago(x.last_interaction_at)),

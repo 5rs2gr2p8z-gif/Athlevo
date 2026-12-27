@@ -436,7 +436,7 @@
       if (people) { counts.actions = d.open_actions; ctx.renderNav(); }
       if (filter === "open") { counts.actions = d.actions.length; ctx.renderNav(); }
       function pick(k) { return function () { ctx.actionFilter(k); reload(); }; }
-      append(clear(main), [segmented([{ label: "By athlete", count: people ? d.now.length : 0, on: Boolean(people), onclick: pick("athletes") }, { label: "Alerts", count: filter === "open" ? d.actions.length : 0, on: filter === "open", onclick: pick("open") }, { label: "Resolved", on: filter === "resolved", onclick: pick("resolved") }], "Show"),
+      append(clear(main), [segmented([{ label: "Athletes", count: people ? d.now.length : 0, on: Boolean(people), onclick: pick("athletes") }, { label: "Alerts", count: filter === "open" ? d.actions.length : 0, on: filter === "open", onclick: pick("open") }, { label: "Resolved", on: filter === "resolved", onclick: pick("resolved") }], "Show"),
         people ? people.queue(d, reload) : d.actions.length ? h("div", { class: "csp-stack" }, d.actions.map(function (a) { return actionCard(a, reload); })) : empty(filter === "open" ? "No open actions" : "Nothing resolved in the last 30 days", "")]);
     }
 
