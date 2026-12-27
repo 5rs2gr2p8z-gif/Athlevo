@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
-import { buildDashboard, mrrOn, groupBy, prepaidOn, reconcile } from "../lib/server/business/metrics.js";
+import { buildDashboard, mrrOn, groupBy, prepaidOn, reconcile, nameEvents } from "../lib/server/business/metrics.js";
+import { attributedRoas, fullyRead, unreadAccounts } from "../lib/server/business/adsDaily.js";
 import { parseDay, parseMoney } from "../lib/server/business/importer.js";
 import { isBusinessOwner } from "../lib/server/business/access.js";
 import { whopPaymentRows, whopFeeTotal, makeWhopReader } from "../lib/server/business/whopSync.js";
@@ -63,6 +64,37 @@ await test("upcoming renewals leave out clients who are leaving or already renew
 await test("Whop's 12% on top of the price is recognised in reconciliation, not called an overpayment", () => {
   const r = reconcile({ periods: [P("a", "monthly", 199900, "2026-12-01", "2026-12-31")], events: [E("a", "payment", 223888, "2026-12-01", { tax_cents: null })], today: TODAY });
   assert.equal(r.rows[0].state, "matched_with_tax");
+});
+
+await test("one payment for several periods and an early deposit are matched, only when the amounts fit exactly", () => {
+  const three = [P("a", "monthly", 1000, "2026-12-01", "2026-12-28"), P("a", "monthly", 1000, "2026-12-29", "2027-01-25"), P("a", "monthly", 1200, "2027-01-26", "2027-02-22")];
+  const pay = [E("a", "payment", 3200, "2026-12-01")], by = groupBy(three, "client_key");
+  assert.deepEqual(reconcile({ periods: three, events: pay, today: "2027-03-01" }).summary, { matched: 3 });
+  assert.equal(prepaidOn(pay, by, "2026-12-14").cents, 500 + 2200);
+  assert.deepEqual(reconcile({ periods: three, events: [E("a", "payment", 1700, "2026-12-01")], today: "2027-03-01" }).summary, { no_payment: 2, over: 1 });
+  const dep = [P("b", "quarterly", 12000, "2026-11-30", "2027-02-21")], rest = E("b", "payment", 9500, "2026-11-27");
+  assert.deepEqual(reconcile({ periods: dep, events: [E("b", "payment", 2500, "2026-08-27"), rest], today: TODAY }).summary, { matched: 1 });
+  const odd = reconcile({ periods: dep, events: [E("b", "payment", 2000, "2026-08-27"), rest], today: TODAY });
+  assert.deepEqual([odd.summary, odd.unmatched.length], [{ short: 1 }, 1]);
+});
+await test("payments without a name go to the recorded clients who paid them, or stay without a name when that is not certain", () => {
+  const w = x => E("n:website customer", "payment", 1998, "2026-10-26", { signup_id: x, source: "website" }), list = [P("a", "monthly", 1998, "2026-10-26", "2026-11-22"), P("b", "monthly", 1998, "2026-10-28", "2026-11-29")];
+  const got = nameEvents([w("1"), w("2")], list);
+  assert.deepEqual(got.map(e => e.client_key).sort(), ["a", "b"]);
+  assert.deepEqual(reconcile({ periods: list, events: got, today: TODAY }).summary, { matched: 2 });
+  assert.equal(nameEvents([w("1")], list)[0].client_key, "n:website customer", "two could have paid it");
+  assert.equal(nameEvents([w("1"), w("2")], [list[0]])[0].client_key, "n:website customer", "one payer is unknown");
+  assert.equal(nameEvents([w("1"), E("a", "payment", 1998, "2026-10-26")], [list[0]])[0].client_key, "n:website customer", "that client already paid");
+});
+await test("an ad account that is not connected keeps its later days unknown, and Meta's ROAS is not shown without it", () => {
+  const on = [{ account_ref: "1", covered_from: "2026-01-01", covered_to: "2026-12-27" }], row = to => ({ platform: "meta", account_ref: "act_2", purpose: "coaching", spent_from: "2026-12-01", spent_to: to, amount_cents: 1 });
+  const open = unreadAccounts([row("2026-12-23"), row("2026-12-24")], on);
+  assert.deepEqual(open, [{ account_ref: "2", recorded_to: "2026-12-24" }]);
+  assert.equal(fullyRead(on, open, "2026-12-27")[0].spent_to, "2026-12-24");
+  assert.equal(fullyRead(on, unreadAccounts([row("2026-10-01")], on), "2026-12-27")[0].spent_to, "2026-12-27", "stopped long ago");
+  assert.deepEqual(unreadAccounts([{ ...row("2026-12-24"), account_ref: "1" }, { ...row("2026-12-24"), purpose: "not_athlevo" }], on), []);
+  assert.deepEqual(fullyRead([...on, { account_ref: "2", covered_from: null }], [], "2026-12-27"), []);
+  assert.match(attributedRoas({}, {}, open).reason, /ending in 2/);
 });
 
 await test("dates and amounts are read exactly or refused", () => {
