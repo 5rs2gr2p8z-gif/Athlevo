@@ -14,4 +14,9 @@ for (const f of ["lib/server/signupNotifications.js", "lib/server/virtualRunPaym
 }
 const sw = read("service-worker.js");
 t("notifications use a one-colour badge and the Coach Studio icon for coaches", sw.includes("/assets/pwa/badge-96.png") && sw.includes("/assets/pwa/studio-192.png"));
+for (const f of ["subscription.html", "trial.html", "coach-studio.html"]) {
+  const h = read(f);
+  t(`${f} has a branded link preview`, /og:title/.test(h) && /og:image" content="https:\/\/athlevo\.org\/assets\/social\//.test(h) && /twitter:card" content="summary_large_image"/.test(h));
+}
+t("private invite and renewal links keep their code when shared (no fixed og:url)", !/property="og:url"/.test(read("trial.html")));
 process.exit(fail ? 1 : 0);
