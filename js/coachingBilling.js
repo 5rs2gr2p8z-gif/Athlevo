@@ -82,6 +82,7 @@
   var IN_APP = /FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|TikTok|;\s?wv\)/i.test((global.navigator && global.navigator.userAgent) || "");
   // Where the confirmation email or Google brings someone back: this page, with the option they chose.
   var pickedPeriod = null;
+  var MESSENGER = "https://m.me/61574957235305";
   function returnHere() {
     var u = new URL(global.location.href);
     u.hash = "";
@@ -235,7 +236,23 @@
       h("a", { class: "cb-btn", href: sub ? "/subscription" : "/" }, sub ? "Open Subscription" : "Back to the app")]));
   }
 
-  function chooseOffer(main, state) {
+  // Paying by GCash instead. The account someone already has is the one the coach activates, so nobody registers twice.
+  async function gcashCard(state, failed) {
+    var s = await session(), email = s && s.user && s.user.email;
+    var d = state.invite.offers.filter(function (o) { return o.period === state.period; })[0];
+    return h("div", { class: "cb-card", role: failed ? "alert" : null }, [
+      h("h2", null, failed ? "Card payment could not open" : "Pay by GCash to start today"),
+      failed ? h("p", null, [h("b", null, "Nothing was charged."), " You can try again, or pay by GCash instead."]) : h("p", null, "Card payment on this page is not available right now."),
+      h("p", null, "Message us on Messenger" + (failed && d ? " and say you want the " + d.periodLabel.toLowerCase() + " option" : "") + ". We'll send the GCash details and activate your coaching once your payment is confirmed."),
+      h("p", { class: "cb-note" }, email ? ["Your account is ready: ", h("b", null, email), ". Mention this email so we activate the right one. You don't need to register again."]
+        : "Already have an Athlevo account? Mention its email. You don't need to register again."),
+      h("a", { class: "cb-btn", href: MESSENGER, target: "_blank", rel: "noopener" }, "Message us to pay by GCash"),
+      s ? null : h("a", { class: "cb-btn cb-btn-ghost", style: "margin-top:10px", href: "/signup" }, "Create my free Athlevo account"),
+      h("p", { class: "cb-note" }, "Please pay only once. If you pay by GCash, don't pay by card as well.")
+    ]);
+  }
+
+  async function chooseOffer(main, state) {
     steps(1);
     var inv = state.invite;
     clear(main);
@@ -270,11 +287,8 @@
     main.appendChild(list);
     if (several) main.appendChild(h("p", { class: "cb-note", style: "margin:0 0 14px" }, "The coaching is the same whichever you choose."));
     if (state.direct && !inv.checkout_enabled) {
-      // Card payment is still closed: say how to start today, never lead someone to a payment page that cannot open.
-      main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, "How to start today"),
-        h("p", null, "Online card payment on this page opens soon. To start now, reply to your Athlevo coach on Messenger. They will send you the payment details and activate your coaching."),
-        h("a", { class: "cb-btn", href: "/signup" }, "Create my Athlevo account"),
-        h("p", { class: "cb-note" }, "Creating an account is free. Your coach uses it to set up your training.")]));
+      // Card payment is closed: say how to start today, never lead someone to a payment page that cannot open.
+      main.appendChild(await gcashCard(state, false));
       return;
     }
     main.appendChild(h("button", { class: "cb-btn", type: "button", onclick: async function () {
@@ -341,8 +355,16 @@
           : { code: state.code, tier: state.tier, period: state.period, accepted_terms: true });
         checkout(main, state, r);
       } catch (e) {
-        err.textContent = e.message;
         if (e.status === 401) { account(main, state); return; }
+        if (state.direct && (e.status === undefined || e.status >= 500)) {
+          var old = $("cb-gcash"); if (old) old.remove();
+          var card = await gcashCard(state, true); card.id = "cb-gcash";
+          go.parentNode.insertBefore(card, go);
+          go.textContent = "Try card payment again";
+          go.disabled = !agree.checked;
+          return;
+        }
+        err.textContent = e.message;
         if (state.direct && e.body && ["already_subscribed", "legacy_account", "private_offer", "staff"].indexOf(e.body.state) >= 0) return directBlocked(main, e.body.state);
         go.disabled = !agree.checked;
       }
@@ -381,6 +403,13 @@
       });
       handle.create("checkout").mount("#cb-checkout");
     } catch (e) {
+      if (state.direct) {
+        // The form itself did not load here, so nothing can have been paid.
+        clear(main).appendChild(h("h1", null, "Pay for your coaching"));
+        main.appendChild(await gcashCard(state, true));
+        main.appendChild(h("button", { class: "cb-btn cb-btn-ghost", type: "button", onclick: function () { review(main, state); } }, "Try card payment again"));
+        return;
+      }
       err.textContent = (e && e.message) || "The payment form could not load. Refresh to try again.";
     }
   }
