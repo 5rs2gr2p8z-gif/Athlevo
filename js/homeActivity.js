@@ -1,9 +1,9 @@
 /*
  * ═════════════════════════════════════════════
- *  Athlevo — Home: imported activities + sync status
+ *  Athlevo — imported activities + sync status (in the Calendar tab; Home only hears of a problem)
  * ═════════════════════════════════════════════
  *
- *  Answers the athlete's two questions on Home, without opening the Calendar:
+ *  Answers the athlete's two questions:
  *    "Did my run arrive?"  → the latest imported activities with real metrics,
  *                            planned or not.
  *    "Is sync working?"    → when the last sync really finished, a Refresh
@@ -278,7 +278,16 @@
 
   function mount() { return root.document ? root.document.getElementById("homeRecentActivity") : null; }
 
+  // Home says nothing while syncing works. A problem is one line, with its fix.
+  function paintNotice() {
+    var el = root.document && root.document.getElementById("homeSyncNotice"); if (!el) return;
+    var line = syncLine(state.status, state.sync, Date.now()), bad = state.loaded && line.tone === "bad";
+    el.hidden = !bad;
+    el.innerHTML = bad ? '<span role="status">' + esc(line.text.charAt(0).toUpperCase() + line.text.slice(1)) + '</span><button type="button" onclick="AthlevoHomeActivity.' + (line.action === "reconnect" ? 'reconnect()">Reconnect' : 'refresh()">Try again') + "</button>" : "";
+  }
+
   function paint() {
+    paintNotice();
     var el = mount(); if (!el) return;
     var connected = state.status ? state.status.connected : null;
     // Nothing to say to an athlete with no watch and no activities: stay out of the way.
@@ -372,7 +381,7 @@
       if (typeof supabaseClient !== "undefined" && supabaseClient.auth && typeof supabaseClient.auth.onAuthStateChange === "function") {
         supabaseClient.auth.onAuthStateChange(function (event) {
           if (event === "SIGNED_IN") load({ forceStatus: true });
-          if (event === "SIGNED_OUT") { state.activities = []; state.links = {}; state.sessionsByDay = {}; state.status = null; state.uid = null; state.loaded = false; var el = mount(); if (el) { el.hidden = true; el.innerHTML = ""; } }
+          if (event === "SIGNED_OUT") { state.activities = []; state.links = {}; state.sessionsByDay = {}; state.status = null; state.uid = null; state.loaded = false; paintNotice(); var el = mount(); if (el) { el.hidden = true; el.innerHTML = ""; } }
         });
       }
     } catch (e) {}

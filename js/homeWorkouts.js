@@ -3,9 +3,10 @@
  *  Athlevo — Home: today's workouts (coach-led app)
  * ═════════════════════════════════════════════
  *
- *  The one dark panel on Home: what today asks for, its shape, and Mark done / Skip. A day with a run
- *  and a strength session shows both in the panel, each reported on its own. A planned rest day is
- *  shown as one, with the next workout.
+ *  The one dark panel on Home: what today asks for, its shape, and Mark done. Everything else the coach
+ *  wrote (purpose, every step, guidance, Skip) is one tap away in the workout's own detail view. A day
+ *  with two sessions shows the one to do now, and the other as a line. A planned rest day is shown as
+ *  one, with the next workout.
  *
  *  Additive: with nothing planned around today, the existing Home (no workouts yet, race, message
  *  coach) shows exactly as before.
@@ -44,7 +45,7 @@
     if (s.strength && Array.isArray(s.strength.exercises) && s.strength.exercises.length) {
       var ex = s.strength.exercises;
       var sets = ex.reduce(function (n, e) { return n + (Number(e.sets) || 0); }, 0);
-      return ex.length + (ex.length === 1 ? " exercise" : " exercises") + " · " + sets + " sets" + (Number(s.duration_minutes) > 0 ? " · " + Math.round(s.duration_minutes) + " min" : "");
+      return ex.length + (ex.length === 1 ? " exercise" : " exercises") + " · " + sets + " sets" + (Number(s.duration_minutes) > 0 ? " · " + Math.round(s.duration_minutes) + "\u00a0min" : "");
     }
     var parts = [];
     if (Number(s.duration_minutes) > 0) parts.push(Math.round(s.duration_minutes) + " min");
@@ -120,7 +121,7 @@
     if (t.kind === "rpe") return Math.max(0.16, Math.min(1, (Number(t.min) + Number(t.max)) / 20));
     return step.type === "work" ? 0.72 : step.type === "recovery" ? 0.16 : 0.28;
   }
-  function profileSvg(session) {
+  function profileSvg(session, withLegend) {
     var SW = window.AthlevoStructuredWorkout;
     if (!SW || !session.structure) return "";
     var r;
@@ -134,7 +135,7 @@
       return out;
     }).join("");
     var key = String(session.id), fresh = !drawn[key]; drawn[key] = true;
-    return '<svg class="hw-shape' + (fresh ? " is-fresh" : "") + '" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true">' + bars + "</svg>" + legend(r);
+    return '<svg class="hw-shape' + (fresh ? " is-fresh" : "") + '" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true">' + bars + "</svg>" + (withLegend ? legend(r) : "");
   }
   // The same steps in words: how long is spent at each effort, hardest first.
   var EFFORT_NAME = { recovery: "easy", easy: "easy", marathon: "marathon effort", tempo: "tempo", threshold: "threshold", vo2: "VO2 max", repetition: "fast" };
@@ -152,14 +153,7 @@
     try { c = window.AthlevoRetention.workoutContext(s.id); } catch (e) {}
     if (c && c.phase) rows += "<div><dt>Phase</dt><dd>" + esc(c.phase.name) + ", week " + c.phase.week + " of " + c.phase.weeks + "</dd></div>";
     if (c && c.minutes.length) rows += "<div><dt>" + (done ? "Added to your week" : "Adds to your week") + "</dt><dd>" + c.minutes.map(function (m) { return (c.estimated ? "about " : "") + m.minutes + " min " + esc(m.label.toLowerCase()); }).join("<br>") + "</dd></div>";
-    return (why ? '<p class="hw-why">' + esc(why) + "</p>" : "") + (rows ? '<dl class="hw-facts">' + rows + "</dl>" : "");
-  }
-  function paintContext() {
-    var host = document.getElementById("homeTodayWorkouts"); if (!host) return;
-    state.items.forEach(function (it) {
-      var card = host.querySelector('[data-hw="' + String(it.session.id).replace(/[^A-Za-z0-9_-]/g, "") + '"] .hw-context');
-      if (card) card.innerHTML = contextHtml(it.session, isDone(it.execution));
-    });
+    return (why ? '<p class="hw-why eg-lead">' + esc(why) + "</p>" : "") + (rows ? '<dl class="hw-facts">' + rows + "</dl>" : "");
   }
   function isDone(e) { return Boolean(e && (e.status === "completed" || e.status === "modified")); }
 
@@ -178,11 +172,11 @@
   var WEATHER = '<div class="hw-weather" data-today-weather hidden><p data-weather-conditions></p><p data-weather-warning hidden></p></div>';
 
   function nextRow(next) {
-    return next ? '<button type="button" class="hw-next" data-hw-act="open"><span><small>' + esc(nextLabel(next.session_date)) + "</small><b>" + esc((next.title && String(next.title).trim()) || next.session_type || "Workout") + "</b></span><em>" + esc(Number(next.duration_minutes) > 0 ? Math.round(next.duration_minutes) + " min" : metaFor(next)) + '</em><i aria-hidden="true"></i></button>' : "";
+    return next ? '<button type="button" class="hw-next" data-hw-act="calendar"><span><small>' + esc(nextLabel(next.session_date)) + "</small><b>" + esc((next.title && String(next.title).trim()) || next.session_type || "Workout") + "</b></span><em>" + esc(Number(next.duration_minutes) > 0 ? Math.round(next.duration_minutes) + " min" : metaFor(next)) + '</em><i aria-hidden="true"></i></button>' : "";
   }
   function renderRest(host, next) {
     host.innerHTML = '<div class="hw-panel hw-panel--rest">' + heroTop("Today") +
-      '<h3 class="hw-name">Rest day</h3><p class="hw-what">Recovery is part of the plan.</p>' + WEATHER +
+      '<h3 class="hw-name">Rest day</h3>' + (next ? "" : '<p class="hw-what">Recovery is part of the plan.</p>') + WEATHER +
       nextRow(next) +
       "</div>" + COACH;
   }
@@ -199,35 +193,51 @@
     }
     if (screen) { screen.classList.add(CLASS); screen.classList.toggle(REST_CLASS, !items.length); }
     host.hidden = false;
-    // What the athlete had opened stays open when a report or a refresh redraws the panel.
-    var opened = {};
-    Array.prototype.forEach.call(host.querySelectorAll(".hw-card"), function (c) { var d = c.querySelector(".hw-more"); if (d && d.open) opened[c.getAttribute("data-hw")] = true; });
     if (!items.length) { renderRest(host, state.rest.next); paintWeather(); return; }
-    var many = items.length > 1;
-    var html = '<div class="hw-panel' + (many ? " hw-panel--many" : "") + '">' + heroTop(many ? "Today, " + items.length + " workouts" : "Today");
+    var many = items.length > 1, lead = items.filter(function (it) { return !isReported(it.execution); })[0] || (many ? null : items[0]);
+    var html = '<div class="hw-panel">' + heroTop(many ? "Today, " + items.length + " workouts" : "Today");
+    // In the coach's order: the workout to do now in full, any other as one line.
     items.forEach(function (it) {
-      var s = it.session;
-      var recorded = it.execution && (it.execution.status === "completed" || it.execution.status === "modified" || it.execution.status === "skipped");
-      var title = (s.title && String(s.title).trim()) || s.session_type || "Workout";
-      var meta = metaFor(s);
-      // Plain-language name and target right on Home; every prescribed line is one tap below, in place.
-      var WB = window.AthlevoWorkoutBreakdown;
-      var isStrength = !!(s.strength && Array.isArray(s.strength.exercises) && s.strength.exercises.length);
-      var what = WB && !isStrength ? WB.subtitle(s) : "";
-      var rows = WB && !isStrength ? WB.rowsHtml(s, "wb") : "";
-      if (rows && s.fueling_guidance) rows += '<dl class="wb"><div class="wb-row"><dt>Fueling</dt><dd>' + esc(s.fueling_guidance) + "</dd></div></dl>";
-      var notes = /wb-row--notes/.test(rows);
+      var s = it.session, recorded = isReported(it.execution), title = titleOf(s), line = lineFor(s);
+      if (it !== lead) {
+        html += '<button type="button" class="hw-next hw-line" data-hw="' + esc(s.id) + '" data-hw-act="open"><span><b>' + esc(title) + "</b><small>" + esc(line) + "</small></span>" + statusChip(it.execution) + '<i aria-hidden="true"></i></button>';
+        return;
+      }
       html += '<article class="hw-card' + (recorded ? " is-recorded" : "") + '" data-hw="' + esc(s.id) + '">' + statusChip(it.execution) +
-        '<h3 class="hw-name">' + esc(title) + "</h3>" + (what ? '<p class="hw-what">' + esc(what) + "</p>" : "") + (meta ? '<p class="hw-meta">' + esc(meta) + "</p>" : "") + profileSvg(s) + '<div class="hw-context">' + contextHtml(s, isDone(it.execution)) + "</div>" +
-        (rows ? '<details class="hw-more"' + (opened[String(s.id)] ? " open" : "") + "><summary>" + (notes ? "Full session and coach notes" : "Full session") + '<i aria-hidden="true"></i></summary>' + rows + "</details>" : "") +
-        '<div class="hw-actions">' +
-        (recorded
-          ? '<button type="button" class="hw-btn" data-hw-act="edit">Edit report</button>'
-          : '<button type="button" class="hw-btn hw-btn--primary" data-hw-act="complete">Mark done</button><button type="button" class="hw-btn" data-hw-act="skip">Skip</button>') +
-        '<button type="button" class="hw-btn" data-hw-act="open">Details</button>' +
-        "</div></article>";
+        '<h3 class="hw-name">' + esc(title) + "</h3>" + (line ? '<p class="hw-what">' + esc(line) + "</p>" : "") + profileSvg(s) +
+        '<div class="hw-actions">' + (recorded ? "" : '<button type="button" class="hw-btn hw-btn--primary" data-hw-act="complete">Mark done</button>') +
+        '<button type="button" class="hw-btn" data-hw-act="open" aria-haspopup="dialog">Details</button></div></article>';
     });
-    host.innerHTML = html + WEATHER + nextRow(state.next) + "</div>" + COACH;
+    // What comes next matters once today is reported; before that it waits in the detail view.
+    host.innerHTML = html + WEATHER + (items.every(function (it) { return isReported(it.execution); }) ? nextRow(state.next) : "") + "</div>" + COACH;
+    paintWeather();
+  }
+  function isReported(e) { return Boolean(e && (e.status === "completed" || e.status === "modified" || e.status === "skipped")); }
+  function titleOf(s) { return (s.title && String(s.title).trim()) || s.session_type || "Workout"; }
+  function isStrength(s) { return Boolean(s.strength && Array.isArray(s.strength.exercises) && s.strength.exercises.length); }
+  // One line: what to do and how long. Pace and guidance are in the detail view.
+  function lineFor(s) {
+    var WB = window.AthlevoWorkoutBreakdown, what = WB && !isStrength(s) ? WB.subtitle(s) : "";
+    return what ? what + (Number(s.duration_minutes) > 0 ? " · " + Math.round(s.duration_minutes) + "\u00a0min" : "") : metaFor(s);
+  }
+
+  /* ── the workout's detail view: everything prescribed, and every action ── */
+  function openDetail(item) {
+    var R = window.AthlevoRetention, s = item.session, recorded = isReported(item.execution);
+    if (!R || typeof R.openSheet !== "function") { goTo("screen-train"); return; }
+    var WB = window.AthlevoWorkoutBreakdown, meta = metaFor(s), what = WB && !isStrength(s) ? WB.subtitle(s) : "", rows = "";
+    if (isStrength(s) && window.AthlevoStrengthWorkout) rows = window.AthlevoStrengthWorkout.renderHtml(s.strength);
+    else if (WB) rows = WB.rowsHtml(s, "wb");
+    if (rows && s.fueling_guidance) rows += '<dl class="wb"><div class="wb-row"><dt>Fueling</dt><dd>' + esc(s.fueling_guidance) + "</dd></div></dl>";
+    var notes = /wb-row--notes/.test(rows);
+    var root = R.openSheet(titleOf(s), '<div class="hw-detail" data-hw="' + esc(s.id) + '">' + statusChip(item.execution) +
+      (what ? '<p class="hw-what">' + esc(what) + "</p>" : "") + (meta ? '<p class="hw-meta">' + esc(meta) + "</p>" : "") + profileSvg(s, true) +
+      contextHtml(s, isDone(item.execution)) + (rows ? "<h3>" + (notes ? "Full session and coach notes" : "Full session") + "</h3>" + rows : "") + WEATHER +
+      '<div class="hw-actions">' + (recorded
+        ? '<button type="button" class="hw-btn hw-btn--primary" data-hw-act="edit">Edit report</button>'
+        : '<button type="button" class="hw-btn hw-btn--primary" data-hw-act="complete">Mark done</button><button type="button" class="hw-btn" data-hw-act="skip">Skip</button>') + "</div>" +
+      nextRow(state.next) + '<button type="button" class="hw-next" data-hw-act="calendar"><span><b>Open in Calendar</b></span><i aria-hidden="true"></i></button></div>');
+    if (root && !root._hwBound) { root._hwBound = true; root.addEventListener("click", onClick); }
     paintWeather();
   }
   function paintWeather() { try { if (window.AthlevoWeather) window.AthlevoWeather.render(); } catch (e) {} }
@@ -242,18 +252,21 @@
     if (!btn) return;
     var act = btn.getAttribute("data-hw-act");
     if (act === "coach") { goTo("screen-coachai"); return; }
-    if (act === "open") { goTo("screen-train"); return; }
+    var inSheet = Boolean(btn.closest("#egSheet"));
+    if (act === "calendar") { if (inSheet) window.AthlevoRetention.closeSheet(function () { goTo("screen-train"); }); else goTo("screen-train"); return; }
     var card = btn.closest("[data-hw]");
     var id = card && card.getAttribute("data-hw");
     var item = state.items.filter(function (it) { return String(it.session.id) === String(id); })[0];
     if (!item) return;
+    if (act === "open") { openDetail(item); return; }
     if (typeof window.openFeedbackSheet !== "function") return;
     // Link the report to the imported activity of the day when there is one (as the Calendar does).
     var HA = window.AthlevoHomeActivity;
     var matched = HA && typeof HA.matchForSession === "function" ? HA.matchForSession(item.session) : null;
     var session = Object.assign({}, item.session, { matched_activity: matched });
     var mode = act === "skip" ? "skip" : "complete";
-    window.openFeedbackSheet(session, mode, item.execution || null);
+    var report = function () { window.openFeedbackSheet(session, mode, item.execution || null); };
+    if (inSheet) window.AthlevoRetention.closeSheet(report); else report();
   }
 
   async function refresh() {
@@ -279,7 +292,6 @@
     refresh();
     // A saved report (from here or from the calendar) updates the cards.
     window.addEventListener("athlevo:workout-reported", refresh);
-    window.addEventListener("athlevo:engagement", paintContext);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
     // Signing in after the page loads.
     if (typeof supabaseClient !== "undefined" && supabaseClient.auth && typeof supabaseClient.auth.onAuthStateChange === "function") {

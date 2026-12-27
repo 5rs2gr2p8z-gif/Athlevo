@@ -56,15 +56,12 @@
   function heading(id, title, what, side) { return '<div class="eg-h' + (what === "road" ? " is-goal" : "") + '"><h2 id="' + id + '"><button type="button" data-eg="' + what + '">' + esc(title) + CHEV + "</button></h2>" + (side ? "<span>" + esc(side) + "</span>" : "") + "</div>"; }
 
   /* ── the daily band: streak and check-in ── */
-  // One unbroken line for the days in a row. When the run is longer than the week on screen, the line
-  // comes in from the edge of the page. A protected day keeps the line, drawn open.
+  // The last seven days, in the streak's detail view. A protected day is drawn open.
   function ribbon(s) {
-    var w = s.week, on = function (x) { return x && (x.state === "opened" || x.state === "protected"); };
+    var w = s.week;
     var words = { opened: "opened", "protected": "protected", today: "not opened yet", missed: "not opened", before: "before you started" };
     return '<ol class="eg-ribbon">' + w.map(function (x, i) {
       var cls = ["is-" + x.state];
-      if (on(x) && (on(w[i - 1]) || (i === 0 && s.current > w.length))) cls.push("joins");
-      if (on(x) && i === 0 && s.current > w.length) cls.push("bleeds");
       if (i === w.length - 1) cls.push("is-last");
       return '<li class="' + cls.join(" ") + '"><i aria-hidden="true"></i><span aria-hidden="true">' + fmt(x.day, { weekday: "narrow", month: undefined, day: undefined }) + '</span><span class="eg-sr">' + fmt(x.day, { weekday: "long", month: undefined, day: undefined }) + ": " + words[x.state] + "</span></li>";
     }).join("") + "</ol>";
@@ -97,10 +94,8 @@
   function dailyBand(d) {
     var s = d.streak, mark = atMark(s);
     return '<section class="eg-daily' + (mark ? " is-mark" : "") + '" aria-label="Daily rhythm">' +
-      '<button type="button" class="eg-streak" data-eg="streak" aria-label="' + esc(plural(s.current, "day") + " in a row. " + streakLine(d) + ". Open streak details") + '"><b class="eg-num" data-count="' + s.current + '">' + s.current + "</b><span><strong>" + (s.current === 1 ? "day" : "days in a row") + "</strong><small>" + esc(streakLine(d)) + "</small></span>" + track400(s.current, { lane: 3, gap: 1.4, inner: { w: 34, h: 6 } }) + "</button>" + ribbon(s) +
-      (d.checkin.done_today
-        ? '<p class="eg-checked"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Checked in today</p>'
-        : '<div class="eg-check"><p><b>How do you feel today?</b><small>About 20 seconds</small></p><button type="button" class="eg-btn" data-eg="checkin">Check in</button></div>') + "</section>";
+      '<button type="button" class="eg-streak" data-eg="streak" aria-label="' + esc(plural(s.current, "day") + " in a row. " + streakLine(d) + ". Open streak details") + '"><b class="eg-num" data-count="' + s.current + '">' + s.current + "</b><span><strong>" + (s.current === 1 ? "day" : "days in a row") + "</strong><small>" + esc(streakLine(d)) + "</small></span>" + track400(s.current, { lane: 3, gap: 1.4, inner: { w: 34, h: 6 } }) + "</button>" +
+      (d.checkin.done_today ? "" : '<div class="eg-check"><p><b>How do you feel today?</b></p><button type="button" class="eg-btn" data-eg="checkin">Check in</button></div>') + "</section>";
   }
 
   /* ── the coach: their face, their own words, and what they said about a workout ── */
@@ -112,23 +107,33 @@
   }
   function quote(t) { return esc(String(t).replace(/'/g, "\u2019")); }
   function ago(day) { var n = Math.round((Date.parse(data.today) - Date.parse(day)) / 86400000); return n <= 0 ? "Today" : n === 1 ? "Yesterday" : fmt(day); }
+  function coachFacts(d) {
+    var note = d.coach_note, fresh = d.reviews.filter(function (r) { return r.new; }), last = fresh[0] || d.reviews[0] || null;
+    if (!d.coach && !note && !last) return null;
+    return { note: note, fresh: fresh, last: last, isNew: Boolean((note && note.new) || fresh.length), who: note ? who(note.coach_name, note.photo) : last ? who(last.coach_name, last.photo) : who(d.coach.name, d.coach.photo) };
+  }
+  // Home shows who wrote and the first lines. The whole message and the reviews open in their own view.
   function coachBlock(d) {
-    var note = d.coach_note, fresh = d.reviews.filter(function (r) { return r.new; }), list = (fresh.length ? fresh : d.reviews.slice(0, 1)).slice(0, 2);
-    if (!d.coach && !note && !list.length) return "";
-    var c = note ? who(note.coach_name, note.photo) : list.length ? who(list[0].coach_name, list[0].photo) : who(d.coach.name, d.coach.photo);
-    var isNew = (note && note.new) || fresh.length;
-    return '<section class="eg-coach" aria-label="From your coach"><div class="eg-who">' + face(c) + "<p><b>" + esc(c.label) + "</b><small>" + (isNew ? '<span class="eg-new">New</span>' : "") + (note ? "Message, " + esc(ago(note.date)) : list.length ? "Workout review" : "Your coach") + '</small></p><button type="button" class="eg-reply" data-eg="coach">' + (note ? "Reply" : "Message") + "</button></div>" +
-      (note ? "<blockquote>" + quote(note.text) + "</blockquote>" : "") +
-      list.map(function (r) {
+    var f = coachFacts(d); if (!f) return "";
+    var text = f.note ? f.note.text : f.last ? f.last.text || "Reviewed your " + f.last.title : "";
+    var about = f.note ? (f.fresh.length ? "Message and review" : "Message, " + ago(f.note.date).replace("Today", "today").replace("Yesterday", "yesterday")) : f.last ? "Reviewed your " + f.last.title : "Your coach";
+    return '<section class="eg-coach" aria-label="From your coach"><div class="eg-who">' + face(f.who) + "<p><b>" + esc(f.who.label) + "</b><small>" + (f.isNew ? '<span class="eg-new">New</span>' : "") + esc(about) + '</small></p><button type="button" class="eg-reply" data-eg="coach">' + (f.note ? "Reply" : "Message") + "</button></div>" +
+      (text ? '<button type="button" class="eg-note" data-eg="coach-note" aria-haspopup="dialog"><span class="eg-sr">Read: </span><q>' + quote(text) + "</q>" + CHEV + "</button>" : "") + "</section>";
+  }
+  function coachSheet() {
+    var f = coachFacts(data); if (!f) return;
+    sheet("From " + f.who.label,
+      (f.note ? '<div class="eg-who">' + face(f.who) + "<p><b>" + esc(f.who.label) + "</b><small>" + esc(ago(f.note.date)) + '</small></p></div><p class="eg-lead eg-full">' + quote(f.note.text) + "</p>" : "") +
+      (data.reviews.length ? "<h3>Workout reviews</h3><ul class=\"eg-list\">" + data.reviews.map(function (r) {
         var by = who(r.coach_name, r.photo);
-        return '<p class="eg-review"><b>' + (by.label === c.label ? "Reviewed" : esc(by.label) + " reviewed") + " your " + esc(r.title) + (r.date ? ", " + esc(fmt(r.date)) : "") + "</b>" + (r.text ? "<span>" + quote(r.text) + "</span>" : "") + "</p>";
-      }).join("") + "</section>";
+        return "<li><div><b>" + esc(r.title) + "</b><small>" + (by.label === f.who.label ? "" : esc(by.label) + ", ") + (r.date ? esc(fmt(r.date)) : "") + "</small>" + (r.text ? "<p>" + quote(r.text) + "</p>" : "") + "</div></li>";
+      }).join("") + "</ul>" : "") + '<button type="button" class="eg-btn eg-btn--full" data-eg="coach">' + (f.note ? "Reply" : "Message " + esc(f.who.label)) + "</button>");
   }
 
   /* ── Training Balance: three vessels, drawn to scale ── */
   // A vessel's volume is its weekly capacity, so its height and width follow the cube root of the
   // minutes. The level inside is the share of prescribed work done, exactly as the server counted it.
-  var VESSEL = { height: 156, ratio: 0.66, smallest: 32 };
+  var VESSEL = { height: 132, ratio: 0.7, smallest: 28 };
   function vesselSize(cap, max) {
     var h = cap > 0 && max > 0 ? Math.max(VESSEL.smallest, VESSEL.height * Math.cbrt(cap / max)) : VESSEL.smallest;
     return { h: Math.round(h), w: Math.round(h * VESSEL.ratio) };
@@ -151,7 +156,7 @@
   function vessels(b, before) {
     var max = Math.max.apply(null, b.cups.map(function (c) { return c.capacity; }));
     return '<ul class="eg-vessels">' + b.cups.map(function (c) {
-      return '<li class="is-' + c.key + (c.in_plan ? "" : " is-off") + '"><span class="eg-sr">' + esc(vesselText(c)) + '</span><div class="eg-stand" style="height:' + (vesselSize(max, max).h + 2) + 'px">' + vessel(c, max, before ? before[c.key] : null) + '</div><div class="eg-read" aria-hidden="true"><b>' + LEVEL[c.key] + "</b>" + (c.in_plan ? '<span class="eg-fig">' + c.filled + "<em>/" + c.capacity + "</em></span><small>" + (c.today > 0 ? "+" + c.today + " min today" : "minutes") + "</small>" : "<small>Not this week</small>") + "</div></li>";
+      return '<li class="is-' + c.key + (c.in_plan ? "" : " is-off") + '"><span class="eg-sr">' + esc(vesselText(c)) + '</span><div class="eg-stand" style="height:' + (vesselSize(max, max).h + 2) + 'px">' + vessel(c, max, before ? before[c.key] : null) + '</div><div class="eg-read" aria-hidden="true"><b>' + LEVEL[c.key] + "</b>" + (c.in_plan ? '<span class="eg-fig">' + c.filled + "<em>/" + c.capacity + " min</em></span>" : "<small>Not this week</small>") + "</div></li>";
     }).join("") + "</ul>";
   }
   function measuredText(m) {
@@ -172,13 +177,13 @@
     var b = d.balance, a = d.adherence;
     if (!b.has_plan && !b.cups.some(function (c) { return c.in_plan; })) return "";
     return '<section class="eg-balance" data-eg="balance" aria-labelledby="egBalance">' + heading("egBalance", "Training Balance", "balance", a.planned ? planText(a) : "") +
-      vessels(b, levels) + '<p class="eg-say eg-insight">' + insight(b) + "</p></section>";
+      vessels(b, levels) + "</section>";
   }
 
   /* ── the season, drawn like a course profile: height is the weekly work the coach set ── */
   function course(r) {
-    var W = 393, H = 150, base = H - 1, tall = 96, p = r.phases, day = function (k) { return Date.parse(k + "T00:00:00Z") / 86400000; };
-    var start = day(p[0].starts_on), last = day(p[p.length - 1].ends_on) + 1, end = r.race ? Math.max(last, day(r.race.date)) : last, L = 22, R = W - 34;
+    var W = 349, H = 104, base = H - 1, tall = 64, p = r.phases, day = function (k) { return Date.parse(k + "T00:00:00Z") / 86400000; };
+    var start = day(p[0].starts_on), last = day(p[p.length - 1].ends_on) + 1, end = r.race ? Math.max(last, day(r.race.date)) : last, L = 0, R = W - 19;
     var x = function (d) { return L + (R - L) * Math.max(0, Math.min(1, (d - start) / Math.max(1, end - start))); };
     var work = p.map(function (q) { var n = [q.low_minutes, q.high_minutes, q.anaerobic_minutes]; return n.some(function (v) { return v != null; }) ? n.reduce(function (t, v) { return t + (v || 0); }, 0) : null; });
     var known = work.filter(function (v) { return v != null; }), max = Math.max.apply(null, known.concat([1])), mean = known.length ? known.reduce(function (t, v) { return t + v; }, 0) / known.length : 0;
@@ -191,21 +196,21 @@
     for (var i = 1; i < pts.length; i += 1) { var a = pts[i - 1], b = pts[i], c = (a[0] + b[0]) / 2; line += " C" + c.toFixed(1) + " " + a[1].toFixed(1) + " " + c.toFixed(1) + " " + b[1].toFixed(1) + " " + b[0].toFixed(1) + " " + b[1].toFixed(1); }
     var area = line + " L" + endX.toFixed(1) + " " + base + " L0 " + base + " Z", now = r.current ? x(day(data.today) + 0.5) : day(data.today) >= last ? endX : day(data.today) < start ? 0 : x(day(data.today)), id = "egr-" + (++drawn);
     var idx = -1; p.forEach(function (q, k) { if (q.state === "current") idx = k; });
-    var nowY = idx >= 0 ? heightAt(pts, now) : y(now > L ? p.length - 1 : 0), poleTop = heightAt(pts, endX) - 30;
+    var nowY = idx >= 0 ? heightAt(pts, now) : y(now > L ? p.length - 1 : 0), poleTop = heightAt(pts, endX) - 24;
     return '<div class="eg-course"><svg viewBox="0 0 ' + W + " " + H + '" aria-hidden="true"><defs><clipPath id="' + id + '"><rect class="eg-travel" x="0" y="0" width="' + now.toFixed(1) + '" height="' + H + '"/></clipPath></defs>' +
       '<path class="eg-ahead" d="' + area + '"/><path class="eg-behind" d="' + area + '" clip-path="url(#' + id + ')"/>' +
-      weekTicks(start, end, x, base) + p.slice(1).map(function (q) { var at = x(day(q.starts_on)).toFixed(1); return '<path class="eg-tick" d="M' + at + " " + (base - 15) + " V" + base + '"/>'; }).join("") +
+      weekTicks(start, end, x, base) + p.slice(1).map(function (q) { var at = x(day(q.starts_on)).toFixed(1); return '<path class="eg-tick" d="M' + at + " " + (base - 12) + " V" + base + '"/>'; }).join("") +
       (r.race ? '<path class="eg-pole" d="M' + endX.toFixed(1) + " " + base + " V" + poleTop.toFixed(1) + '"/><path class="eg-flag" d="M' + endX.toFixed(1) + " " + poleTop.toFixed(1) + " l18 6 l-18 6 Z" + '"/>' : "") +
       (now > 0 ? '<path class="eg-now" d="M' + now.toFixed(1) + " " + base + " V" + (nowY - 9).toFixed(1) + '"/><circle class="eg-pulse" cx="' + now.toFixed(1) + '" cy="' + (nowY - 9).toFixed(1) + '" r="5"/><circle class="eg-here" cx="' + now.toFixed(1) + '" cy="' + (nowY - 9).toFixed(1) + '" r="5"/>' : "") + "</svg>" +
       (r.current && now > 0 ? '<span class="eg-week' + (now > W * 0.6 ? " is-left" : "") + '" style="left:' + (now / W * 100).toFixed(2) + "%;top:" + ((nowY - 9) / H * 100).toFixed(1) + '%">Week ' + (Math.floor((day(data.today) - start) / 7) + 1) + " of " + Math.max(1, Math.ceil((end - start) / 7)) + "</span>" : "") +
       '<div class="eg-places" aria-hidden="true">' + p.map(function (q, i) {
         var a = x(day(q.starts_on)) / W * 100, b = x(day(q.ends_on) + 1) / W * 100;
-        return '<span class="is-' + q.state + '" style="left:' + (i ? a.toFixed(2) + "%" : "22px") + ";width:" + (b - a).toFixed(2) + '%">' + esc(q.name) + "</span>";
+        return '<span class="is-' + q.state + '" style="left:' + a.toFixed(2) + "%;width:" + (b - a).toFixed(2) + '%">' + esc(q.name) + "</span>";
       }).join("") + "</div></div>";
   }
   // One small mark for each week of the season.
   function weekTicks(start, end, x, base) {
-    var out = ""; for (var d = start + 7; d < end; d += 7) out += '<path class="eg-tick is-week" d="M' + x(d).toFixed(1) + " " + (base - 6) + " V" + base + '"/>';
+    var out = ""; for (var d = start + 7; d < end; d += 7) out += '<path class="eg-tick is-week" d="M' + x(d).toFixed(1) + " " + (base - 5) + " V" + base + '"/>';
     return out;
   }
   function heightAt(pts, x) {
@@ -219,16 +224,12 @@
   function roadBlock(d) {
     var r = d.roadmap;
     if (!r.phases.length) return "";
-    var c = r.current, title = r.race ? r.race.name || "Race day" : c ? c.name : "Your season", n = r.next;
-    var step = function (label, name, when, focus) { return "<div><dt>" + label + "</dt><dd><b>" + esc(name) + "</b><small>" + esc(when) + "</small>" + (focus ? "<span>" + esc(focus) + "</span>" : "") + "</dd></div>"; };
-    var steps = (c ? step("Now", c.name, "Week " + c.week + " of " + c.weeks, c.focus) : "") + (n ? step("Next", n.name, "From " + fmt(n.starts_on), n.focus) : r.race && c ? step("Next", "Race day", fmt(r.race.date), "") : "");
-    var done = d.season && d.season.workouts ? "<b>" + plural(d.season.workouts, "workout") + "</b> reported since " + esc(fmt(d.season.since)) : "";
-    return '<section class="eg-season" aria-labelledby="egSeason">' + heading("egSeason", title, "road", r.race ? raceAway(r.race) + ", " + fmt(r.race.date) : "") + course(r) +
-      (steps ? '<dl class="eg-steps">' + steps + "</dl>" : '<p class="eg-say">All phases completed</p>') + (done ? '<p class="eg-say eg-insight">' + done + "</p>" : "") + "</section>";
+    var c = r.current, title = r.race ? r.race.name || "Race day" : c ? c.name : "Your season";
+    return '<section class="eg-season" aria-labelledby="egSeason">' + heading("egSeason", title, "road", r.race ? raceAway(r.race) : c ? "" : "All phases completed") + course(r) + "</section>";
   }
   function weekRow(d) {
     if (!d.weekly.has_data) return "";
-    return '<button type="button" class="eg-row" data-eg="weekly"><span><b>Week in review</b><small>' + esc(d.weekly.headline) + "</small></span>" + CHEV + "</button>";
+    return '<button type="button" class="eg-row" data-eg="weekly"><span><b>Last week in review</b><small>' + esc(d.weekly.headline) + "</small></span>" + CHEV + "</button>";
   }
 
   /* ── drawing and motion ── */
@@ -263,7 +264,7 @@
         e.target.classList.add("is-in"); watcher.unobserve(e.target);
         if (e.target.classList.contains("eg-balance")) { e.target.classList.add("is-poured"); pour(host); still = true; }
       });
-    }, { threshold: 0.35 });
+    }, { threshold: 0.6, rootMargin: "0px 0px -90px 0px" }); // 90px: the tab bar floats over the page
     Array.prototype.forEach.call(parts, function (el) { watcher.observe(el); });
   }
 
@@ -275,10 +276,8 @@
       screen.classList.toggle("has-eg-coach", Boolean(data && data.available && (data.coach || data.coach_note || data.reviews.length)));
       screen.classList.toggle("has-eg-season", Boolean(data && data.available && data.roadmap.phases.length && data.roadmap.race));
     }
-    // The Today panel shows where its workout sits in the plan.
-    try { window.dispatchEvent(new CustomEvent("athlevo:engagement")); } catch (e) {}
     if (!data || !data.available) { host.hidden = true; host.innerHTML = ""; levels = null; still = false; return; }
-    host.innerHTML = coachBlock(data) + dailyBand(data) + balanceBlock(data) + roadBlock(data) + weekRow(data);
+    host.innerHTML = coachBlock(data) + dailyBand(data) + balanceBlock(data) + roadBlock(data);
     host.hidden = false;
     welcome(host); animate(host);
   }
@@ -302,11 +301,11 @@
     if (window.AthlevoSheet) window.AthlevoSheet.open({ root: root, sheet: ".eg-sheet", draggable: true, initialFocus: '[data-eg="close"]', onRequestClose: function () { closeSheet(); return false; } });
     return root;
   }
-  function closeSheet() {
-    var root = document.getElementById("egSheet");
-    if (!root) return;
-    if (window.AthlevoSheet && window.AthlevoSheet.isOpen(root)) window.AthlevoSheet.close(root, { onAfterClose: function () { root.classList.remove("is-open"); } });
-    else root.classList.remove("is-open");
+  function closeSheet(then) {
+    var root = document.getElementById("egSheet"), after = typeof then === "function" ? then : function () {};
+    if (!root) return after();
+    if (window.AthlevoSheet && window.AthlevoSheet.isOpen(root)) window.AthlevoSheet.close(root, { onAfterClose: function () { root.classList.remove("is-open"); after(); } });
+    else { root.classList.remove("is-open"); after(); }
   }
 
   function balanceSheet() {
@@ -314,24 +313,24 @@
     track("training_balance_opened", { has_phase: Boolean(data.roadmap.current) });
     var rows = b.cups.map(function (c) {
       var sized = c.in_plan && c.source === "coach" && c.planned !== c.capacity ? ". This week’s sessions hold " + c.planned + " min" : "";
-      return '<li><i class="is-' + c.key + '" aria-hidden="true"></i><div><b>' + LEVEL[c.key] + "</b><small>" + LEVEL_NOTE[c.key] + sized + "</small></div><span>" + (c.in_plan ? c.filled + " of " + c.capacity + " min" : "Not this week") + "</span></li>";
+      return '<li><i class="is-' + c.key + '" aria-hidden="true"></i><div><b>' + LEVEL[c.key] + "</b><small>" + LEVEL_NOTE[c.key] + sized + (c.today > 0 ? ". Today adds " + c.today + " min" : "") + "</small></div><span>" + (c.in_plan ? c.filled + " of " + c.capacity + " min" : "Not this week") + "</span></li>";
     }).join("");
     var hr = m.heart_rate ? '<li><div><b>Lower heart rate</b><small>Zones 1 and 2</small></div><span>' + mins(m.heart_rate.low_minutes) + '</span></li><li><div><b>Higher heart rate</b><small>Zone 3 and above</small></div><span>' + mins(m.heart_rate.high_minutes) + "</span></li>" : "";
     sheet("Training Balance",
       '<dl class="eg-two"><div><dt>Plan completed</dt><dd>' + esc(planText(data.adherence)) + "</dd></div><div><dt>Recorded by your devices</dt><dd>" + esc(measuredText(m)) + "</dd></div></dl>" +
-      '<h3>What your plan asks for</h3><ul class="eg-list">' + rows + (b.strength.planned ? '<li><div><b>Strength</b><small>Counted on its own</small></div><span>' + b.strength.done + " of " + b.strength.planned + "</span></li>" : "") + "</ul>" +
-      "<p>" + (coach ? "Each vessel is drawn to scale. Its volume is the weekly minutes your coach set for this phase." : "Each vessel is drawn to scale. Its volume is the minutes in the sessions your coach planned this week.") + " They fill when you complete those sessions. Training more than planned does not fill them, and a rest day never empties them.</p>" +
+      '<p>' + insight(b) + '</p><h3>What your plan asks for</h3><ul class="eg-list">' + rows + (b.strength.planned ? '<li><div><b>Strength</b><small>Counted on its own</small></div><span>' + b.strength.done + " of " + b.strength.planned + "</span></li>" : "") + "</ul>" +
+      "<p>" + (coach ? "Each vessel is drawn to scale. Its volume is the weekly minutes your coach set for this phase." : "Each vessel is drawn to scale. Its volume is the minutes in the sessions your coach planned this week.") + " They fill when you complete those sessions. Training more than planned does not fill them, and a rest day never empties them." + (b.cups.some(function (c) { return c.today > 0; }) ? " The dotted line is where today\u2019s workout would bring them." : "") + "</p>" +
       (b.estimated ? "<p>Some sessions do not list every step, so their split is an estimate.</p>" : "") +
       '<h3>What your devices recorded</h3><ul class="eg-list"><li><div><b>Time</b></div><span>' + (m.activities ? mins(m.minutes) : "None yet") + "</span></li>" +
       (m.km ? "<li><div><b>Distance</b></div><span>" + m.km + " km</span></li>" : "") + (m.training_load != null ? "<li><div><b>Training load</b><small>From " + plural(m.load_activities, "activity", "activities") + "</small></div><span>" + m.training_load + "</span></li>" : "") + hr + "</ul>" +
-      "<p>This is everything recorded this week, planned or not. It describes how hard the training was, and is not a score for following your plan." + (m.heart_rate ? " Heart rate reacts too slowly to measure short, fast repetitions." : "") + "</p>");
+      "<p>This is everything recorded this week, planned or not. It describes how hard the training was, and is not a score for following your plan." + (m.heart_rate ? " Heart rate reacts too slowly to measure short, fast repetitions." : "") + "</p>" + weekRow(data));
   }
 
   function streakSheet() {
     var s = data.streak, b = data.break, n = data.next_break;
     var box = sheet("Your streak", '<div class="eg-field">' + track400(s.current, { lane: 9, gap: 2.5, inner: { w: 176, h: 78 } }) + "<p><b>" + s.current + "</b><span>" + (s.current === 1 ? "day" : "days in a row") + "</span></p></div>" +
       '<ul class="eg-marks" aria-label="Milestones">' + MARKS.map(function (m) { var got = s.best >= m; return '<li class="' + (got ? "is-got" : "") + '"><b>' + m + '</b><span class="eg-sr">' + (got ? "days, reached" : "days, not reached yet") + "</span></li>"; }).join("") + "</ul>" +
-      '<ul class="eg-list"><li><div><b>Longest</b></div><span>' + plural(s.best, "day") + "</span></li></ul>" +
+      '<ul class="eg-list"><li><div><b>Longest</b></div><span>' + plural(s.best, "day") + "</span></li>" + (data.checkin.done_today ? "<li><div><b>Checked in</b></div><span>Today</span></li>" : "") + "</ul><h3>Last 7 days</h3>" + ribbon(s) +
       "<p>Each lane is a mark, from 7 days inside to 365 outside. A day counts when you open Athlevo, rest days included. Training never changes it.</p>" +
       '<h3>Sick, hurt or away?</h3>' +
       (b ? "<p>You are on a break until " + esc(fmt(b.ends_on)) + ". Your streak is protected." + (b.source === "athlete" ? "" : " Your coach set this break.") + "</p>" + (b.source === "athlete" ? '<button type="button" class="eg-btn eg-btn--line" data-eg="break-end">End break</button>' : "")
@@ -347,7 +346,7 @@
     track("roadmap_opened", { phases: r.phases.length });
     sheet("Season roadmap", (r.race ? '<p class="eg-lead">' + esc(r.race.name || "Race day") + '</p><p class="eg-dates">' + esc(raceAway(r.race)) + "</p>" : "") + '<ol class="eg-time">' + r.phases.map(function (p) {
       return '<li class="is-' + p.state + '"' + (p.state === "current" ? ' aria-current="step"' : "") + "><i aria-hidden=\"true\"></i><div><small>" + ({ completed: "Completed", current: "Now, week " + p.week + " of " + p.weeks, upcoming: "Upcoming" })[p.state] + "</small><b>" + esc(p.name) + "</b><span>" + esc(fmt(p.starts_on)) + " to " + esc(fmt(p.ends_on)) + " · " + plural(p.weeks, "week") + "</span>" + (p.focus ? "<p>" + esc(p.focus) + "</p>" : "") + "</div></li>";
-    }).join("") + (r.race ? '<li class="is-race"><i aria-hidden="true"></i><div><small>' + (r.race.days ? "In " + plural(r.race.days, "day") : "Today") + "</small><b>" + esc(r.race.name || "Race day") + "</b><span>" + esc(fmt(r.race.date, { year: "numeric" })) + "</span></div></li>" : "") + "</ol><p>The height of the course is the weekly training your coach set for each phase. It shows your plan, and is not a prediction of your race result. Your coach may move phases as your training goes.</p>");
+    }).join("") + (r.race ? '<li class="is-race"><i aria-hidden="true"></i><div><small>' + (r.race.days ? "In " + plural(r.race.days, "day") : "Today") + "</small><b>" + esc(r.race.name || "Race day") + "</b><span>" + esc(fmt(r.race.date, { year: "numeric" })) + "</span></div></li>" : "") + "</ol>" + (data.season && data.season.workouts ? "<p><b>" + plural(data.season.workouts, "workout") + "</b> reported since " + esc(fmt(data.season.since)) + ".</p>" : "") + "<p>The height of the course is the weekly training your coach set for each phase. It shows your plan, and is not a prediction of your race result. Your coach may move phases as your training goes.</p>");
   }
 
   function weeklySheet() {
@@ -396,7 +395,11 @@
     if (what === "close") return closeSheet();
     if (!data) return;
     if (what === "checkin") { if (typeof window.openReadinessCheck === "function") window.openReadinessCheck({ source: "home" }); return; }
-    if (what === "coach") { var tab = document.querySelector('#tabbar .tab[data-screen="screen-coachai"]'); if (tab && typeof window.go === "function") window.go(tab); return; }
+    if (what === "coach") {
+      var talk = function () { var tab = document.querySelector('#tabbar .tab[data-screen="screen-coachai"]'); if (tab && typeof window.go === "function") window.go(tab); };
+      return b.closest("#egSheet") ? closeSheet(talk) : talk();
+    }
+    if (what === "coach-note") return coachSheet();
     if (what === "streak") return streakSheet();
     if (what === "balance") return balanceSheet();
     if (what === "road") return roadSheet();
@@ -481,23 +484,23 @@
   var CSS = ".eg-home{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:var(--home-gap,40px);margin:0 auto;padding-top:26px;overflow:hidden}.eg-home[hidden]{display:none}.eg-home>*{min-width:0}.eg-home p,.eg-home h2,.eg-home ol,.eg-home ul,.eg-home figure,.eg-home blockquote{margin:0;padding:0}.eg-home ol,.eg-home ul{list-style:none}.eg-home button,.eg-sheet button{font-family:inherit}" +
     ".eg-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}" +
     ".eg-chev{flex:none;display:inline-block;width:7px;height:7px;border:solid currentColor;border-width:1.8px 1.8px 0 0;transform:rotate(45deg);opacity:.55}" +
-    ".eg-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 22px}.eg-h h2{min-width:0}.eg-h button{display:flex;align-items:center;gap:9px;min-height:44px;margin:-8px 0;padding:0;border:0;background:none;color:var(--text);font-size:20px;font-weight:650;line-height:1.2;letter-spacing:-.02em;text-align:left;cursor:pointer}.eg-h>span{flex:none;font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--home-2)}.eg-h.is-goal button{font:500 27px/1.1 var(--serif);font-family:var(--serif)!important;letter-spacing:-.022em}.eg-h.is-goal{display:block}.eg-h.is-goal>span{display:block;margin-top:2px;font-weight:600;color:var(--text)}.eg-say{padding:0 22px!important;font-size:15px;line-height:1.45;color:var(--home-2)}.eg-insight{margin-top:18px!important;text-wrap:pretty}.eg-insight b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}" +
+    ".eg-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 22px}.eg-h h2{min-width:0}.eg-h button{display:flex;align-items:center;gap:9px;min-height:44px;margin:-8px 0;padding:0;border:0;background:none;color:var(--text);font-size:20px;font-weight:650;line-height:1.2;letter-spacing:-.02em;text-align:left;cursor:pointer}.eg-h>span{flex:none;font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--home-2)}.eg-h.is-goal button{font:500 27px/1.1 var(--serif);font-family:var(--serif)!important;letter-spacing:-.022em}.eg-h.is-goal{display:block}.eg-h.is-goal>span{display:block;margin-top:2px}.eg-body p b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}" +
     ".eg-btn{flex:none;min-height:46px;padding:0 22px;border:1px solid var(--ink);border-radius:var(--r-pill);background:var(--ink);color:var(--paper);font-size:15px;font-weight:600;cursor:pointer;transition:transform var(--dur-fast) var(--ease-standard),opacity var(--dur-fast)}.eg-btn:active{transform:scale(.97)}.eg-btn:disabled{opacity:.5}.eg-btn--full{width:100%;min-height:50px}.eg-btn--line{margin-top:14px;background:transparent;color:var(--text);border-color:color-mix(in srgb,var(--text) 28%,transparent)}" +
     // streak and check-in
     ".eg-streak{display:flex;align-items:center;gap:14px;width:100%;padding:0 22px;border:0;background:none;color:var(--text);text-align:left;cursor:pointer}.eg-num{font:500 72px/.86 var(--serif);letter-spacing:-.045em;font-variant-numeric:lining-nums tabular-nums;padding-bottom:6px}.eg-streak>span{flex:1;min-width:0}.eg-streak strong{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em;line-height:1.3}.eg-streak small{display:block;margin-top:1px;font-size:15px;line-height:1.35;color:var(--home-2)}" +
-    ".eg-track{flex:none;display:block;overflow:visible}.eg-lane,.eg-run{fill:none}.eg-lane{stroke:var(--home-line)}.eg-run{stroke:var(--ink);stroke-dasharray:var(--run) 200;stroke-dashoffset:var(--run);transition:stroke-dashoffset .8s calc(var(--i)*70ms) cubic-bezier(.3,.7,.2,1)}.eg-run.is-now{stroke:var(--red)}.is-in .eg-run{stroke-dashoffset:0}.eg-line{stroke:var(--paper);stroke-width:1.6}.is-mark .eg-streak small{color:var(--red);font-weight:600}.is-mark .eg-ribbon .is-last i{background:var(--red);box-shadow:0 0 0 2.5px var(--red)}.eg-ribbon{display:grid;grid-template-columns:repeat(7,1fr);margin-top:16px!important;padding:0 22px!important}.eg-ribbon li{position:relative;display:grid;justify-items:center;gap:10px;font-size:12px;font-weight:600;color:var(--home-2)}.eg-ribbon i{position:relative;z-index:1;box-sizing:border-box;width:14px;height:14px;border-radius:50%;background:var(--home-line)}.eg-ribbon .is-opened i{background:var(--ink)}.eg-ribbon .is-protected i{background:var(--paper);border:2.5px solid var(--ink)}.eg-ribbon .is-missed i,.eg-ribbon .is-before i{width:8px;height:8px;margin:3px}.eg-ribbon .joins:before{content:'';position:absolute;top:0;right:50%;width:100%;height:14px;background:var(--ink)}.eg-ribbon .is-protected.joins:before{top:5.5px;height:3px}.eg-ribbon .bleeds:before{width:120px}.eg-ribbon .is-last{color:var(--text)}.eg-ribbon .is-last.is-opened i{width:26px;height:26px;margin:-6px 0;border:4px solid var(--paper);box-shadow:0 0 0 2.5px var(--ink)}" +
-    ".is-new-day .is-last.joins:before{transform-origin:0 50%;animation:eg-draw .5s .3s var(--ease-standard) both}.is-new-day .is-last i{animation:eg-pop .42s .68s var(--ease-emphasized) both}.eg-num.lands{animation:eg-land .5s var(--ease-emphasized)}@keyframes eg-draw{from{transform:scaleX(0)}}@keyframes eg-pop{from{transform:scale(.3);opacity:0}}@keyframes eg-land{from{transform:translateY(14px);opacity:0}}" +
-    ".eg-check{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:20px 22px 0}.eg-check b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em;line-height:1.3}.eg-check small{display:block;margin-top:2px;font-size:15px;color:var(--home-2)}.eg-checked{display:flex;align-items:center;gap:7px;padding:16px 22px 0!important;font-size:15px;color:var(--home-2)}.eg-checked svg{width:18px;height:18px;fill:none;stroke:var(--text);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}" +
+    ".eg-track{flex:none;display:block;overflow:visible}.eg-lane,.eg-run{fill:none}.eg-lane{stroke:var(--home-line)}.eg-run{stroke:var(--ink);stroke-dasharray:var(--run) 200;stroke-dashoffset:var(--run);transition:stroke-dashoffset .8s calc(var(--i)*70ms) cubic-bezier(.3,.7,.2,1)}.eg-run.is-now{stroke:var(--red)}.is-in .eg-run{stroke-dashoffset:0}.eg-line{stroke:var(--paper);stroke-width:1.6}.is-mark .eg-streak small{color:var(--red);font-weight:600}.eg-ribbon{display:grid;grid-template-columns:repeat(7,1fr);margin:10px 0 0;padding:0;list-style:none}.eg-ribbon li{position:relative;display:grid;justify-items:center;gap:10px;font-size:12px;font-weight:600;color:var(--home-2)}.eg-ribbon i{position:relative;z-index:1;box-sizing:border-box;width:14px;height:14px;border-radius:50%;background:var(--home-line)}.eg-ribbon .is-opened i{background:var(--ink)}.eg-ribbon .is-protected i{background:var(--paper);border:2.5px solid var(--ink)}.eg-ribbon .is-missed i,.eg-ribbon .is-before i{width:8px;height:8px;margin:3px}.eg-ribbon .is-last{color:var(--text)}.eg-ribbon .is-last.is-opened i{width:26px;height:26px;margin:-6px 0;border:4px solid var(--paper);box-shadow:0 0 0 2.5px var(--ink)}" +
+    ".eg-num.lands{animation:eg-land .5s var(--ease-emphasized)}@keyframes eg-land{from{transform:translateY(14px);opacity:0}}" +
+    ".eg-check{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:16px 22px 0}.eg-check b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em;line-height:1.3}" +
     // coach
-    ".eg-coach{padding:0 22px}.eg-who{display:flex;align-items:center;gap:12px}.eg-who p{flex:1;min-width:0}.eg-who p b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em;line-height:1.3}.eg-who small{display:block;margin-top:1px;font-size:14px;line-height:1.35;color:var(--home-2)}.eg-face{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;overflow:hidden;background:var(--ink);color:var(--paper);font-size:19px}.eg-face img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 12%}.eg-face.is-portrait img{object-position:50% 0;transform:scale(1.75);transform-origin:58% 26%}.eg-coach blockquote{margin-top:14px;font:400 22px/1.3 var(--serif);letter-spacing:-.014em;color:var(--text);text-wrap:pretty;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.eg-review{margin-top:12px!important;font-size:15px;line-height:1.45;color:var(--home-2)}.eg-review b{display:block;font-weight:600;color:var(--text)}.eg-review span{display:block}.eg-new{margin-right:7px;color:var(--red);font-weight:600}.eg-reply{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:var(--r-pill);background:var(--home-glass);color:var(--text);font-size:15px;font-weight:600;cursor:pointer;transition:transform var(--dur-fast) var(--ease-standard)}.eg-reply:active{transform:scale(.97)}" +
+    ".eg-coach{padding:0 22px}.eg-who{display:flex;align-items:center;gap:12px}.eg-who p{flex:1;min-width:0}.eg-who p b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em;line-height:1.3}.eg-who small{display:block;margin-top:1px;font-size:14px;line-height:1.35;color:var(--home-2)}.eg-face{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;overflow:hidden;background:var(--ink);color:var(--paper);font-size:19px}.eg-face img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 12%}.eg-face.is-portrait img{object-position:50% 0;transform:scale(1.75);transform-origin:58% 26%}.eg-note{display:flex;align-items:center;gap:14px;width:100%;min-height:44px;margin-top:12px;padding:0;border:0;background:none;color:var(--text);text-align:left;cursor:pointer}.eg-note q{flex:1;min-width:0;quotes:none;font:400 20px/1.3 var(--serif);letter-spacing:-.012em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.eg-body .eg-who{margin-top:6px}.eg-body .eg-who p{margin:0;color:var(--ink)}.eg-body .eg-lead.eg-full{margin-top:16px;white-space:pre-line;overflow-wrap:anywhere}.eg-body .eg-list p{margin-top:6px}.eg-body>.eg-btn--full{margin-top:24px}.eg-new{margin-right:7px;color:var(--red);font-weight:600}.eg-reply{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:var(--r-pill);background:var(--home-glass);color:var(--text);font-size:15px;font-weight:600;cursor:pointer;transition:transform var(--dur-fast) var(--ease-standard)}.eg-reply:active{transform:scale(.97)}" +
     // vessels
     ".eg-balance{cursor:pointer}.eg-vessels{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr) minmax(0,.86fr);align-items:start;gap:0 14px;margin-top:16px!important;padding:0 22px!important}.eg-stand{display:flex;align-items:flex-end}.eg-vessel{display:block;max-width:100%;overflow:visible}.eg-glass{fill:var(--home-glass)}.eg-wall,.eg-rim{fill:none;stroke:var(--home-rim);stroke-width:1.2}.eg-mark{fill:none;stroke:#a9aaaf;stroke-width:1.3;stroke-linecap:round}.eg-shine{fill:#fff;opacity:.34}.eg-liquid{fill:var(--ink);transition:transform 1.35s cubic-bezier(.22,.8,.2,1)}.eg-surface{fill:#4a4b50;transform-box:fill-box;transform-origin:center}.is-low .eg-liquid{fill:#6f7178}.is-low .eg-surface{fill:#9b9da3}.is-anaerobic .eg-liquid{fill:var(--red)}.is-anaerobic .eg-surface{fill:#dc5a5f}.eg-plan{fill:var(--ink);opacity:.2}.is-low .eg-plan{fill:#6f7178;opacity:.28}.is-anaerobic .eg-plan{fill:var(--red);opacity:.24}.eg-plan-top{fill:none;stroke:var(--ink);stroke-width:1.6;stroke-dasharray:3 3}.is-anaerobic .eg-plan-top{stroke:var(--red)}.is-high .eg-liquid{transition-delay:.09s}.is-anaerobic .eg-liquid{transition-delay:.18s}.is-poured .eg-surface{animation:eg-settle 1.7s .35s ease-out}@keyframes eg-settle{0%{transform:none}25%{transform:rotate(-3deg) scaleY(1.35)}50%{transform:rotate(2deg) scaleY(.85)}75%{transform:rotate(-1deg) scaleY(1.1)}}.is-off .eg-glass{fill:none}.is-off .eg-wall,.is-off .eg-rim{stroke-dasharray:3 4}" +
-    ".eg-read{margin-top:12px}.eg-read b{display:block;font-size:13px;font-weight:600;line-height:1.3;color:var(--home-2)}.eg-fig{display:block;margin-top:3px;font-size:25px;font-weight:650;line-height:1.1;letter-spacing:-.035em;font-variant-numeric:lining-nums tabular-nums;color:var(--text)}.eg-fig em{font-size:15px;font-style:normal;font-weight:500;letter-spacing:-.01em;color:var(--home-2)}.eg-read small{display:block;margin-top:3px;font-size:13px;line-height:1.35;color:var(--home-2);white-space:nowrap}.is-off .eg-read small{margin-top:6px;white-space:normal}" +
+    ".eg-read{margin-top:12px}.eg-read b{display:block;font-size:13px;font-weight:600;line-height:1.3;color:var(--home-2)}.eg-fig{display:block;margin-top:3px;font-size:25px;font-weight:650;line-height:1.1;letter-spacing:-.035em;font-variant-numeric:lining-nums tabular-nums;color:var(--text)}.eg-fig em{font-size:15px;font-style:normal;font-weight:500;letter-spacing:-.01em;color:var(--home-2)}.eg-read b,.eg-fig em{white-space:nowrap}.eg-fig em{display:inline-block}.eg-read small{display:block;font-size:13px;line-height:1.35;color:var(--home-2)}.is-off .eg-read small{margin-top:6px;white-space:normal}" +
     // season
-    ".eg-course{position:relative;margin-top:4px}.eg-week{position:absolute;transform:translate(12px,-50%);font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap;color:var(--red);opacity:0;transition:opacity .3s 1.05s}.eg-week.is-left{transform:translate(calc(-100% - 12px),-50%)}.is-in .eg-week{opacity:1}.eg-pulse{fill:var(--red);opacity:0;transform-box:fill-box;transform-origin:center}.is-in .eg-pulse{animation:eg-pulse 1.6s 1.2s ease-out 2}@keyframes eg-pulse{0%{opacity:.4;transform:none}100%{opacity:0;transform:scale(4)}}.eg-tick.is-week{stroke-width:1;opacity:.75}.eg-course svg{display:block;width:100%;height:auto;overflow:visible}.eg-ahead{fill:var(--home-glass)}.eg-behind{fill:var(--ink)}.eg-tick{stroke:var(--paper);stroke-width:1.5}.eg-pole{stroke:var(--text);stroke-width:1.6}.eg-flag{fill:var(--text)}.eg-now{stroke:var(--red);stroke-width:2}.eg-here{fill:var(--red)}.eg-travel{transform-origin:0 0;transform:scaleX(0);transition:transform 1.2s cubic-bezier(.3,.7,.2,1)}.eg-now,.eg-here{opacity:0;transition:opacity .3s .95s}.is-in .eg-travel{transform:none}.is-in .eg-now,.is-in .eg-here{opacity:1}" +
-    ".eg-places{position:relative;height:20px;margin-top:10px;font-size:13px;line-height:20px;color:var(--home-2)}.eg-places span{position:absolute;top:0;box-sizing:border-box;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.eg-places .is-current{color:var(--text);font-weight:600}.eg-steps{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:14px 0 0;padding:0 22px}.eg-steps dt{font-size:13px;color:var(--home-2)}.eg-steps dd{margin:1px 0 0}.eg-steps b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em;color:var(--text)}.eg-steps small{display:block;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}.eg-steps span{display:block;margin-top:3px;font-size:14px;line-height:1.4;color:var(--home-2)}" +
-    ".eg-row{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:64px;padding:12px 0;border:0;background:none;color:var(--text);text-align:left;cursor:pointer}.eg-row b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em}.eg-row small{display:block;margin-top:2px;font-size:15px;line-height:1.4;color:var(--home-2)}.eg-home>.eg-row{width:auto;margin:-16px 22px 0}" +
-    "@media(prefers-reduced-motion:reduce){.eg-liquid,.eg-travel,.eg-now,.eg-here,.eg-btn,.eg-run,.eg-week,.eg-reply{transition:none!important}.eg-home *{animation:none!important}}@media(min-width:700px){.eg-ribbon .bleeds:before{background:linear-gradient(90deg,transparent,var(--ink) 60%)}}@media(max-width:350px){.eg-num{font-size:64px}.eg-vessels{gap:0 8px}.eg-fig{font-size:21px}.eg-fig em{font-size:13px}.eg-h:not(.is-goal) button{font-size:18px;gap:7px}.eg-h>span{font-size:14px}.eg-read small{font-size:12px;letter-spacing:-.01em}.eg-h.is-goal button{font-size:24px}}@media(forced-colors:active){.eg-glass,.eg-ahead{stroke:CanvasText}}" +
+    ".eg-course{position:relative;margin:2px 22px 0}.eg-week{position:absolute;transform:translate(12px,-85%);font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap;color:var(--red);opacity:0;transition:opacity .3s 1.05s}.eg-week.is-left{transform:translate(calc(-100% - 12px),-85%)}.is-in .eg-week{opacity:1}.eg-pulse{fill:var(--red);opacity:0;transform-box:fill-box;transform-origin:center}.is-in .eg-pulse{animation:eg-pulse 1.6s 1.2s ease-out 2}@keyframes eg-pulse{0%{opacity:.4;transform:none}100%{opacity:0;transform:scale(4)}}.eg-tick.is-week{stroke-width:1;opacity:.75}.eg-course svg{display:block;width:100%;height:auto;overflow:visible}.eg-ahead{fill:var(--home-glass)}.eg-behind{fill:var(--ink)}.eg-tick{stroke:var(--paper);stroke-width:1.5}.eg-pole{stroke:var(--text);stroke-width:1.6}.eg-flag{fill:var(--text)}.eg-now{stroke:var(--red);stroke-width:2}.eg-here{fill:var(--red)}.eg-travel{transform-origin:0 0;transform:scaleX(0);transition:transform 1.2s cubic-bezier(.3,.7,.2,1)}.eg-now,.eg-here{opacity:0;transition:opacity .3s .95s}.is-in .eg-travel{transform:none}.is-in .eg-now,.is-in .eg-here{opacity:1}" +
+    ".eg-places{position:relative;height:20px;margin-top:10px;font-size:13px;line-height:20px;color:var(--home-2)}.eg-places span{position:absolute;top:0;box-sizing:border-box;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.eg-places .is-current{color:var(--text);font-weight:600}" +
+    ".eg-row{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:64px;padding:12px 0;border:0;background:none;color:var(--text);text-align:left;cursor:pointer}.eg-row b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em}.eg-row small{display:block;margin-top:2px;font-size:15px;line-height:1.4;color:var(--home-2)}" +
+    "@media(prefers-reduced-motion:reduce){.eg-liquid,.eg-travel,.eg-now,.eg-here,.eg-btn,.eg-run,.eg-week,.eg-reply{transition:none!important}.eg-home *{animation:none!important}}@media(max-width:350px){.eg-num{font-size:64px}.eg-vessels{gap:0 8px}.eg-fig{font-size:21px}.eg-fig em{font-size:13px}.eg-h:not(.is-goal) button{font-size:18px;gap:7px}.eg-h>span{font-size:14px}.eg-h.is-goal button{font-size:24px}}@media(forced-colors:active){.eg-glass,.eg-ahead{stroke:CanvasText}}" +
     // sheets
     ".eg-field{position:relative;display:grid;place-items:center;margin-top:4px}.eg-field .eg-track{width:100%;height:auto;max-width:360px}.eg-field p{position:absolute;margin:0!important;text-align:center;color:var(--ink)!important}.eg-field b{display:block;font:500 58px/.9 var(--serif);letter-spacing:-.045em;font-variant-numeric:lining-nums tabular-nums}.eg-field span{display:block;margin-top:5px;font-size:13px;font-weight:600}.eg-marks{display:flex;justify-content:space-between;list-style:none;margin:22px 0 12px;padding:0}.eg-marks li{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:1.5px solid var(--home-line,#dededb);box-sizing:border-box;color:var(--home-2,#5c5f65);font-size:13px}.eg-marks b{font-weight:600;font-variant-numeric:tabular-nums}.eg-marks .is-got{background:var(--ink);border-color:var(--ink);color:var(--paper)}" +
     ".eg-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:6px 0 0;padding:0 0 4px}.eg-two dt{font-size:13px;line-height:1.35;color:var(--home-2,#5c5f65)}.eg-two dd{margin:4px 0 0;font-size:17px;font-weight:600;line-height:1.35}" +
@@ -530,6 +533,6 @@
     var c = data.roadmap.current, m = (data.sessions_today || []).filter(function (x) { return String(x.id) === String(id); })[0];
     return { phase: c ? { name: c.name, week: c.week, weeks: c.weeks, focus: c.focus } : null, minutes: m ? ["low", "high", "anaerobic"].filter(function (k) { return m[k] > 0; }).map(function (k) { return { key: k, label: LEVEL[k], minutes: m[k] }; }) : [], estimated: Boolean(m && m.estimated) };
   }
-  window.AthlevoRetention = { workoutContext: workoutContext, refresh: refresh, openSettings: function () { if (data && data.available) settingsSheet(); }, available: function () { return Boolean(data && data.available); } };
+  window.AthlevoRetention = { workoutContext: workoutContext, openSheet: sheet, closeSheet: closeSheet, refresh: refresh, openSettings: function () { if (data && data.available) settingsSheet(); }, available: function () { return Boolean(data && data.available); } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

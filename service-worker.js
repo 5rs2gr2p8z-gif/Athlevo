@@ -18,7 +18,7 @@
  */
 
 const ATHLEVO_CACHE_PREFIX = "athlevo-";
-const CACHE_VERSION = "athlevo-shell-v125";
+const CACHE_VERSION = "athlevo-shell-v126";
 const SHELL = [
   "/",
   "/index.html",

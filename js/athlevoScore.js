@@ -743,7 +743,7 @@
     // used by the detail modal's "Best" badge — no new score maths, no new
     // data source, just labels for numbers the modal already shows.
     const peak = computePeakScore(result);
-    // Coach-led Home: the score has its own section, says what it is, and lists the qualities behind it.
+    // Coach-led Home: the score has its own section, number and status only.
     const homeHTML = window.ATHLEVO_COACH_LED === true ? homeScoreHTML(result, delta, deltaClass) : cardHTML;
     const youDetailHTML = `
       <div class="you-score-detail">
@@ -775,18 +775,13 @@
     if (animate && mounts[0]) runScoreCelebration(mounts[0], lastShown, o.score);
   }
 
-  const HOME_QUALITIES = [["aerobic", "Aerobic base"], ["threshold", "Threshold"], ["speed", "Speed"], ["durability", "Durability"], ["consistency", "Consistency"], ["level", "Running level"]];
+  // Home shows the number and where it is heading. What it means and every quality behind it are in the detail view.
   function homeScoreHTML(result, delta, deltaClass) {
-    const o = result.overall, valid = o.status === "valid", components = result.components || {};
-    const trend = !valid ? "Building your baseline" : delta.text;
+    const o = result.overall, valid = o.status === "valid";
     return `
       <button class="hs-card" type="button" aria-haspopup="dialog" aria-controls="scoreDetailModal" onclick="AthlevoScore.openDetails()">
-        <span class="hs-top"><span class="hs-title">Athlevo Score<i aria-hidden="true"></i></span><span class="hs-trend is-${deltaClass}">${esc(trend)}</span></span>
-        <span class="hs-main"><strong class="hs-num" id="ascRingNum">${valid ? o.score : "—"}</strong><span class="hs-what">Your long-term endurance development, from the last 8 weeks of training. It is not readiness or a race prediction.</span></span>
-        <span class="hs-list">${HOME_QUALITIES.map(([key, label]) => {
-          const c = components[key] || {}, ok = c.status === "valid" && Number.isFinite(Number(c.score));
-          return `<span class="hs-q${ok ? "" : " is-building"}"><span>${label}</span><b>${ok ? c.score : "Needs data"}</b><i aria-hidden="true"><u style="width:${ok ? Math.max(3, Math.min(100, c.score)) : 0}%"></u></i></span>`;
-        }).join("")}</span>
+        <span><span class="hs-title">Athlevo Score<i aria-hidden="true"></i></span><span class="hs-trend is-${deltaClass}">${esc(delta.text)}</span></span>
+        <strong class="hs-num" id="ascRingNum">${valid ? o.score : "—"}</strong>
       </button>`;
   }
 
