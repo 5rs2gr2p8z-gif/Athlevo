@@ -398,7 +398,7 @@
     function toggle(key, title, note) { return '<label class="eg-toggle"><span><b>' + title + "</b><small>" + note + '</small></span><input type="checkbox" role="switch" name="' + key + '"' + (p[key] ? " checked" : "") + "></label>"; }
     var root = sheet("Notifications", '<div class="eg-push" hidden><span></span><button type="button" class="eg-btn" data-eg="push" hidden></button></div><form class="eg-form" data-eg-form="prefs">' +
       (data.message_alerts ? toggle("messages_on", "Coach messages", "When your coach writes to you") : "") +
-      (data.reminders === false ? "" : toggle("reviews_on", "Coach feedback", "When your coach reviews a workout") + toggle("workout_on", "Workout reminders", "On training days, never on rest or recovery days") + toggle("checkin_on", "Daily check-in", "Only on days you have not checked in") + toggle("weekly_on", "Milestones and weekly summary", "Mondays, and when you reach a training milestone") +
+      (data.reminders === false ? "" : toggle("reviews_on", "Coach feedback", "When your coach reviews a workout") + toggle("workout_on", "Workout reminders", "On training days, never on rest or recovery days") + toggle("checkin_on", "Daily check-in", "Only on days you have not checked in") + toggle("milestones_on", "Training milestones", "When you reach a set number of completed workouts") + toggle("weekly_on", "Weekly summary", "On Mondays, when your week in review is ready") +
       '<label class="eg-time-in">Reminder time<input type="time" name="remind_at" required value="' + p.remind_at + '"></label>') + '<fieldset><legend>Quiet hours</legend><div class="eg-pair"><label>From<input type="time" name="quiet_from" required value="' + p.quiet_from + '"></label><label>Until<input type="time" name="quiet_to" required value="' + p.quiet_to + '"></label></div></fieldset>' +
       "<p>" + (data.reminders === false ? "" : "At most one reminder a day, and none while you are on a break. ") + "Anything that arrives in quiet hours waits until they end.</p><p class=\"eg-err\" role=\"alert\"></p><button type=\"submit\" class=\"eg-btn eg-btn--full\">Save</button></form>");
     paintPush(root, window.AthlevoMessagePush ? await window.AthlevoMessagePush.state() : "unsupported");
@@ -451,9 +451,9 @@
       } else {
         var next = { op: "preferences", quiet_from: v.get("quiet_from"), quiet_to: v.get("quiet_to") };
         if (form.elements.remind_at) next.remind_at = v.get("remind_at");
-        ["messages_on", "reviews_on", "workout_on", "checkin_on", "weekly_on"].forEach(function (k) { if (form.elements[k]) next[k] = form.elements[k].checked; });
+        ["messages_on", "reviews_on", "workout_on", "checkin_on", "milestones_on", "weekly_on"].forEach(function (k) { if (form.elements[k]) next[k] = form.elements[k].checked; });
         await act(next, "Notifications saved");
-        track("engagement_setting_changed", { messages: next.messages_on, reviews: next.reviews_on, workout: next.workout_on, checkin: next.checkin_on, weekly: next.weekly_on });
+        track("engagement_setting_changed", { messages: next.messages_on, reviews: next.reviews_on, workout: next.workout_on, checkin: next.checkin_on, milestones: next.milestones_on, weekly: next.weekly_on });
       }
       closeSheet();
     } catch (e) { err.textContent = e.message; } finally { btn.disabled = false; }
