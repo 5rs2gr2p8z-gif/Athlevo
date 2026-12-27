@@ -88,6 +88,7 @@ const ad = E.weekAdherence({ sessions: [easy, thr, S("c", 2, 60, "long")], execu
 assert.deepEqual([ad.planned, ad.completed, ad.unreported, ad.upcoming, ad.pct], [3, 1, 1, 1, 50]);
 
 /* reminders: one a day, quiet hours, silence on a break */
+assert.equal(E.pushLifetime(12 * 60, { quiet_from: "21:00", quiet_to: "07:00" }, 3), 3 * 3600); assert.equal(E.pushLifetime(20 * 60 + 30, { quiet_from: "21:00", quiet_to: "07:00" }, 3), 1800, "never delivered into quiet hours"); assert.equal(E.pushLifetime(23 * 60, { quiet_from: "01:00", quiet_to: "06:00" }, 3), 7200);
 assert.equal(E.inQuietHours(23 * 60, "21:00", "07:00"), true); assert.equal(E.inQuietHours(7 * 60, "21:00", "07:00"), false);
 const prefs = { motivation_on: true, checkin_on: true, weekly_on: true, remind_at: "07:00", quiet_from: "21:00", quiet_to: "07:00" };
 const due = (over, clock = { day: today, minute: 425 }) => E.dueNotification({ prefs, clock, checkedIn: false, sessionState: "rest", onBreak: false, lastOpenDay: day(-1), ...over });

@@ -12,8 +12,46 @@
   var CSS = ".csr-acks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}.csr-acks>span{font-size:12px;color:var(--ink3);margin-right:2px}.csr-ack{min-height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--paper);font-size:12.5px;font-weight:600;cursor:pointer}.csr-ack:hover{border-color:var(--ink)}.csr-ack:disabled{opacity:.5}@media(max-width:760px){.csr-ack{min-height:42px;padding:0 14px;font-size:13.5px}}" +
     ".csr-page .cs-kpis{grid-template-columns:repeat(auto-fit,minmax(156px,1fr))}.csr-phases{list-style:none;margin:0;padding:0}.csr-phases li{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line)}.csr-phases li:first-child{border-top:0}.csr-phases .csr-dot{flex:none;width:10px;height:10px;margin-top:5px;border-radius:50%;border:2px solid var(--line-strong)}.csr-phases .is-completed .csr-dot{background:var(--ink);border-color:var(--ink)}.csr-phases .is-current .csr-dot{background:var(--red);border-color:var(--red)}.csr-main{flex:1;min-width:0}.csr-main p{margin:3px 0 0}" +
     ".csr-road{display:flex;gap:4px;margin:4px 0 16px}.csr-road i{flex-basis:0;min-width:8px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.csr-road u{display:block;height:100%;background:var(--ink)}.csr-road .is-current u{background:var(--red)}" +
-    ".csr-levels{display:grid;gap:12px}.csr-level{display:grid;grid-template-columns:104px 1fr auto;gap:12px;align-items:center;font-size:13px}.csr-bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.csr-bar i{display:block;height:100%;background:var(--ink)}.is-low .csr-bar i{background:#a4a4aa}.is-anaerobic .csr-bar i{background:var(--red)}.csr-marks{display:grid;gap:8px}.csr-marks>div{display:grid;grid-template-columns:minmax(0,1fr) 168px;gap:10px}.csr-marks input{width:100%;box-sizing:border-box;min-height:38px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:14px}.csr-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}" +
+    ".csr-levels{display:grid;gap:12px}.csr-level{display:grid;grid-template-columns:104px 1fr auto;gap:12px;align-items:center;font-size:13px}.csr-bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.csr-bar i{display:block;height:100%;background:var(--ink)}.is-low .csr-bar i{background:#a4a4aa}.is-anaerobic .csr-bar i{background:var(--red)}.csr-marks{display:grid;gap:8px}.csr-marks>div{display:grid;grid-template-columns:minmax(0,1fr) 168px;gap:10px}.csr-marks input{width:100%;box-sizing:border-box;min-height:38px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:14px}.csr-acts{display:flex;flex-wrap:wrap;gap:8px}.csr-plan{display:grid;gap:10px;margin:14px 0}.csr-plan-row{display:grid;grid-template-columns:minmax(0,1fr) 150px 150px;gap:8px;padding-top:10px;border-top:1px solid var(--line)}.csr-plan-row input{width:100%;min-width:0;box-sizing:border-box;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:14px}.csr-plan-row input:last-child{grid-column:1/-1}@media(max-width:760px){.csr-plan-row{grid-template-columns:1fr 1fr}.csr-plan-row input:first-child{grid-column:1/-1}.csr-plan-row input{min-height:44px;font-size:16px}}.csr-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}" +
     ".csr-chart{display:flex;align-items:flex-end;gap:3px;height:132px;padding-top:18px}.csr-chart div{flex:1;display:flex;align-items:flex-end;height:100%;border-radius:3px}.csr-chart div:hover{background:var(--card)}.csr-chart i{display:block;width:100%;min-height:2px;border-radius:3px 3px 0 0;background:var(--ink)}.csr-axis{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--ink3)}.csr-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:18px}.csr-groups b{display:block;font-size:24px;font-weight:650;margin:4px 0}";
+
+  /* ── season templates ──
+     Phases counted back from the race, or a block with no race. Dates and wording only: the coach
+     checks and changes them before saving, and weekly minutes stay with each published week. */
+  function plusDays(day, n) { return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
+  function monday(day) { return plusDays(day, -((new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7)); }
+  function weeksFrom(a, b) { return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 604800000); }
+  var FOCUS = { base: "Easy running and consistency, so the harder work ahead has something to stand on.", build: "More quality work, added a little at a time.", peak: "The most race-specific weeks.", taper: "Less volume, so you arrive fresh.", recovery: "Easy days before the next block." };
+  var TEMPLATES = [
+    { key: "race_short", label: "Race: 5K or 10K", race: true, taper: 1, recovery: 1 },
+    { key: "race_half", label: "Race: half marathon", race: true, taper: 2, recovery: 1 },
+    { key: "race_long", label: "Race: marathon or longer", race: true, taper: 3, recovery: 2 },
+    { key: "fitness", label: "Build fitness, 12 weeks, no race", weeks: [["base", 6], ["build", 5], ["recovery", 1]] },
+    { key: "return", label: "Return to running, 8 weeks, no race", weeks: [["base", 6], ["build", 2]] }
+  ];
+  function guessTemplate(target, today) {
+    var words = ((target.race || "") + " " + (target.goal || "")).toLowerCase();
+    if (!target.race_date || target.race_date <= today) return /return|injur|come ?back/.test(words) ? "return" : "fitness";
+    return /half|\b21(\.\d+)?\s*k/.test(words) ? "race_half" : /marathon|ultra|\b(42|50|100)(\.\d+)?\s*k/.test(words) ? "race_long" : "race_short";
+  }
+  function buildSeason(key, start, raceDate, raceName) {
+    var t = TEMPLATES.filter(function (x) { return x.key === key; })[0], out = [], at = start;
+    function add(kind, name, to, more) { if (to >= at) { out.push(Object.assign({ kind: kind, name: name, starts_on: at, ends_on: to, focus: FOCUS[kind] }, more || {})); at = plusDays(to, 1); } }
+    // Weeks end on Sunday, whatever day the plan starts on.
+    function addWeeks(kind, name, weeks) { if (weeks > 0) add(kind, name, plusDays(monday(at), weeks * 7 - 1)); }
+    if (!t) return { error: "Choose a template." };
+    if (!t.race) { t.weeks.forEach(function (w) { addWeeks(w[0], w[0].charAt(0).toUpperCase() + w[0].slice(1), w[1]); }); return { phases: out }; }
+    if (!raceDate) return { error: "Enter the race date, or choose a template without a race." };
+    if (raceDate < start) return { error: "The race is before the start of this plan." };
+    var weeks = weeksFrom(monday(start), monday(raceDate)) + 1;
+    if (weeks > 60) return { error: "The race is more than a year away. Start with a block without a race." };
+    var n = Math.max(0, weeks - t.taper), peak = n >= 10 ? 3 : n >= 6 ? 2 : n >= 4 ? 1 : 0, build = n < 2 ? n : Math.min(8, Math.floor((n - peak) / 2)), base = n - peak - build;
+    if (base > 10) { addWeeks("base", "Base 1", Math.ceil(base / 2)); addWeeks("base", "Base 2", Math.floor(base / 2)); } else addWeeks("base", "Base", base);
+    addWeeks("build", "Build", build); addWeeks("peak", "Peak", peak);
+    add("taper", "Taper", raceDate, { milestones: [{ title: String(raceName || "Race day").slice(0, 80), date: raceDate }] });
+    addWeeks("recovery", "Recovery", t.recovery + (monday(at) === at ? 0 : 1));
+    return { phases: out };
+  }
 
   function create(ctx) {
     var h = ctx.h, append = ctx.append, clear = ctx.clear, F = ctx.fmt;
@@ -64,6 +102,36 @@
         ctx.toast("Phase saved"); reload();
       });
     }
+    function planModal(d, id, reload) {
+      var T = d.target || {}, last = d.roadmap.phases[d.roadmap.phases.length - 1], future = T.race_date && T.race_date > d.today;
+      var tpl, from, race, name, host, note, rows = [];
+      function fill() {
+        var t = TEMPLATES.filter(function (x) { return x.key === tpl.value; })[0], out = buildSeason(tpl.value, from.value, race.value, name.value.trim());
+        raceRow.hidden = !t.race;
+        rows = (out.phases || []).map(function (p) {
+          return { p: p, name: h("input", { type: "text", maxlength: 60, "aria-label": "Phase name", value: p.name }), from: h("input", { type: "date", "aria-label": p.name + " starts", value: p.starts_on }), to: h("input", { type: "date", "aria-label": p.name + " ends", value: p.ends_on }), focus: h("input", { type: "text", maxlength: 240, "aria-label": p.name + " focus", value: p.focus }) };
+        });
+        append(clear(host), rows.map(function (r) { return h("div", { class: "csr-plan-row" }, r.name, r.from, r.to, r.focus); }));
+        note.textContent = out.error || "The athlete sees these names, dates and focus lines. Change anything before you save. Their workouts are not changed.";
+      }
+      var raceRow;
+      ctx.modal("Plan from a template", function () {
+        tpl = ctx.select(TEMPLATES.map(function (t) { return { key: t.key, label: t.label }; }), guessTemplate(T, d.today));
+        from = h("input", { type: "date", value: last && last.ends_on >= d.today ? shift(last.ends_on, 1) : d.balance.start });
+        race = h("input", { type: "date", value: future ? T.race_date : null });
+        name = h("input", { type: "text", maxlength: 80, placeholder: "For example, Manila Half", value: future ? T.race : null });
+        raceRow = h("div", { class: "cs-row" }, ctx.field("Race date", race), ctx.field("Race name", name));
+        host = h("div", { class: "csr-plan" }); note = h("p", { class: "cs-muted cs-small", role: "status" });
+        [tpl, from, race, name].forEach(function (x) { x.addEventListener("change", fill); });
+        fill();
+        return [T.goal || T.race ? h("p", { class: "cs-muted cs-small" }, "Athlete's goal: " + [T.goal, T.race, T.race_date ? F.fmtDate(T.race_date, true) : null].filter(Boolean).join(" · ")) : null,
+          h("div", { class: "cs-row" }, ctx.field("Template", tpl), ctx.field("Starts", from)), raceRow, host, note];
+      }, "Save plan", async function () {
+        if (!rows.length) throw new Error(note.textContent);
+        await ctx.post("phase_plan", { athlete_id: id, phases: rows.map(function (r) { return { kind: r.p.kind, name: r.name.value, starts_on: r.from.value, ends_on: r.to.value, focus: r.focus.value, milestones: (r.p.milestones || []) }; }) });
+        ctx.toast("Plan saved"); reload();
+      });
+    }
     function breakModal(d, id, reload) {
       var kind, from, to;
       ctx.modal("Set a break", function () {
@@ -85,13 +153,13 @@
           return t.length ? t.join(" · ") + " a week" : "Cup sizes follow each published week";
         };
         append(clear(host), [
-          h("div", { class: "cs-card cs-card-pad" }, h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px" }, h("h3", { class: "cs-section-title", style: "margin:0" }, "Season phases"), d.can_write ? h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { phaseModal(d, id, null, load); } }, "Add phase") : null),
+          h("div", { class: "cs-card cs-card-pad" }, h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px" }, h("h3", { class: "cs-section-title", style: "margin:0" }, "Season phases"), d.can_write ? h("div", { class: "csr-acts" }, h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { planModal(d, id, load); } }, "Use a template"), h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { phaseModal(d, id, null, load); } }, "Add phase")) : null),
             r.phases.length ? h("div", { class: "csr-road", "aria-hidden": "true" }, r.phases.map(function (p) { return h("i", { class: "is-" + p.state, style: "flex-grow:" + p.weeks }, h("u", { style: "width:" + Math.round(p.progress * 100) + "%" })); })) : null,
             r.phases.length ? h("ul", { class: "csr-phases" }, r.phases.map(function (p) {
               return h("li", { class: "is-" + p.state }, h("span", { class: "csr-dot", "aria-hidden": "true" }), h("div", { class: "csr-main" }, h("b", null, p.name), h("span", { class: "cs-sub" }, "  " + p.kind_label + (p.state === "current" ? ", week " + p.week + " of " + p.weeks : p.state === "completed" ? ", completed" : "")),
                 h("p", { class: "cs-sub" }, F.fmtDate(p.starts_on) + " to " + F.fmtDate(p.ends_on) + " · " + targets(p)), p.focus ? h("p", null, p.focus) : null, (p.milestones || []).map(function (m) { return h("p", { class: "cs-sub" }, F.fmtDate(m.date) + ": " + m.title); })),
                 d.can_write ? h("button", { type: "button", class: "cs-btn cs-btn-sm", "aria-label": "Edit " + p.name, onclick: function () { phaseModal(d, id, p, load); } }, "Edit") : null);
-            })) : h("p", { class: "cs-sub" }, "No phases yet. Add the current one and the athlete sees where this training leads, with cups sized to your weekly targets.")),
+            })) : h("p", { class: "cs-sub" }, "No phases yet. Start from a template and the athlete sees where this training leads, with cups sized to your weekly targets.")),
           h("div", { class: "cs-grid cs-two" },
             h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Prescribed work done this week"),
               h("div", { class: "csr-levels" }, d.balance.cups.map(function (c) { return h("div", { class: "csr-level is-" + c.key }, h("span", null, LEVEL[c.key]), h("div", { class: "csr-bar" }, h("i", { style: "width:" + Math.round(c.share * 100) + "%" })), h("span", null, c.in_plan ? c.filled + " / " + c.capacity + " min" : "Not in plan")); })),
@@ -146,5 +214,5 @@
     }
     return { acks: acks, panel: panel, page: page };
   }
-  global.AthlevoStudioRetention = { create: create };
+  global.AthlevoStudioRetention = { create: create, buildSeason: buildSeason, guessTemplate: guessTemplate, templates: TEMPLATES };
 })(typeof window !== "undefined" ? window : globalThis);
