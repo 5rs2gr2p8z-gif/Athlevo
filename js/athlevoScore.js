@@ -21,6 +21,10 @@
  *  score so an ordinary workout can't move it much, while a confirmed race
  *  can move it more. Everything is deterministic and testable.
  *
+ *  One day has one score: it always starts from the last score saved BEFORE
+ *  today, so reopening the app cannot move it. Without new training it is
+ *  held, so a rest day costs nothing, until REST_HOLD_DAYS have passed.
+ *
  *  Model version: athlevo-score-v1
  *
  *  Reuses: performance engine (Current Running Level via AthleteModel),
@@ -32,6 +36,7 @@
 
   const MODEL_VERSION = "athlevo-score-v1";
   const HISTORY_DAYS = 56; // ~8 weeks of evidence
+  const REST_HOLD_DAYS = 7; // after this long without training the score may ease down
 
   const WEIGHTS = {
     aerobic: 0.25,
@@ -49,7 +54,7 @@
   };
   const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
   const daysAgo = (iso, now) => {
-    const t = Date.parse(iso);
+    const t = typeof iso === "number" ? iso : Date.parse(iso);
     return Number.isFinite(t) ? (now - t) / 86400000 : Infinity;
   };
 
@@ -63,6 +68,13 @@
     const monday = new Date(d);
     monday.setUTCDate(d.getUTCDate() - day);
     return monday.toISOString().slice(0, 10);
+  }
+
+  function latestTime(items) {
+    return items.reduce((m, i) => {
+      const t = Date.parse(i.timestamp);
+      return Number.isFinite(t) && t > m ? t : m;
+    }, 0);
   }
 
   function deriveStats(items, now) {
@@ -122,10 +134,8 @@
       unexplainedSkips,
       painSkips,
       recordedPlanned: recorded.length,
-      latestTs: recent.reduce((m, i) => {
-        const t = Date.parse(i.timestamp);
-        return Number.isFinite(t) && t > m ? t : m;
-      }, 0)
+      latestTs: latestTime(recent),
+      latestTrainingTs: latestTime(recent.filter(i => i.performed))
     };
   }
 
@@ -373,7 +383,13 @@
         const step = raw - priorScore;
         const maxStep = majorEvent ? 6 : 2;
         const alpha = majorEvent ? 0.6 : 0.3;
-        const moved = Math.max(-maxStep, Math.min(maxStep, Math.round(step * alpha)));
+        let moved = Math.max(-maxStep, Math.min(maxStep, Math.round(step * alpha)));
+        // No training since that score was saved: never up, and not down during a normal rest.
+        const savedAt = Date.parse(prior.calculated_at);
+        if (!majorEvent && Number.isFinite(savedAt) && stats.latestTrainingTs <= savedAt) {
+          const resting = stats.latestTrainingTs > 0 && daysAgo(stats.latestTrainingTs, now) <= REST_HOLD_DAYS;
+          moved = resting ? 0 : Math.min(0, moved);
+        }
         overall = clamp(priorScore + moved);
         change = overall - priorScore;
       }
@@ -941,12 +957,23 @@
     }
   }
 
-  async function saveSnapshot(userId, result, tz) {
-    try {
-      const today = window.AthlevoCalendar
-        ? (() => { const c = window.AthlevoCalendar.localCivil(new Date(), window.AthlevoCalendar.resolveTimezone(tz)); return `${c.y}-${String(c.m).padStart(2, "0")}-${String(c.d).padStart(2, "0")}`; })()
-        : new Date().toISOString().slice(0, 10);
+  // The athlete's local date, and the last moment of it. Scoring as of the end of the day keeps
+  // the evidence window the same whatever time the app is opened.
+  function localDay(tz) {
+    const now = new Date();
+    const cal = window.AthlevoCalendar;
+    const c = cal
+      ? cal.localCivil(now, cal.resolveTimezone(tz))
+      : { y: now.getUTCFullYear(), m: now.getUTCMonth() + 1, d: now.getUTCDate(), H: now.getUTCHours(), M: now.getUTCMinutes(), S: now.getUTCSeconds() };
+    const elapsed = ((c.H * 60 + c.M) * 60 + c.S) * 1000 + now.getMilliseconds();
+    return {
+      key: `${c.y}-${String(c.m).padStart(2, "0")}-${String(c.d).padStart(2, "0")}`,
+      end: now.getTime() - elapsed + 86400000 - 1
+    };
+  }
 
+  async function saveSnapshot(userId, result, today) {
+    try {
       const componentScores = {};
       const componentStatuses = {};
       Object.values(result.components).forEach(c => {
@@ -982,6 +1009,7 @@
   let lastResult = null;
   let lastFitness = null;
   let scoreHistory = [];
+  let lastInputs = null; // { userId, activities, profile }: reused when a caller passes none
 
   async function refresh(activities, profile) {
     const mounts = scoreMounts();
@@ -996,11 +1024,14 @@
       // merged/de-duplicated items from the trends engine.
       lastFitness = window.AthleteModel ? await window.AthleteModel.getFitness(true) : null;
 
-      let acts = activities;
+      const known = lastInputs && lastInputs.userId === user.id ? lastInputs : {};
+      profile = profile || known.profile;
+      let acts = Array.isArray(activities) ? activities : known.activities;
       if (!Array.isArray(acts) && window.AthlevoBrain) {
         // Score components are measured over months of training.
         acts = await window.AthlevoBrain.loadAthleteActivities("history");
       }
+      lastInputs = { userId: user.id, activities: acts, profile };
       const executions = window.AthlevoTrends
         ? await loadExecutions(user.id) : [];
       // Pass athlete pace zones so structure-aware classification lights up
@@ -1019,12 +1050,16 @@
 
       const raceResults = await loadRaceResults(user.id);
       scoreHistory = await loadPriorScore(user.id);
-      const prior = scoreHistory.find(h => h.overall_score != null) || null;
+      const today = localDay(profile && profile.timezone);
+      const earlier = scoreHistory.filter(h => h.score_date < today.key);
+      const prior = earlier.find(h => h.overall_score != null) || null;
 
       const result = computeAthlevoScore({
         items, fitness: lastFitness, profile: profile || {},
-        raceResults, priorScore: prior, now: new Date()
+        raceResults, priorScore: prior, now: today.end
       });
+      // Compare with earlier days from the first paint on, not only after today's score is saved.
+      scoreHistory = [{ score_date: today.key, overall_score: result.overall.score }, ...earlier];
       lastResult = result;
 
       renderScoreCard(result);
@@ -1032,8 +1067,7 @@
       // Persist a daily snapshot (deduped) only when we have a real score,
       // so history reflects genuine development.
       if (result.overall.score != null) {
-        await saveSnapshot(user.id, result, profile && profile.timezone);
-        scoreHistory = await loadPriorScore(user.id);
+        await saveSnapshot(user.id, result, today.key);
       }
       return result;
     } catch (error) {
