@@ -743,6 +743,8 @@
     // used by the detail modal's "Best" badge — no new score maths, no new
     // data source, just labels for numbers the modal already shows.
     const peak = computePeakScore(result);
+    // Coach-led Home: the score has its own section, says what it is, and lists the qualities behind it.
+    const homeHTML = window.ATHLEVO_COACH_LED === true ? homeScoreHTML(result, delta, deltaClass) : cardHTML;
     const youDetailHTML = `
       <div class="you-score-detail">
         <p class="you-score-detail-line">${valid ? esc(compactTrend) : "Building baseline"}${peak != null ? ` · Best ${peak}` : ""}</p>
@@ -756,7 +758,7 @@
       </div>`;
 
     mounts.forEach((mount, i) => {
-      mount.innerHTML = mount.id === "youScoreCard" ? cardHTML + youDetailHTML : cardHTML;
+      mount.innerHTML = mount.id === "youScoreCard" ? cardHTML + youDetailHTML : homeHTML;
       // Only the primary (first-in-DOM) mount keeps a stable id for the
       // celebration counter query below; duplicates still render correctly,
       // they simply don't re-run the count-up animation twice.
@@ -771,6 +773,21 @@
     }
 
     if (animate && mounts[0]) runScoreCelebration(mounts[0], lastShown, o.score);
+  }
+
+  const HOME_QUALITIES = [["aerobic", "Aerobic base"], ["threshold", "Threshold"], ["speed", "Speed"], ["durability", "Durability"], ["consistency", "Consistency"], ["level", "Running level"]];
+  function homeScoreHTML(result, delta, deltaClass) {
+    const o = result.overall, valid = o.status === "valid", components = result.components || {};
+    const trend = !valid ? "Building your baseline" : delta.text;
+    return `
+      <button class="hs-card" type="button" aria-haspopup="dialog" aria-controls="scoreDetailModal" onclick="AthlevoScore.openDetails()">
+        <span class="hs-top"><span class="hs-title">Athlevo Score<i aria-hidden="true"></i></span><span class="hs-trend is-${deltaClass}">${esc(trend)}</span></span>
+        <span class="hs-main"><strong class="hs-num" id="ascRingNum">${valid ? o.score : "—"}</strong><span class="hs-what">Your long-term endurance development, from the last 8 weeks of training. It is not readiness or a race prediction.</span></span>
+        <span class="hs-list">${HOME_QUALITIES.map(([key, label]) => {
+          const c = components[key] || {}, ok = c.status === "valid" && Number.isFinite(Number(c.score));
+          return `<span class="hs-q${ok ? "" : " is-building"}"><span>${label}</span><b>${ok ? c.score : "Needs data"}</b><i aria-hidden="true"><u style="width:${ok ? Math.max(3, Math.min(100, c.score)) : 0}%"></u></i></span>`;
+        }).join("")}</span>
+      </button>`;
   }
 
   // Count the score number up (the radar polygon animates in via CSS).
@@ -896,6 +913,7 @@
         <div class="asc-radar-wrap">${buildRadar(result.components || {})}</div>
         <p class="asc-interp">${esc(interpretationLine(result))}</p>
         <p class="scd-explain">${esc(o.explanation)}</p>
+        <p class="scd-explain">The Athlevo Score follows six endurance qualities over the last 8 weeks. Each is scored from 0 to 100 only when there is enough training to judge it. It is not readiness, a medical measure or a race prediction.</p>
         ${why}${strengths}${limiter}
         <div class="scd-comps">${order.map(k => componentRow(result.components[k])).join("")}</div>
         ${needed}
@@ -910,7 +928,7 @@
       initialFocus: ".scd-close",
       closeOnEscape: true,
       closeOnBackdrop: true,
-      fallbackFocus: ".asc-radar-summary, #tabbar .tab.on",
+      fallbackFocus: ".hs-card, .asc-radar-summary, #tabbar .tab.on",
       onRequestClose: () => {
         closeDetails();
         return false;

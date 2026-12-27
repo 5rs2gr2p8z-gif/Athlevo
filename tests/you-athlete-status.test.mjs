@@ -75,8 +75,9 @@ section("Compact score exposes the five canonical dimensions");
   test("peak/'Best' figure is computed once and shared by the modal badge and the compact line",
     (scoreSource.match(/function computePeakScore\(result\)/g) || []).length === 1 &&
     (scoreSource.match(/computePeakScore\(result\)/g) || []).length >= 2);
-  test("only the You mount gets the expanded detail block — Today's compact card is unchanged",
-    /mount\.innerHTML = mount\.id === "youScoreCard" \? cardHTML \+ youDetailHTML : cardHTML;/.test(scoreSource));
+  test("only the You mount gets the expanded detail block — Home gets its own summary (coach-led) or the compact card",
+    /mount\.innerHTML = mount\.id === "youScoreCard" \? cardHTML \+ youDetailHTML : homeHTML;/.test(scoreSource) &&
+    /const homeHTML = window\.ATHLEVO_COACH_LED === true \? homeScoreHTML\(result, delta, deltaClass\) : cardHTML;/.test(scoreSource));
 }
 
 section("Athlete Status lives on Home (same component, single mount)");

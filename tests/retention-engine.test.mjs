@@ -73,6 +73,17 @@ const low = vesselSize(240, 240), high = vesselSize(60, 240), sharp = vesselSize
 assert.ok(low.h > high.h && high.h > sharp.h); assert.ok(Math.abs(vol(low) / vol(high) - 4) < 0.25, "four times the minutes, four times the volume"); assert.ok(Math.abs(vol(low) / vol(sharp) / 48 - 1) < 0.1);
 assert.equal(vesselSize(0, 0).h, vesselSize(0, 240).h); assert.match(ui, /level\(c\.share\)/); assert.doesNotMatch(ui, /c\.filled \/|c\.capacity \*/, "no second calculation in the page");
 
+/* what today adds is shown apart, and never changes what is done */
+{
+  const plan = [{ id: "t", session_date: start, session_type: "easy", title: "Easy run", duration_minutes: 40, status: "planned" }];
+  const low = (o = {}) => E.weekBalance({ sessions: plan, executions: [], start, today: start, ...o }).cups[0];
+  assert.deepEqual([low().filled, low().today, low().today_share], [0, 40, 1]);
+  assert.equal(low({ today: null }).today, 0);
+  assert.equal(low({ executions: [{ training_session_id: "t", status: "completed" }] }).today, 0, "once done it is no longer ahead");
+  assert.equal(low({ executions: [{ training_session_id: "t", status: "skipped" }] }).today, 0, "a skipped workout adds nothing");
+}
+assert.match(ui, /not a prediction of your race result/);
+
 /* renewal comparison refuses small groups */
 const enrol = i => ({ id: "p" + i, days: Array.from({ length: 60 }, (_, d) => day(-d)), enrollments: [{ period_start: day(-60), period_end: day(-31) }, { period_start: day(-30), period_end: day(5) }] });
 assert.equal(E.renewalOutcomes([1, 2, 3].map(enrol), today, 90).all.rate, null);

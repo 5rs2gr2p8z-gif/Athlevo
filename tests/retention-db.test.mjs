@@ -147,6 +147,13 @@ await call(eng.athlete, "POST", ben, { op: "reviews_seen" });
 before = pushed.length; clock = "2026-12-17T02:00:00Z"; await again(); await eng.runDispatch(); assert.equal(pushed.length, before);
 assert.ok(pushed.every(n => !/easy|threshold|injury|illness|Ana|Ben/i.test(n.body)), "no workout, health detail or name on a lock screen");
 
+// ── the coach's own words on Home: only their latest, only from the athlete's own coach, never marked as read ──
+await db.query("insert into public.coach_messages (coach_id, athlete_id, sender_user_id, sender_role, body, created_at) values ($1,$2,$1,'coach','Keep it relaxed today.','2026-12-16T02:00:00Z'), ($1,$2,$2,'athlete','Will do','2026-12-16T03:00:00Z')", [coach, ben]);
+r = await call(eng.athlete, "POST", ben, { op: "open" });
+assert.equal(r[1].coach_note.text, "Keep it relaxed today."); assert.equal(r[1].coach_note.new, true);
+assert.equal((await db.query("select count(*) n from public.coach_messages where athlete_id = $1 and read_at is not null", [ben])).rows[0].n, 0);
+assert.ok(!r[1].coach_note.text.includes("Will do"));
+
 // ── coach pages ────────────────────────────────────────────────────
 r = await call(studio, "GET", coach, { op: "engagement" });
 assert.equal(r[0], 200); assert.equal(r[1].athletes, 2); assert.equal(r[1].now.acknowledged, 4);

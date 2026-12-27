@@ -148,8 +148,8 @@
     "sha256": "8f43c86ec5fc09fd01d4f2059e6aa574531c5bb7fec52f1aacd2db7bc1c85c61"
   },
   "js/athlevoScore.js": {
-    "v": 79,
-    "sha256": "ecf42386393ae51c622fc62788136905c099f03e3203b07210a5200f95631964"
+    "v": 80,
+    "sha256": "b1ce9397240969a393d2433049ac49e5c36e90daf83f487a274f40b03f399443"
   },
   "js/coachBrain.js": {
     "v": 67,
@@ -232,12 +232,12 @@
     "sha256": "f0f0882c0931bc299a0fbf0399b6527606f88134ee7935c9cf1974e7c5ca1c7c"
   },
   "js/homeWorkouts.js": {
-    "v": 4,
-    "sha256": "4af42006d6cc6b8e33e7e40f358bc1309a1c8f3297e74e76ff3f85a2fdd37ae7"
+    "v": 5,
+    "sha256": "a897f4254b1f013b64993f2edf7e27ce4a468abaeeb967c1874ee24ce41d22fa"
   },
   "js/retention.js": {
-    "v": 2,
-    "sha256": "687cf88cf2f1eeb4460686e9f0627d675a0e003ee0b41ff6bef0c2023856aa6c"
+    "v": 3,
+    "sha256": "921e07e36de80cb9b29e1e0169916787e065aceaf8d28cbb3830aa00ece0b763"
   },
   "js/homeActivity.js": {
     "v": 4,
@@ -260,8 +260,8 @@
     "sha256": "1a412e6a1face29fd11b6d09625750897487810df5993a12028dc8571c376cf2"
   },
   "js/athleteMode.js": {
-    "v": 90,
-    "sha256": "a96700206d6dfd69f065b340ea32cb073faf8d3746bf90b03ccdb79d0eaf65e5"
+    "v": 91,
+    "sha256": "89bc22bd9085e1855dae2e47aafff8a088455b8a0abc227d5981867b9cd2ddf0"
   },
   "js/authRouteGuard.js": {
     "v": 1,

@@ -54,13 +54,14 @@
     return parts.join(" · ");
   }
 
-  var state = { items: [], rest: null, busy: false };
+  var state = { items: [], rest: null, next: null, busy: false }, drawn = {};
 
   /*
-   * A day without a workout is a rest day only when the coach has planned the days around it.
-   * With nothing planned nearby this answers null and the older "no workouts yet" state shows.
+   * What surrounds today in the plan. A day without a workout is a rest day only when the coach has
+   * planned the days around it; with nothing planned nearby this answers null and the older
+   * "no workouts yet" state shows.
    */
-  async function loadRest(client, user, day) {
+  async function loadAround(client, user, day) {
     try {
       var t = Date.parse(day + "T00:00:00Z"), key = function (n) { return new Date(t + n * 86400000).toISOString().slice(0, 10); };
       var res = await client.from("training_sessions").select("*").eq("user_id", user.id).gte("session_date", key(-7)).lte("session_date", key(7));
@@ -72,7 +73,7 @@
   }
 
   async function load() {
-    state.rest = null;
+    state.rest = null; state.next = null;
     var client = typeof supabaseClient !== "undefined" ? supabaseClient : null;
     if (!client) return [];
     var user = null;
@@ -85,7 +86,7 @@
     } catch (e) { return []; }
     var rows = ((res && res.data) || []).filter(function (s) { return !isRestRow(s) && !isNote(s); });
     rows.sort(function (a, b) { return (Number(a.slot) || 0) - (Number(b.slot) || 0); });
-    if (!rows.length && res && !res.error) state.rest = await loadRest(client, user, day);
+    var around = res && !res.error ? loadAround(client, user, day) : Promise.resolve(null);
     var execBy = {};
     if (rows.length) {
       try {
@@ -94,6 +95,8 @@
         ((ex && ex.data) || []).forEach(function (e) { execBy[String(e.training_session_id)] = e; });
       } catch (e) {}
     }
+    around = await around;
+    if (rows.length) state.next = around && around.next; else state.rest = around;
     return rows.map(function (s) { return { session: s, execution: execBy[String(s.id)] || null }; });
   }
 
@@ -124,14 +127,41 @@
     try { r = SW.resolve(session.structure, null); } catch (e) { return ""; }
     if (!r || !r.ok || r.steps.length < 2 || !r.totals.seconds) return "";
     var W = 320, H = 56, gap = r.steps.length > 24 ? 1 : 2, x = 0, room = W - gap * (r.steps.length - 1);
-    var bars = r.steps.map(function (st) {
+    var bars = r.steps.map(function (st, i) {
       var w = Math.max(1.5, st.seconds / r.totals.seconds * room), e = effortOf(st), h = Math.max(6, Math.round(H * e));
-      var out = '<rect class="' + (e >= 1 ? "is-max" : e >= 0.5 ? "is-hard" : "is-easy") + '" x="' + x.toFixed(1) + '" y="' + (H - h) + '" width="' + w.toFixed(1) + '" height="' + h + '" rx="' + Math.min(2.5, w / 2).toFixed(1) + '"/>';
+      var out = '<rect class="' + (e >= 1 ? "is-max" : e >= 0.5 ? "is-hard" : "is-easy") + '" x="' + x.toFixed(1) + '" y="' + (H - h) + '" width="' + w.toFixed(1) + '" height="' + h + '" rx="' + Math.min(2.5, w / 2).toFixed(1) + '" style="--i:' + Math.min(i, 24) + '"/>';
       x += w + gap;
       return out;
     }).join("");
-    return '<svg class="hw-shape" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true">' + bars + "</svg>";
+    var key = String(session.id), fresh = !drawn[key]; drawn[key] = true;
+    return '<svg class="hw-shape' + (fresh ? " is-fresh" : "") + '" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true">' + bars + "</svg>" + legend(r);
   }
+  // The same steps in words: how long is spent at each effort, hardest first.
+  var EFFORT_NAME = { recovery: "easy", easy: "easy", marathon: "marathon effort", tempo: "tempo", threshold: "threshold", vo2: "VO2 max", repetition: "fast" };
+  function legend(r) {
+    var sum = {}, known = true;
+    r.steps.forEach(function (st) { var t = st.target || {}; if (t.kind === "zone" && EFFORT_NAME[t.zone]) { var z = t.zone === "recovery" ? "easy" : t.zone; sum[z] = (sum[z] || 0) + st.seconds; } else known = false; });
+    var keys = Object.keys(sum).sort(function (a, b) { return EFFORT[b] - EFFORT[a]; });
+    if (!known || keys.length < 2) return "";
+    return '<ul class="hw-legend">' + keys.map(function (k) { return '<li class="' + (EFFORT[k] >= 1 ? "is-max" : EFFORT[k] >= 0.5 ? "is-hard" : "is-easy") + '"><b>' + (sum[k] < 60 ? Math.round(sum[k]) + " s" : Math.round(sum[k] / 60) + " min") + "</b> " + EFFORT_NAME[k] + "</li>"; }).join("") + "</ul>";
+  }
+
+  /* ── why this workout: the coach's purpose, the phase it belongs to, and what it adds to the week ── */
+  function contextHtml(s, done) {
+    var c = null, rows = "", why = typeof s.purpose === "string" && !/^\s*\[/.test(s.purpose) ? s.purpose.trim() : "";
+    try { c = window.AthlevoRetention.workoutContext(s.id); } catch (e) {}
+    if (c && c.phase) rows += "<div><dt>Phase</dt><dd>" + esc(c.phase.name) + ", week " + c.phase.week + " of " + c.phase.weeks + "</dd></div>";
+    if (c && c.minutes.length) rows += "<div><dt>" + (done ? "Added to your week" : "Adds to your week") + "</dt><dd>" + c.minutes.map(function (m) { return (c.estimated ? "about " : "") + m.minutes + " min " + esc(m.label.toLowerCase()); }).join("<br>") + "</dd></div>";
+    return (why ? '<p class="hw-why">' + esc(why) + "</p>" : "") + (rows ? '<dl class="hw-facts">' + rows + "</dl>" : "");
+  }
+  function paintContext() {
+    var host = document.getElementById("homeTodayWorkouts"); if (!host) return;
+    state.items.forEach(function (it) {
+      var card = host.querySelector('[data-hw="' + String(it.session.id).replace(/[^A-Za-z0-9_-]/g, "") + '"] .hw-context');
+      if (card) card.innerHTML = contextHtml(it.session, isDone(it.execution));
+    });
+  }
+  function isDone(e) { return Boolean(e && (e.status === "completed" || e.status === "modified")); }
 
   function dayLabel(key, opts) {
     var p = String(key).slice(0, 10).split("-");
@@ -147,10 +177,13 @@
   // Same slot the older cards use (js/weather.js fills it). It never asks for a location from here.
   var WEATHER = '<div class="hw-weather" data-today-weather hidden><p data-weather-conditions></p><p data-weather-warning hidden></p></div>';
 
+  function nextRow(next) {
+    return next ? '<button type="button" class="hw-next" data-hw-act="open"><span><small>' + esc(nextLabel(next.session_date)) + "</small><b>" + esc((next.title && String(next.title).trim()) || next.session_type || "Workout") + "</b></span><em>" + esc(Number(next.duration_minutes) > 0 ? Math.round(next.duration_minutes) + " min" : metaFor(next)) + '</em><i aria-hidden="true"></i></button>' : "";
+  }
   function renderRest(host, next) {
     host.innerHTML = '<div class="hw-panel hw-panel--rest">' + heroTop("Today") +
       '<h3 class="hw-name">Rest day</h3><p class="hw-what">Recovery is part of the plan.</p>' + WEATHER +
-      (next ? '<button type="button" class="hw-next" data-hw-act="open"><span><small>' + esc(nextLabel(next.session_date)) + "</small><b>" + esc((next.title && String(next.title).trim()) || next.session_type || "Workout") + "</b></span><em>" + esc(metaFor(next)) + '</em><i aria-hidden="true"></i></button>' : "") +
+      nextRow(next) +
       "</div>" + COACH;
   }
   var COACH = '<button type="button" class="hw-coach" data-hw-act="coach">Message your coach <i aria-hidden="true"></i></button>';
@@ -182,9 +215,10 @@
       var isStrength = !!(s.strength && Array.isArray(s.strength.exercises) && s.strength.exercises.length);
       var what = WB && !isStrength ? WB.subtitle(s) : "";
       var rows = WB && !isStrength ? WB.rowsHtml(s, "wb") : "";
+      if (rows && s.fueling_guidance) rows += '<dl class="wb"><div class="wb-row"><dt>Fueling</dt><dd>' + esc(s.fueling_guidance) + "</dd></div></dl>";
       var notes = /wb-row--notes/.test(rows);
       html += '<article class="hw-card' + (recorded ? " is-recorded" : "") + '" data-hw="' + esc(s.id) + '">' + statusChip(it.execution) +
-        '<h3 class="hw-name">' + esc(title) + "</h3>" + (what ? '<p class="hw-what">' + esc(what) + "</p>" : "") + (meta ? '<p class="hw-meta">' + esc(meta) + "</p>" : "") + profileSvg(s) +
+        '<h3 class="hw-name">' + esc(title) + "</h3>" + (what ? '<p class="hw-what">' + esc(what) + "</p>" : "") + (meta ? '<p class="hw-meta">' + esc(meta) + "</p>" : "") + profileSvg(s) + '<div class="hw-context">' + contextHtml(s, isDone(it.execution)) + "</div>" +
         (rows ? '<details class="hw-more"' + (opened[String(s.id)] ? " open" : "") + "><summary>" + (notes ? "Full session and coach notes" : "Full session") + '<i aria-hidden="true"></i></summary>' + rows + "</details>" : "") +
         '<div class="hw-actions">' +
         (recorded
@@ -193,7 +227,7 @@
         '<button type="button" class="hw-btn" data-hw-act="open">Details</button>' +
         "</div></article>";
     });
-    host.innerHTML = html + WEATHER + "</div>" + COACH;
+    host.innerHTML = html + WEATHER + nextRow(state.next) + "</div>" + COACH;
     paintWeather();
   }
   function paintWeather() { try { if (window.AthlevoWeather) window.AthlevoWeather.render(); } catch (e) {} }
@@ -245,6 +279,7 @@
     refresh();
     // A saved report (from here or from the calendar) updates the cards.
     window.addEventListener("athlevo:workout-reported", refresh);
+    window.addEventListener("athlevo:engagement", paintContext);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
     // Signing in after the page loads.
     if (typeof supabaseClient !== "undefined" && supabaseClient.auth && typeof supabaseClient.auth.onAuthStateChange === "function") {

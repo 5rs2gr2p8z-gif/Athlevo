@@ -44,7 +44,7 @@ const plan = [
   ["Easy run and strides", "easy", 44, [Z("steady", 36, "easy"), { type: "repeat", reps: 6, steps: [Z("work", 0.5, "repetition"), Z("recovery", 0.8, "recovery")] }]],
   ["Steady run", "tempo", 50, [Z("warmup", 15, "easy"), Z("steady", 25, "marathon"), Z("cooldown", 10, "easy")]],
   null,
-  ["Long run", "long", 95, [Z("steady", 95, "easy")]]
+  ["Long run", "long", 95, [Z("steady", 95, "easy")], { purpose: "Time on your feet at a relaxed effort. This is the run that carries the last third of the race." }]
 ];
 async function athlete(key, name, { skipDays = [], opens = 40, done = 1, checks = 5, phases = true, enrolled = 60, day = null }) {
   const id = await person(key, name, "athlete", { race: "Manila Half Marathon", raceDate: D(52) });
@@ -55,10 +55,10 @@ async function athlete(key, name, { skipDays = [], opens = 40, done = 1, checks 
   if (phases) await q(`insert into public.coaching_phases (athlete_id, name, kind, starts_on, ends_on, focus, low_minutes, high_minutes, anaerobic_minutes, created_by) values
     ($1,'Base','base',$2,$3,'Easy running, five days a week',230,20,3,$8),($1,'Build','build',$4,$5,'Threshold strength for the half',240,60,5,$8),($1,'Peak','peak',$6,$7,'Race-pace sessions',210,75,6,$8),
     ($1,'Taper','taper',$9,$10,'Less volume, same rhythm',150,40,5,$8)`, [id, addDays(MON, -42), addDays(MON, -8), addDays(MON, -7), addDays(MON, 20), addDays(MON, 21), addDays(MON, 41), coach, addDays(MON, 42), D(51)]);
-  for (let w = -4; w <= 0; w += 1) for (let i = 0; i < 7; i += 1) {
+  for (let w = -4; w <= 1; w += 1) for (let i = 0; i < 7; i += 1) {
     const date = addDays(MON, w * 7 + i); if (day && date === today) continue; // that athlete's today is set below
     const p = plan[i]; if (!p) continue;
-    const s = (await q("insert into public.training_sessions (user_id, session_date, title, sport, session_type, duration_minutes, structure, source, coach_draft, published_at) values ($1,$2,$3,'run',$4,$5,$6,'coach',false,now()) returning id", [id, date, p[0], p[1], p[2], JSON.stringify({ v: 1, sport: "run", steps: p[3] })]))[0].id;
+    const s = (await q("insert into public.training_sessions (user_id, session_date, title, sport, session_type, duration_minutes, structure, purpose, source, coach_draft, published_at) values ($1,$2,$3,'run',$4,$5,$6,$7,'coach',false,now()) returning id", [id, date, p[0], p[1], p[2], JSON.stringify({ v: 1, sport: "run", steps: p[3] }), p[4]?.purpose || null]))[0].id;
     if (date >= today || ((w * 7 + i) * 7919 % 10 + 10) % 10 >= done * 10) continue;
     const at = date + "T22:30:00Z", skipped = w === -1 && i === 4;
     await q("insert into public.workout_execution_records (user_id, training_session_id, status, actual_duration_minutes, actual_distance_km, actual_rpe, overall_feeling, skip_reason, athlete_notes, completed_at, updated_at) values ($1,$2,$3,$4,$5,$6,'as_expected',$7,$8,$9,$9)",
@@ -66,8 +66,8 @@ async function athlete(key, name, { skipDays = [], opens = 40, done = 1, checks 
     if (!skipped) await q("insert into public.activities (user_id, name, start_date, moving_time_seconds, elapsed_time_seconds, distance_meters, average_heartrate, raw_data) values ($1,$2,$3,$4,$4,$5,148,$6)", [id, p[0], addDays(date, -1) + "T22:00:00Z", p[2] * 60 + 120, p[2] / 5.8 * 1000, JSON.stringify({ training_load: Math.round(p[2] * (i === 1 ? 1.2 : 0.8)), provider_payload: { icu_hr_zone_times: i === 1 ? [600, 1200, 500, 1400, 100, 0, 0] : [900, p[2] * 60 - 1000, 220, 0, 0, 0, 0] } })]);
   }
   for (const s of day || []) {
-    const row = (await q("insert into public.training_sessions (user_id, session_date, title, sport, session_type, duration_minutes, structure, strength, pace_guidance, warmup, main_set, cooldown, slot, source, coach_draft, published_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'coach',false,now()) returning id",
-      [id, today, s.title, s.sport || "run", s.type, s.min, s.steps ? JSON.stringify({ v: 1, sport: "run", steps: s.steps }) : null, s.strength ? JSON.stringify(s.strength) : null, s.pace || null, JSON.stringify(s.warmup || []), JSON.stringify(s.main || []), JSON.stringify(s.cooldown || []), s.slot || 0]))[0].id;
+    const row = (await q("insert into public.training_sessions (user_id, session_date, title, sport, session_type, duration_minutes, structure, strength, pace_guidance, warmup, main_set, cooldown, slot, purpose, fueling_guidance, source, coach_draft, published_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'coach',false,now()) returning id",
+      [id, today, s.title, s.sport || "run", s.type, s.min, s.steps ? JSON.stringify({ v: 1, sport: "run", steps: s.steps }) : null, s.strength ? JSON.stringify(s.strength) : null, s.pace || null, JSON.stringify(s.warmup || []), JSON.stringify(s.main || []), JSON.stringify(s.cooldown || []), s.slot || 0, s.purpose || null, s.fuel || null]))[0].id;
     if (s.done) await q("insert into public.workout_execution_records (user_id, training_session_id, status, actual_duration_minutes, actual_rpe, overall_feeling, completed_at, updated_at) values ($1,$2,'completed',$3,7,'as_expected',now(),now())", [id, row, s.min]);
   }
   return id;
@@ -77,7 +77,7 @@ await q("insert into public.athlete_breaks (athlete_id, kind, starts_on, ends_on
 await athlete("ben", "Ben Demo", { opens: 30, skipDays: [2, 5, 6, 12], done: 0.7, checks: 3 });
 await athlete("cara", "Cara Demo", { opens: 28, skipDays: [1, 2, 3, 4, 5, 6, 8, 9, 13, 14, 15, 17, 20], done: 0.4, checks: 1, phases: false });
 // The other states Home has: a hard session with a written prescription, a run plus strength already reported, and a rest day.
-const intervals = { title: "Threshold intervals", type: "threshold", min: 62, steps: plan[1][3], pace: "4:30 to 4:40 per km", warmup: ["15 min easy warm-up"], main: ["4 x 7 min threshold / 2 min easy jog"], cooldown: ["11 min easy cool-down"] };
+const intervals = { title: "Threshold intervals", type: "threshold", min: 62, steps: plan[1][3], pace: "4:30 to 4:40 per km", purpose: "Hold a controlled hard effort for longer, close to half marathon pace.", fuel: "Eat something light two hours before.", warmup: ["15 min easy warm-up"], main: ["4 x 7 min threshold / 2 min easy jog"], cooldown: ["11 min easy cool-down"] };
 await athlete("ivy", "Ivy Demo", { opens: 6, checks: 4, day: [intervals] });
 const dan = await athlete("dan", "Dan Demo", { opens: 48, checks: 6, day: [{ ...intervals, done: true }, { title: "Strength A", sport: "strength", type: "strength", min: 40, slot: 1, strength: { v: 1, exercises: [{ name: "Split squat", sets: 3, reps: "8" }, { name: "Calf raise", sets: 3, reps: "12" }, { name: "Side plank", sets: 3, reps: "30 s" }] } }] });
 await q("insert into public.daily_readiness (user_id, readiness_date, sleep_quality, energy, muscle_soreness, mental_stress) values ($1,$2,4,7,3,3)", [dan, today]);
@@ -87,6 +87,7 @@ await person("newbie", "Nina Demo"); // registered, not coached
 // Something from the coach to read on Home.
 const last = await q("select e.training_session_id id from public.workout_execution_records e join public.training_sessions s on s.id = e.training_session_id where e.user_id = $1 and e.status = 'completed' order by s.session_date desc limit 1", [ana]);
 await q("insert into public.workout_acknowledgments (coach_id, athlete_id, training_session_id, ack, notified_at) values ($1,$2,$3,'well_paced',now())", [coach, ana, last[0].id]);
+await q("insert into public.coach_messages (coach_id, athlete_id, sender_user_id, sender_role, body, created_at) values ($1,$2,$1,'coach',$3,now() - interval '14 hours')", [coach, ana, "Your easy pace on Wednesday was right where I want it. Keep today relaxed, even if the legs feel fresh."]);
 await q("insert into public.coach_attention_reviews (coach_id, athlete_id, alert_key, reviewed_at) values ($1,$2,$3,now())", [coach, ana, "workout:" + last[0].id]);
 
 /* ── sign-in stand-in ── */
