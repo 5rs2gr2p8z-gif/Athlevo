@@ -1073,14 +1073,10 @@
 
   function isStrengthPlan(s) { return !!(s && s.strength && Array.isArray(s.strength.exercises) && s.strength.exercises.length); }
 
-  /* A short, scannable preview of a strength workout: the first few exercises with sets x reps. */
+  /* A short, scannable preview of a strength workout: the first few exercises with sets, reps and load. */
   function strengthSummaryHtml(st) {
-    var ex = (st && st.exercises) || [];
-    var rows = ex.slice(0, 4).map(function (e) {
-      return '<li><span class="st-sum-n">' + esc(e.name) + '</span><span class="st-sum-r">' + esc(e.sets) + ' \u00d7 ' + esc(e.reps) + '</span></li>';
-    }).join("");
-    var more = ex.length > 4 ? '<li class="st-sum-more">+ ' + (ex.length - 4) + ' more</li>' : "";
-    return '<ul class="st-sum">' + rows + more + '</ul>';
+    var ST = window.AthlevoStrengthWorkout;
+    return ST && ST.previewHtml ? ST.previewHtml(st, 4) : "";
   }
 
   function plannedCardHtml(model) {
@@ -1318,7 +1314,7 @@
       return `<div class="af-wk-actions"><span class="af-wk-state">Skipped</span><button type="button" class="af-wk-btn" onclick="${call("complete")}">I did it</button></div>`;
     }
     if (dISO > today) return "";
-    return `<div class="af-wk-actions"><button type="button" class="af-wk-btn af-wk-btn--primary" onclick="${call("complete")}">Mark done</button><button type="button" class="af-wk-btn" onclick="${call("modify")}">Changed it</button><button type="button" class="af-wk-btn" onclick="${call("skip")}">Skip</button></div>`;
+    return `<div class="af-wk-actions"><button type="button" class="af-wk-btn af-wk-btn--primary" onclick="${call("complete")}">Mark done</button><button type="button" class="af-wk-btn" onclick="${call("modify")}">Did it differently</button><button type="button" class="af-wk-btn" onclick="${call("skip")}">Skip</button></div>`;
   }
 
   /* Open the existing report sheet for ONE workout of the day. */

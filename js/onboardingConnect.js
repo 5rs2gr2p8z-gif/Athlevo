@@ -358,7 +358,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
         ${ART.watch}
         <span class="cf-confirm">Your account is connected</span>
         <h2 class="cf-title serif">No workouts have come through yet</h2>
-        <p class="cf-body">Nothing is wrong with your connection. If ${esc(name)} isn't linked inside the Sync Partner yet, link it there and your workouts will appear in Athlevo automatically.</p>
+        <p class="cf-body">Athlevo is connected to the Sync Partner, but your ${esc(name)} isn't sending it anything yet. Link your watch there and your workouts will appear in Athlevo automatically.</p>
         <ol class="cf-howto">
           <li><b>Open the Sync Partner</b><small>We'll take you there.</small></li>
           <li><b>Connect ${esc(name)}</b><small>Tap ${esc(name)} and sign in once.</small></li>
@@ -790,6 +790,11 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
 
   /* ═════════════════════════ public API ════════════════════════════ */
 
+  // Onboarding ends with how to put Athlevo on the phone (index.html): once, and it can be closed.
+  function installStep() {
+    try { if (typeof root.athlevoInstallStep === "function") root.athlevoInstallStep(); } catch (e) {}
+  }
+
   const api = {
     async start() {
       markActive(true);
@@ -881,10 +886,11 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
         if (root.AthlevoBrain && root.AthlevoBrain.refreshAthleteUI) await root.AthlevoBrain.refreshAthleteUI();
       } catch (e) {}
       if (root.AthlevoPlan && typeof root.AthlevoPlan.autoBuildFirstPlan === "function") {
-        try { await root.AthlevoPlan.autoBuildFirstPlan(); return; }
+        try { await root.AthlevoPlan.autoBuildFirstPlan(); installStep(); return; }
         catch (e) { console.warn("Plan handoff failed:", e); }
       }
       if (typeof showScreen === "function") showScreen("screen-today");
+      installStep();
     },
 
     isActive: wasActive,

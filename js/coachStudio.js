@@ -1022,7 +1022,7 @@
   function profileTraining(a, reload) {
     var programme = h("div", { class: "cst-host" });
     if (global.AthlevoStudioTraining) {
-      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, weekCache: function () { return pageCache.map; } });
+      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, athletes: function () { return api("athletes").then(function (d) { return d.athletes; }); }, weekCache: function () { return pageCache.map; } });
     } else {
       programme.appendChild(h("p", { class: "cs-sub" }, "The training editor could not be loaded. Refresh the page."));
     }
