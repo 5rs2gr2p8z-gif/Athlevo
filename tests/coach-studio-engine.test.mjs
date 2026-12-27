@@ -48,6 +48,20 @@ test("pain in a readiness check-in is red, urgent, never auto-cleared, and worde
   assert.doesNotMatch(c.reason + c.recommended_action, /injur(y|ed) detected|diagnos(is|ed) as|treat with|ice it|take (ibuprofen|painkillers)/i);
 });
 
+test("never heard from: flagged once planned sessions have passed, not in the first week", () => {
+  const planned = [1, 2, 3].map(n => ({ id: "q" + n, session_date: d(-n), title: "Easy" }));
+  const go = at => ev(base({ sessions: planned, appDays: [], appDaysSince: d(-40), assignment: { coach_id: "c1", coach_name: "Coach", assigned_at: at + "T03:00:00Z" } })).candidates.find(c => c.rule_key === "gone_quiet");
+  assert.match(go(d(-12)).reason, /Not heard from yet/); assert.equal(go(d(-12)).dedupe_key, `quiet:${A}:never`); assert.equal(go(d(-3)), undefined);
+});
+
+test("no upcoming training: only for active coaching, after the first days, never on a break or on a failed read", () => {
+  const find = x => ev(base(x)).candidates.find(c => c.rule_key === "no_upcoming_training"), s = (n, more) => ({ id: "s" + n, session_date: d(n), title: "Easy", ...more });
+  assert.match(find({}).reason, /No training in the app yet/); assert.match(find({ sessions: [s(-3)] }).reason, /No training after/);
+  assert.match(find({ sessions: [s(2, { coach_draft: true })] }).reason, /draft is waiting/);
+  for (const x of [{ sessions: [s(0)] }, { sessions: [s(9)] }, { enrollment: null }, { sessionsLoaded: false }, { breaks: [{ starts_on: d(-1), ends_on: d(4), kind: "travel" }] },
+    { assignment: { coach_id: "c1", assigned_at: d(-1) + "T03:00:00Z" } }, { enrollment: { ...base().enrollment, period_end: d(1) } }, { enrollment: { ...base().enrollment, status: "paused" } }, { enrollment: { ...base().enrollment, period_start: d(-60), period_end: d(-20) } }]) assert.equal(find(x), undefined, JSON.stringify(x));
+});
+
 test("gone quiet: only with planned sessions, never on a break or before opens were recorded", () => {
   const planned = [1, 2, 3, 4, 5].map(n => ({ id: "q" + n, session_date: d(-n), title: "Easy" }));
   const quiet = { sessions: planned, appDays: [d(-10)], appDaysSince: d(-40) };
