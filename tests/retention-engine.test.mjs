@@ -90,15 +90,20 @@ assert.deepEqual([ad.planned, ad.completed, ad.unreported, ad.upcoming, ad.pct],
 /* reminders: one a day, quiet hours, silence on a break */
 assert.equal(E.pushLifetime(12 * 60, { quiet_from: "21:00", quiet_to: "07:00" }, 3), 3 * 3600); assert.equal(E.pushLifetime(20 * 60 + 30, { quiet_from: "21:00", quiet_to: "07:00" }, 3), 1800, "never delivered into quiet hours"); assert.equal(E.pushLifetime(23 * 60, { quiet_from: "01:00", quiet_to: "06:00" }, 3), 7200);
 assert.equal(E.inQuietHours(23 * 60, "21:00", "07:00"), true); assert.equal(E.inQuietHours(7 * 60, "21:00", "07:00"), false);
-const prefs = { motivation_on: true, checkin_on: true, weekly_on: true, remind_at: "07:00", quiet_from: "21:00", quiet_to: "07:00" };
-const due = (over, clock = { day: today, minute: 425 }) => E.dueNotification({ prefs, clock, checkedIn: false, sessionState: "rest", onBreak: false, lastOpenDay: day(-1), ...over });
-assert.equal(due().kind, "checkin"); assert.equal(due({ checkedIn: true }).kind, "motivation");
+const prefs = { workout_on: true, checkin_on: true, milestones_on: true, weekly_on: true, remind_at: "07:00", quiet_from: "21:00", quiet_to: "07:00" };
+const due = (over, clock = { day: today, minute: 425 }) => E.dueNotification({ prefs, clock, checkedIn: false, workout: true, onBreak: false, lastOpenDay: day(-1), ...over });
+assert.equal(due().kind, "checkin"); assert.equal(due({ checkedIn: true }).kind, "workout"); assert.match(due().body, /workout planned today\. Check in/, "both due: one notification, not two");
+assert.equal(due({ checkedIn: true, workout: false }), null, "nothing on a rest day"); assert.match(due({ workout: false }).body, /How are you feeling/);
+assert.equal(due({ milestone: 25 }).kind, "milestone"); assert.equal(due({ milestone: 25, prefs: { ...prefs, milestones_on: false } }).kind, "checkin"); assert.equal(due({ milestone: 25, prefs: { ...prefs, weekly_on: false } }).kind, "milestone", "milestones do not need the weekly summary");
+assert.equal(E.reachedMilestone({ total: 25, recent: 1 }), 25); assert.equal(E.reachedMilestone({ total: 26, recent: 1 }), null); assert.equal(E.reachedMilestone({ total: 9, recent: 9 }), null);
+{ const s = (session_type, id = "w") => ({ id, session_date: today, session_type }), w = (sessions, executions = []) => E.workoutWaiting({ sessions, executions, day: today });
+  assert.equal(w([s("easy")]), true); assert.equal(w([s("rest")]), false); assert.equal(w([s("recovery")]), false); assert.equal(w([s("easy")], [{ training_session_id: "w", status: "completed", updated_at: today }]), false); assert.equal(w([]), false); }
 assert.equal(due({}, { day: E.weekStart(today), minute: 425 }).kind, "weekly");
 assert.equal(due({ onBreak: true }), null); assert.equal(due({ lastOpenDay: day(-20) }), null); assert.equal(due({}, { day: today, minute: 800 }), null);
 assert.equal(due({ prefs: { ...prefs, quiet_from: "06:00", quiet_to: "09:00" } }), null, "quiet hours win over the reminder time");
 
 /* nothing the athlete reads pushes extra training or counts what is missing */
-const texts = []; for (let i = 0; i < 9; i += 1) for (const state of ["session", "rest", "done"]) texts.push(E.motivationText({ day: day(i), state }));
+const texts = []; for (const over of [{}, { workout: false }, { checkedIn: true }, { milestone: 50 }]) texts.push(due(over).body);
 const pushy = /\b(don't lose|lose your streak|keep your streak|more to go|left to fill|only \d+ left|catch up|make up|extra|push harder|burn|missing out)\b/i;
 for (const t of texts) assert.doesNotMatch(t, pushy);
 const ui = read("js/retention.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");

@@ -16,7 +16,7 @@
 
   var URL_ = "/api/providers?action=engagement";
   var REOPEN_MS = 10 * 60000;
-  var KINDS = { weekly: 1, checkin: 1, motivation: 1, review: 1 };
+  var KINDS = { weekly: 1, checkin: 1, workout: 1, milestone: 1, review: 1 };
   var LEVEL = { low: "Low aerobic", high: "High aerobic", anaerobic: "Anaerobic" };
   var LEVEL_NOTE = { low: "Easy and recovery running", high: "Marathon pace up to VO2 max", anaerobic: "Short, fast repetitions" };
   var data = null, openedAt = 0, openedFor = null, busy = null, viewed = false, arrived = null;
@@ -284,7 +284,9 @@
   function render() {
     var host = document.getElementById("homeRetention"), row = document.getElementById("egSettingsRow"), screen = document.getElementById("screen-today");
     if (!host) return;
-    if (row) row.hidden = !(data && data.available && data.reminders !== false);
+    if (row) row.hidden = !(data && data.available && notifiable());
+    // "Only in the mobile app" is not true once these choices are offered here.
+    var only = document.getElementById("notifSettingsUnsupported"); if (only) only.style.display = row && !row.hidden ? "none" : "";
     if (screen) {
       screen.classList.toggle("has-eg-coach", Boolean(data && data.available && (data.coach || data.coach_note || data.reviews.length)));
       screen.classList.toggle("has-eg-season", Boolean(data && data.available && data.roadmap.phases.length && data.roadmap.race));
@@ -354,7 +356,7 @@
       (b ? "<p>You are on a break until " + esc(fmt(b.ends_on)) + ". Your streak is protected." + (b.source === "athlete" ? "" : " Your coach set this break.") + "</p>" + (b.source === "athlete" ? '<button type="button" class="eg-btn eg-btn--line" data-eg="break-end">End break</button>' : "")
         : n ? "<p>Your break starts " + esc(fmt(n.starts_on)) + "." + (n.source === "athlete" ? "" : " Your coach set it.") + "</p>" + (n.source === "athlete" ? '<button type="button" class="eg-btn eg-btn--line" data-eg="break-cancel">Cancel break</button>' : "")
           : '<p>A break protects your streak and tells your coach\u2019s dashboard you are resting.</p><button type="button" class="eg-btn eg-btn--line" data-eg="break">Take a break</button>') +
-      (data.reminders === false ? "" : '<button type="button" class="eg-row" data-eg="settings"><span><b>Reminders</b><small>What Athlevo may notify you about</small></span>' + CHEV + "</button>"));
+      (!notifiable() ? "" : '<button type="button" class="eg-row" data-eg="settings"><span><b>Notifications</b><small>Choose what Athlevo may tell you about</small></span>' + CHEV + "</button>"));
     // After the sheet is in place, the lanes are run.
     setTimeout(function () { var f = box.querySelector(".eg-field"); if (f) f.classList.add("is-in"); }, calm() ? 0 : 260);
   }
@@ -390,13 +392,15 @@
     on: ["On for this device", ""], off: ["Off for this device", "Turn on"], denied: ["Blocked for this device. Allow notifications for Athlevo in your phone or browser settings.", ""],
     "needs-install": ["On iPhone, add Athlevo to your Home Screen first, then turn these on from there.", ""], "not-configured": ["Notifications are not available yet.", ""], unsupported: ["This device or app cannot receive these notifications yet.", ""]
   };
+  function notifiable() { return data.reminders !== false || data.message_alerts === true; }
   async function settingsSheet() {
     var p = data.preferences;
     function toggle(key, title, note) { return '<label class="eg-toggle"><span><b>' + title + "</b><small>" + note + '</small></span><input type="checkbox" role="switch" name="' + key + '"' + (p[key] ? " checked" : "") + "></label>"; }
-    var root = sheet("Reminders", '<div class="eg-push" hidden><span></span><button type="button" class="eg-btn" data-eg="push" hidden></button></div><form class="eg-form" data-eg-form="prefs">' +
-      toggle("reviews_on", "Coach reviews", "When your coach reviews a workout") + toggle("checkin_on", "Daily check-in", "Only on days you have not checked in") + toggle("motivation_on", "Daily encouragement", "One short line, rest days included") + toggle("weekly_on", "Week in review", "Monday, when your summary is ready") +
-      '<label class="eg-time-in">Reminder time<input type="time" name="remind_at" required value="' + p.remind_at + '"></label><fieldset><legend>Quiet hours</legend><div class="eg-pair"><label>From<input type="time" name="quiet_from" required value="' + p.quiet_from + '"></label><label>Until<input type="time" name="quiet_to" required value="' + p.quiet_to + '"></label></div></fieldset>' +
-      "<p>At most one reminder a day. None during quiet hours or while you are on a break.</p><p class=\"eg-err\" role=\"alert\"></p><button type=\"submit\" class=\"eg-btn eg-btn--full\">Save</button></form>");
+    var root = sheet("Notifications", '<div class="eg-push" hidden><span></span><button type="button" class="eg-btn" data-eg="push" hidden></button></div><form class="eg-form" data-eg-form="prefs">' +
+      (data.message_alerts ? toggle("messages_on", "Coach messages", "When your coach writes to you") : "") +
+      (data.reminders === false ? "" : toggle("reviews_on", "Coach feedback", "When your coach reviews a workout") + toggle("workout_on", "Workout reminders", "On training days, never on rest or recovery days") + toggle("checkin_on", "Daily check-in", "Only on days you have not checked in") + toggle("milestones_on", "Training milestones", "When you reach a set number of completed workouts") + toggle("weekly_on", "Weekly summary", "On Mondays, when your week in review is ready") +
+      '<label class="eg-time-in">Reminder time<input type="time" name="remind_at" required value="' + p.remind_at + '"></label>') + '<fieldset><legend>Quiet hours</legend><div class="eg-pair"><label>From<input type="time" name="quiet_from" required value="' + p.quiet_from + '"></label><label>Until<input type="time" name="quiet_to" required value="' + p.quiet_to + '"></label></div></fieldset>' +
+      "<p>" + (data.reminders === false ? "" : "At most one reminder a day, and none while you are on a break. ") + "Anything that arrives in quiet hours waits until they end.</p><p class=\"eg-err\" role=\"alert\"></p><button type=\"submit\" class=\"eg-btn eg-btn--full\">Save</button></form>");
     paintPush(root, window.AthlevoMessagePush ? await window.AthlevoMessagePush.state() : "unsupported");
   }
   function paintPush(root, state) {
@@ -445,10 +449,11 @@
         await act({ op: "break_start", kind: v.get("kind"), starts_on: v.get("starts_on"), ends_on: v.get("ends_on") }, "Your streak is protected");
         track("training_break_started", { days: Math.round((Date.parse(v.get("ends_on")) - Date.parse(v.get("starts_on"))) / 86400000) + 1 });
       } else {
-        var next = { op: "preferences", remind_at: v.get("remind_at"), quiet_from: v.get("quiet_from"), quiet_to: v.get("quiet_to") };
-        ["reviews_on", "checkin_on", "motivation_on", "weekly_on"].forEach(function (k) { next[k] = v.get(k) !== null; });
-        await act(next, "Reminders saved");
-        track("engagement_setting_changed", { reviews: next.reviews_on, checkin: next.checkin_on, motivation: next.motivation_on, weekly: next.weekly_on });
+        var next = { op: "preferences", quiet_from: v.get("quiet_from"), quiet_to: v.get("quiet_to") };
+        if (form.elements.remind_at) next.remind_at = v.get("remind_at");
+        ["messages_on", "reviews_on", "workout_on", "checkin_on", "milestones_on", "weekly_on"].forEach(function (k) { if (form.elements[k]) next[k] = form.elements[k].checked; });
+        await act(next, "Notifications saved");
+        track("engagement_setting_changed", { messages: next.messages_on, reviews: next.reviews_on, workout: next.workout_on, checkin: next.checkin_on, milestones: next.milestones_on, weekly: next.weekly_on });
       }
       closeSheet();
     } catch (e) { err.textContent = e.message; } finally { btn.disabled = false; }

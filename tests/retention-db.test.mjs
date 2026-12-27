@@ -1,6 +1,6 @@
 /* The Retention Engine against a real in-memory PostgreSQL. Needs PGLITE_DIR (see business-db.test.mjs); skipped without it. */
 import assert from "node:assert/strict";
-import { loadPGlite, openRetentionDb, service, RETENTION } from "./fixtures/retention-db.mjs";
+import { loadPGlite, openRetentionDb, service, RETENTION, CONTROLS } from "./fixtures/retention-db.mjs";
 import { read } from "./fixtures/business-db.mjs";
 import { makeEngagement } from "../lib/server/engagement/endpoint.js";
 import { makeCoachStudioHandler } from "../lib/server/coachStudio/endpoint.js";
@@ -8,7 +8,7 @@ import { makeCoachStudioHandler } from "../lib/server/coachStudio/endpoint.js";
 const PGlite = await loadPGlite();
 if (!PGlite) { console.log("retention-db: skipped (set PGLITE_DIR to run)"); process.exit(0); }
 const db = await openRetentionDb(PGlite);
-await db.exec(read(RETENTION + ".sql")); // applying it twice changes nothing
+await db.exec(read(CONTROLS + ".sql")); // applying it twice changes nothing
 const svc = service(db);
 let clock = "2026-12-16T02:00:00Z"; // Wednesday 10:00 in Manila
 const pushed = [];
@@ -139,10 +139,10 @@ assert.equal(pushed.length, 2);
 assert.deepEqual(await eng.runDispatch(), { skipped: "recent_run" });
 const again = () => db.query("update engagement_dispatch_config set last_run = null");
 const prefs = b => call(eng.athlete, "POST", ben, { op: "preferences", tz: "Asia/Manila", ...b });
-assert.equal((await prefs({ motivation_on: true, remind_at: "22:30" }))[0], 400, "never inside quiet hours");
+assert.equal((await prefs({ workout_on: true, remind_at: "22:30" }))[0], 400, "never inside quiet hours");
 assert.equal((await prefs({ remind_at: "25:00" }))[0], 400);
-[code, home] = await prefs({ motivation_on: true, checkin_on: true, remind_at: "12:00" });
-assert.equal(code, 200); assert.equal(home.preferences.motivation_on, true); assert.equal(home.preferences.quiet_from, "21:00");
+[code, home] = await prefs({ workout_on: true, checkin_on: true, remind_at: "12:00" });
+assert.equal(code, 200); assert.equal(home.preferences.workout_on, true); assert.equal(home.preferences.quiet_from, "21:00");
 await again(); clock = "2026-12-16T04:05:00Z"; // 12:05 in Manila
 assert.deepEqual(await eng.runDispatch(), { sent: 0 }, "someone who has not opened the app lately is left alone");
 await db.query("insert into athlete_app_days (user_id, day) values ($1,'2026-12-15')", [ben]);
@@ -151,9 +151,9 @@ assert.match(pushed.at(-1).body, /check-in/);
 await again(); assert.deepEqual(await eng.runDispatch(), { sent: 0 }, "one scheduled notification a day");
 await db.query("delete from engagement_notifications where kind <> 'review'");
 // Switched off again: nothing more is sent.
-[code, home] = await prefs({ motivation_on: false, checkin_on: false, weekly_on: false });
+[code, home] = await prefs({ workout_on: false, checkin_on: false, weekly_on: false });
 assert.equal(code, 200); await again(); assert.deepEqual(await eng.runDispatch(), { sent: 0 }, "opting out stops reminders at once");
-await prefs({ motivation_on: true, checkin_on: true });
+await prefs({ workout_on: true, checkin_on: true });
 // Two scheduled runs at the same moment: one reminder.
 await again(); { const both = await Promise.all([eng.runDispatch(), eng.runDispatch()]); assert.equal(both.reduce((n, x) => n + (x.sent || 0), 0), 1, "never twice"); }
 await db.query("delete from engagement_notifications where kind <> 'review'");

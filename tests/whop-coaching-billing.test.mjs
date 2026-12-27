@@ -456,7 +456,7 @@ section("Billing state and renewals");
 {
   const late = renewalCheckoutBody({ cfg: { productId: "prod_X", deployment: "staging" }, terms: { periodDays: 30 },
     sub: { price_cents: 199800, tier: "guided", billing_period: "monthly", checkout_ref: REF, renewal_first_charge_at: "2026-12-23T02:55:00Z" }, returnUrl: "x", nowMs: Date.parse("2026-12-23T03:00:00Z") });
-  t("renewal checkout after the paid period ended: first period charged at checkout, no scheduled start", late.variant.initial_price === 1998 && !late.variant.metadata);
+  t("renewal checkout after the paid period ended: first period charged at checkout, no scheduled start", late.variant.initial_price === 0 && late.variant.renewal_price === 1998 && !late.variant.metadata);
 }
 
 console.log(`\n${p} passed, ${f} failed`);
