@@ -7744,6 +7744,7 @@ html.coach-led .home-score .asc-radar-summary--locked .asc-radar-trend::before{c
 .hs-title{display:flex;align-items:center;gap:9px;font-size:20px;font-weight:650;line-height:1.2;letter-spacing:-.02em}
 .hs-title i{width:7px;height:7px;border:solid currentColor;border-width:1.8px 1.8px 0 0;transform:rotate(45deg);opacity:.55}
 .hs-trend{display:block;margin-top:3px;font-size:15px;line-height:1.35;color:var(--home-2)}.hs-trend.is-up{font-weight:600;color:var(--text)}
+.hs-card>span:first-child{flex:1;min-width:0}.hs-radar{flex:none;width:66px;height:66px}.hs-radar svg{display:block;width:100%;height:100%;overflow:visible}.hs-radar .asc-mini-grid{stroke:#b9bab7;opacity:1;stroke-width:.5}.hs-radar .asc-mini-spoke{stroke:#d2d3cf;opacity:1;stroke-width:.45}.hs-radar .asc-mini-area{fill:var(--ink);fill-opacity:.14;stroke:var(--ink);stroke-width:1;stroke-linejoin:round}
 .hs-num{flex:none;font-size:52px;font-weight:700;line-height:1;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
 html.coach-led .scd-header .asc-eyebrow{font-size:22px;font-weight:650;letter-spacing:-.02em;text-transform:none;color:var(--text)}html.coach-led .scd-header .asc-sub-eyebrow{font-size:14px;color:var(--home-2,#5f6066)}
 
@@ -7757,6 +7758,14 @@ html.coach-led .hw-card{display:block;padding:0;border:0;border-radius:0;backgro
 html.coach-led .hw-name{margin:14px 0 0;font:500 34px/1.06 var(--serif);letter-spacing:-.028em;color:#fff;overflow-wrap:anywhere;text-wrap:balance}
 html.coach-led .hw-chip{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:0;border:0;background:none;font-size:15px;font-weight:600;color:#b4b5ba}
 html.coach-led .hw-chip--done{color:#fff}
+html.coach-led .hw-effort{display:flex;align-items:center;gap:9px;margin:16px 0 0;font-size:15px;font-weight:600;line-height:1.2;color:#d0d1d5}html.coach-led .hw-effort+.hw-name{margin-top:8px}
+.hw-effort i{display:flex;align-items:flex-end;gap:3px;height:14px}.hw-effort u{width:4px;height:6px;border-radius:1.5px;background:#47484d}.hw-effort u:nth-child(2){height:10px}.hw-effort u:nth-child(3){height:14px}.hw-effort u.on{background:#fff}.hw-effort.is-fast u.on{background:#e5484e}
+.hw-detail .hw-effort.hw-effort{margin:4px 0 0;color:var(--home-2)}.hw-detail .hw-effort u{background:var(--home-line)}.hw-detail .hw-effort u.on{background:var(--ink)}.hw-detail .hw-effort.is-fast u.on{background:var(--red)}
+html.coach-led .hw-report{margin:14px 0 0;font-size:15px;line-height:1.4;color:#b4b5ba}html.coach-led .hw-report.is-reviewed{font-weight:600;color:#fff}.hw-report q{quotes:none;font:400 17px/1.3 var(--serif)}
+.eg-body .hw-detail .hw-report{margin:0 0 10px;color:var(--home-2)}.eg-body .hw-detail .hw-report.is-reviewed{color:var(--ink)}
+/* Done: the tick is drawn once, then everything is still. */
+.is-just-done .hw-chip--done path{stroke-dasharray:24;animation:hw-tick .5s .15s var(--ease-standard) both}@keyframes hw-tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+.is-just-done .hw-chip--done,.is-just-done .hw-report{animation:hw-in .45s var(--ease-standard) both}.is-just-done .hw-report{animation-delay:.35s}@keyframes hw-in{from{opacity:0;transform:translateY(5px)}}
 .hw-chip svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 html.coach-led .hw-card .hw-chip+.hw-name{margin-top:8px}
 html.coach-led .hw-what{margin:6px 0 0;font-size:16px;line-height:1.4;color:#d0d1d5}
@@ -7881,7 +7890,7 @@ html.coach-led body:has(#athlevoEnvBanner) #profileAvatarBtn{margin-top:18px}
   html.coach-led #screen-today :is(.home-wk,.home-sync,.home-score,.home-fuel,.home-next,.today-no-plan,.today-plan-error,.today-active-plan){width:min(100% - 68px,556px)}
   html.coach-led .today-active-plan .today-training-card{margin-left:0;margin-right:0}
 }
-@media (prefers-reduced-motion:reduce){.hw-btn,.ha-more summary i{transition:none!important}.hw-shape rect{animation:none!important}.hw-btn:active{transform:none!important}}
+@media (prefers-reduced-motion:reduce){.hw-btn,.ha-more summary i{transition:none!important}.is-just-done *{animation:none!important}.hw-shape rect{animation:none!important}.hw-btn:active{transform:none!important}}
 </style>
 
 <!-- ══════════════ TAB BAR (floating capsule — 4 athlete tabs: Home / Calendar / Coach / You) ══════════════ -->
@@ -13903,7 +13912,7 @@ setTimeout(function () {
 <script src="js/trainingState.js?v=1"></script>
 <script src="js/trainingStatus.js?v=3"></script>
 <script src="js/socialAuth.js?v=75"></script>
-<script src="js/analyticsRegistry.js?v=76"></script>
+<script src="js/analyticsRegistry.js?v=81"></script>
 <script src="js/metaPixel.js?v=71"></script>
 <script src="js/analytics.js?v=78"></script>
 <script src="js/aiConsent.js?v=3"></script>
@@ -13913,7 +13922,7 @@ setTimeout(function () {
 <script src="js/onboardingConnect.js?v=72"></script>
 <script src="js/productionVerify.js?v=67"></script>
 <script src="js/sheet.js?v=3"></script>
-<script src="js/athlevoScore.js?v=81"></script>
+<script src="js/athlevoScore.js?v=82"></script>
 <!-- Coach Brain V1: pure reasoning engine + data/render layers. Reuses the
      existing engines; separates data collection, reasoning, and rendering. -->
 <script src="js/coachBrain.js?v=67"></script>
@@ -13938,8 +13947,8 @@ setTimeout(function () {
 <script src="js/activityStreams.js?v=5"></script>
 <script src="js/workoutBreakdown.js?v=2"></script>
 <script src="js/trainCalendar.js?v=115"></script>
-<script src="js/homeWorkouts.js?v=6"></script>
-<script src="js/retention.js?v=4"></script>
+<script src="js/homeWorkouts.js?v=7"></script>
+<script src="js/retention.js?v=5"></script>
 <script src="js/homeActivity.js?v=5"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>
@@ -13972,7 +13981,7 @@ setTimeout(function () {
 <script src="js/anonymousHandoff.js?v=1"></script>
 <script src="js/diagnosticHandoff.js?v=12"></script>
 <script src="js/featureFlags.js?v=1"></script>
-<script src="js/fuel.js?v=8"></script>
+<script src="js/fuel.js?v=13"></script>
 <script src="js/authenticatedOnboarding.js?v=1"></script>
 <script src="js/diagnosticAcquisition.js?v=12"></script>
 <script>

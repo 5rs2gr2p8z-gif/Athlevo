@@ -84,6 +84,19 @@ await q("insert into public.daily_readiness (user_id, readiness_date, sleep_qual
 const rae = await athlete("rae", "Rae Demo", { opens: 12, checks: 5, day: [] });
 await q("insert into public.athlete_breaks (athlete_id, kind, starts_on, ends_on, source, created_by) values ($1,'travel',$2,$3,'athlete',$1)", [rae, D(0), D(3)]);
 await person("newbie", "Nina Demo"); // registered, not coached
+// No race: a goal instead, a milestone in the phase, and a day that reaches the 14-day mark.
+const noa = await athlete("noa", "Noa Demo", { opens: 13, checks: 0, day: [{ title: "Easy run and strides", type: "easy", min: 44, steps: plan[3][3] }] });
+await q("update public.profiles set target_race = null, race_date = null, goal = 'Run 10 km without stopping' where id = $1", [noa]);
+await q("update public.coaching_phases set milestones = $2 where athlete_id = $1 and kind = 'build'", [noa, JSON.stringify([{ date: MON, title: "First 60 minute run" }, { date: addDays(MON, 13), title: "8 km test" }])]);
+// On a trial, with a run that arrived from a watch but no report yet; and someone who has gone quiet.
+// Real reports carry the session they answer; the score reads it.
+await q("update public.workout_execution_records e set original_session_snapshot = to_jsonb(s) from public.training_sessions s where s.id = e.training_session_id");
+const tia = await athlete("tia", "Tia Demo", { opens: 4, checks: 2, day: [{ title: "Easy run", type: "easy", min: 45, steps: plan[0][3] }] });
+await q("update public.coaching_enrollments set is_trial = true where athlete_id = $1 and status = 'active'", [tia]);
+await q("delete from public.coaching_enrollments where athlete_id = $1 and status = 'ended'", [tia]);
+await q("insert into public.activities (user_id, name, start_date, moving_time_seconds, elapsed_time_seconds, distance_meters, average_heartrate, raw_data) values ($1,'Morning run',now() - interval '2 hours',2760,2790,7900,141,'{}')", [tia]);
+const quin = await athlete("quin", "Quin Demo", { opens: 30, skipDays: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], done: 0, checks: 0 });
+await q("delete from public.activities where user_id = $1", [quin]);
 // Something from the coach to read on Home.
 const last = await q("select e.training_session_id id from public.workout_execution_records e join public.training_sessions s on s.id = e.training_session_id where e.user_id = $1 and e.status = 'completed' order by s.session_date desc limit 1", [ana]);
 await q("insert into public.workout_acknowledgments (coach_id, athlete_id, training_session_id, ack, notified_at) values ($1,$2,$3,'well_paced',now())", [coach, ana, last[0].id]);

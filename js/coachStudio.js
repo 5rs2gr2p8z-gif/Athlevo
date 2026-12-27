@@ -80,7 +80,7 @@
   var RULE_LABEL = {
     pain_reported: "Pain report", serious_concern: "Serious concern", unanswered_message: "Unanswered message",
     skipped_sessions: "Skipped sessions", missing_reports: "Missing reports", fatigue: "Fatigue",
-    declining_participation: "Declining participation", unreviewed_reports: "Unreviewed reports",
+    declining_participation: "Declining participation", gone_quiet: "Gone quiet", unreviewed_reports: "Unreviewed reports",
     onboarding_incomplete: "Onboarding", renewal_upcoming: "Renewal", renewal_expired: "Expired",
     checkin_overdue: "Check-in due", followup_overdue: "Follow-up overdue", race_upcoming: "Upcoming race",
     post_race: "Post-race", milestone: "Milestone",
@@ -599,7 +599,7 @@
   }
   function suggestFromRule(rule) {
     return { pain_reported: "discomfort", fatigue: "fatigue", skipped_sessions: "training_inconsistency", missing_reports: "training_inconsistency",
-      declining_participation: "motivation", renewal_upcoming: "renewal", renewal_expired: "renewal", onboarding_incomplete: "new_athlete",
+      declining_participation: "motivation", gone_quiet: "motivation", renewal_upcoming: "renewal", renewal_expired: "renewal", onboarding_incomplete: "new_athlete",
       race_upcoming: "race_preparation", post_race: "post_race_recovery", milestone: "personal_record", followup_overdue: "commitment" }[rule] || "routine";
   }
   async function updateAction(a, patch, onChange) {

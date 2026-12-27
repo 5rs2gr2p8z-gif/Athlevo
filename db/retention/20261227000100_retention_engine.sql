@@ -71,6 +71,8 @@ create table if not exists public.coaching_phases (
   updated_at         timestamptz not null default now(),
   constraint coaching_phases_order check (ends_on >= starts_on and ends_on - starts_on <= 366)
 );
+-- Dates the coach wants on the roadmap, inside the phase: [{"date": "2027-01-10", "title": "10 km test"}]
+alter table public.coaching_phases add column if not exists milestones jsonb not null default '[]'::jsonb;
 create index if not exists coaching_phases_athlete_idx on public.coaching_phases (athlete_id, starts_on);
 
 -- One athlete is in one phase at a time. The lock makes two simultaneous saves wait for each other.

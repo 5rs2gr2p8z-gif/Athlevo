@@ -151,6 +151,7 @@ import {
 import { resolveAthletePaces } from "../../lib/server/coachPaces.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
 import { makeEngagement } from "../../lib/server/engagement/endpoint.js";
+import { isTestAccount } from "../../lib/server/engagement/engine.js";
 import { makeCoachStudioHandler } from "../../lib/server/coachStudio/endpoint.js";
 import { requireAiConsent as requireAssessmentAiConsent } from "../../lib/server/aiConsent.js";
 import { sanitizeLibraryItem, shapeLibraryRow } from "../../lib/server/coachWorkoutLibrary.js";
@@ -4357,7 +4358,10 @@ const engagement = makeEngagement({
   sbWrite: sbCoachWrite,
   getUser: getStudioUser,
   rpc: (fn, args) => coachStudioDb.rpc(fn, args),
-  push: pushService
+  push: pushService,
+  // Optional notifications stay off until ATHLEVO_ENGAGEMENT_PUSH=on.
+  notificationsOn: () => process.env.ATHLEVO_ENGAGEMENT_PUSH === "on",
+  isTest: p => String(process.env.ATHLEVO_ENV || "").toLowerCase() !== "staging" && isTestAccount(p, String(process.env.ATHLEVO_TEST_ACCOUNTS || "").split(",").map(x => x.trim()).filter(Boolean))
 });
 const handleCoachStudio = makeCoachStudioHandler({
   engagement,

@@ -76,6 +76,8 @@ assert.equal((await phase(coach, { id: phaseId, high_minutes: 30 }))[0], 200, "e
 assert.equal((await call(studio, "POST", admin, { op: "phase_save", athlete_id: solo, kind: "base", starts_on: "2027-01-01", ends_on: "2027-01-02" }))[0], 404, "an account that is not coached");
 [, home] = await call(eng.athlete, "GET", ana);
 assert.deepEqual(home.roadmap.phases.map(p => p.state), ["current", "upcoming"]);
+assert.equal((await phase(coach, { id: phaseId, milestones: [{ date: "2027-02-01", title: "Too late" }] }))[0], 400, "a milestone stays inside its phase");
+assert.equal((await phase(coach, { id: phaseId, high_minutes: 30, milestones: [{ date: "2026-12-20", title: "10 km test" }] }))[0], 200);
 assert.equal(home.roadmap.current.week, 2); assert.equal(home.roadmap.next.name, "Taper");
 
 // ── cups ───────────────────────────────────────────────────────────

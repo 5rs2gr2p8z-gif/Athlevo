@@ -48,14 +48,26 @@
       return ex.length + (ex.length === 1 ? " exercise" : " exercises") + " · " + sets + " sets" + (Number(s.duration_minutes) > 0 ? " · " + Math.round(s.duration_minutes) + "\u00a0min" : "");
     }
     var parts = [];
-    if (Number(s.duration_minutes) > 0) parts.push(Math.round(s.duration_minutes) + " min");
+    if (minutesText(s)) parts.push(minutesText(s));
     if (Number(s.distance_km) > 0) parts.push((Math.round(s.distance_km * 10) / 10) + " km");
     if (s.pace_guidance) parts.push(String(s.pace_guidance));
     else if (s.target_rpe) parts.push("RPE " + s.target_rpe);
     return parts.join(" · ");
   }
 
-  var state = { items: [], rest: null, next: null, busy: false }, drawn = {};
+  /*
+   * Minutes of the session: the sum of the coach's own steps when every step is timed, so the number and
+   * the drawing always agree. With distance steps the total depends on pace: the coach's own figure is
+   * used, and without one the sum is marked as an estimate.
+   */
+  function minutesText(s) {
+    var SW = window.AthlevoStructuredWorkout, t = null, own = Number(s.duration_minutes) > 0 ? Math.round(s.duration_minutes) : 0;
+    try { var r = SW && s.structure ? SW.resolve(s.structure, null) : null; t = r && r.ok && r.totals.seconds ? r.totals : null; } catch (e) {}
+    if (t && !t.hasEstimates) return Math.round(t.seconds / 60) + "\u00a0min";
+    return own ? own + "\u00a0min" : t ? "about " + Math.round(t.seconds / 60) + "\u00a0min" : "";
+  }
+
+  var state = { items: [], rest: null, next: null, busy: false }, drawn = {}, justDone = null;
 
   /*
    * What surrounds today in the plan. A day without a workout is a rest day only when the coach has
@@ -99,6 +111,42 @@
     around = await around;
     if (rows.length) state.next = around && around.next; else state.rest = around;
     return rows.map(function (s) { return { session: s, execution: execBy[String(s.id)] || null }; });
+  }
+
+  /*
+   * How hard the session is, from what the coach prescribed: its own type first (an easy run with strides
+   * stays easy), then its hardest work step. Nothing is shown when neither says.
+   */
+  var LEVELS = { easy: [1, "Easy"], moderate: [2, "Moderate"], hard: [3, "Hard"], fast: [3, "Fast"] };
+  var ZONE_EFFORT = { recovery: "easy", easy: "easy", marathon: "moderate", tempo: "moderate", threshold: "hard", vo2: "hard", repetition: "fast" };
+  var RANK = { easy: 0, moderate: 1, hard: 2, fast: 3 };
+  function effortLevel(s) {
+    if (isStrength(s)) return null;
+    var type = String(s.session_type || "").toLowerCase(), top = null;
+    if (/^(easy|recovery|long|foundation|aerobic|base)\b/.test(type)) return "easy";
+    try {
+      var SW = window.AthlevoStructuredWorkout, r = SW && s.structure ? SW.resolve(s.structure, null) : null;
+      if (r && r.ok) r.steps.forEach(function (st) {
+        var t = st.target || {}, mid = (Number(t.min) + Number(t.max)) / 2;
+        var e = t.kind === "zone" ? ZONE_EFFORT[t.zone] : t.kind === "rpe" && mid ? (mid <= 4.5 ? "easy" : mid <= 6.5 ? "moderate" : "hard") : null;
+        if (e && (!top || RANK[e] > RANK[top])) top = e;
+      });
+    } catch (e) {}
+    if (top) return top;
+    return /tempo|marathon|steady|progression/.test(type) ? "moderate" : /threshold|interval|vo2|race|time trial/.test(type) ? "hard" : /repetition|speed|sprint/.test(type) ? "fast" : null;
+  }
+  function effortTag(s) {
+    var k = effortLevel(s); if (!k) return "";
+    var l = LEVELS[k];
+    return '<p class="hw-effort is-' + k + '"><i aria-hidden="true">' + [1, 2, 3].map(function (n) { return "<u" + (n <= l[0] ? ' class="on"' : "") + "></u>"; }).join("") + "</i>" + l[1] + '<span class="eg-sr"> effort</span></p>';
+  }
+
+  // What happened to the report, and only what happened: saved and sent, or opened and reviewed by the coach.
+  function reportState(item) {
+    if (!isReported(item.execution)) return "";
+    var c = null; try { c = window.AthlevoRetention.workoutContext(item.session.id); } catch (e) {}
+    if (c && c.review) return '<p class="hw-report is-reviewed">Reviewed by ' + esc(c.review.by) + (c.review.text ? ': <q>' + esc(c.review.text) + "</q>" : "") + "</p>";
+    return '<p class="hw-report">' + (c && c.coach ? "Report sent to " + esc(c.coach) + ". Not reviewed yet." : "Report saved.") + "</p>";
   }
 
   function statusChip(execution) {
@@ -172,7 +220,7 @@
   var WEATHER = '<div class="hw-weather" data-today-weather hidden><p data-weather-conditions></p><p data-weather-warning hidden></p></div>';
 
   function nextRow(next) {
-    return next ? '<button type="button" class="hw-next" data-hw-act="calendar"><span><small>' + esc(nextLabel(next.session_date)) + "</small><b>" + esc((next.title && String(next.title).trim()) || next.session_type || "Workout") + "</b></span><em>" + esc(Number(next.duration_minutes) > 0 ? Math.round(next.duration_minutes) + " min" : metaFor(next)) + '</em><i aria-hidden="true"></i></button>' : "";
+    return next ? '<button type="button" class="hw-next" data-hw-act="calendar"><span><small>' + esc(nextLabel(next.session_date)) + "</small><b>" + esc((next.title && String(next.title).trim()) || next.session_type || "Workout") + "</b></span><em>" + esc((!isStrength(next) && minutesText(next)) || metaFor(next)) + '</em><i aria-hidden="true"></i></button>' : "";
   }
   function renderRest(host, next) {
     host.innerHTML = '<div class="hw-panel hw-panel--rest">' + heroTop("Today") +
@@ -200,11 +248,11 @@
     items.forEach(function (it) {
       var s = it.session, recorded = isReported(it.execution), title = titleOf(s), line = lineFor(s);
       if (it !== lead) {
-        html += '<button type="button" class="hw-next hw-line" data-hw="' + esc(s.id) + '" data-hw-act="open"><span><b>' + esc(title) + "</b><small>" + esc(line) + "</small></span>" + statusChip(it.execution) + '<i aria-hidden="true"></i></button>';
+        html += '<button type="button" class="hw-next hw-line' + (justDone === String(s.id) ? " is-just-done" : "") + '" data-hw="' + esc(s.id) + '" data-hw-act="open"><span><b>' + esc(title) + "</b><small>" + esc(line) + "</small></span>" + statusChip(it.execution) + '<i aria-hidden="true"></i></button>';
         return;
       }
-      html += '<article class="hw-card' + (recorded ? " is-recorded" : "") + '" data-hw="' + esc(s.id) + '">' + statusChip(it.execution) +
-        '<h3 class="hw-name">' + esc(title) + "</h3>" + (line ? '<p class="hw-what">' + esc(line) + "</p>" : "") + profileSvg(s) +
+      html += '<article class="hw-card' + (recorded ? " is-recorded" : "") + (justDone === String(s.id) ? " is-just-done" : "") + '" data-hw="' + esc(s.id) + '">' + (recorded ? statusChip(it.execution) : effortTag(s)) +
+        '<h3 class="hw-name">' + esc(title) + "</h3>" + (line ? '<p class="hw-what">' + esc(line) + "</p>" : "") + profileSvg(s) + reportState(it) +
         '<div class="hw-actions">' + (recorded ? "" : '<button type="button" class="hw-btn hw-btn--primary" data-hw-act="complete">Mark done</button>') +
         '<button type="button" class="hw-btn" data-hw-act="open" aria-haspopup="dialog">Details</button></div></article>';
     });
@@ -218,7 +266,8 @@
   // One line: what to do and how long. Pace and guidance are in the detail view.
   function lineFor(s) {
     var WB = window.AthlevoWorkoutBreakdown, what = WB && !isStrength(s) ? WB.subtitle(s) : "";
-    return what ? what + (Number(s.duration_minutes) > 0 ? " · " + Math.round(s.duration_minutes) + "\u00a0min" : "") : metaFor(s);
+    var size = minutesText(s) || (Number(s.distance_km) > 0 ? (Math.round(s.distance_km * 10) / 10) + "\u00a0km" : "");
+    return what ? what + (size ? " · " + size : "") : metaFor(s);
   }
 
   /* ── the workout's detail view: everything prescribed, and every action ── */
@@ -230,7 +279,7 @@
     else if (WB) rows = WB.rowsHtml(s, "wb");
     if (rows && s.fueling_guidance) rows += '<dl class="wb"><div class="wb-row"><dt>Fueling</dt><dd>' + esc(s.fueling_guidance) + "</dd></div></dl>";
     var notes = /wb-row--notes/.test(rows);
-    var root = R.openSheet(titleOf(s), '<div class="hw-detail" data-hw="' + esc(s.id) + '">' + statusChip(item.execution) +
+    var root = R.openSheet(titleOf(s), '<div class="hw-detail" data-hw="' + esc(s.id) + '">' + (recorded ? statusChip(item.execution) + reportState(item) : effortTag(s)) +
       (what ? '<p class="hw-what">' + esc(what) + "</p>" : "") + (meta ? '<p class="hw-meta">' + esc(meta) + "</p>" : "") + profileSvg(s, true) +
       contextHtml(s, isDone(item.execution)) + (rows ? "<h3>" + (notes ? "Full session and coach notes" : "Full session") + "</h3>" + rows : "") + WEATHER +
       '<div class="hw-actions">' + (recorded
@@ -274,8 +323,13 @@
     if (!host || state.busy) return;
     state.busy = true;
     try {
+      var before = {}; state.items.forEach(function (it) { before[String(it.session.id)] = isReported(it.execution); });
       state.items = await load();
+      // The tick is drawn once, for a workout that was open a moment ago and is done now.
+      justDone = null;
+      state.items.forEach(function (it) { if (before[String(it.session.id)] === false && isDone(it.execution)) justDone = String(it.session.id); });
       render(host);
+      if (justDone) setTimeout(function () { justDone = null; }, 1600);
     } catch (e) {
       state.items = []; state.rest = null;
       render(host);
@@ -292,6 +346,8 @@
     refresh();
     // A saved report (from here or from the calendar) updates the cards.
     window.addEventListener("athlevo:workout-reported", refresh);
+    // The coach's name and review arrive a moment later: only the wording changes.
+    window.addEventListener("athlevo:engagement-updated", function () { if (!state.busy && state.items.some(function (it) { return isReported(it.execution); })) render(host); });
     document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
     // Signing in after the page loads.
     if (typeof supabaseClient !== "undefined" && supabaseClient.auth && typeof supabaseClient.auth.onAuthStateChange === "function") {

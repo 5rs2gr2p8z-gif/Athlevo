@@ -16,6 +16,23 @@ assert.deepEqual(kept.week.map(w => w.state), ["opened", "opened", "protected", 
 assert.equal(E.computeStreak({ days: [], today }).current, 0);
 assert.equal(E.protectedRanges([{ starts_on: today, ends_on: today, cancelled_at: "x" }], [{ kind: "break", starts_on: today, ends_on: today }, { kind: "build", starts_on: today, ends_on: today }]).length, 1);
 
+/* what keeps a streak: being in touch, never a workout; and the dates marks were reached */
+const touch = E.engagedDays({ opened: [day(-3)], checkins: [day(-2), day(-2)], messages: [{ sender_role: "athlete", created_at: day(-1) + "T10:00:00Z" }, { sender_role: "coach", created_at: today + "T01:00:00Z" }], dayOf: t => t.slice(0, 10) });
+assert.deepEqual(touch.slice().sort(), [day(-3), day(-2), day(-1)], "a coach's own message is not the athlete being in touch");
+const marks = E.computeStreak({ days: [...Array(8)].map((_, i) => day(-20 + i)).concat([day(-1), today]), today });
+assert.deepEqual([marks.current, marks.best, marks.milestones[0].on, marks.milestones[1].on], [2, 8, day(-14), null]);
+assert.deepEqual(marks.earlier, [{ days: 8, from: day(-20), to: day(-13) }]);
+
+/* clients: who counts, and as what */
+assert.ok(E.isTestAccount({ id: "1", email: "a@example.com" }) && E.isTestAccount({ id: "1", email: "me+test@gmail.com" }) && E.isTestAccount({ id: "1", role: "coach" }) && E.isTestAccount({ id: "9", email: "a@b.co" }, ["9"]));
+assert.ok(!E.isTestAccount({ id: "1", email: "protest@gmail.com", role: "athlete" }) && !E.isTestAccount({ id: "1", email: null }));
+const period = x => ({ period_start: day(-5), period_end: day(20), status: "active", ...x });
+assert.deepEqual([E.clientKind([period()], today), E.clientKind([period({ is_trial: true })], today), E.clientKind([period({ period_end: day(-1) })], today), E.clientKind([], today)], ["paying", "trial", "free", "free"]);
+const answered = E.coachResponse([
+  { assigned_at: day(-9) + "T00:00:00Z", acks: [], messages: [{ sender_role: "coach", created_at: day(-9) + "T06:00:00Z" }, { sender_role: "athlete", created_at: day(-3) + "T00:00:00Z" }, { sender_role: "athlete", created_at: day(-3) + "T01:00:00Z" }, { sender_role: "coach", created_at: day(-3) + "T04:00:00Z" }] },
+  { assigned_at: day(-2) + "T00:00:00Z", acks: [], messages: [{ sender_role: "athlete", created_at: day(-1) + "T00:00:00Z" }] }], day(-27));
+assert.deepEqual(answered, { first_contact_hours: 6, first_contact_athletes: 1, first_contact_waiting: 1, reply_hours: 4, replies: 1, unanswered: 1 });
+
 /* cups: prescribed work only, never past the prescription */
 const Z = (type, value, zone) => ({ type, duration: { unit: "min", value }, target: { kind: "zone", zone } });
 const S = (id, n, minutes, type, steps) => ({ id, session_date: day(n), title: type, session_type: type, sport: "run", duration_minutes: minutes, source: "coach", coach_draft: false, structure: steps ? { v: 1, sport: "run", steps } : null });
@@ -95,4 +112,8 @@ assert.match(html, /id="homeRetention" hidden/); assert.ok(html.indexOf('id="hom
 assert.ok(studio.indexOf("coachStudioRetention.js") > 0 && studio.indexOf("coachStudioRetention.js") < studio.indexOf("/js/coachStudio.js"));
 for (const [, name] of ui.matchAll(/track\("([a-z_]+)"/g)) assert.match(registry, new RegExp("\\b" + name + ":"), name + " is registered");
 assert.match(ui, /if \(!data \|\| !data\.available\) \{ host\.hidden = true/, "nothing appears before the database update");
+const work = read("js/homeWorkouts.js"), score = read("js/athlevoScore.js"), entry = read("api/providers/index.js");
+assert.match(work, /Not reviewed yet/); assert.match(work, /if \(c && c\.review\)/, "reviewed is said only when a review exists");
+assert.match(entry, /ATHLEVO_ENGAGEMENT_PUSH === "on"/, "optional notifications are off unless switched on");
+assert.match(score, /known >= 4/); assert.doesNotMatch(score, /missing \? neutral/, "the radar never fills in a missing ability");
 console.log("retention-engine: all passed");
