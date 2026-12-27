@@ -494,18 +494,19 @@
    * Athlevo coaches by first name); otherwise initials.
    */
   var COACH_PHOTOS = {
-    dean: "assets/store/founder-640.webp",
+    dean: "assets/store/coach-dean-chat.jpg",
     christian: "assets/store/christian-640.webp",
     louie: "assets/store/louie-640.webp"
   };
 
-  function coachIdentity() {
-    var raw = _coach && _coach.display_name ? String(_coach.display_name).trim() : "";
+  function coachIdentity() { return identityOf(_coach && _coach.display_name, _coach && _coach.photo_url); }
+  function identityOf(name, url) {
+    var raw = name ? String(name).trim() : "";
     if (!raw || /^your\s+coach$/i.test(raw)) raw = "Dean";
     raw = raw.replace(/^coach\s+/i, "");
     var first = raw.split(/\s+/)[0] || "Dean";
-    var photo = _coach && typeof _coach.photo_url === "string" && /^https:\/\//.test(_coach.photo_url)
-      ? _coach.photo_url
+    var photo = typeof url === "string" && /^https:\/\//.test(url)
+      ? url
       : COACH_PHOTOS[first.toLowerCase()] || null;
     return { label: "Coach " + first, first: first, photo: photo, initials: first.slice(0, 1).toUpperCase() };
   }
@@ -1366,6 +1367,7 @@
     isAnonymous: isAnonymous,
     isConfirmed: isConfirmed,
     coach: coach,
+    identityOf: identityOf,
     transition: transition,
     lastError: lastError,
     reviewedAt: function (sessionId) {

@@ -1381,7 +1381,8 @@
     // The entry point is on Home (homeFuelEntry); it follows the flag.
     ["homeFuelEntry"].forEach(function (id) {
       var entry = $(id);
-      if (entry) { entry.hidden = !isEnabled(); if (entry.classList && entry.classList.toggle) entry.classList.toggle("is-locked", isLocked()); }
+      // Not on Home while it is locked: it appears for an athlete once Fuel is open to them.
+      if (entry) { entry.hidden = !isEnabled() || isLocked(); if (entry.classList && entry.classList.toggle) entry.classList.toggle("is-locked", isLocked()); }
     });
   }
 

@@ -1399,12 +1399,12 @@ input,textarea,select{color:var(--text)}
    restyles the same elements. */
 #screen-welcome{position:relative;isolation:isolate;color:#fff;justify-content:flex-end;background:#141416}
 #screen-welcome .w-photo{position:absolute;inset:0;z-index:-2;display:block;overflow:hidden}
-/* Slideshow: four photos, 3 seconds each, soft crossfade. Pure CSS, runs only while the screen is shown,
+/* Slideshow: five photos, 3 seconds each, soft crossfade. Pure CSS, runs only while the screen is shown,
    and prefers-reduced-motion (global rule) leaves just the first photo. */
-#screen-welcome .w-slide{position:absolute;inset:0;display:block;opacity:0;animation:wSlide 12s linear infinite both;animation-delay:calc(var(--i) * 3s);will-change:opacity}
+#screen-welcome .w-slide{position:absolute;inset:0;display:block;opacity:0;animation:wSlide 15s linear infinite both;animation-delay:calc(var(--i) * 3s);will-change:opacity}
 #screen-welcome .w-slide:first-child{opacity:1}
 #screen-welcome .w-slide img{width:100%;height:100%;object-fit:cover;object-position:var(--pos,50% 10%);display:block}
-@keyframes wSlide{0%{opacity:0}7%{opacity:1}25%{opacity:1}32%{opacity:0}100%{opacity:0}}
+@keyframes wSlide{0%{opacity:0}5.6%{opacity:1}20%{opacity:1}25.6%{opacity:0}100%{opacity:0}}
 #screen-welcome .w-scrim{position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(180deg,rgba(20,20,22,0) 0%,rgba(20,20,22,0) 36%,rgba(20,20,22,.6) 64%,rgba(14,14,16,.93) 100%)}
 #screen-welcome .w-wordmark{display:block;width:min(224px,60%);height:auto;margin:0 auto 16px}
@@ -1419,10 +1419,11 @@ input,textarea,select{color:var(--text)}
 #screen-welcome .w-btns{padding:0 26px calc(30px + var(--athlevo-safe-bottom,env(safe-area-inset-bottom,0px)))}
 #screen-welcome .w-btn.google{border-color:transparent}
 @media(min-width:900px){
-  #screen-welcome .w-slide:nth-child(1){--pos:50% 6%}
-  #screen-welcome .w-slide:nth-child(2){--pos:50% 38%}
-  #screen-welcome .w-slide:nth-child(3){--pos:50% 8%}
-  #screen-welcome .w-slide:nth-child(4){--pos:50% 12%}
+  #screen-welcome .w-slide:nth-child(1){--pos:50% 3%}
+  #screen-welcome .w-slide:nth-child(2){--pos:50% 6%}
+  #screen-welcome .w-slide:nth-child(3){--pos:50% 38%}
+  #screen-welcome .w-slide:nth-child(4){--pos:50% 8%}
+  #screen-welcome .w-slide:nth-child(5){--pos:50% 12%}
   #screen-welcome .w-scrim{background:linear-gradient(180deg,rgba(20,20,22,.16) 0%,rgba(20,20,22,.3) 30%,rgba(20,20,22,.74) 62%,rgba(14,14,16,.95) 100%)}
   #screen-welcome .w-wordmark{width:240px;margin-bottom:20px}
   #screen-welcome .w-top,#screen-welcome.is-ai-signup .w-top,#screen-welcome .w-btns{width:min(100%,520px);margin-inline:auto;box-sizing:border-box}
@@ -4919,10 +4920,11 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
 <!-- ══════════════ WELCOME ══════════════ -->
 <section class="screen welcome" id="screen-welcome">
   <div class="w-photo" aria-hidden="true">
-    <picture class="w-slide" style="--i:0"><source type="image/webp" srcset="assets/welcome/hero-1-720.webp 720w, assets/welcome/hero-1-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-1-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
-    <picture class="w-slide" style="--i:1"><source type="image/webp" srcset="assets/welcome/hero-2-720.webp 720w, assets/welcome/hero-2-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-2-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
-    <picture class="w-slide" style="--i:2"><source type="image/webp" srcset="assets/welcome/hero-3-720.webp 720w, assets/welcome/hero-3-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-3-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
-    <picture class="w-slide" style="--i:3"><source type="image/webp" srcset="assets/welcome/hero-4-720.webp?v=2 720w, assets/welcome/hero-4-1080.webp?v=2 1080w" sizes="100vw"><img src="assets/welcome/hero-4-720.jpg?v=2" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:0"><source type="image/webp" srcset="assets/welcome/hero-5-720.webp 720w, assets/welcome/hero-5-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-5-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:1"><source type="image/webp" srcset="assets/welcome/hero-1-720.webp 720w, assets/welcome/hero-1-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-1-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:2"><source type="image/webp" srcset="assets/welcome/hero-2-720.webp 720w, assets/welcome/hero-2-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-2-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:3"><source type="image/webp" srcset="assets/welcome/hero-3-720.webp 720w, assets/welcome/hero-3-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-3-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:4"><source type="image/webp" srcset="assets/welcome/hero-4-720.webp?v=2 720w, assets/welcome/hero-4-1080.webp?v=2 1080w" sizes="100vw"><img src="assets/welcome/hero-4-720.jpg?v=2" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
   </div>
   <div class="w-scrim" aria-hidden="true"></div>
   <div class="w-top">
@@ -5347,10 +5349,8 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
 
   <!-- Coach-led Home: today's workouts, one card each (js/homeWorkouts.js). Empty until there is a workout. -->
   <div class="home-wk" id="homeTodayWorkouts" hidden></div>
-  <!-- Recent imported activities + truthful sync status (js/homeActivity.js). -->
-  <section class="home-activity" id="homeRecentActivity" aria-label="Recent activity" hidden></section>
-  <!-- Athlete Assessment card: appears only after a coach publishes it (js/athleteAssessment.js). -->
-  <div class="home-assessment" id="homeAssessment" hidden style="padding:0 22px"></div>
+  <!-- One line, only when the watch or training app stopped syncing (js/homeActivity.js). -->
+  <div class="home-sync" id="homeSyncNotice" hidden></div>
 
 
   <!-- ===== INSTALL ATHLEVO (only while not installed) ===== -->
@@ -5808,6 +5808,11 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
     </div>
   </section>
 
+  <!-- Streak, check-in, training balance, roadmap, week in review (js/retention.js). Hidden until available. -->
+  <div class="eg-home" id="homeRetention" hidden></div>
+  <!-- Athlete Assessment card: appears only after a coach publishes it (js/athleteAssessment.js). -->
+  <div class="home-assessment" id="homeAssessment" hidden style="padding:0 22px"></div>
+
   <section class="today-week" id="todayWeekSnapshot" aria-labelledby="todayWeekHeading" hidden>
     <h2 id="todayWeekHeading">Last 7 days</h2>
     <div class="today-week-grid">
@@ -5825,6 +5830,8 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
       </div>
     </div>
   </section>
+  <!-- Recent imported activities + truthful sync status (js/homeActivity.js). -->
+  <section class="home-activity" id="homeRecentActivity" aria-label="Recent activity" hidden></section>
 
   <!-- ═══════ HOME · FUEL (small link; hidden unless Fuel is enabled — js/fuel.js syncEntryPoints) ═══════ -->
   <div class="home-fuel" id="homeFuelEntry" hidden>
@@ -6541,6 +6548,9 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   <!-- ══════════ DATE-FIRST TRAINING CALENDAR (primary experience) ══════════ -->
   <div id="trainCalendar" class="tc"></div>
   <div id="trainDayPanel" class="tc-panel"></div>
+   <!-- Coach-led app: the week's totals and the imported activities live here, not on Home. -->
+   <div class="train-history" id="trainHistory"></div>
+   <script>if(window.ATHLEVO_COACH_LED===true){(function(){var h=document.getElementById("trainHistory");["todayWeekSnapshot","homeRecentActivity"].forEach(function(id){var e=document.getElementById(id);if(h&&e)h.appendChild(e)})})()}</script>
 
   <!-- ══════════ ADAPTIVE SMART PLAN v2 — plan-update card + weekly review ══════════ -->
   <div id="adaptivePlanCard"></div>
@@ -7157,6 +7167,9 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
 
   <!-- Notifications (Phase 1: local training reminders only) -->
   <div class="pad"><div class="section-title">Notifications</div></div>
+  <button class="rowlink" id="egSettingsRow" type="button" hidden onclick="AthlevoRetention.openSettings()">
+    <div><b>Reminders and coach reviews</b><small>Check-in, encouragement, week in review, quiet hours.</small></div><span class="arr">→</span>
+  </button>
   <div id="notifSettingsUnsupported" class="notif-unsupported" hidden>
     <p>Workout reminders are available in the Athlevo mobile app.</p>
   </div>
@@ -7705,6 +7718,174 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
         onclick="openProfileScreen()" aria-label="Profile" style="display:none">
   <span id="profileAvatarInitial">A</span>
 </button>
+
+<style id="homeDesign">
+/* ── Coach-led Home: one composition ─────────────────────────────────────
+   One dark panel (today), then type and drawings on white. No cards, no
+   borders. Red marks two things only: the sharpest effort and "you are here".
+   Text is at least 4.5:1, never under 11px. js/retention.js draws the
+   progress sections and carries their own rules. */
+html.coach-led :is(#screen-today,#trainHistory,#egSheet){--home-gap:40px;--home-2:#5c5f65;--home-line:#dededb;--home-glass:#ededea;--home-rim:#c9c9c5}
+html.coach-led #screen-today .greet h1{font-family:var(--sans);font-size:22px;font-weight:650;line-height:1.2;letter-spacing:-.024em}
+html.coach-led #screen-today .greet p{margin:0}
+/* The score sits beside the greeting: its shape, the number in the middle, where it is heading below. */
+html.coach-led #screen-today .today-header{display:grid;grid-template-columns:minmax(0,1fr) 116px;align-items:center;gap:12px;padding:0 22px}
+html.coach-led:not(:has(body.layout-tablet,body.layout-desktop)) #screen-today .today-header{margin-top:-30px}
+html.coach-led:not(:has(body.layout-tablet,body.layout-desktop)) #screen-today .today-header-copy{padding-top:22px}
+html.coach-led #screen-today .today-score-mount{width:116px;height:auto;min-height:102px;margin-right:-8px;align-self:center}
+html.coach-led #profileAvatarBtn{display:none!important}
+.hs-card{display:flex;flex-direction:column;align-items:center;width:116px;padding:0;border:0;background:none;color:var(--text);font-family:var(--sans);text-align:center;cursor:pointer}
+.hs-card:focus-visible{outline:2px solid var(--focus-ring);outline-offset:4px;border-radius:12px}
+.hs-dial{position:relative;display:block;width:84px;height:80px}.hs-dial svg{display:block;width:84px;height:84px;overflow:visible}
+.hs-dial .asc-mini-grid{stroke:#b9bab7;opacity:1;stroke-width:.5}.hs-dial .asc-mini-spoke{stroke:#d2d3cf;opacity:1;stroke-width:.45}.hs-dial .asc-mini-area{fill:var(--red);fill-opacity:.1;stroke:var(--red);stroke-opacity:1;stroke-width:1;stroke-linejoin:round;filter:none}
+.hs-num{position:absolute;left:0;right:0;top:39px;transform:translateY(-50%);font-size:26px;font-weight:700;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;-webkit-text-stroke:3px #fff;paint-order:stroke fill}
+.hs-trend{display:block;margin-top:2px;white-space:nowrap;font-size:13px;font-weight:500;line-height:1.25;color:var(--home-2)}.hs-trend.is-up{font-weight:600;color:var(--text)}
+html.coach-led .scd-header .asc-eyebrow{font-size:22px;font-weight:650;letter-spacing:-.02em;text-transform:none;color:var(--text)}html.coach-led .scd-header .asc-sub-eyebrow{font-size:14px;color:var(--home-2,#5f6066)}
+
+html.coach-led .home-wk{display:block;margin:14px 22px 0}
+html.coach-led .home-wk[hidden],html.coach-led .home-status-section{display:none}
+.hw-panel{padding:20px;border-radius:28px;background:var(--ink);color:#fff}
+.hw-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+html.coach-led .hw-title,.hw-date{margin:0;font-size:15px;font-weight:600;letter-spacing:0;text-transform:none;color:#fff}
+html.coach-led .hw-date{font-weight:400;color:#b4b5ba}
+html.coach-led .hw-card{display:block;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+html.coach-led .hw-name{margin:14px 0 0;font:500 34px/1.06 var(--serif);letter-spacing:-.028em;color:#fff;overflow-wrap:anywhere;text-wrap:balance}
+html.coach-led .hw-chip{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:0;border:0;background:none;font-size:15px;font-weight:600;color:#b4b5ba}
+html.coach-led .hw-chip--done{color:#fff}
+html.coach-led .hw-effort{display:flex;align-items:center;gap:9px;margin:16px 0 0;font-size:15px;font-weight:600;line-height:1.2;color:#d0d1d5}html.coach-led .hw-effort+.hw-name{margin-top:8px}
+.hw-effort i{display:flex;align-items:flex-end;gap:3px;height:14px}.hw-effort u{width:4px;height:6px;border-radius:1.5px;background:#47484d}.hw-effort u:nth-child(2){height:10px}.hw-effort u:nth-child(3){height:14px}.hw-effort u.on{background:#fff}.hw-effort.is-fast u.on{background:#e5484e}
+.hw-detail .hw-effort.hw-effort{margin:4px 0 0;color:var(--home-2)}.hw-detail .hw-effort u{background:var(--home-line)}.hw-detail .hw-effort u.on{background:var(--ink)}.hw-detail .hw-effort.is-fast u.on{background:var(--red)}
+html.coach-led .hw-report{margin:14px 0 0;font-size:15px;line-height:1.4;color:#b4b5ba}html.coach-led .hw-report.is-reviewed{font-weight:600;color:#fff}.hw-report q{quotes:none;font:400 17px/1.3 var(--serif)}
+.eg-body .hw-detail .hw-report{margin:0 0 10px;color:var(--home-2)}.eg-body .hw-detail .hw-report.is-reviewed{color:var(--ink)}
+/* Done: the tick is drawn once, then everything is still. */
+.is-just-done .hw-chip--done path{stroke-dasharray:24;animation:hw-tick .5s .15s var(--ease-standard) both}@keyframes hw-tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+.is-just-done .hw-chip--done,.is-just-done .hw-report{animation:hw-in .45s var(--ease-standard) both}.is-just-done .hw-report{animation-delay:.35s}@keyframes hw-in{from{opacity:0;transform:translateY(5px)}}
+.hw-chip svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+html.coach-led .hw-card .hw-chip+.hw-name{margin-top:8px}
+html.coach-led .hw-what{margin:6px 0 0;font-size:16px;line-height:1.4;color:#d0d1d5}
+html.coach-led .hw-meta{margin:5px 0 0;font-size:16px;line-height:1.35;color:#b4b5ba}
+.hw-shape{display:block;width:100%;height:52px;margin-top:16px}
+.hw-shape.is-fresh rect{transform-box:fill-box;transform-origin:50% 100%;animation:hw-rise .55s calc(var(--i)*32ms) var(--ease-standard) both}@keyframes hw-rise{from{transform:scaleY(0)}}
+/* The workout's detail view, on white. */
+.hw-detail{color:var(--ink)}
+.eg-body .hw-detail .hw-what{margin:4px 0 0;font-size:17px;font-weight:600;color:var(--ink)}
+.eg-body .hw-detail .hw-meta{margin:4px 0 0;font-size:16px;color:var(--home-2)}
+.hw-detail .hw-chip.hw-chip{margin:4px 0 6px;color:var(--ink)}
+.hw-detail .hw-shape .is-easy{fill:#a6a8ad}.hw-detail .hw-shape .is-hard{fill:var(--ink)}.hw-detail .hw-shape .is-max{fill:var(--red)}
+.hw-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:12px 0 0;padding:0;list-style:none;font-size:15px;line-height:1.4;color:var(--home-2)}
+.hw-legend b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}.hw-legend li::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:2px;background:#a6a8ad}.hw-legend .is-hard::before{background:var(--ink)}.hw-legend .is-max::before{background:var(--red)}
+.eg-body .hw-why{margin:20px 0 0;font-size:21px;line-height:1.3}
+.hw-facts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0 0}
+.hw-facts div:only-child{grid-column:1/-1}.hw-facts dt{font-size:13px;line-height:1.3;color:var(--home-2)}.hw-facts dd{margin:3px 0 0;font-size:16px;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
+.hw-detail .wb{border-top:0}.hw-detail .wb-row{grid-template-columns:minmax(96px,32%) 1fr;padding:11px 0}
+.hw-detail .wb-row dt{padding:0;font-size:15px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--home-2)}.hw-detail .wb-row dd{font-size:15px;line-height:1.45}
+.eg-body .hw-weather,.eg-body .hw-weather p{color:var(--home-2);font-size:15px}
+html.coach-led .hw-detail .hw-actions{margin-top:26px}
+html.coach-led .hw-detail .hw-btn{background:var(--home-glass);color:var(--ink)}html.coach-led .hw-detail .hw-btn--primary{background:var(--ink);color:#fff}
+.hw-detail .hw-next{color:var(--ink)}.hw-detail .hw-next :is(small,em){color:var(--home-2)}
+.hw-shape .is-easy{fill:#5d5e64}.hw-shape .is-hard{fill:#fff}.hw-shape .is-max{fill:#e5484e}
+.ha-more summary{display:flex;align-items:center;gap:9px;min-height:44px;list-style:none;font-size:15px;font-weight:600;cursor:pointer}
+.ha-more summary::-webkit-details-marker{display:none}
+.ha-more summary i{width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.8px 1.8px 0;transform:rotate(45deg);opacity:.6;transition:transform var(--dur-base) var(--ease-standard)}
+.ha-more[open] summary i{margin-top:4px;transform:rotate(-135deg)}
+html.coach-led .hw-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+html.coach-led .hw-btn{flex:1 1 0;min-width:76px;min-height:50px;padding:0 12px;border:0;border-radius:var(--r-pill);background:#2d2d31;color:#fff;font-size:15px;font-weight:600;transition:transform var(--dur-fast) var(--ease-standard)}
+html.coach-led .hw-btn:active{transform:scale(.97)}
+html.coach-led .hw-btn--primary{flex-grow:1.7;background:#fff;color:var(--ink)}
+.hw-panel :focus-visible{outline-color:#8fb0ff}
+.hw-weather{margin-top:18px;font-size:13px;line-height:1.45;color:#b4b5ba}
+.hw-weather[hidden],.hw-weather:has([data-weather-conditions]:empty){display:none}.hw-weather p{margin:0}.hw-weather p+p{margin-top:3px;color:#fff}
+/* Home warns about the weather; the ordinary conditions wait in the detail view. A rest day has none, so it keeps them. */
+.hw-panel:not(.hw-panel--rest) .hw-weather:has([data-weather-warning][hidden]),.hw-panel:not(.hw-panel--rest) [data-weather-conditions]{display:none}
+.hw-next{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin-top:18px;padding:0;border:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer}
+.hw-line+.hw-line,.hw-line+.hw-card,.hw-card+.hw-line{margin-top:16px;padding-top:14px;border-top:1px solid #37373b}.hw-line+.hw-card .hw-name{margin-top:0}
+html.coach-led .hw-line .hw-chip{margin:0}
+.hw-next>span:first-child{flex:1;min-width:0}.hw-next small{display:block;font-size:13px;color:#b4b5ba}.hw-next b{display:block;margin-top:2px;font-size:17px;font-weight:600;letter-spacing:-.01em}
+.hw-next em{font-style:normal;font-size:15px;color:#b4b5ba}.hw-next i,.hw-coach i{flex:none;width:7px;height:7px;border:solid currentColor;border-width:1.8px 1.8px 0 0;transform:rotate(45deg);opacity:.6}
+html.coach-led .hw-coach{justify-content:flex-start;gap:9px;width:auto;margin:8px 10px 0;padding:0;font-size:15px;font-weight:600;color:var(--text)}
+#screen-today.has-eg-coach .hw-coach{display:none}
+#screen-today.has-home-rest #homeNextWorkout,#screen-today.has-eg-season #homeNextRace{display:none}
+#screen-today.has-home-rest.has-eg-season #homeNextCard{display:none}
+
+.home-sync{display:none}
+html.coach-led .home-sync:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px 22px 0;font-size:15px;line-height:1.4;color:var(--red)}
+.home-sync button{flex:none;min-height:44px;padding:0;border:0;background:none;color:var(--text);font:600 15px/1 var(--sans);cursor:pointer}
+html.coach-led .home-next{margin:22px 22px 0;padding:0;border:0;border-radius:0;box-shadow:none}
+html.coach-led .home-next .today-section-eyebrow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html.coach-led .home-next-row+.home-next-row{border:0;padding-top:0}
+html.coach-led .home-next-copy b{font-size:17px;font-weight:600}
+html.coach-led .home-next-copy small,html.coach-led .home-next-when{font-size:15px;font-weight:400;color:var(--home-2)}
+
+html.coach-led .today-no-plan,html.coach-led .today-plan-error,html.coach-led .today-training-card{margin:14px 22px 0;padding:20px;border:0;border-radius:28px;background:var(--ink);color:#fff;box-shadow:none}
+html.coach-led .today-active-plan{padding:0;margin:0}
+html.coach-led :is(.today-no-plan,.today-plan-error,.today-training-card) :is(.today-state-eyebrow,.today-section-eyebrow){font-size:15px;font-weight:600;letter-spacing:0;text-transform:none;color:#fff}
+html.coach-led :is(.today-no-plan,.today-plan-error,.today-training-card) h2{margin:26px 0 0;font:500 38px/1.04 var(--serif);letter-spacing:-.03em;color:#fff}
+html.coach-led :is(.today-no-plan,.today-plan-error,.today-training-card) p{font-size:15px;line-height:1.45;color:#b4b5ba;border:0}
+html.coach-led :is(.today-no-plan,.today-plan-error) h2+p{margin-top:10px;font-size:17px}
+html.coach-led :is(.today-no-plan,.today-training-card) .today-weather{border:0;padding:0}
+html.coach-led :is(.today-no-plan,.today-training-card) .today-weather-label{display:none}
+html.coach-led :is(.today-no-plan,.today-training-card) .today-weather-permission{min-height:44px;margin:0;font-size:15px;font-weight:600;color:#fff}
+html.coach-led :is(.today-no-plan,.today-plan-error) .today-primary-btn,html.coach-led .today-training-card .direction-action{min-height:50px;margin-top:20px;border:0;border-radius:var(--r-pill);background:#fff;color:var(--ink);font-size:15px;font-weight:600;box-shadow:none}
+
+html.coach-led .today-week{margin:var(--home-gap) 22px 0}
+html.coach-led .today-week h2{margin:0 0 8px;font-size:20px;font-weight:650;line-height:1.2;letter-spacing:-.02em}
+html.coach-led .today-week-grid{border:0}
+html.coach-led .today-week-metric{padding:0 8px 0 0}
+html.coach-led .today-week-metric+.today-week-metric{padding-left:0;border:0}
+html.coach-led .today-week-value{overflow:visible;white-space:normal;font-size:21px;font-weight:650;line-height:1.15;letter-spacing:-.03em;font-variant-numeric:lining-nums tabular-nums}
+html.coach-led .today-week-label{margin-top:4px;font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--home-2)}
+html.coach-led .home-activity{position:relative;margin:18px 22px 0;padding:0;border:0;border-radius:0;box-shadow:none}
+html.coach-led .ha-head .today-section-eyebrow{font-size:20px;font-weight:650;line-height:1.2;letter-spacing:-.02em;text-transform:none;color:var(--text)}
+html.coach-led .today-week[hidden]+.home-activity{margin-top:var(--home-gap)}
+html.coach-led #trainHistory .today-week{margin-top:32px}
+/* With the week's totals above, the list needs no second title: Refresh sits beside the sync line. */
+html.coach-led .today-week:not([hidden])+.home-activity .ha-head{position:absolute;right:0;top:-13px}
+html.coach-led .today-week:not([hidden])+.home-activity .ha-sync{padding-right:62px}
+html.coach-led .today-week:not([hidden])+.home-activity .ha-head .today-section-eyebrow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html.coach-led .ha-refresh{min-height:44px;padding:0;border:0;background:none;font-size:15px;font-weight:600}
+html.coach-led .ha-sync{margin:0 0 6px;font-size:13px;line-height:1.45;color:var(--home-2)}
+html.coach-led .ha-sync-bad{color:var(--red)}
+html.coach-led .ha-empty{font-size:15px;color:var(--home-2)}
+html.coach-led .ha-link{min-height:0;margin:-13px 0;padding:13px 2px;font-size:13px;color:var(--text)}
+html.coach-led .ha-row{border:0;padding:12px 0}
+html.coach-led .ha-name{font-size:17px;font-weight:600;letter-spacing:-.01em}
+html.coach-led .ha-when{font-size:13px;color:var(--home-2)}
+html.coach-led .ha-metrics{gap:2px 16px;margin-top:4px}
+html.coach-led .ha-metrics b{font-size:15px;font-weight:500}
+html.coach-led .ha-metrics small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html.coach-led .ha-tags{flex-direction:row-reverse;justify-content:flex-end;gap:2px 14px;margin-top:5px}
+html.coach-led .ha-tag{min-height:0;padding:0;border:0;background:none;font-size:13px;font-weight:400;color:var(--home-2)}
+html.coach-led .ha-tag-reviewed,html.coach-led .ha-tag-open{font-weight:600;color:var(--text)}
+.ha-more summary{color:var(--text)}
+
+html.coach-led .home-fuel{margin:24px 22px 0}
+html.coach-led .home-fuel .rowlink{gap:16px;min-height:64px;padding:12px 0;border:0;border-radius:0;background:none;box-shadow:none}
+html.coach-led .home-fuel .rowlink::before,html.coach-led .home-fuel .rowlink::after{display:none}
+html.coach-led .home-fuel .rowlink b{font-size:17px;font-weight:600;letter-spacing:-.01em}
+html.coach-led .home-fuel .rowlink small{font-size:15px;line-height:1.4;color:var(--home-2)}
+/* Locked: one quiet line. It still opens the same explanation, and access is unchanged. */
+html.coach-led .home-fuel.is-locked .rowlink{justify-content:flex-start;gap:7px;width:auto;min-height:44px;padding:0}
+html.coach-led .home-fuel.is-locked .rowlink>div{flex:none}
+html.coach-led .home-fuel.is-locked .rowlink b{font-size:14px;font-weight:400;letter-spacing:0;color:var(--home-2)}
+html.coach-led .home-fuel.is-locked .rowlink small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html.coach-led .home-fuel.is-locked .beta-tag{display:none}
+html.coach-led .home-fuel.is-locked .fuel-lock-glyph{width:14px;height:14px;color:var(--home-2)}
+/* Today's panel passes under the tab bar: keep its labels readable over black. */
+html.coach-led #tabbar{background:color-mix(in srgb,var(--paper) 96%,transparent)}
+html.coach-led #tabbar .tab{color:var(--ink2);opacity:1}
+html.coach-led #screen-today .beta-tag{font-size:11px}
+html.coach-led #tabbar .tab.on{color:var(--text)}
+/* The staging bar covers the top of the page; the live app has none. */
+html.coach-led body:has(#athlevoEnvBanner) .today-brand-mark{padding-top:36px}
+html.coach-led body:has(#athlevoEnvBanner) #profileAvatarBtn{margin-top:18px}
+@media (max-width:350px){html.coach-led .hw-name{font-size:31px}html.coach-led #screen-today{--home-gap:36px}html.coach-led .hw-btn{min-width:0;padding:0 8px;white-space:nowrap}html.coach-led .today-week-value{font-size:19px}}
+@media (min-width:700px){
+  html.coach-led #screen-today :is(.today-header,.home-wk,.home-sync,.eg-home,.home-assessment,.home-fuel,.home-next,.today-no-plan,.today-plan-error,.today-active-plan){width:min(100% - 24px,600px);margin-left:auto;margin-right:auto;box-sizing:border-box}
+  html.coach-led #screen-today :is(.home-wk,.home-sync,.home-fuel,.home-next,.today-no-plan,.today-plan-error,.today-active-plan){width:min(100% - 68px,556px)}
+  html.coach-led .today-active-plan .today-training-card{margin-left:0;margin-right:0}
+}
+@media (prefers-reduced-motion:reduce){.hw-btn,.ha-more summary i{transition:none!important}.is-just-done *{animation:none!important}.hw-shape rect{animation:none!important}.hw-btn:active{transform:none!important}}
+</style>
 
 <!-- ══════════════ TAB BAR (floating capsule — 4 athlete tabs: Home / Calendar / Coach / You) ══════════════ -->
 <nav class="tabbar tabbar--capsule" id="tabbar" role="tablist" style="display:none">
@@ -13725,7 +13906,7 @@ setTimeout(function () {
 <script src="js/trainingState.js?v=1"></script>
 <script src="js/trainingStatus.js?v=3"></script>
 <script src="js/socialAuth.js?v=75"></script>
-<script src="js/analyticsRegistry.js?v=75"></script>
+<script src="js/analyticsRegistry.js?v=82"></script>
 <script src="js/metaPixel.js?v=71"></script>
 <script src="js/analytics.js?v=78"></script>
 <script src="js/aiConsent.js?v=3"></script>
@@ -13735,7 +13916,7 @@ setTimeout(function () {
 <script src="js/onboardingConnect.js?v=72"></script>
 <script src="js/productionVerify.js?v=67"></script>
 <script src="js/sheet.js?v=3"></script>
-<script src="js/athlevoScore.js?v=79"></script>
+<script src="js/athlevoScore.js?v=83"></script>
 <!-- Coach Brain V1: pure reasoning engine + data/render layers. Reuses the
      existing engines; separates data collection, reasoning, and rendering. -->
 <script src="js/coachBrain.js?v=67"></script>
@@ -13760,13 +13941,14 @@ setTimeout(function () {
 <script src="js/activityStreams.js?v=5"></script>
 <script src="js/workoutBreakdown.js?v=2"></script>
 <script src="js/trainCalendar.js?v=115"></script>
-<script src="js/homeWorkouts.js?v=3"></script>
-<script src="js/homeActivity.js?v=3"></script>
+<script src="js/homeWorkouts.js?v=8"></script>
+<script src="js/retention.js?v=6"></script>
+<script src="js/homeActivity.js?v=5"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
-<script src="js/athleteMode.js?v=90"></script>
+<script src="js/athleteMode.js?v=92"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/strengthWorkout.js?v=1"></script>
@@ -13793,7 +13975,7 @@ setTimeout(function () {
 <script src="js/anonymousHandoff.js?v=1"></script>
 <script src="js/diagnosticHandoff.js?v=12"></script>
 <script src="js/featureFlags.js?v=1"></script>
-<script src="js/fuel.js?v=8"></script>
+<script src="js/fuel.js?v=14"></script>
 <script src="js/authenticatedOnboarding.js?v=1"></script>
 <script src="js/diagnosticAcquisition.js?v=12"></script>
 <script>

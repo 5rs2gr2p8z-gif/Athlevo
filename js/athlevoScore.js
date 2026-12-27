@@ -563,14 +563,8 @@
       grid += `<polygon class="asc-radar-grid" points="${pts}"></polygon>`;
     });
 
-    // Neutral placeholder radius for missing axes = mean of known scores (or a
-    // mid value). This keeps the polygon a full, neutral pentagon instead of
-    // denting to 0 and falsely implying poor performance.
-    const known = RADAR_AXES
-      .map(a => (components || {})[a.key] || {})
-      .filter(c => radarState(c) !== "missing")
-      .map(c => Number(c.score));
-    const neutral = known.length ? Math.round(known.reduce((s, n) => s + n, 0) / known.length) : 50;
+    // The shape joins only the abilities that have a score. A missing one keeps its dashed line and its
+    // "Needs data" note, and no point, so it reads as unknown and never as zero or as average.
 
     let spokes = "", labels = "", markers = "", poly = [];
     RADAR_AXES.forEach((ax, i) => {
@@ -590,15 +584,16 @@
         labels += `<text class="asc-radar-need" x="${f(lx)}" y="${f(ly)}" text-anchor="${anchor}" dy="${nd}">Needs data</text>`;
       }
 
-      const val = missing ? neutral : Number(c.score);
+      if (missing) return;
+      const val = Number(c.score);
       const rad = Math.max(0.06, Math.min(1, val / 100)) * R;
       const [px, py] = pt(i, rad);
       poly.push([px, py]);
-      const cls = missing ? "m" : (state === "verified" ? "v" : "d");
-      markers += `<circle class="asc-radar-dot ${cls}" cx="${f(px)}" cy="${f(py)}" r="${missing ? 2 : 2.3}"></circle>`;
+      const cls = state === "verified" ? "v" : "d";
+      markers += `<circle class="asc-radar-dot ${cls}" cx="${f(px)}" cy="${f(py)}" r="2.3"></circle>`;
     });
 
-    const shape = `<polygon class="asc-radar-area" points="${poly.map(p => p.map(f).join(",")).join(" ")}"></polygon>`;
+    const shape = poly.length >= 3 ? `<polygon class="asc-radar-area" points="${poly.map(p => p.map(f).join(",")).join(" ")}"></polygon>` : "";
 
     return `<svg class="asc-radar" viewBox="0 0 320 210" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Athlete profile radar across five abilities">
         <g class="asc-radar-frame">${grid}${spokes}</g>
@@ -743,6 +738,8 @@
     // used by the detail modal's "Best" badge — no new score maths, no new
     // data source, just labels for numbers the modal already shows.
     const peak = computePeakScore(result);
+    // Coach-led Home: the shape, the number and the status, beside the greeting.
+    const homeHTML = window.ATHLEVO_COACH_LED === true ? homeScoreHTML(result, delta, deltaClass) : cardHTML;
     const youDetailHTML = `
       <div class="you-score-detail">
         <p class="you-score-detail-line">${valid ? esc(compactTrend) : "Building baseline"}${peak != null ? ` · Best ${peak}` : ""}</p>
@@ -756,7 +753,7 @@
       </div>`;
 
     mounts.forEach((mount, i) => {
-      mount.innerHTML = mount.id === "youScoreCard" ? cardHTML + youDetailHTML : cardHTML;
+      mount.innerHTML = mount.id === "youScoreCard" ? cardHTML + youDetailHTML : homeHTML;
       // Only the primary (first-in-DOM) mount keeps a stable id for the
       // celebration counter query below; duplicates still render correctly,
       // they simply don't re-run the count-up animation twice.
@@ -771,6 +768,19 @@
     }
 
     if (animate && mounts[0]) runScoreCelebration(mounts[0], lastShown, o.score);
+  }
+
+  // Home shows the number and where it is heading. What it means and every quality behind it are in the detail view.
+  function homeScoreHTML(result, delta, deltaClass) {
+    const o = result.overall, valid = o.status === "valid";
+    // The shape needs at least four of the five abilities with a score of their own; missing ones are never filled in.
+    const known = RADAR_AXES.filter(axis => radarState((result.components || {})[axis.key]) !== "missing").length;
+    return `
+      <button class="hs-card" type="button" aria-haspopup="dialog" aria-controls="scoreDetailModal" onclick="AthlevoScore.openDetails()"
+        aria-label="Athlevo Score ${valid ? o.score : "not ready yet"}, ${esc(delta.text)}. Open details.">
+        <span class="hs-dial">${buildRadarPreview(result.components, valid && known >= 4)}<strong class="hs-num" id="ascRingNum">${valid ? o.score : "–"}</strong></span>
+        <span class="hs-trend is-${deltaClass}">${esc(delta.text)}</span>
+      </button>`;
   }
 
   // Count the score number up (the radar polygon animates in via CSS).
@@ -896,6 +906,7 @@
         <div class="asc-radar-wrap">${buildRadar(result.components || {})}</div>
         <p class="asc-interp">${esc(interpretationLine(result))}</p>
         <p class="scd-explain">${esc(o.explanation)}</p>
+        <p class="scd-explain">The Athlevo Score follows six endurance qualities over the last 8 weeks. Each is scored from 0 to 100 only when there is enough training to judge it. It is not readiness, a medical measure or a race prediction.</p>
         ${why}${strengths}${limiter}
         <div class="scd-comps">${order.map(k => componentRow(result.components[k])).join("")}</div>
         ${needed}
@@ -910,7 +921,7 @@
       initialFocus: ".scd-close",
       closeOnEscape: true,
       closeOnBackdrop: true,
-      fallbackFocus: ".asc-radar-summary, #tabbar .tab.on",
+      fallbackFocus: ".hs-card, .asc-radar-summary, #tabbar .tab.on",
       onRequestClose: () => {
         closeDetails();
         return false;
