@@ -78,6 +78,17 @@
   }
 
   /* ─────────────────────────────── account form ─────────────────────────────── */
+  // Facebook, Messenger and Instagram open links in their own browser, where Google refuses to sign people in.
+  var IN_APP = /FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|TikTok|;\s?wv\)/i.test((global.navigator && global.navigator.userAgent) || "");
+  // Where the confirmation email or Google brings someone back: this page, with the option they chose.
+  var pickedPeriod = null;
+  function returnHere() {
+    var u = new URL(global.location.href);
+    u.hash = "";
+    if (pickedPeriod) u.searchParams.set("period", pickedPeriod);
+    return u.toString();
+  }
+
   function accountForm(main, onDone, intro, startMode) {
     var mode = startMode || "signup";
     var err = h("p", { class: "cb-error", role: "alert" });
@@ -87,7 +98,16 @@
     var nameField = h("label", { class: "cb-field" }, [h("span", null, "Your name"), name]);
     var submit = h("button", { class: "cb-btn", type: "submit" }, "Create my account");
     var toggle = h("button", { class: "cb-link", type: "button" }, "I already have an Athlevo account");
+    var googleNote = h("p", { class: "cb-note", style: "text-align:center" }, "Signed up with Google? Open this page in Safari or Chrome to sign in.");
+    var google = IN_APP ? null : h("button", { class: "cb-btn cb-btn-ghost", type: "button", style: "margin-top:10px", onclick: async function () {
+      var c = supabaseClient();
+      if (!c) return;
+      err.textContent = "";
+      var g = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo: returnHere(), queryParams: { prompt: "select_account" } } });
+      if (g.error) err.textContent = "Google sign-in could not open. Please use your email and password.";
+    } }, "Continue with Google");
     function render() {
+      googleNote.hidden = !IN_APP || mode === "signup";
       nameField.hidden = mode !== "signup";
       pass.setAttribute("autocomplete", mode === "signup" ? "new-password" : "current-password");
       submit.textContent = mode === "signup" ? "Create my account" : "Sign in";
@@ -100,7 +120,7 @@
       nameField,
       h("label", { class: "cb-field" }, [h("span", null, "Email"), email]),
       h("label", { class: "cb-field" }, [h("span", null, "Password (at least 8 characters)"), pass]),
-      err, submit, h("p", { class: "cb-note", style: "text-align:center;margin-top:12px" }, toggle)
+      err, submit, google, googleNote, h("p", { class: "cb-note", style: "text-align:center;margin-top:12px" }, toggle)
     ]);
     form.addEventListener("submit", async function (ev) {
       ev.preventDefault();
@@ -111,9 +131,15 @@
       submit.disabled = true;
       try {
         var res = mode === "signup"
-          ? await c.auth.signUp({ email: email.value.trim(), password: pass.value, options: { data: { full_name: name.value.trim() }, emailRedirectTo: global.location.href } })
+          ? await c.auth.signUp({ email: email.value.trim(), password: pass.value, options: { data: { full_name: name.value.trim() }, emailRedirectTo: returnHere() } })
           : await c.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
         if (res.error) throw res.error;
+        // An address that already has an account gets no email, so say it instead of asking them to wait for one.
+        if (mode === "signup" && res.data.user && Array.isArray(res.data.user.identities) && !res.data.user.identities.length) {
+          mode = "signin"; render();
+          err.textContent = "You already have an Athlevo account with this email. Sign in" + (IN_APP ? "." : ", or continue with Google if that's how you signed up.");
+          return;
+        }
         if (!res.data.session) {
           clear(form).appendChild(h("div", null, [h("h2", null, "Check your email"), h("p", null, "We sent a confirmation link to " + email.value.trim() + ". Open it on this device, and you'll come straight back here to finish.")]));
           return;
@@ -194,8 +220,10 @@
     if (s && !offer.eligible) return directBlocked(main, offer.purchase_state);
     var periods = offer.offers.map(function (o) { return o.period; });
     var period = periods.indexOf(params.get("period")) >= 0 ? params.get("period") : (offer.default_period || "monthly");
-    chooseOffer(main, { tier: "coaching", period: period, code: "", selfServe: true, direct: true,
-      invite: { offers: offer.offers, coach_name: "Athlevo", checkout_enabled: offer.checkout_enabled } });
+    var state = { tier: "coaching", period: period, code: "", selfServe: true, direct: true,
+      invite: { offers: offer.offers, coach_name: "Athlevo", checkout_enabled: offer.checkout_enabled } };
+    // Back from the confirmation email or Google with an option chosen: continue where they left off.
+    if (s && offer.checkout_enabled && params.get("period")) review(main, state); else chooseOffer(main, state);
   }
   function directBlocked(main, why) {
     var msg = { already_subscribed: "You already have an Athlevo subscription, so there is nothing more to pay here.",
@@ -258,6 +286,7 @@
 
   function account(main, state) {
     steps(2);
+    if (state.selfServe) pickedPeriod = state.period;
     clear(main);
     main.appendChild(h("h1", null, "Create your account"));
     main.appendChild(h("p", { class: "cb-sub" }, "This is your Athlevo app login. Your training plan and your coach live here."));
