@@ -494,7 +494,7 @@
    * Athlevo coaches by first name); otherwise initials.
    */
   var COACH_PHOTOS = {
-    dean: "assets/store/founder-640.webp",
+    dean: "assets/store/coach-dean-chat.jpg",
     christian: "assets/store/christian-640.webp",
     louie: "assets/store/louie-640.webp"
   };

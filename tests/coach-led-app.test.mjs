@@ -119,7 +119,7 @@ test("Home has no separate Coach row; Fuel is marked Beta and You has no Fuel ca
   !/id="homeCoachCard"/.test(html) && /<b>Fuel <span class="beta-tag">Beta<\/span><\/b>/.test(html) && !/id="youFuelEntry"/.test(html));
 test("Coach tab names the coach with a photo: Coach Dean until real coach profiles exist",
   /function coachIdentity\(\)/.test(am) && /\/\^your\\s\+coach\$\/i\.test\(raw\)\) raw = "Dean"/.test(am) &&
-  /dean: "assets\/store\/founder-640\.webp"/.test(am) && /coachAvatarHtml\(who, "am-human-coach-avatar"\)/.test(am));
+  /dean: "assets\/store\/coach-dean-chat\.jpg"/.test(am) && /coachAvatarHtml\(who, "am-human-coach-avatar"\)/.test(am));
 test("Coach tab is a chat: name and photo header, boxed bubbles for both sides with times inside, day pills, pill composer with arrow send",
   /\.am-human-coach-head\{[^}]*grid-template-columns:40px minmax\(0,1fr\) 40px/.test(html) &&
   /\.am-human-message \.am-bubble\{/.test(html) && /\.am-human-message\.is-athlete \.am-bubble\{/.test(html) &&
