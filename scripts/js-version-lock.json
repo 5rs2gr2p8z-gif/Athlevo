@@ -256,8 +256,8 @@
     "sha256": "1a412e6a1face29fd11b6d09625750897487810df5993a12028dc8571c376cf2"
   },
   "js/athleteMode.js": {
-    "v": 90,
-    "sha256": "a96700206d6dfd69f065b340ea32cb073faf8d3746bf90b03ccdb79d0eaf65e5"
+    "v": 91,
+    "sha256": "39c5bffa1e60035b2e47120d2b2ae9bad9f870cd96e13a46c0068a0e4dfca0dd"
   },
   "js/authRouteGuard.js": {
     "v": 1,
