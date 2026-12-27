@@ -232,16 +232,16 @@
     "sha256": "f0f0882c0931bc299a0fbf0399b6527606f88134ee7935c9cf1974e7c5ca1c7c"
   },
   "js/homeWorkouts.js": {
-    "v": 3,
-    "sha256": "da447b02c3e92596891d8545397137a5ecc386eefd8f0b8a883e802856e715b4"
+    "v": 4,
+    "sha256": "4af42006d6cc6b8e33e7e40f358bc1309a1c8f3297e74e76ff3f85a2fdd37ae7"
   },
   "js/retention.js": {
-    "v": 1,
-    "sha256": "73d09725945e6586067cdd58e02949aab412851df5ec2737a22f7c82dcf55ee0"
+    "v": 2,
+    "sha256": "687cf88cf2f1eeb4460686e9f0627d675a0e003ee0b41ff6bef0c2023856aa6c"
   },
   "js/homeActivity.js": {
-    "v": 3,
-    "sha256": "47fbf180ccfd2ae19d5670c4f6daf6b98e36d093e729d9beb4b66d1d1f15175a"
+    "v": 4,
+    "sha256": "6222a492f47aadfe97f61dc635f49ba24ec4ae13b526b028cf7f15fae7b62630"
   },
   "js/assessmentView.js": {
     "v": 1,

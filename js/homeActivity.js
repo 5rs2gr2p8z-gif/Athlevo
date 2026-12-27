@@ -208,9 +208,12 @@
       html += '<p class="ha-empty">' + (model.loaded ? "No activities imported in the last " + DAYS + " days." : "Loading activities…") + '</p>';
       return html;
     }
-    model.activities.slice(0, MAX_ROWS).forEach(function (a) {
-      html += rowHtml(a, reportStateFor(a, model.links, model.sessionsByDay, model.reviewedAt), now);
+    var rows = model.activities.slice(0, MAX_ROWS).map(function (a) {
+      return rowHtml(a, reportStateFor(a, model.links, model.sessionsByDay, model.reviewedAt), now);
     });
+    // The newest answers "did my run arrive?"; the others are one tap away.
+    html += rows[0];
+    if (rows.length > 1) html += '<details class="ha-more"' + (model.open ? " open" : "") + '><summary>' + (rows.length - 1) + ' more<i aria-hidden="true"></i></summary>' + rows.slice(1).join("") + '</details>';
     return html;
   }
 
@@ -282,7 +285,7 @@
     if (state.loaded && !state.activities.length && connected === false) { el.hidden = true; return; }
     var reviewedAt = root.AthlevoAthleteMode && typeof root.AthlevoAthleteMode.reviewedAt === "function"
       ? function (id) { return root.AthlevoAthleteMode.reviewedAt(id); } : null;
-    el.innerHTML = renderHTML({ status: state.status, sync: state.sync, activities: state.activities, links: state.links, sessionsByDay: state.sessionsByDay, reviewedAt: reviewedAt, loaded: state.loaded }, Date.now());
+    el.innerHTML = renderHTML({ status: state.status, sync: state.sync, activities: state.activities, links: state.links, sessionsByDay: state.sessionsByDay, reviewedAt: reviewedAt, loaded: state.loaded, open: Boolean(el.querySelector && el.querySelector(".ha-more[open]")) }, Date.now());
     el.hidden = false;
   }
 

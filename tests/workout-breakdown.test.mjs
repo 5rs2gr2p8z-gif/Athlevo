@@ -76,7 +76,8 @@ section("wired into the athlete screens");
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   t("calendar card shows rows without opening", /strip \+ breakdown \+/.test(cal));
   t("workout detail uses the breakdown", /The workout<\/div>' \+ rowsD/.test(cal));
-  t("Home card shows rows", /statusChip\(it\.execution\) \+ '<\/div>' \+ rows \+/.test(home));
+  t("Home shows the summary, and every prescribed row one tap below in place", /WB\.subtitle\(s\)/.test(home) && /<details class="hw-more"/.test(home) && /<\/i><\/summary>' \+ rows \+ "<\/details>"/.test(home));
+  t("Home says when the coach left notes", /Full session and coach notes/.test(home));
   t("script loaded before calendar and Home", html.indexOf("js/workoutBreakdown.js") > 0 && html.indexOf("js/workoutBreakdown.js") < html.indexOf("js/trainCalendar.js"));
 }
 

@@ -66,6 +66,13 @@ assert.doesNotMatch(ui, pushy);
 assert.match(ui, /Training more than planned does not fill them, and a rest day never empties them/);
 assert.match(ui, /Plan completed/); assert.match(ui, /Recorded by your devices/);
 
+/* the vessels are drawn from the server's numbers, their volume in proportion to capacity */
+const body = (name, src = ui) => { const at = src.indexOf("function " + name + "("); let d = 0, i = src.indexOf("{", at); for (;; i += 1) { if (src[i] === "{") d += 1; if (src[i] === "}" && !(d -= 1)) return src.slice(at, i + 1); } };
+const vesselSize = new Function(/var VESSEL = \{[^}]*\};/.exec(ui)[0] + body("vesselSize") + "return vesselSize;")();
+const low = vesselSize(240, 240), high = vesselSize(60, 240), sharp = vesselSize(5, 240), vol = z => z.h * z.w * z.w;
+assert.ok(low.h > high.h && high.h > sharp.h); assert.ok(Math.abs(vol(low) / vol(high) - 4) < 0.25, "four times the minutes, four times the volume"); assert.ok(Math.abs(vol(low) / vol(sharp) / 48 - 1) < 0.1);
+assert.equal(vesselSize(0, 0).h, vesselSize(0, 240).h); assert.match(ui, /level\(c\.share\)/); assert.doesNotMatch(ui, /c\.filled \/|c\.capacity \*/, "no second calculation in the page");
+
 /* renewal comparison refuses small groups */
 const enrol = i => ({ id: "p" + i, days: Array.from({ length: 60 }, (_, d) => day(-d)), enrollments: [{ period_start: day(-60), period_end: day(-31) }, { period_start: day(-30), period_end: day(5) }] });
 assert.equal(E.renewalOutcomes([1, 2, 3].map(enrol), today, 90).all.rate, null);
