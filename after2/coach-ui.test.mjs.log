@@ -1,0 +1,73 @@
+
+──── Athlete Coach header ────
+PASS — old athlete Coach title is removed from the header
+PASS — header has a labelled menu button with exactly two horizontal lines
+PASS — the centered identity uses the existing transparent Athlevo icon (labelled Athlevo Coaching)
+PASS — header uses a true centered three-column grid
+PASS — right header actions start hidden while canonical auth resolves
+PASS — athlete Coach header has no opaque full-width bar or divider
+PASS — left menu floats independently and the center logo has no disk
+PASS — signed-in right bubble contains labelled Settings and New Chat icons only
+PASS — unresolved Supabase state keeps both right-side actions neutral
+PASS — signed-out state renders Sign in without Chats, New Chat, settings, or notifications
+PASS — signed-in state never renders Sign in and reveals Chats plus New Chat
+PASS — auth state comes from restoreSession and the canonical Supabase listener
+PASS — auth events keep initial null state pending and update signed-in/out explicitly
+PASS — a null INITIAL_SESSION cannot flash Sign in while restore is pending
+PASS — a late null INITIAL_SESSION cannot downgrade a resolved signed-in header
+PASS — an explicit SIGNED_OUT event resolves the header to Sign in
+PASS — Coach menu is a left side panel rather than an AthlevoSheet bottom sheet
+PASS — side panel has backdrop, X, Escape, focus containment, and focus restoration
+PASS — signed-in and signed-out menu rows are separated by canonical auth state
+PASS — Profile row removed from Coach side panel (account config lives in Settings; athlete identity lives in You)
+PASS — menu actions reuse the same canonical chat and account flows as the header controls
+PASS — top-right Settings icon calls canonical openSettings; hamburger menu still opens the side panel
+PASS — the side panel renders the canonical thread list inline (one row per conversation), not a separate sheet
+PASS — no flat-message history UI remains on the active Chats path
+PASS — thread rows render as text and selecting one never deletes messages
+PASS — New Chat starts a fresh thread directly, with no destructive confirmation dialog
+PASS — New chat preserves history — it clears the active thread pointer, not coach_conversations rows
+PASS — global profile avatar is hidden only for active athlete Coach
+
+──── Empty workspace ────
+PASS — empty state uses the exact centered workspace prompt
+PASS — the focal composer follows the prompt, and starter suggestions sit directly above the composer
+PASS — empty suggestions are exactly three, one vertical column
+PASS — top suggestion reuses the diagnostic perimeter-border tracer (not an interior bar), and is reduced-motion-safe
+PASS — starter and follow-up suggestions share one canonical renderer/class system (no parallel chip CSS)
+PASS — saved workout context produces relevant session prompts
+PASS — no-plan context does not suggest completing a nonexistent workout
+
+──── Active conversation ────
+PASS — assistant responses render as open page content, not bubbles
+PASS — user messages remain a compact visually secondary chip
+PASS — structured response typography keeps conclusion-first hierarchy
+PASS — safe Coach output rendering remains DOM-based
+PASS — active conversations expose exactly two suggested-reply follow-ups, never more
+PASS — large starter suggestions disappear after conversation starts
+PASS — follow-up suggestions are mounted above the composer input, in the same vertical component as starters
+
+──── Latest-message controls ────
+PASS — old text pill is replaced by a labelled circular arrow
+PASS — at latest, suggestions show and the arrow is hidden
+PASS — away from latest, only the circular arrow shows
+PASS — clicking the arrow reaches latest and restores suggestions
+PASS — arrow and suggestions can never be visible together
+PASS — loading clears stale follow-up suggestions
+
+──── Composer and state feedback ────
+PASS — composer is multiline, labelled, and uses the required placeholder
+PASS — composer stays keyboard- and safe-area-aware above navigation
+PASS — send treatment is integrated and no longer a giant red circle
+PASS — loading state disables the real send button and exposes aria-busy
+PASS — inline errors remain accessible and retryable
+
+──── Preserved behavior and visual constraints ────
+PASS — plan action Apply and Cancel handlers remain wired
+PASS — conversation persistence remains user-scoped and unchanged
+PASS — server-enforced free Coach limits remain before AI
+PASS — dark mode remains token-driven and the full-width Coach header stays clear
+PASS — reduced-motion coverage remains for Coach transitions
+PASS — no Gemini branding, copied assets, or sparkle decoration exist
+
+59 passed, 0 failed

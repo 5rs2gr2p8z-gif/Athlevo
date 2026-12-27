@@ -1,0 +1,29 @@
+
+──── Compact Today placement ────
+PASS — score mount is in the Today header, before primary training state
+PASS — Today contains only one score mount
+PASS — the AE mark is a centered row sized for the wide logo (22px tall, 20px on narrow phones), hidden where the rail shows it
+PASS — radar summary is 90px square and narrows safely on the smallest phones
+PASS — header grid and long-name copy cannot cause horizontal overflow
+PASS — compact summary has no card shell
+PASS — boot and live loading states use compact pentagonal score placeholders
+
+──── Paid summary and full drill-down ────
+PASS — compact radar shows current score, trend and the real five-axis shape
+PASS — compact radar uses quiet technical grid, polygon, score, and trend styling
+PASS — compact radar omits the full dimension list and explanation
+PASS — native button supports pointer and keyboard activation with an accessible dialog label
+PASS — open renders the full score, trend, radar and every existing dimension
+PASS — sheet has a drag handle, close control and truthful explanation
+PASS — expanded radar and performance annotations use restrained visual styling
+PASS — opening exposes the dialog, focuses it and locks body scroll
+PASS — Escape closes, restores trigger focus and unlocks body scroll
+PASS — backdrop is wired to close only from the backdrop itself
+
+──── Missing data and responsive motion ────
+PASS — missing score is represented honestly without a fabricated number
+PASS — mobile sheet and centered desktop modal share the existing overlay
+PASS — entrance stays within 220–300ms and reduced motion removes it
+PASS — keyboard handling includes Escape and an in-dialog focus loop
+
+21 passed, 0 failed

@@ -1,0 +1,277 @@
+
+── 1. Closed by default
+PASS — the shipped config is closed even with every service set (dates, deadline, rules and waiver are unset)
+PASS — availability says not_open and closes every package
+PASS — availability carries no personal data and may be cached at the edge
+PASS — registering is refused with 503 and saves nothing
+PASS — the ready config opens with every service set
+PASS — without the switch registration is closed
+PASS — without the database URL registration is closed
+PASS — without the database key registration is closed
+PASS — without the PayMongo key registration is closed
+PASS — without the PayMongo webhook secret (a payment could never be confirmed) registration is closed
+PASS — without confirmed dates registration is closed
+PASS — without a registration deadline registration is closed
+PASS — without the event rules link registration is closed
+PASS — without the waiver link registration is closed
+PASS — without a safe rules link (not http) registration is closed
+PASS — with a deadline that is only a date (no time or zone) registration is closed, not open for ever
+PASS — with a deadline that is not a date at all registration is closed, not open for ever
+PASS — with an opening time that is not a date registration is closed, not open for ever
+PASS — with a recorded version of the rules and waiver wording registration is closed, not open for ever
+PASS — with any version of the rules and waiver wording registration is closed, not open for ever
+PASS — a deadline with a time and zone is accepted
+PASS — a test PayMongo key on the production site closes registration (its QR codes are real money)
+PASS — a live key on production is fine
+PASS — after the deadline the state is closed
+PASS — before the opening time the state is not_open
+PASS — a late registration is answered closed and saves nothing
+
+── 2. Validation
+PASS — a complete Digital Challenge registration is accepted
+PASS — values are cleaned: email lower-cased, mobile digits only, blank gender and PB become null
+PASS — the Digital Challenge keeps no delivery details even when some are sent
+PASS — a physical package needs and keeps its delivery details
+PASS — an empty body names every required field
+PASS — a physical package with no delivery details names each one
+PASS — consent must be an explicit true (the string 'true' or 1 do not count)
+PASS — a malformed email is refused
+PASS — mobile must be 7 to 15 digits
+PASS — date of birth must be a real date
+PASS — a date of birth in the future or over 110 years ago is refused
+PASS — runners under the minimum age are refused with the age message
+PASS — someone who turns 18 today is accepted, a day short is not
+PASS — the age rule follows the config
+PASS — personal bests accept m:ss and h:mm:ss and are stored in one shape
+PASS — personal bests reject typos and impossible times
+PASS — gender is optional but must be one of the options when given
+PASS — frequency and goal must be listed choices
+PASS — an unknown package is refused
+PASS — a package switched off in the config is refused
+PASS — province must be on the list, and inside the delivery coverage when one is set
+PASS — postal code is four digits and shirt size is a listed size
+PASS — a name of one character is refused
+PASS — control characters and line breaks never survive into a stored value
+PASS — objects and arrays in text fields count as empty, not as text
+
+── 3. Registration: pending row, server price, checkout
+PASS — a valid registration answers 200 with a checkout link and the secret reference
+PASS — exactly one PENDING row is saved, with a short registration id
+PASS — the saved amount is the server's price (₱399), whatever price the browser sent
+PASS — the PayMongo line item is the server's price too
+PASS — the row holds the participant, running details and consent with the legal version
+PASS — the checkout carries the registration reference and this event's tag
+PASS — PayMongo returns the runner to athlevo.org/virtual-run, on success and on cancel
+PASS — the checkout session id is noted on the row
+PASS — no personal details are sent to PayMongo in metadata or description
+PASS — the registration is never marked paid by registering
+PASS — the 200 response carries nothing else about the person
+PASS — the Finisher Kit is priced ₱1,299 with its shirt size and address saved
+PASS — the Performance Bundle is priced ₱2,499
+PASS — the Digital Challenge row has no delivery details
+PASS — changing a price in the config changes what is charged
+PASS — a filled honeypot looks successful but saves nothing and opens no checkout
+PASS — an invalid registration answers 400 with the field names and saves nothing
+PASS — a broken body answers 400
+PASS — only POST is accepted
+PASS — a family or couple can share one email: a different name is a different runner
+PASS — the same name on that email is the same runner, whatever the capitals
+PASS — trying again releases the earlier unpaid attempt so it stops holding a spot
+PASS — and does not touch another runner's attempt on the same email
+PASS — an email that already has a paid registration cannot register again (no double charge)
+PASS — a different email is unaffected
+PASS — an unpaid earlier attempt does not block a retry
+PASS — the event limit counts unpaid registrations that are still holding a spot
+PASS — an unpaid registration releases its spot when its hold runs out
+PASS — paid registrations keep their spot
+PASS — availability reports sold out when the event is full
+PASS — a package limit stops that package only
+PASS — availability marks the full package sold out and leaves the others on sale
+PASS — until delivery is confirmed the shirt packages cannot be bought but the Digital Challenge can
+PASS — availability shows the shirt packages as 'soon'
+PASS — a database error answers 503 and opens no checkout
+PASS — the database error is logged without the key or any personal detail
+PASS — a missing table (migration not run) answers 503 and the log names the migration
+PASS — when PayMongo cannot open the checkout the runner gets 502 and the row is marked failed (not left pending)
+PASS — a failed checkout is not mistaken for a paid one
+PASS — one visitor is rate limited after the registration limit (429)
+PASS — the rate limit is 10 an hour for registration and 240 for the status screen
+
+── 4. Confirmation status
+PASS — an unpaid registration reports pending and nothing else
+PASS — an unknown reference also reads as pending (it does not confirm that a reference exists)
+PASS — a malformed reference is refused with 400
+PASS — the short registration id cannot be used to open someone's confirmation
+PASS — a paid registration returns the name, registration id and package for the confirmation screen
+PASS — it says whether the confirmation email went out
+PASS — it returns the next-step links that are valid https and drops any that are not
+PASS — it never returns the email, mobile, birth date or address
+PASS — a failed registration reports failed
+
+── 5. The webhook
+PASS — a verified payment for the exact amount marks the registration paid
+PASS — the payment id, checkout id, method, time and test mode are recorded
+PASS — the participant's own details are untouched by the billing details PayMongo sent
+PASS — the participant gets one confirmation with the registration id, and staff get one alert
+PASS — the staff alert carries no address, birth date or mobile number
+PASS — the confirmation email says it cannot promise a finish time
+PASS — the email outcome is noted on the registration
+PASS — the same payment delivered again (a PayMongo retry) changes nothing
+PASS — a repeated callback sends no second email
+PASS — still exactly one registration row
+PASS — a repeated payment under a different event id is also a no-op
+PASS — three simultaneous deliveries record the payment exactly once
+PASS — and send exactly one participant email and one staff alert
+PASS — a payment for the wrong amount is refused (400) and the registration stays pending
+PASS — a refused payment tells the owner
+PASS — the refusal is logged without personal details
+PASS — a price paid in the wrong currency is refused
+PASS — a different product than the registration's is refused
+PASS — a registration id that does not match the reference is refused
+PASS — an unknown reference is refused
+PASS — a checkout that is not the one opened for this registration is refused
+PASS — a different event's registration is refused
+PASS — none of those refusals marked anything paid
+PASS — paying the Finisher Kit price for a Performance Bundle registration is refused
+PASS — an event with an invalid signature is rejected (401) and writes nothing
+PASS — an event signed with another secret is rejected
+PASS — a live event signed as test is rejected
+PASS — a live-mode payment is recorded as live money
+PASS — a second, different payment for an already paid registration is acknowledged but changes nothing
+PASS — it tells the owner so it can be refunded
+PASS — a payment for an attempt that was released is still recorded (the money was taken)
+PASS — a second paid registration for the same runner is recorded, and nothing is undone
+PASS — the owner is told, with both registration ids, so one can be refunded by hand
+PASS — an ordinary payment raises no such alert
+PASS — the first delivery records the email as sent
+PASS — a repeated delivery sends the confirmation that never went out
+PASS — once it is recorded as sent, a repeat sends nothing
+PASS — a repeat that arrives while the first is still working sends nothing of its own
+PASS — a payment that arrives after the hold expired is still recorded (a payment is never lost)
+PASS — a registration marked failed that was in fact paid is recorded as paid
+PASS — a full refund marks the registration refunded
+PASS — a late 'paid' event never reverses a refund
+PASS — a repeated refund event is a no-op
+PASS — a refund is not held up when the database refuses the Sub-1 10k lookup (the other handlers still get it)
+PASS — and the refusal is logged
+PASS — a database outage is still an error, so PayMongo delivers the refund again
+PASS — before the migration is run the refund simply is not ours
+
+── 6. The store sign-ups and Athlevo Pro still work
+PASS — a store payment is still recorded in plan_signups
+PASS — an unrelated event is acknowledged and ignored
+PASS — a store checkout cannot be passed off as a Sub-1 registration (and is refused, not recorded as one)
+
+── 7. Staff admin
+PASS — no sign-in answers 401 and reads nothing
+PASS — a sign-in check that fails answers 503, never data
+PASS — a signed-in user who is not staff gets 403 and nothing is read
+PASS — with no staff configured nobody gets in
+PASS — a staff user id is allowed
+PASS — the founder's ADMIN_USER_IDS are allowed too
+PASS — a staff email is allowed when Supabase has confirmed it
+PASS — an UNconfirmed email on the list is not enough
+PASS — an email that is not on the list is refused
+PASS — only GET is accepted
+PASS — staff get every registration, newest first
+PASS — every admin response is no-store and noindex
+PASS — the full details are there for staff
+PASS — internal metadata is never returned
+PASS — the summary counts every registration by status and package, and live money only
+PASS — filter by package
+PASS — filter by payment status
+PASS — package and status filters combine
+PASS — search finds by email
+PASS — search finds by registration id, ignoring case
+PASS — a search cannot inject filters into the query
+PASS — unknown filter values are ignored, not passed to the database
+PASS — the fulfillment filter is paid orders that need delivery only
+PASS — the CSV is a download with the right type and a dated file name
+PASS — the CSV starts with a byte-order mark and the fulfillment columns
+PASS — the CSV has a header and one line per order
+PASS — text that a spreadsheet would run as a formula is neutralised
+PASS — quotes and commas in a name are escaped
+PASS — test-mode payments are flagged so they are not shipped
+PASS — the CSV carries no birth date, running details or goals
+PASS — a plain phone number keeps its plus sign
+PASS — Manila time is used for the CSV dates
+PASS — an unfiltered export includes pending and refunded rows with their status
+PASS — the CSV export holds every order, not just the first thousand
+PASS — no order appears twice across the pages
+PASS — the on-screen list is capped at what the database can return in one request
+PASS — the counts are of all registrations, not of one page
+PASS — a pending registration whose hold has run out is a lapsed hold, not awaiting payment
+PASS — lapsed holds are not counted as paid
+
+── 8. Gateway wiring
+PASS — /api/virtual-run/availability is served by the gateway and the shipped config is closed
+PASS — /api/virtual-run/register through the gateway is closed by default
+PASS — /api/virtual-run/status through the gateway checks the reference
+PASS — /api/virtual-run/admin through the gateway refuses a request with no token
+PASS — and a token Supabase does not accept
+
+── 9. The priority list, and registration staying shut while it runs
+PASS — with the switch on and every service set, the shipped config is still shut because the dates are not confirmed
+PASS — even on production with a live key and the switch on, the shipped config takes no registration and calls no PayMongo
+PASS — ...and availability says not_open with the priority list on
+PASS — confirmed dates that do not add up keep registration shut, and say why
+PASS — joining the priority list needs none of the payment settings: it works with registration shut
+PASS — joining saves one row and answers ok
+PASS — the email is stored lower-case, with the consent wording's version and the time, for this event, active
+PASS — the row holds only what is needed: no IP address, no browser details, no phone, no birth date, no payment
+PASS — a secret leave token is made for the person, in the shape the page expects
+PASS — the response never reveals the token or any stored data
+PASS — a confirmation email is sent to the person, with a leave link, no payment link and nothing charged
+PASS — while the dates are unconfirmed the email says so, in the same words as the page
+PASS — the email outcome is noted on the row
+PASS — the email send is de-duplicated by a key for that sign-up
+PASS — joining again changes nothing, sends nothing, and looks identical to the first time
+PASS — (so the form cannot be used to find out who is on the list)
+PASS — without the consent box ticked nothing is saved and nothing is sent
+PASS — a bad email, a one-letter name or a link in the name box is refused, with the field named
+PASS — a body that is not a sign-up is refused
+PASS — only POST is accepted
+PASS — the hidden spam-trap field fools a bot: it is told ok and nothing is saved or sent
+PASS — a campaign label is kept when it is a plain short label, and dropped when it is anything else
+PASS — a long name is cut to 120 characters, and extra spaces are squeezed
+PASS — one address cannot flood the list: after 10 sign-ups an hour it is told to wait
+PASS — the limit is its own: it does not use up the registration form's allowance
+PASS — with no database configured it answers 503 and the page can say so
+PASS — when the database is down it answers 503, not a false 'you are on the list'
+PASS — when the database is throw it answers 503, not a false 'you are on the list'
+PASS — when the database is missing it answers 503, not a false 'you are on the list'
+PASS — when the database is reject it answers 503, not a false 'you are on the list'
+PASS — a missing table is reported in the server log with the file to run, and no secret
+PASS — if the confirmation email cannot be sent the person is still on the list
+PASS — with no email service configured they are still saved
+PASS — a token that belongs to nobody, or is not even shaped like one, gets the same answer and changes nothing
+PASS — the person's own token removes them (whatever its letter case), and the row records when
+PASS — leaving sends no email and does not delete the proof of consent
+PASS — leaving twice is harmless
+PASS — someone who left and joins again has agreed again: they are put back, with fresh consent and a new confirmation email
+PASS — if the database fails while leaving, the person is told it did not work (never a false 'you have left')
+PASS — the priority list code has no payment or PayMongo in it
+PASS — it logs no names and no emails
+
+── 9b. Staff view of the priority list
+PASS — the priority list is as private as the registrations: no sign-in is 401, a non-staff account is 403, and neither reads the table
+PASS — staff see this event's list, newest first, and the counts
+PASS — the response is no-store and noindex, and never carries a leave token or another event's people
+PASS — the row shows who, when, how they came, which consent wording, and whether they left
+PASS — the list can be filtered to those still on it or those who left, and an odd value is ignored
+PASS — the CSV is a download with a dated name, a byte-order mark, and a header
+PASS — the CSV holds only people still on the list by default, so nobody who left gets mailed
+PASS — text a spreadsheet would run as a formula is neutralised, and commas are quoted
+PASS — the CSV never carries a leave token
+PASS — staff can still export the people who left (for suppression), when they ask for it
+PASS — the CSV holds everyone on the list, not just the first thousand the database returns per request
+PASS — the on-screen list is the latest 200, with the true counts and a note that it is a part
+PASS — if the table cannot be read, staff get an error, never an empty list that looks like nobody joined
+PASS — the registrations view is unchanged by the priority list
+
+── 9c. Gateway: the priority list
+PASS — /api/virtual-run/waitlist is served by the gateway and saves a sign-up while registration is shut
+PASS — availability, through the gateway, says the priority list is open and registration is not
+PASS — vercel.json routes the new path to the one gateway function (the host plan allows 12)
+
+253 passed, 0 failed

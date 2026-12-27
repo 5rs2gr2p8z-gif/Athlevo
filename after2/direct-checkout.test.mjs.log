@@ -1,0 +1,47 @@
+PASS — weekly: price, tax and total due today are shown
+PASS — weekly: the next charge is one billing period away
+PASS — weekly: the terms cover today's charge, renewal and cancelling, and never mention a trial
+PASS — weekly: Whop charges the published price today and every 7 days, with no trial
+PASS — weekly: under the Athlevo Coaching product, hidden, and never the trial plan
+PASS — weekly: tagged so the payment finds the athlete
+PASS — weekly: what Whop sends back is read as the same option and price
+PASS — monthly: price, tax and total due today are shown
+PASS — monthly: the next charge is one billing period away
+PASS — monthly: the terms cover today's charge, renewal and cancelling, and never mention a trial
+PASS — monthly: Whop charges the published price today and every 30 days, with no trial
+PASS — monthly: under the Athlevo Coaching product, hidden, and never the trial plan
+PASS — monthly: tagged so the payment finds the athlete
+PASS — monthly: what Whop sends back is read as the same option and price
+PASS — quarterly: price, tax and total due today are shown
+PASS — quarterly: the next charge is one billing period away
+PASS — quarterly: the terms cover today's charge, renewal and cancelling, and never mention a trial
+PASS — quarterly: Whop charges the published price today and every 90 days, with no trial
+PASS — quarterly: under the Athlevo Coaching product, hidden, and never the trial plan
+PASS — quarterly: tagged so the payment finds the athlete
+PASS — quarterly: what Whop sends back is read as the same option and price
+PASS — the free trial still opens the trial plan
+PASS — monthly is the default
+PASS — signed out: three options with monthly first choice, no trial terms
+PASS — starting needs a sign-in
+PASS — starting needs the terms confirmed
+PASS — an unknown billing period is refused
+PASS — already_subscribed: not eligible, refused, and Whop is never called
+PASS — legacy_account: not eligible, refused, and Whop is never called
+PASS — private_offer: not eligible, refused, and Whop is never called
+PASS — coaches cannot buy coaching
+PASS — checkout off: closed
+PASS — testers only: closed to others
+PASS — testers only: open to a tester
+PASS — no product id: closed
+PASS — the option paid for is the one recorded, even from an older tab
+PASS — the database is told it was a direct purchase
+PASS — a trial membership is never read as a direct purchase
+PASS — one paid without a trial, one converted trial
+PASS — the trial-to-paid rate ignores direct purchases
+PASS — an unfinished checkout is a follow-up for the coach
+PASS — renewals stay out of this list
+PASS — /join and /trial are separate pages
+PASS — the coaching link's page and preview never mention a trial
+PASS — both load the same script version
+
+45 passed, 0 failed

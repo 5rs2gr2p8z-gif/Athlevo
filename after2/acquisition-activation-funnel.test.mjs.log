@@ -1,0 +1,26 @@
+
+──── Successful signup funnels ────
+PASS — full successful Google + Strava funnel has the authoritative order
+PASS — Google registration identifies only the verified Supabase UUID
+PASS — activation retains approved Meta attribution
+PASS — full successful email + Intervals funnel has the authoritative order
+
+──── Alternate and failed activation paths ────
+PASS — provider skip can activate without a false connection completion
+PASS — provider cancellation/failure never emits a completion
+PASS — provider failure contains categorical fields only
+PASS — plan failure does not synthesize first value or activation
+PASS — production plan failure branch contains no activation completion
+
+──── Visibility, replay, restoration, and privacy ────
+PASS — hidden personalized rendering does not emit first_value_viewed
+PASS — refresh and callback replay do not duplicate milestones
+PASS — UTM/fbclid survive an app close/reopen on the same browser
+PASS — Facebook/Safari handoff code preserves attribution but excludes auth secrets
+PASS — logout resets PostHog identity
+PASS — logout clears the pending new-registration and attribution state
+PASS — failure analytics exclude sensitive and free-form values
+PASS — Intervals onboarding renderer never emits completion from existing status
+PASS — first value production call is gated by active Train visibility
+
+18 tests: 18 passed, 0 failed

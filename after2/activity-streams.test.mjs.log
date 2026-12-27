@@ -1,0 +1,55 @@
+
+──── Normalize real provider payloads ────
+PASS — Strava key_by_type streams normalize
+PASS — Intervals array streams normalize
+PASS — Intervals official array payload yields pace + HR from partial streams
+PASS — Intervals stream type list never asks for bare velocity or Strava latlng
+PASS — Intervals types query repeats types= and includes defaults
+PASS — Intervals activity ids try both i-prefixed and bare forms
+PASS — wrapped Intervals {streams:{}} payloads still yield HR
+PASS — Intervals CSV streams parse into columns
+PASS — time + distance still produce a pace graph when speed is missing
+PASS — partial streams report real sample counts
+PASS — a short extra series does not collapse a long HR stream
+
+──── Do not invent graphs from averages ────
+PASS — summary averages alone are not streams
+PASS — no graphs when only averages exist
+PASS — chart renderer is not called from averages in Train
+
+──── Only available series render ────
+PASS — pace + HR render when those streams exist
+PASS — elevation / cadence / power stay hidden without samples
+PASS — pace is derived from velocity, not a stored average
+PASS — graphSeriesFor returns null for missing power
+
+──── Stored streams + downsample ────
+PASS — persisted activity_streams are reused
+PASS — persisted streams are downsampled
+PASS — downsample keeps shape, never fabricates extra series
+PASS — too-short series are rejected
+
+──── Client cache + render ────
+PASS — stored streams skip the network
+PASS — reopening uses the in-memory cache
+PASS — missing streams fetch on demand
+PASS — a second open of the same activity does not refetch
+PASS — stacked graphs render only real series
+PASS — empty streams render no fake charts
+PASS — stacked graphs share one timeline width and aligned vertical grid
+PASS — run graphs follow Pace → Heart Rate → Cadence → Power → Elevation
+PASS — rendered run stack is Pace, HR, Cadence, Power, Elevation
+PASS — each telemetry chart is a polyline plus translucent fill, not a box
+PASS — flat elevation is omitted so treadmill noise does not become a graph
+
+──── Wiring ────
+PASS — providers gateway exposes activity_streams without a new function file
+PASS — calendar week loader still selects lightweight activity rows only
+PASS — no-stream detail still keeps coach analysis
+PASS — charts mount before Workout Structure in the detail sheet
+PASS — a single steady red block is not treated as the activity graph
+PASS — Intervals-owned rows fetch Intervals streams even when upstream is Garmin
+PASS — API failures are not labelled as missing telemetry
+PASS — Intervals stream request uses repeated types and CSV fallback
+
+41 passed, 0 failed

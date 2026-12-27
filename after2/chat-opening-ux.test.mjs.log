@@ -1,0 +1,34 @@
+PASS — 1. Opening messages retain correct order
+PASS — 2. Sequential reveal with stagger delays, no typing dots
+PASS — 3. Reduced-motion skips stagger
+PASS — 4. Suggested replies appear only after question is presented
+PASS — 5. Vertical full-width stack for opening replies
+PASS — 6. Reply buttons are text-only
+PASS — 7. Reply cards fill available chat content width
+PASS — 8. Composer remains visible during opening question
+PASS — 9. Composer is functional, not fake
+PASS — 10. Single-submission lock on replies
+PASS — 11. Selected answer enters transcript as user bubble
+PASS — 12. Auto-scroll keeps latest content visible
+PASS — 13. diagnostic_started fires only from real interaction
+PASS — 14. diagnostic_step_completed fires only after answer submission
+PASS — 15. first10k diagnostic state/completion unchanged
+PASS — 16. Plain /ai remains functional
+PASS — 17. Fail-open/post-auth/routing tests preserved
+PASS — Bottom-anchor CSS applied to chat-thread
+PASS — animateIn respects reduced-motion via canAnimate
+
+✓ All 17 chat opening UX tests passed
+PASS — 18. First opening chip gets chat-qr-first class
+PASS — 19. Only the first card has animated border
+PASS — 20. Reduced-motion stops the animated border
+PASS — 21. Opening cards have hover state
+PASS — 22. Opening cards have active/pressed state
+PASS — 23. Opening cards are tactile rounded rectangles
+PASS — 24. No 'Try asking' or emoji in chip rendering
+
+✓ All 24 chat opening UX tests passed
+PASS — 25. Mobile diagnostic header is compact and safe-area aware
+PASS — 26. Reduced-height browser header keeps readable branding
+
+✓ All 26 chat opening UX tests passed

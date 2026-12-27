@@ -1,0 +1,53 @@
+PASS — sumTotals adds meals
+PASS — sumTotals of nothing is zeros (not NaN)
+PASS — week has 7 days
+PASS — unlogged day has null totals (never 0 kcal)
+PASS — logged days flagged
+PASS — average uses logged days only
+PASS — no logs → null average, not zero
+PASS — mealsForDay filters by local_date
+PASS — activity energy uses raw_data.calories_kcal only
+PASS — other-day activity ignored
+PASS — `calories` field is not treated as energy
+PASS — no TDEE/BMR/maintenance in client
+PASS — AI draft is marked ai_photo and items ai_estimated
+PASS — AI draft keeps the note
+PASS — draftTotals sums items
+PASS — valid draft passes
+PASS — empty name rejected
+PASS — negative macros rejected
+PASS — absurd calories rejected
+PASS — payload has no image/photo fields
+PASS — payload carries items and source
+PASS — repeat draft is new (no id), today, source repeated
+PASS — edit draft keeps id and date
+PASS — parseField blank → null, junk → NaN
+PASS — describeError consent wording offers manual
+PASS — describeError never blames athlete
+PASS — esc escapes HTML
+PASS — flag key is fuel_tracking_v1
+PASS — flag is ON by default for launch but still resolved through the feature-flag system
+PASS — flag architecture is intact: local override and PostHog can still switch Fuel off
+PASS — entry point is hidden by default
+PASS — Fuel screen exists
+PASS — camera input uses image/* + capture
+PASS — library input has no capture
+PASS — fuel.js is loaded after featureFlags.js
+PASS — sheet is a modal dialog
+PASS — analyze flow exists and never hits /api/fuel/meals
+PASS — analyze flow gates on AI consent
+PASS — AI consent used only in analyze()
+PASS — startManual does not touch consent
+PASS — meal writes only in submitDraft/deleteDetailMeal
+PASS — client never inserts meals directly
+PASS — no localStorage of meal data
+PASS — photo released after use
+PASS — logged-intake language used
+PASS — no '0 kcal consumed' phrasing
+PASS — expenditure-unavailable copy present
+PASS — all Fuel events registered
+PASS — analytics props carry no note/name/calories/image
+PASS — iOS camera usage string present
+PASS — Terms untouched by Fuel
+
+51 passed, 0 failed

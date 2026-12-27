@@ -1,0 +1,40 @@
+
+──── Shared engine lifecycle ────
+PASS — open mounts one sheet and exposes it to assistive technology
+PASS — open locks body and active-screen scroll without changing the saved position
+PASS — background siblings become inert and hidden while sheet stays interactive
+PASS — focus moves to the configured first meaningful control
+PASS — entrance settles into one open state without stale animation classes
+PASS — Tab and Shift+Tab cycle inside the sheet
+PASS — Escape closes, restores focus, background state, and exact scroll position
+PASS — close removes the temporary document listener
+
+──── Backdrop, interruptibility, and reduced motion ────
+PASS — rapid open to close reverses the running material animation
+PASS — rapid close to open reverses again instead of queueing or rebuilding
+PASS — clicking inside material does not close
+PASS — backdrop requests an immediate retargeted close
+PASS — interruptions finish without stale mounted/open classes
+PASS — reduced motion opens immediately without translation animations
+PASS — reduced motion closes immediately while preserving focus semantics
+PASS — opening a different sheet force-cleans the old state and keeps one listener
+
+──── Shared surface migrations and drag boundaries ────
+PASS — scrollable sheet content does not start the drag gesture
+PASS — drag follows the pointer directly after vertical intent resolves
+PASS — a short slow drag springs back without closing
+PASS — distance release continues to dismissal from the dragged position
+PASS — release velocity can dismiss below the distance threshold
+PASS — non-opted-in sheets install no drag handle or pointer listener
+PASS — Invite Athlete delegates scrim, Escape, backdrop, focus, and cleanup to the engine
+PASS — Invite business logic remains intact while revoke stays deliberately unmigrated
+PASS — Readiness delegates modal plumbing but preserves form, scoring, and dismissal semantics
+PASS — Athlete Score delegates interaction plumbing and preserves radar/history rendering
+PASS — migrated surfaces have no duplicated Score/Readiness keydown or scroll-lock plumbing
+PASS — all three materials retain internal scrolling and safe mobile widths at 375/390/430px
+PASS — shared scrim is restrained and the engine animates only transform and opacity
+PASS — drag uses Pointer Events, capture, direct translation, and projected release
+PASS — only approved non-destructive sheets opt into drag
+PASS — upgrade/payment is migrated without drag and no framework dependency was added
+
+32 passed, 0 failed

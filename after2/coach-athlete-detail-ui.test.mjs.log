@@ -1,0 +1,29 @@
+
+──── Overview states ────
+PASS — full Overview keeps the approved hierarchy
+PASS — attention moves above Latest Activity only when genuine
+PASS — weekly summary counts modified as completed and uses real distance
+PASS — latest activity includes only available useful metrics
+FAIL — race uses only existing name/date/countdown data
+PASS — partial/no-data Overview uses quiet truthful language
+PASS — no attention remains a quiet line after Latest Activity
+PASS — no race omits the Upcoming Race section
+
+──── Training states ────
+PASS — Training renders exactly seven day rows including Rest
+PASS — all execution-backed statuses remain visible
+PASS — week header is compact and uses truthful planned totals
+PASS — today uses the restrained is-today treatment
+PASS — read_write keeps workout details and tappable empty days to add on
+PASS — previous and next week controls remain available
+PASS — read-only Training remains navigable/detail-capable without mutation CTA
+PASS — no-plan Training shows the truthful athlete-scoped empty state
+PASS — an athlete with no plan still gets a calendar a coach can add to (the server opens the week)
+PASS — today and later empty days are add buttons; earlier days are not
+PASS — a view-only coach gets no add buttons
+PASS — with a plan, empty days read Rest and are still add buttons
+PASS — easy pace guidance is the same band the athlete's Pace Zones screen shows for easy
+PASS — quality sessions use the threshold zone and its tighter band
+PASS — no paces, no zone, or no pace maths means a blank field, never an invented number
+
+22 passed, 1 failed

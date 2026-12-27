@@ -1,0 +1,74 @@
+
+──── 1. Release APK configuration ────
+PASS — release build type uses the release signing config from keystore.properties
+PASS — release never falls back to the debug signing config
+PASS — assembleRelease is guarded: fails without local release signing (no unsigned APK)
+PASS — no secrets in gradle (passwords are read from the ignored properties file)
+PASS — keystore.properties is gitignored
+PASS — *.jks/*.keystore/*.apk/*.aab are gitignored for android
+PASS — no npm script builds a local release APK with the upload key
+PASS — wire + gate scripts are registered
+
+──── 2. Package ID and version metadata ────
+PASS — applicationId is unchanged: "org.athlevo.app"
+PASS — namespace is unchanged
+PASS — capacitor appId matches
+PASS — manifest packageId matches gradle
+PASS — manifest versionCode equals gradle versionCode
+PASS — manifest versionName equals gradle versionName
+PASS — landing shows the manifest versionName
+PASS — artifact is the Play-signed universal APK (not the upload key)
+PASS — manifest is honest about being pending until verified
+
+──── 3. Stable download route ────
+PASS — exactly one /download/android redirect
+PASS — redirect is temporary (302) so versions can change
+PASS — redirect destination equals the manifest hosting URL
+PASS — destination is HTTPS on the project's existing Supabase host
+PASS — no APK/binary is tracked or shipped in the repo
+PASS — gate script refuses while the release is a placeholder
+
+──── 4. Landing CTA ────
+PASS — hero and download-section both have a download CTA
+PASS — every download CTA points ONLY at /download/android
+PASS — no landing markup links to an .apk file or the storage host directly
+PASS — Android CTA is a plain link (no onclick/JS handler, no new-window trick)
+PASS — CTA label is "Download for Android" (desktop is told it is the Android app)
+PASS — download section copy present
+PASS — SHA-256 / size live in an expandable technical-details block
+PASS — does not tell users to disable Play Protect or global security
+PASS — "iPhone version coming soon" shown
+PASS — landing stays unpublished (noindex, not linked from live app)
+
+──── 5. Platform behaviour (run the real inline script against a fake DOM) ────
+PASS — Android: APK link kept
+PASS — Desktop: still downloads the Android APK, with an 'Android app' note
+PASS — iPhone: APK link removed, coming-soon state shown
+PASS — iPadOS (desktop-class UA): treated as iOS
+PASS — iOS never references APK/IPA install schemes or store URLs
+PASS — iOS state offers only the web app link (/ai), inside the iOS block
+PASS — script makes no network calls or storage writes
+
+──── 6. Routes unchanged ────
+PASS — /ai still rewrites to /index.html
+PASS — /privacy still rewrites to /index.html
+PASS — /terms still rewrites to /index.html
+PASS — /support still rewrites to /index.html
+PASS — /landing-preview still rewrites to landing-preview.html
+PASS — "/" is NOT rewritten on athlevo.org (landing not activated)
+PASS — index.html still routes /ai (and root) to the anonymous Coach entry
+PASS — index.html never references the landing preview or the APK download (landing/APK stay isolated from the app shell)
+PASS — index.html public-legal route check runs before session restore (privacy/terms/support stay public)
+PASS — activation proposal is documented, not applied
+PASS — /api and function count untouched (no new function files)
+
+──── 7. Landing does not gain signup / payment / wearable / store behaviour ────
+PASS — no forms or inputs
+PASS — no signup/login CTA text
+PASS — no payment references
+PASS — no wearable connect actions
+PASS — no App Store / Google Play names, approval claims or badges
+PASS — no fake store badge assets
+PASS — no href to signup/pricing routes
+
+58 passed, 0 failed

@@ -1,0 +1,14 @@
+
+──── Loading geometry ────
+✓ Coach, Train, Trends, and You use geometry-matched initial shells
+✓ Public You skeleton contains no Coach Workspace placeholder
+✓ Skeleton geometry remains within 375, 390, and 430px viewports
+
+──── Handoff lifecycle ────
+✓ Success crossfades for 120ms, cache bypasses replay, and errors always settle
+✓ Reduced motion reveals immediately and later refreshes remain localized
+
+──── Android compositor material ────
+✓ Android removes live nav blur, retains elevation, and uses opacity-only skeleton motion
+
+All loading continuity checks passed.

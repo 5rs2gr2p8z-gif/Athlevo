@@ -1,0 +1,98 @@
+▶ No role question (Athlevo is athlete-only)
+  ✔ never asks 'Are you an athlete or a coach?' (0.299042ms)
+  ✔ every route that used to show the question starts athlete onboarding (0.072334ms)
+  ✔ still records the (athlete) role selection for the existing funnel (0.051375ms)
+  ✔ intent stays in sessionStorage under the same key (0.041208ms)
+  ✔ Back on the first question goes nowhere (no role screen to return to) (0.090375ms)
+✔ No role question (Athlevo is athlete-only) (0.93ms)
+▶ Coach onboarding steps
+  ✔ defines COACH_OB_STEPS with 3 steps (0.129917ms)
+  ✔ coach step 1 collects name (0.038708ms)
+  ✔ coach step 2 collects brand (optional), sports, experience (0.067334ms)
+  ✔ coach step 3 collects athlete count and coaching setup (0.050292ms)
+  ✔ fires coach_application_started analytics on flow entry (0.064292ms)
+  ✔ fires coach_application_submitted analytics after submission (0.044459ms)
+✔ Coach onboarding steps (0.501042ms)
+▶ Security — role never set by client
+  ✔ onboarding.js never writes profiles.role (0.159167ms)
+  ✔ coach application row forces status = 'pending' (0.043583ms)
+  ✔ coach application row uses user_id from auth session (user.id) (0.054334ms)
+  ✔ client cannot submit status = approved (0.06725ms)
+  ✔ client cannot provide another user_id (0.016625ms)
+  ✔ client cannot update reviewed_by or reviewed_at (0.026458ms)
+  ✔ resolveRole collapses unknown roles to athlete (0.040291ms)
+  ✔ canAccessCoachDashboard denies athlete and unknown roles (0.023833ms)
+  ✔ canAccessCoachDashboard allows only coach and admin (0.029625ms)
+✔ Security — role never set by client (0.5305ms)
+▶ Duplicate submission prevention
+  ✔ migration creates unique partial index on pending applications (0.026875ms)
+  ✔ client uses upsert for idempotent submission (0.032083ms)
+  ✔ client handles duplicate key error as fallback (0.019417ms)
+✔ Duplicate submission prevention (0.104917ms)
+▶ Coach Workspace access — authorization boundary
+  ✔ Coach Workspace is gated by server-authoritative resolveMode (0.077708ms)
+  ✔ resolveMode maps 403 to athlete_mode (0.015916ms)
+  ✔ pending application + localStorage manipulation cannot unlock Coach Workspace (0.052459ms)
+  ✔ direct URL/hash navigation cannot unlock Coach Workspace (0.11825ms)
+  ✔ role query failure fails safely to Athlete Workspace (0.059084ms)
+✔ Coach Workspace access — authorization boundary (0.3625ms)
+▶ Analytics registry — onboarding role events
+  ✔ registers onboarding_role_choice_viewed (0.036292ms)
+  ✔ registers onboarding_role_selected with selected_role prop (0.029667ms)
+  ✔ registers coach_application_started (0.020334ms)
+  ✔ registers coach_application_submitted with application_status prop (0.022959ms)
+  ✔ selected_role whitelist includes only athlete and coach (0.020334ms)
+  ✔ application_status whitelist includes only pending (0.020792ms)
+  ✔ analytics helper uses categorical-only allowlist (0.072375ms)
+✔ Analytics registry — onboarding role events (0.26925ms)
+▶ index.html routing updates
+  ✔ routeAfterAuth selects role from profiles (0.230916ms)
+  ✔ coach/admin bypass routes through onboarding (for auto-complete) (0.271292ms)
+  ✔ logout clears athlevo_onboarding_intent from sessionStorage (0.07275ms)
+  ✔ logout calls AthlevoOnboarding.clearIntent if available (0.128792ms)
+✔ index.html routing updates (0.735125ms)
+▶ Coach flow navigation
+  ✔ back from coach step 0 returns to role choice (0.096625ms)
+  ✔ back from athlete step 0 stays put (there is no role screen any more) (0.068792ms)
+  ✔ dispatchers route based on _obCurrentFlow flag (0.029917ms)
+  ✔ wiring uses dispatchers instead of direct handlers (0.057375ms)
+✔ Coach flow navigation (0.280542ms)
+▶ Pending approval screen
+  ✔ renders pending screen after submission (0.052125ms)
+  ✔ pending screen shows 'Application submitted' (0.034167ms)
+  ✔ pending screen has 'Continue to My Training' button (0.030917ms)
+  ✔ 'Continue to My Training' clears intent and shows athlete workspace (0.027166ms)
+✔ Pending approval screen (0.176459ms)
+▶ Migration — coach_applications table
+  ✔ creates coach_applications table (0.064708ms)
+  ✔ has status CHECK constraint limited to pending/approved/rejected (0.015041ms)
+  ✔ has experience_band CHECK constraint (0.303416ms)
+  ✔ has athlete_count_band CHECK constraint (0.030041ms)
+  ✔ has coaching_setup CHECK constraint (0.019541ms)
+  ✔ enables RLS (0.0165ms)
+  ✔ has INSERT policy requiring auth.uid() = user_id AND status = pending (0.024125ms)
+  ✔ has UPDATE policy preventing status/reviewed_at/reviewed_by changes (0.020916ms)
+  ✔ has no DELETE policy (deny all for authenticated users) (0.014042ms)
+  ✔ has status index for admin review queue (0.016417ms)
+✔ Migration — coach_applications table (0.603834ms)
+▶ Public API
+  ✔ exposes clearIntent on AthlevoOnboarding (0.0565ms)
+  ✔ obClearIntent removes the sessionStorage key (0.014542ms)
+  ✔ intent is cleared on 'Continue to My Training' (0.060042ms)
+✔ Public API (0.157333ms)
+▶ Coach/admin onboarding bypass
+  ✔ startAthlevoOnboarding checks profile.role for coach/admin (0.081416ms)
+  ✔ coach/admin bypass marks onboarding_complete without setting role (0.102875ms)
+  ✔ startAthlevoOnboarding checks saved intent for resume (0.014875ms)
+  ✔ saved coach intent cannot resume while public access is locked (0.127833ms)
+  ✔ saved intent 'athlete' resumes athlete flow (0.074792ms)
+  ✔ no saved intent shows role choice (0.028708ms)
+✔ Coach/admin onboarding bypass (0.470583ms)
+ℹ tests 66
+ℹ suites 12
+ℹ pass 66
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8.803875

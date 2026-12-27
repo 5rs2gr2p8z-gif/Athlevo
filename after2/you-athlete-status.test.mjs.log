@@ -1,0 +1,39 @@
+
+──── You screen — section order ────
+PASS — You screen contains Athlevo Score before Training Paces
+PASS — Athlete Status is no longer on the You screen
+PASS — Training Paces appears before Trends
+
+──── Wearable metric strip removed ────
+PASS — Resting HR strip is gone from the You screen
+PASS — HRV strip is gone from the You screen
+PASS — Weekly Mileage strip is gone from the You screen
+PASS — no leftover strip container/CSS remains
+PASS — the dead renderYouWeeklyMileage renderer was removed, not just unmounted
+
+──── Compact score exposes the five canonical dimensions ────
+PASS — compact You score renders the same RADAR_AXES labels used by the detail modal
+PASS — You score detail line uses the same delta/peak values as the modal, not new copies
+PASS — dimension values come from result.components (canonical score source), not literals
+PASS — peak/'Best' figure is computed once and shared by the modal badge and the compact line
+PASS — only the You mount gets the expanded detail block — Home gets its own summary (coach-led) or the compact card
+
+──── Athlete Status lives on Home (same component, single mount) ────
+PASS — Home holds Athlete Status with its original id, heading, and three signals (Training status/Training Load/Recovery)
+PASS — it sits after Today's training and before Next/Coach on Home
+PASS — Athlete Status is not duplicated — exactly one mount in the whole app
+PASS — Home no longer renders the Training Paces card (it stays on You)
+PASS — no duplicate DOM ids exist for any Athlete Status child element
+PASS — visibility is still driven by the single existing state machine (setTodayScreenState)
+
+──── Dark/light token inheritance ────
+PASS — the moved Athlete Status card uses only existing shared tokens, no new colors
+PASS — no new dark-mode-only color literals were introduced for the Home status / You score sections
+PASS — light mode remains functional (no light-mode-only override removed for shared tokens)
+
+──── Adjacent systems untouched ────
+PASS — Trends calculation engine (buildTrends/diff/windowMetrics) is untouched by the strip removal
+PASS — Training pace calculation (paceService) is not duplicated for the You screen
+PASS — Coach/Calendar routing markup is not present in the You screen slice
+
+25 passed, 0 failed

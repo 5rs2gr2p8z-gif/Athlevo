@@ -1,0 +1,37 @@
+
+──── Weather normalization ────
+PASS — normalizes provider current and forecast fields
+PASS — missing supported optional fields stay null rather than becoming zero
+PASS — unknown provider codes remain provider-independent unknown
+PASS — provider failures reject without returning provider payloads
+PASS — server provider cache honors 30-minute TTL and location keys
+
+──── Deterministic risk thresholds ────
+PASS — 31.9°C feels-like is not high heat and 32.0°C is high heat
+PASS — compound warm-humid and humidity rules use centralized boundaries
+PASS — heavy rain, moderate wind, high wind, and gust boundaries are enforced
+PASS — storm is highest priority when multiple risks exist
+
+──── Location and client cache ────
+PASS — already-granted GPS uses one-shot location and sends only rounded coordinates
+PASS — denied GPS falls back to the authenticated saved-location route
+PASS — explicit GPS timeout falls back to the saved-location route
+PASS — no GPS and no profile location resolves quietly to no weather
+PASS — second client request within 30 minutes does not refetch
+PASS — manual Today refresh revalidates through Athlevo without weakening server TTL
+PASS — TTL expiration refetches and a saved-location change invalidates the cache
+
+──── Authenticated provider route ────
+PASS — server fallback scopes profile lookup to the verified JWT user
+PASS — server validates and rounds coordinates without reading an arbitrary profile
+
+──── Today, mode, coaching, and privacy wiring ────
+PASS — Today uses compact metadata slots and creates no weather dashboard
+PASS — self-guided weather warning is contextual while managed mode is factual-only
+PASS — managed athletes may see only the factual severe-storm warning
+PASS — self-guided Coach context receives supplied structured weather only
+PASS — weather never mutates workouts, paces, zones, or dormant heat calibration
+PASS — client has no provider key, persistence, continuous location, logging, or analytics
+PASS — native browser geolocation has a truthful foreground-only permission purpose
+
+25 weather checks passed

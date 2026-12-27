@@ -1,0 +1,14 @@
+PASS — subscription.html shows the AE logo, not a letter
+PASS — trial.html shows the AE logo, not a letter
+PASS — coach-studio.html shows the AE logo, not a letter
+PASS — the dark Coach Studio sidebar uses the logo made for dark backgrounds
+PASS — the email header has the logo and still reads Athlevo without images
+PASS — lib/server/signupNotifications.js uses the shared email header
+PASS — lib/server/virtualRunPayments.js uses the shared email header
+PASS — lib/server/webinarRegistration.js uses the shared email header
+PASS — api/providers/index.js uses the shared email header
+PASS — notifications use a one-colour badge and the Coach Studio icon for coaches
+PASS — subscription.html has a branded link preview
+PASS — trial.html has a branded link preview
+PASS — coach-studio.html has a branded link preview
+PASS — private invite and renewal links keep their code when shared (no fixed og:url)

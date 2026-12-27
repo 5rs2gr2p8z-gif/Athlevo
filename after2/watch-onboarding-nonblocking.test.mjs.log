@@ -1,0 +1,73 @@
+
+──── 1. Three options from the beginning ────
+PASS — 'Connect your watch' is offered
+PASS — 'Continue without connecting' is offered on the first screen
+PASS — profile-link option is deferred (not shown until storage is approved)
+PASS — the step is labelled optional
+PASS — account step also offers 'Continue without connecting'
+PASS — hand-off step also offers 'Continue without connecting'
+
+──── 2. Successful connection (existing integration preserved) ────
+PASS — workouts detected and imported once
+PASS — success screen with the athlete's real count
+PASS — finishing reaches Home
+
+──── 3. Stalled connection (request never returns) ────
+PASS — 'Continue to Athlevo' is available immediately — no forced wait
+PASS — the visible counter keeps moving while a request is stuck
+PASS — hard deadline ends the wait even though the request never returned
+PASS — failure is described as a failed CHECK, not an empty account
+PASS — offers Try again
+PASS — offers Continue to Athlevo
+PASS — no further polling after the deadline
+PASS — Try again restarts detection
+
+──── 4. Failed checks (errors / rate limits) vs empty history ────
+PASS — rate-limited probe → 'couldn't check' screen
+PASS — network errors → 'couldn't check' screen
+
+──── 5. Connected account with an empty training history ────
+PASS — lands on the connected-but-empty screen
+PASS — says clearly the account IS connected
+PASS — says no workouts have come through yet
+PASS — does not present it as an error
+PASS — no pointless import was run
+PASS — can continue without waiting
+PASS — continuing reaches Home
+
+──── 6. Skipping ────
+PASS — skip reaches Home
+PASS — setup flag cleared so it won't resume
+PASS — no polling continues after skipping
+PASS — no stray screen rendered after leaving
+
+──── 7. Continue early while connected ────
+PASS — continue reaches Home
+PASS — one background import is started (not awaited)
+PASS — polling stopped
+
+──── 8. Athlete leaves the screen (e.g. taps a tab) ────
+PASS — polling stops once the connect screen is no longer shown
+
+──── 9. Page reloads ────
+PASS — setup flag survives a reload (OAuth round-trip resume)
+PASS — after reload the app resumes setup
+PASS — resumed screen still offers Continue immediately
+PASS — continuing clears the flag
+PASS — a later reload does NOT show the connect screen again
+
+──── 10. Stalled first import ────
+PASS — import screen offers to continue in the background
+PASS — a stalled import ends in a screen with a way forward
+PASS — continuing after a stalled import does not start a second import
+
+──── 11. Athletes without an assigned coach ────
+PASS — the flow never depends on coach messaging
+PASS — athlete without a coach reaches Home
+
+──── 12. Scope: no unrelated changes ────
+PASS — no membership / payment code added
+PASS — never writes onboarding_complete
+PASS — still routes everything through the data-source adapter
+
+47 passed, 0 failed

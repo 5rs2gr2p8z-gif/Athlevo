@@ -1,0 +1,89 @@
+
+──── TrainingMemory derives current status from real history ────
+PASS — weekly (acute) load is the last-7-day sum
+PASS — recent quality sessions counted (14d)
+PASS — long-run history captured newest-first
+PASS — longest recent long run
+PASS — a fatigue estimate exists on 0–100
+PASS — load ramp is flagged (acute>chronic → rising/high)
+PASS — consistency ratio + label derived
+PASS — a missed long run is remembered
+PASS — a missed quality session is counted
+PASS — block inferred from the workout mix
+PASS — confidence reflects having both load + plan
+
+──── An easy/down week reads as low fatigue, falling trend ────
+PASS — acute load well below chronic → low fatigue
+PASS — trend reads as falling (deliberate down week)
+
+──── Progression is gradual and capped per discipline ────
+PASS — easy grows ≤10%
+PASS — easy holds while recovering
+PASS — threshold adds a few minutes after a clean session
+PASS — threshold holds after a hard session
+PASS — threshold holds without a clean prior session
+PASS — VO2 adds exactly one rep
+PASS — VO2 holds when tired
+PASS — long run extends ≤2 km
+PASS — long run repeats after a missed long run
+PASS — long run holds at the ceiling
+PASS — tempo grows a couple of minutes
+PASS — recovery is NEVER progressed
+PASS — dispatch routes by discipline
+
+──── Completing a threshold easily nudges the NEXT threshold up (one thing) ────
+PASS — posture is progress
+PASS — exactly ONE change is made
+PASS — ...and it increases the threshold
+PASS — nothing else is touched (stability)
+PASS — the change stores a reason
+PASS — never increases everything at once
+
+──── High fatigue eases the next quality session instead of progressing ────
+PASS — posture is recover
+PASS — no progression happens
+PASS — the next quality session is eased to aerobic
+PASS — the reason explains the ease-off
+
+──── Two missed quality sessions reduce the next quality volume ────
+PASS — posture is reduce
+PASS — the next quality volume is pulled back
+PASS — reason cites the missed quality sessions
+
+──── A missed long run is rescheduled, plan otherwise stable ────
+PASS — a reschedule change is produced
+PASS — it targets an easy/rest slot
+PASS — the reason explains the move
+PASS — no progression sneaks in alongside it
+
+──── On-track weeks are left completely alone ────
+PASS — posture is maintain
+PASS — zero changes — no surprises
+PASS — every upcoming session is preserved
+PASS — a note records the hold
+
+──── A consistent Base block progresses the long run by 2 km ────
+PASS — posture is progress
+PASS — the long run is the single change
+PASS — extended by 2 km (20 → 22)
+
+──── A completed week produces a real summary + coach takeaway ────
+PASS — completed ratio is 5 / 6
+PASS — quality is 2 / 2
+PASS — mileage totals only completed work
+PASS — longest run captured
+PASS — consistency labelled deterministically
+PASS — coach takeaway is one concise paragraph
+
+──── The planning engine is UI-free and deterministic ────
+PASS — trainingMemory: no DOM/window/document
+PASS — trainingMemory: no network I/O
+PASS — progressionRules: no DOM/window/document
+PASS — progressionRules: no network I/O
+PASS — planAdjustmentEngine: no DOM/window/document
+PASS — planAdjustmentEngine: no network I/O
+PASS — weeklyReview: no DOM/window/document
+PASS — weeklyReview: no network I/O
+PASS — deterministic: identical inputs → identical output
+
+65 passed, 0 failed

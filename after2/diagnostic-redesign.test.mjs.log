@@ -1,0 +1,57 @@
+
+=== Social Proof Tests ===
+
+  PASS: 1. Social proof renders horizontal swipeable carousel
+  FAIL: 2. Social proof contains no unsupported numerical achievement claims
+    Unverified 153+ claim must not ship
+  PASS: 3. Social proof uses real images from athlevo-assets/diagnostic proof/
+  PASS: 4. Social proof uses sessionStorage for once-per-session flag
+  PASS: 5. Social proof requires engine.history.length >= 2 (not pre-seeded)
+  PASS: 6. Social proof fires diagnostic_social_proof_viewed event
+  FAIL: 6b. Social proof bridge is contextual for first10k and general goals
+    The input did not match the regular expression /current-capacity baseline for your first 10K/. Input:
+
+'You’re in familiar territory. We’ve coached 153+ runners across different starting points and goals.'
+
+  PASS: 6c. Desktop pointer drag scrolls only the proof rail
+  FAIL: 6d. Restored diagnostics keep context, proof once/session, and normal continuation
+    The input did not match the regular expression /context around your Marathon goal/. Input:
+
+'You’re in familiar territory. We’ve coached 153+ runners across different starting points and goals.'
+
+
+=== Result Flow Tests ===
+
+  PASS: 7. Result is rendered as conversational sequence
+  PASS: 8. Result preserves limiter label, explanation, whatWedChange, feasibility
+  PASS: 9. Feasibility rendering is dynamic, not hardcoded to 'realistic'
+  PASS: 10. CTA shows ₱597/month, no annual pricing
+  PASS: 11. CTA handler fires diagnostic_signup_tapped and signup_started
+  PASS: 12. Safety note shown only when requiresMedicalClearance is set
+
+=== Analytics Tests ===
+
+  PASS: 13. diagnostic_social_proof_viewed is registered in analytics registry
+  PASS: 14. signup_started is registered in analytics registry
+  PASS: 15. auth_method_attempted is registered with method, source_surface, acquisition_intent
+  PASS: 16. auth_method_attempted sanitizeProps blocks unapproved keys
+  PASS: 17. apple is an approved method value in analytics registry
+  PASS: 18. socialAuth.js fires auth_method_attempted for Google
+  PASS: 19. Apple tap handler fires auth_method_attempted
+  PASS: 20. Email auth path fires auth_method_attempted
+  PASS: 20b. Auth method events are not mapped to Meta
+
+=== CSS Tests ===
+
+  PASS: 21. Social proof CSS includes scroll-snap and overflow-x
+  PASS: 22. Diagnosis card and compact CTA CSS classes exist
+  FAIL: 23. Dark mode overrides exist for new components
+    Missing dark mode for diagnosis card
+
+=== Compatibility Tests ===
+
+  PASS: 24. Diagnostic engine unchanged — existing test pattern works
+
+=== Summary ===
+
+24 passed, 4 failed out of 28 tests

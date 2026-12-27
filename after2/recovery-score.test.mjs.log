@@ -1,0 +1,16 @@
+
+──── Formula and full-data behavior ────
+PASS — documented nominal weights total 100%
+PASS — full-data Recovery uses the documented weighted formula
+PASS — HRV and resting-HR baseline transforms are deterministic
+
+──── Missing-data reweighting and minimum ────
+PASS — missing inputs are omitted and available weights are normalized
+PASS — reweighting does not treat three missing components as zero
+PASS — fewer than two valid inputs returns unavailable
+
+──── Conservative pain and load modifiers ────
+PASS — reported pain caps an otherwise high Recovery at 39
+PASS — high load is only the documented post-weight modifier
+
+8 passed, 0 failed

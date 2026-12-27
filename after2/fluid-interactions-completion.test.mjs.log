@@ -1,0 +1,22 @@
+
+──── Sheet gesture boundary ────
+PASS — drag is explicit opt-in and uses a handle with Pointer Events
+PASS — drag tracks vertically with upward resistance and projected dismissal
+PASS — release can spring home or continue from its current presentation
+PASS — payment stays gesture-free while using the shared lifecycle
+
+──── Calendar and Athlete Detail ────
+PASS — week swipe locks horizontal intent and preserves vertical scrolling
+PASS — week swipe is direct, edge-safe, and does not rerender on pointermove
+PASS — week release combines distance and velocity while buttons remain
+PASS — Athlete Detail has distinct push/reverse motion and exact return state
+
+──── Human messaging and training polish ────
+PASS — athlete messaging follows only near bottom and exposes Jump to latest
+PASS — athlete messaging keeps cached reading context and own sends finish at bottom
+PASS — workout, feedback, check-in, and beta feedback use the shared engine
+PASS — current training details avoid max-height measurement animation
+PASS — workout status, add, and reschedule paths acknowledge completion
+PASS — transparency, contrast, and reduced-motion preferences are explicit
+
+14 passed, 0 failed

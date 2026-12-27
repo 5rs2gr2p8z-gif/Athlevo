@@ -1,0 +1,10 @@
+PASS a plain list becomes exercises with load, rest and tempo
+PASS sets and reps are read in the ways coaches write them
+PASS a table copied from a spreadsheet works
+PASS headings and supersets are kept
+PASS nothing is dropped silently, and two sessions in one paste are reported
+PASS a programme turned to text and read again is the same programme
+PASS the athlete sees sets, reps, load and headings, escaped
+PASS both pages load the parser before the editor
+
+8 passed

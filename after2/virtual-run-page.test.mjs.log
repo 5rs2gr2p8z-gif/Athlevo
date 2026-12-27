@@ -1,0 +1,173 @@
+
+──── 1. Built from content/virtualRun.mjs ────
+PASS — virtual-run.html is exactly what the builder writes (fix: node scripts/build-virtual-run-page.mjs)
+PASS — virtual-run-admin.html is exactly what the builder writes
+PASS — the pasted Meta Pixel block survives a rebuild
+PASS — the page links only the shared storefront styles, its own styles and its own script
+PASS — the stylesheet and scripts are addressed by their contents, so a deploy can never pair new markup with a stale cached script (the site's service worker keeps assets)
+PASS — fonts are the site's two (Barlow Condensed, Inter) and nothing else
+PASS — only the site's colours are used in the stylesheet
+
+──── 2. The supplied copy, packages, prices and bullets ────
+PASS — CONTRACT: headline 8 WEEKS. ONE GOAL. YOUR FASTEST 10K. (shown in capitals by the stylesheet)
+PASS — CONTRACT: supporting line
+PASS — CONTRACT: event name ATHLEVO SUB-1 10K CHALLENGE (eyebrow and title)
+PASS — CONTRACT: the two calls to action, REGISTER NOW (once registration is open) and HOW IT WORKS, in the hero
+PASS — CONTRACT: the five steps, in order
+PASS — every step is on the page, numbered 01 to 05
+PASS — CONTRACT: three packages at ₱399, ₱1,299 and ₱2,499, from the central config
+PASS — CONTRACT: each package's bullets, word for word
+PASS — the three packages are on the page as three cards, the middle one dark
+PASS — the Digital Challenge card does not promise a shirt or medal
+PASS — each card has a Choose button that stays disabled until the server says registration is open
+PASS — the order of the sections is the priority list, how it works, results, packages, rewards, register, questions
+PASS — dates come from the config, and read 'Dates to Be Announced' until they are confirmed
+
+──── 3. Shirt and medal, head tags, structured data ────
+PASS — a shirt section and a medal section exist
+PASS — until artwork is approved they show a labelled placeholder, not an invented product image
+PASS — title, description and canonical
+PASS — title is under 70 characters and the description under 170
+PASS — Open Graph and Twitter tags
+PASS — the page may be indexed
+PASS — exactly one h1
+PASS — the viewport tag is set, the page has lang=en, and there is a skip link
+PASS — Event structured data is left out until the dates are confirmed (a wrong date would be worse than none)
+PASS — the Meta Pixel spot is there, and the page only sends Purchase from the confirmed-payment path
+
+──── 4. The form ────
+PASS — four steps, with titles from the config
+PASS — the form is hidden until the server says registration is open, and without JavaScript the page says so
+PASS — every text field and select has a visible label tied to it
+PASS — every field has its own hidden error message, wired by id
+PASS — the contact, running, package and delivery fields the brief asked for are all there
+PASS — the three packages are radio options named packageId, with the physical ones marked
+PASS — delivery fields sit in their own group that is hidden for the Digital Challenge
+PASS — the province list has every option from the config, and the shirt sizes too
+PASS — the rules, waiver and privacy agreements are separate required checkboxes
+PASS — until the rules and waiver are published their names show as plain text, not as dead links
+PASS — the privacy policy links to the site's page
+PASS — the page never carries a price field, a total input or a hidden amount
+PASS — the spam trap is off screen, out of the tab order and hidden from screen readers
+PASS — the form-level error is an alert region and the step counter is a live region
+PASS — buttons: Back, Continue and the pay button, which is a submit button
+PASS — the payment note says PayMongo and that the spot is confirmed only when payment is
+PASS — the form posts to the register endpoint and the script is told the same path
+PASS — the confirmation panel exists for the return from payment
+PASS — form controls are at least 16px, so iPhones do not zoom when one is focused
+PASS — focus is always visible
+PASS — motion is short, and it is switched off for people who ask for reduced motion
+
+──── 5. Wording rules ────
+PASS — no em or en dashes in the content
+PASS — no em or en dashes in the page
+PASS — no em or en dashes in the admin page
+PASS — no em or en dashes in the css
+PASS — no em or en dashes in the script
+PASS — no em or en dashes in the admin script
+PASS — a 10k is written with a lowercase k wherever it is read (the headline is capitalised by CSS only)
+PASS — no guarantee, urgency or hype language anywhere on the page
+PASS — the page says plainly that a sub-60 time is not promised
+PASS — finishing a 10k and a verified sub-60 result are separate things
+PASS — the FAQ answers 'Is a sub-60 10k guaranteed?' with a no
+PASS — red is for the one key word or the button: the stylesheet uses var(--red) and var(--red-on-dark), never a second red
+PASS — the confirmation wording never says 'confirmed' before the server has said so
+
+──── 6. The browser script ────
+PASS — every element id the script looks up exists on the page
+PASS — the script builds markup only with textContent and createElement, never innerHTML or eval
+PASS — the script holds none of the page's wording (it comes from the embedded config)
+PASS — the checkout redirect only follows an https URL from the server
+PASS — the confirmation is built from the status call only: there is no path to 'paid' from the URL alone
+PASS — the script exposes its checks for testing without touching a page
+PASS — race times: 24:30, 1:05:00 and 9:59 parse; 9:99, 24 and text do not
+PASS — age is counted on the Manila calendar
+PASS — the 10k and 5k personal-best bounds match the server
+PASS — the browser checks and the server checks accept and refuse the same 44 submissions, with the same messages
+PASS — the payload code sends no price, total or amount
+PASS — a script that moves the reference out of the address runs in the head before the Meta Pixel spot
+PASS — coming back from payment: the reference leaves the address and is kept for this tab only
+PASS — other parameters are left exactly as they were
+PASS — a cancelled return drops the reference and stores nothing
+PASS — an ordinary visit is left alone
+PASS — the browser script reads the reference from this tab's storage when the address no longer carries it
+PASS — the Meta Pixel purchase is identified by the public registration id, never the secret reference
+
+──── 7. The staff page ────
+PASS — the staff page is not indexed and sends no referrer
+PASS — it holds no registration data and no secret: only the public sign-in values the app already ships
+PASS — the sign-in values are the ones the app uses (same project and storage key)
+PASS — filters cover package, payment status, search and 'to ship'
+PASS — package options come from the config
+PASS — there is an Export CSV button and a Refresh button
+PASS — every element id the staff script looks up exists
+PASS — the staff script never writes to the app's stored session
+PASS — staff helpers: pesos, Manila time and the filter query string
+
+──── 8. Routing, sitemap and the local preview ────
+PASS — /virtual-run and /virtual-run/ serve the page, on every host (so previews work)
+PASS — /virtual-run/admin (with or without the slash) serves the staff page
+PASS — the four API paths go to the one gateway function (the host plan allows 12 functions)
+PASS — the programs site does not keep /virtual-run: it sends it to athlevo.org, where the page lives
+PASS — no redirect sends /virtual-run away from athlevo.org
+PASS — the sitemap lists the page
+PASS — the local preview server serves the page and the staff page
+PASS — the gateway handles all four actions
+PASS — the service worker does not treat /virtual-run as the app shell (it would overwrite the cached app with this page)
+PASS — package.json has the build and test scripts
+
+──── 9. Registration opening soon, the priority list, and the event dates ────
+PASS — the page is built in its 'opening soon' state, which is what anyone without JavaScript sees
+PASS — the registration section is marked as registration-only and the priority list as soon-only
+PASS — the styles hide the registration section while the page is 'soon', and the priority list once it is not
+PASS — a leave link keeps the priority list panel on screen in any state
+PASS — the priority list comes straight after the hero, before 'How it works'
+PASS — the hero says registration is opening soon and its button joins the priority list
+PASS — the header button is 'Join the list' and goes to the priority list
+PASS — the built page never says 'Register now' while registration is not open
+PASS — each package card offers the priority list instead of a dead button
+PASS — the page can be found: indexable, canonical, in the sitemap, and the description holds no date
+PASS — the registration form and its payment button are in the page but start hidden
+PASS — with dates unconfirmed, the hero and the FAQ say 'Dates to Be Announced' and no calendar date appears anywhere on the page
+PASS — the hero's second fact is 'Registration: Opening soon', not an invented closing date
+PASS — no search-engine event data is published until the dates are real
+PASS — nothing on the page says 'To be announced' in its old wording
+PASS — the dates live in one block of one file: no other source file holds a challenge date
+PASS — confirmed dates read as a range, and an incomplete set still reads 'Dates to Be Announced'
+PASS — the deadline reads 'Date to Be Announced' until one is set
+PASS — the hero's second fact turns into the closing date only when the dates are confirmed and a deadline is set
+PASS — the FAQ answer gives the dates once confirmed, and the honest answer before
+PASS — nothing is checked while the dates are unconfirmed, and good dates have no problems
+PASS — dates that are not real days are refused
+PASS — an end before the start, or a span that is not exactly the number of weeks, is refused
+PASS — a deadline after the challenge ends, or an opening time after the deadline, is refused
+PASS — confirm the dates in content/virtualRun.mjs and the hero shows them, with the closing date
+PASS — ...and the search-engine event data appears, with the same dates
+PASS — ...with no leftover 'Dates to Be Announced' in the hero
+PASS — dates that do not add up stop the build, and the message says what to fix
+PASS — and the shipped dates are back to what they were after that check
+PASS — the form asks for a name and an email, and nothing else a person could mind giving (plus the consent box and the spam trap)
+PASS — the form posts to the priority list API and works through the script, not through a plain page post
+PASS — the consent box starts unticked and says what the person agrees to, with the privacy policy linked
+PASS — the name and email fields have the right autofill and input types
+PASS — the spam trap is a hidden, unlabelled-to-people field, and the form has an error line and a submit button
+PASS — the sign-up says nothing is charged, and promises no place, price or date
+PASS — after joining, the person sees a confirmation panel and the leave panel exists for the e-mail link
+PASS — without JavaScript the sign-up form says so and gives an email address
+PASS — the priority list's wording has no dashes and no hype
+PASS — the page config carries the priority list's wording and the two button states
+PASS — the browser and the server accept and refuse the same 12 sign-ups
+PASS — the server also refuses a link or an address in the name box, which the browser has no reason to know about
+PASS — a campaign label comes from ?src=, then utm_campaign, then utm_source, and only if it is a plain short label
+PASS — a leave link: the token leaves the address (so no pixel can read it) and is kept for this tab, with a marker in its place
+PASS — a leave link keeps the other parameters, and a campaign label still works after it
+PASS — reloading a leave page does not overwrite the stored token with the marker
+PASS — a leave link and a payment return can both be handled, and an ordinary visit is left alone
+PASS — opening the leave link removes nobody: the removal is sent only from the button's click
+PASS — the pixel hears 'Lead' only after the server saved the sign-up, once per tab, and never gets a name or an email
+PASS — the script picks the registration state only from the server's answer (open, closed or full) or a return from payment
+PASS — an old #register link lands on the priority list while registration is not open
+PASS — the staff page has a Registrations tab and a Priority list tab, and the export follows the tab
+PASS — the priority list tab is behind the same sign-in and shows the people who left as well as those who stayed
+
+153 passed, 0 failed

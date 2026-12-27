@@ -1,0 +1,234 @@
+
+──── 1. Route wiring ────
+PASS — store.html exists
+PASS — vercel rewrites /programs to store.html
+PASS — vercel rewrites /programs/:slug to store.html
+PASS — the old /store paths are no longer rewritten, only redirected
+PASS — existing /ai rewrite is unchanged
+PASS — existing /pricing rewrite is unchanged
+PASS — storefront is not loaded from the app shell
+
+──── 2. Catalog data ────
+PASS — catalog exposes one public offer (owner, 2026-12-20)
+PASS — card names and order match the approved list
+PASS — First 10K is removed from the catalog
+PASS — slugs are unique and URL-safe
+PASS — slugs follow the new names
+PASS — each card uses its assigned photo
+PASS — offers carry no old race-specific copy or durations
+PASS — offer data mentions no race distances or week counts (approved athlete quotes excepted)
+PASS — the offer has a built page, so none is left on the bare layout
+PASS — race-based collections are gone
+PASS — old race URLs and the old Elite address resolve to the renamed offers; the dropped Hybrid Programming has no page to resolve to
+PASS — current slugs resolve to themselves
+PASS — there is nothing to compare: no related programs
+PASS — purchasingAvailable is false
+
+──── 3. No invented commercial claims ────
+PASS — no prices, currency, or fake discounts beyond the confirmed catalog prices (js/offerCatalog.js)
+PASS — the only discount wording is the code box: the storefront hard-codes no percentage and no amount
+PASS — each price lives only in the generated offers block; the storefront hard-codes none
+PASS — the private alternatives and the earlier public prices are published nowhere on the store
+PASS — the discontinued VIP price (₱7,998) and the legacy Guided price (₱2,997) are published nowhere on the store
+PASS — no testimonials or invented athlete results on the storefront
+PASS — no accreditations or guarantees in catalog copy
+PASS — customer-facing copy omits pending or undecided terms
+PASS — storefront never renders coachSupport
+
+──── 4. Storefront chrome ────
+PASS — the notice in the shell is the one the catalog writes for the current sign-up state
+PASS — nav includes Athlevo, Programs, FAQ
+PASS — skip link is present
+PASS — header and footer brand is the text wordmark with the red full stop, hidden from screen readers
+PASS — the storefront chrome carries no logo image
+PASS — hero headline is in the catalog source
+PASS — product pages render detail sections only when an offer defines them
+PASS — purchase button stays disabled
+PASS — no form fields, card inputs or payment-details code in the storefront (payment happens on PayMongo)
+
+──── 4b. Catalog page structure ────
+PASS — catalog page has a short intro
+PASS — hero is a clean photo with no overlaid text
+PASS — mobile nav uses a hamburger icon button
+PASS — catalog page renders hero, intro, program cards, and FAQ
+PASS — catalog order is hero, intro, programs, Meet the coaches, FAQ
+PASS — coaches section is headed 'Meet the coaches' and renders every catalog coach
+PASS — coaches list holds only verified people: Dean Vincent Castro, Christian Francia, Louie Agawa
+PASS — only the owner-supplied certifications appear, on Dean's, Christian's and Louie's cards, exactly as supplied
+PASS — Louie Agawa: role, intro and credentials exactly as supplied
+PASS — coach cards show credentials only: no coach has personal bests and none render
+PASS — Louie's photo: original plus optimized WebP and AVIF exist, with alt text
+PASS — coach entries have name, role, optimized photo and a short bio, with no credentials or achievements
+PASS — coach photos are lazy-loaded below the fold
+PASS — coach card layout stacks to one column on mobile
+PASS — program cards link to /programs/:slug and show only the name
+PASS — catalog page no longer carries program detail sections
+PASS — every product has a card image
+PASS — card names display in uppercase
+PASS — desktop catalog is a balanced two-column grid
+PASS — mobile catalog is one card per row
+PASS — tablet keeps two columns (no override below 980px)
+PASS — cards keep the approved design (radius, shadow, overlay, 4:5 ratio)
+PASS — related cards no longer show duration or runner meta
+PASS — product pages resolve legacy slugs to the canonical URL
+PASS — .wrap layout selector exists in store.css
+PASS — store.css has no orphaned declarations outside a rule
+
+──── 4c. Shared storefront copy ────
+PASS — headline matches the approved copy
+PASS — intro matches the approved copy
+PASS — meta description matches the approved copy
+PASS — unused hero lede (old coach-review claim) is gone
+PASS — shared copy has no distance choice, race ladder, or former-product wording
+PASS — FAQs keep only the confirmed answers
+PASS — FAQs make no intake, coach-review, delivery, support, or pricing commitments
+PASS — the first FAQ states the three prices, the tax and the trial
+
+──── 4e. Search copy for /programs ("online running coach in the Philippines") ────
+PASS — the /programs title and meta description are written for the search, within search-result limits
+PASS — /programs carries one JSON-LD block (Organization, Person, FAQPage) and the product pages carry none
+PASS — the FAQPage markup is exactly the FAQs the page shows, in the same order
+PASS — the Person markup is Dean's catalog record: same name, same credentials, nothing added
+PASS — the Organization links only the Facebook page the landing page already links, and the markup has no ratings, reviews, offers or prices
+PASS — the markup cannot close its script tag: no raw < inside the JSON-LD
+PASS — the hub-only FAQs appear on /programs and nowhere else
+PASS — the hub-only answers make no guarantee, refund or price promise
+PASS — the intro has two calls to action: See what is included (in page) and Start Your Free Trial (Messenger, new tab, noopener)
+PASS — robots.txt lets every crawler in (search and AI) and names both sitemaps; the programs one lists /programs
+
+──── 4d. The offer page ────
+PASS — the button says Start Your Free Trial and opens Athlevo's Messenger in a new tab (temporary, owner 2026-12-20); no page says Sign Up or takes a payment
+PASS — Sign Up scrolls, moves focus, and keeps the header clear
+PASS — a #hash on a product URL scrolls to its section
+PASS — Sign Up is the prominent red button
+PASS — photo stays below the sign-up block on tablet and mobile
+PASS — mobile Sign Up buttons are full width and quotes stack
+PASS — prices are drawn by one helper on both the first screen and the pricing card, and follow the billing toggle
+PASS — the offer shows the approved athlete feedback, labelled 'From Athlevo athletes.' and never attributed to a plan's customers
+PASS — every quote, name, and context is verbatim from the approved landing content
+PASS — feedback has no star ratings or scores
+PASS — the feedback section is omitted when no approved items exist
+PASS — page data has no discounts, fees, or promotions on any offer
+PASS — no invented delivery timelines, response times or guarantees on the offer (Messenger is named only on the button's note)
+PASS — weekly check-ins are promised in the owner's words from js/offerCatalog.js; nobody is promised a daily schedule
+PASS — no offer page talks about face-to-face sessions, medical care, or a named platform
+PASS — sections render in order: overview, feedback, pricing, coach, how to get started
+PASS — offer page collects no payment details: one input, for the discount code only, and no form, textarea or select
+PASS — other offers still use the shared bare product layout
+
+──── 4e. The offer page follows js/offerCatalog.js (owner-confirmed 2026-12-20) ────
+PASS — name, description and inclusions are the catalog's, word for word
+PASS — the three prices and their totals with tax are the catalog's, and monthly is selected first
+PASS — the prerendered page holds the prices, inclusions, steps, quotes, a three-way billing choice and the total with tax
+PASS — no form, card or code field, and no coach named
+PASS — search descriptions stay within a snippet
+
+──── 4h. VIP Coaching is discontinued for new sales ────
+PASS — there is no VIP product or page, and its old addresses resolve to Athlevo Performance
+PASS — vercel.json sends /athlevo-vip-coaching to Athlevo Coaching on the programs host
+PASS — no page links to VIP Coaching
+
+──── 5. Client routing ────
+PASS — storefront reads /programs and /programs/:slug, and still accepts the old /store paths
+PASS — on programs.athlevo.org an offer is /<slug> (FLAT), everywhere else /programs/<slug>
+PASS — a stale /store address is rewritten to /programs in the address bar, keeping the query and hash
+PASS — no link in the storefront still points at /store
+PASS — history API is used for in-store navigation
+
+──── 6. App shell and service worker isolation ────
+PASS — initializeAthlevoApp still treats /ai and root as Coach entry
+PASS — store navigations are not written into the app-shell cache
+PASS — storefront loads the Brand DNA fonts (Barlow Condensed bold + Inter) and uses the Brand DNA red and black
+PASS — none of the old store colours or fonts are left (Fraunces, #c0272d, #e5484d, #a82026, #2a2c31, #101114)
+PASS — typography is consistent: Barlow Condensed for headings, Inter for body, nothing else
+PASS — every heading, name and the wordmark use Barlow Condensed at bold 700
+PASS — the FAQ heading uses the Barlow Condensed display style like every other heading, and there is no comparison with other programs
+PASS — buttons use Barlow Condensed bold, 15px or larger so they read on a phone
+PASS — Brand DNA writing rule: no em dashes anywhere a visitor reads on the storefront or in the checkout line item
+PASS — scroll reveal is an enhancement: needs IntersectionObserver, skips reduced motion, never touches the first screen
+PASS — blocks the reader jumped past are shown in place, and the scroll listener is replaced on every redraw
+PASS — hidden states exist only for attributes the script adds; reduced motion and print show everything
+PASS — hero intro text uses the body font at 18-22px and the headline at 44-74px, in the same section
+
+──── 7. Responsive storefront images ────
+PASS — catalog photos keep original sources on disk
+PASS — catalog hero is the stairs photo with 640w and 1440w WebP and AVIF files on disk
+PASS — the front-page hero is a photo only: no video element, file or script
+PASS — Christian Francia's coach photo is cropped, optimized, and the original is kept
+PASS — No offer card uses the founder photo, which stays on Dean's coach card only
+PASS — hero crop keeps the shirt lettering and hands in the wide banner
+PASS — derived store photos are WebP/AVIF under assets/store
+PASS — desktop hero WebP is under 500KB
+PASS — storefront renders picture/srcset with reserved width and height
+PASS — catalog hero is eager and not lazy-loaded
+PASS — below-the-fold catalog photos use lazy loading
+
+──── 8. Crawler-readable pages ────
+PASS — generated store pages and sitemap are up to date (fix: node scripts/build-store-pages.mjs)
+PASS — each route has its own metadata in the catalog, and unknown routes have none
+PASS — no prerendered page links to, or names as canonical, an old /store address
+PASS — every page carries its own title, description and canonical in the static HTML
+PASS — titles, descriptions and canonicals are unique across pages
+PASS — titles fit in search results (≤ 65 chars) and descriptions in snippets (≤ 160 chars)
+PASS — the shared catalog description is the approved text
+PASS — no page is marked noindex
+PASS — every page has exactly one h1 and it names the page
+PASS — /programs text is in the HTML: headline, intro, programs, coaches and FAQs
+PASS — every coach's certifications are in the /programs HTML exactly as supplied, with the supplied role lines
+PASS — no offer page has a coach block (VIP Coaching, the one that named Dean, is discontinued)
+PASS — every offer's text is in the HTML: price, what is included, athlete quotes and how to get started (opening-soon notice only while closed)
+PASS — no offer page names Dean as the coach
+PASS — the dropped and renamed pages are gone: no Hybrid Programming or Elite Coaching page or rewrite
+PASS — pages load only the two storefront scripts and the trial-link switch, and contain no form fields beyond the discount code box
+PASS — only the /programs page marks Programs as the current nav item
+PASS — each page keeps the markers the build script needs
+PASS — each offer is rewritten to its own prerendered page, ahead of the generic /programs/:slug rule
+PASS — pre-rename /store offer URLs redirect permanently, in one hop, to the new /programs page; Hybrid Programming's old address goes to the hub; First 10K has none
+PASS — the retired addresses redirect on every host, ahead of every rule that could catch them: Elite Coaching goes permanently to Athlevo Performance (VIP is discontinued), Hybrid Programming goes to the hub
+PASS — short links (athlevo.org/athlevo-plan and the other three) redirect, temporarily and in one hop, to the offer page on programs.athlevo.org; other hosts (previews) go to /programs/<slug>
+PASS — short links collide with nothing: no rewrite (except the programs.athlevo.org page itself), root file or folder uses those paths
+PASS — the local preview server mirrors the short links and keeps the query string (a ?code= link survives)
+PASS — the old /store and /store/:slug paths redirect permanently to /programs, after the specific legacy-slug rules
+PASS — the app's sitemap lists only the home page and the Sub-1 10k Challenge page, both on athlevo.org
+PASS — the programs sitemap lists /programs and each offer on programs.athlevo.org (offers flat), and no old /store or athlevo.org URLs
+PASS — robots.txt allows crawling and points to both sitemaps
+PASS — the browser keeps title, description, canonical and share tags in step with the route
+PASS — the local preview server serves the same per-offer pages and mirrors the /store redirects
+
+──── 10. Past buyers' confirmations still open (client) ────
+PASS — the store-wide purchasing flag stays false and no listed offer has a checkout
+PASS — the store notice on every page is the one the build writes
+PASS — each past offer keeps its name, code, call step and status endpoint, is closed, and shows no price
+PASS — the browser and the server agree on the reference format
+PASS — a past buyer's link opens under the offer named in the payment reference, whichever page it lands on
+PASS — the confirmation names the offer from the catalog instead of hard-coding the Plan
+PASS — the only network calls are to the configured endpoints, with no payment data handled
+PASS — the browser sends nothing but the code text (and the check flag): never an amount, percentage or price
+PASS — the checkout redirect only follows an https URL, and next-step links are https-only
+PASS — the confirmation page is noindex, off the sitemap, and only for offers with sign-up
+PASS — polling is bounded and stops when the visitor navigates away
+PASS — returning from checkout via the back button redraws the page
+PASS — the confirmation copy promises no timelines, contacts or outcomes
+PASS — after a confirmed payment the page sends the buyer on at once: to the https redirect_url the server gives (the app sign-up for the Plan, the questionnaire for the others), with a button as the fallback
+PASS — the confirmation page shows an agreement link only when the server returns an https one
+
+──── 11. programs.athlevo.org (the same pages, served from their own host) ────
+PASS — vercel.json: 99 requests on programs.athlevo.org and athlevo.org behave as designed
+PASS — the host's redirects come before the legacy and short-link redirects, and the catch-all is last of them
+PASS — short links are only redirects off the programs host (on it they are the pages)
+PASS — every host rule is keyed on exactly programs.athlevo.org, method.athlevo.org or athlevo.org, and every athlevo.org rule excludes the other host it sends traffic to
+PASS — athlevo.org's redirects to the new host are the hub, the offers (by /programs/<slug> and by short link) the rest of /programs/<x> and the four /webinar addresses: temporary, in one hop, query kept, before the legacy /store rules
+PASS — every link, file and API call on the store pages works from programs.athlevo.org (18 checked)
+PASS — every file those pages load exists on disk
+PASS — the preview server starts
+PASS — the local preview server gives the same answers as vercel.json for the table above
+PASS — a ?code= link keeps its code through the preview server's redirects
+PASS — the catalog has one SITE_URL, on programs.athlevo.org, and the app's address (athlevo.org) is kept separately
+PASS — every generated page and sitemap on disk is exactly what the build writes
+PASS — every offer page is canonical at https://programs.athlevo.org/<slug> and links to its siblings as /<slug>
+PASS — the hub is canonical at https://programs.athlevo.org/programs and its cards link to /<slug>
+PASS — nothing in the built pages still points at athlevo.org/programs
+PASS — the legal links in the footer go to athlevo.org (the program host does not serve them)
+PASS — structured data: Athlevo (the organization) is on athlevo.org, Dean's entry is on the hub, and they still point at each other
+
+200 passed, 0 failed

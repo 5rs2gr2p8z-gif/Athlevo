@@ -1,0 +1,73 @@
+
+──── OAuth ────
+PASS — 1. connect returns an intervals.icu authorize URL
+PASS — 1b. requests only activity and wellness READ scopes (no write scopes)
+PASS — 1c. state is signed and present
+PASS — 1d. client_secret never reaches the browser
+PASS — 1e. logs intervals_oauth_start with a correlation id
+PASS — 1f. callback parks the connection WITHOUT writing provider_accounts
+PASS — 1f2. only an authenticated finalize writes the connection
+PASS — 1g. success is logged, token is not
+PASS — 1g2. the parked credential was encrypted at rest
+PASS — 1h. native callback returns to the exact Athlevo custom scheme
+PASS — 1i. native callback carries only categorical provider/result plus opaque completion
+PASS — 2. forged state is rejected, nothing stored
+PASS — 3. correctly-signed but EXPIRED state is rejected
+PASS — 4. denial is handled as 'cancelled', not an error
+PASS — 5. reconnect updates in place — no duplicate connection row
+PASS — 6c. nothing is even parked for the wrong account
+PASS — 6. second Athlevo user is blocked from an already-linked account
+PASS — 6b. ownership error is privacy-safe (no other account revealed)
+
+──── Sync ────
+PASS — 7. first sync imports activities
+PASS — 7b. stored with source='intervals' and the provider id
+PASS — 7c. lap structure captured from Intervals.icu
+PASS — 7d. cursor advanced for incremental sync
+PASS — 7e. sync lock released
+PASS — 8. incremental sync imports only the new activity
+FAIL — 8b. incremental sync uses ONE bounded window (not full history)  [windows=2]
+PASS — 9. repeated sync creates NO duplicate rows
+PASS — 10. concurrent syncs — exactly one runs, the other is refused
+PASS — 11. one bad activity does not abort the sync
+PASS — 11b. reported as partial, connection stays intact
+PASS — 11c. missing lap endpoint → activity still imports, just without laps
+PASS — 11d. expired auth → RECONNECT_REQUIRED, lock released, data intact
+
+──── Normalization ────
+PASS — 12. sport/type normalized
+PASS — 12b. distance/duration/HR/elevation/calories/cadence mapped
+PASS — 12c. pace derived, training load + device carried
+PASS — 12d. start_date_local preserved alongside the UTC instant
+PASS — 12e. fields Intervals.icu does not supply stay null (nothing fabricated)
+PASS — 12f. stored row matches the SAME activities schema Strava writes
+PASS — 12g. malformed laps are dropped, not guessed
+
+──── Coexistence & deduplication ────
+PASS — 13. Strava-only athlete — nothing is ever deduped or altered
+PASS — 14. Intervals-only athlete — no same-provider dedup (unique key handles it)
+PASS — 15/16. same workout from Strava + Intervals is matched exactly once
+PASS — 16b. matched by upstream provenance, not by guesswork
+PASS — 16c. the loser is FLAGGED, never deleted
+PASS — 16d. richest data wins — the copy with lap structure is canonical
+PASS — 16e. selection is order-independent (deterministic)
+PASS — 16f. without provenance, a strict fingerprint still catches it
+PASS — 17. two genuine same-day workouts stay separate
+PASS — 17b. same start window but different distance/duration → kept separate
+
+──── Classification through the canonical classifier ────
+PASS — 18. Intervals threshold session → Threshold via the EXISTING classifier
+PASS — 18b. threshold volume attributed for Trends / Athlevo Score
+PASS — 19. Intervals interval/speed session → high-intensity type
+PASS — 19b. high-intensity volume attributed
+PASS — 19c. classifier version unchanged by this sprint
+
+──── Activation ────
+PASS — 20. Intervals-only athlete counts as 'training data connected'
+PASS — 20b. Strava-only athlete still counts (no regression)
+PASS — 20c. athlete with neither is correctly NOT activated
+PASS — 20d. Intervals is registered as an available, active provider
+PASS — 20e. Strava remains registered, available and active (not removed)
+PASS — 20f. Terra remains dormant and unavailable
+
+58 passed, 1 failed

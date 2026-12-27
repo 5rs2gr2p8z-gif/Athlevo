@@ -1,0 +1,30 @@
+
+──── Navigation and context continuity ────
+PASS — bottom navigation names global directories by their actual purpose
+PASS — a coach reaches an athlete's real Training calendar from the Home roster, not a global Train tab
+PASS — global Analytics opens the real athlete Analytics workspace
+PASS — every athlete entry activates Today before rendering Athlete Detail
+PASS — returning to Dashboard restores the previous roster scroll position
+PASS — switching athlete clears ranges while same-athlete returns preserve the selected tab
+
+──── Loading, tabs, and motion ────
+PASS — cold entry uses the athlete shell while same-athlete refresh keeps identity visible
+PASS — week or mutation failure stays inside the athlete panel
+PASS — Athlete Detail uses proper tablist, tab, and tabpanel semantics
+PASS — tab state and keyboard navigation remain synchronized
+PASS — active narrow-screen tab is deliberately scrolled into view
+PASS — workflow transitions share restrained timing and reduced-motion handling
+
+──── Mutation, notes, and accessibility ────
+PASS — read-only permissions still hide mutation entry points
+PASS — workout sheet traps focus, supports Escape, and restores invoking focus
+PASS — workout save failures restore the contextual action label
+PASS — note deletion traps and restores focus
+PASS — quick-note Save is disabled until the note contains meaningful text
+PASS — note composer stays compact until focused
+
+──── Product and security boundaries ────
+PASS — Coach workflow polish does not add a new API or database route
+PASS — workout writes remain athlete scoped and use the existing route
+
+20 passed, 0 failed

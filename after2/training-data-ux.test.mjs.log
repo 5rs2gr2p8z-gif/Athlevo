@@ -1,0 +1,68 @@
+
+──── 1. The obsolete Today setup card is removed ────
+PASS — the standalone Today plan-card mount is absent
+PASS — the old dark-card CSS is absent
+PASS — Today’s Training owns the single active-plan action
+PASS — the contextual Build plan action uses the existing plan flow
+PASS — the legacy refresh hook delegates to the combined Today renderer
+PASS — the removed Today renderer contains no legacy card template
+PASS — the full plan setup still uses the existing provider flow
+PASS — no new provider OAuth flow was invented
+
+──── 2. ONE training-data card replaces four provider rows ────
+PASS — the separate Strava row is gone
+PASS — the separate Intervals.icu row is gone
+PASS — the separate Garmin Connect row is gone
+PASS — the separate COROS row is gone
+PASS — a single Training Data status card is mounted
+PASS — the card is labelled 'Training data'
+PASS — disconnected copy invites connecting a watch
+PASS — the CTA is 'Connect'
+PASS — Connect uses the existing provider flow
+PASS — no provider is sold in a card heading (implementation detail hidden)
+PASS — no Garmin/COROS connect control remains in this section
+PASS — the only Strava control is the explicit 'Connect Strava directly' action (Strava-sourced data cannot come through the Sync Partner)
+
+──── 2b. The connected state ────
+PASS — connected status reads 'Connected'
+PASS — connected copy describes automatic sync
+PASS — connected copy is applied on live states
+PASS — Connect is hidden once connected
+PASS — Disconnect appears only when connected
+PASS — the imported count is shown when genuinely known
+PASS — ...from data already loaded, with no extra request
+PASS — ...only in a connected state
+PASS — a missing count never breaks the card
+
+──── 3. Disconnect is authenticated, scoped, and releases ownership ────
+{"event":"intervals_disconnect","correlationId":"86ea6e8e40446269","provider":"intervals","status":"ok"}
+PASS — disconnect succeeds for the authenticated user
+PASS — ...clearing THEIR credentials
+PASS — ...and marking them reconnect_required (the only non-connected value the database allows)
+PASS — the OTHER user's connection is untouched
+PASS — ...including their athlete id
+PASS — an unauthenticated disconnect is rejected
+PASS — ...and changes nothing
+PASS — a different user disconnecting finds nothing to disconnect
+PASS — ...and cannot touch user A's row
+{"event":"intervals_disconnect","correlationId":"df4568f06ea9e648","provider":"intervals","status":"ok"}
+PASS — the athlete id is RELEASED on disconnect
+PASS — ownership is matched on provider_athlete_id alone
+PASS — no row still claims that provider athlete
+PASS — the ALREADY_LINKED guard still exists in the callback
+PASS — ...and in finalize
+FAIL — a LIVE connection still blocks a second Athlevo user
+PASS — disconnect never deletes the provider row
+PASS — ...and never touches activities
+PASS — the athlete keeps their training history
+PASS — the client confirms before disconnecting
+PASS — ...and refreshes the setup card afterwards
+PASS — ...returning the card to the disconnected state
+PASS — no unsupported provider revocation call is invented
+
+──── Today no longer duplicates connection or plan actions ────
+FAIL — each Today plan state contains one non-competing primary action
+PASS — Today contains no obsolete training-data confirmation card
+PASS — Today contains no standalone plan-card mount
+
+52 passed, 2 failed

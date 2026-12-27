@@ -1,0 +1,84 @@
+
+──── The full report a coach sees ────
+PASS — completed report carries the athlete's numbers, effort, feel and own words
+PASS — report shows the plan next to what was done
+PASS — date and workout name for the quoted header
+PASS — a planned (unreported) workout has no report
+PASS — pain is reported with location and severity and marks a safety report
+PASS — a skip because of pain is a safety report
+PASS — skip shows the reason and the request to adjust the week
+PASS — modified shows why it changed
+PASS — pain severity without pain is not shown
+PASS — athlete detail and inbox select every report field from the existing table
+PASS — UTC date label never shifts the calendar day
+
+──── Reviewed status ────
+PASS — review key is per workout
+PASS — not reviewed with no review row
+PASS — reviewed after the report was saved
+PASS — an edit after the review makes it new again
+PASS — another workout's review does not count
+
+──── New reports inbox ────
+PASS — reviewed and old reports are left out
+PASS — pain reports come first, even when older
+PASS — each item names the athlete
+PASS — an execution without its own athlete's session is never shown
+PASS — a review for a different athlete does not hide this athlete's report
+PASS — a late report on an older workout still reaches the coach
+
+──── Replies and acknowledgments ────
+PASS — reply quotes the workout date and name
+PASS — empty reply is refused
+PASS — overlong reply is refused, not cut
+PASS — four acknowledgments, plain and short
+PASS — unknown acknowledgment key is refused
+PASS — athlete gets session ids and the latest review time only
+
+──── Endpoints (mocked Supabase) ────
+PASS — inbox lists the assigned athlete's report
+PASS — inbox is read-only
+PASS — inbox reads only this coach's reviews
+PASS — inbox rejects POST
+PASS — athletes cannot open the coach inbox
+PASS — a coach with no athletes gets an empty inbox and no reads of other athletes
+PASS — reply posts one message with the workout quoted and marks reviewed
+PASS — server stamps the coach identity on the reply
+PASS — acknowledgment sends the preset text
+PASS — unknown acknowledgment writes nothing
+PASS — mark reviewed alone sends no message
+PASS — view-only assignment cannot reply
+PASS — view-only assignment can still mark reviewed (same as existing alerts)
+PASS — unassigned athlete fails closed
+PASS — a workout that is not this athlete's is refused
+PASS — the workout lookup is scoped to the athlete
+PASS — reply sent but review failed is reported honestly
+PASS — respond rejects GET
+PASS — athlete gets their reviewed workouts with no coach identity per review
+PASS — athlete review lookup is scoped to the athlete
+PASS — self-guided athletes get no review lookup
+
+──── No database change, no new function ────
+PASS — roster alerts leave workout reviews out
+PASS — no migration added for reporting
+PASS — reports run through the existing gateway (no new api file)
+
+──── Coach screens ────
+PASS — Today shows New Reports above the roster
+PASS — roster refresh loads reports alongside invites
+PASS — a reported workout opens on the report with the prescription one tap away
+PASS — quick acknowledgments, reply box, mark reviewed
+PASS — pain is shown in words, not colour alone
+PASS — report text is escaped
+PASS — reply refreshes the cached message thread
+
+──── Athlete: one-tap Done and Coach reviewed ────
+PASS — Done needs nothing typed: details sit behind Add details
+PASS — effort, feel and pain stay structured
+PASS — coached athletes see a message-to-coach field
+PASS — synced numbers shown at a glance
+PASS — chips announce their state to screen readers
+PASS — Coach reviewed shows only when the review is newer than the saved report
+PASS — script versions bumped
+
+66 passed, 0 failed

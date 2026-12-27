@@ -1,0 +1,53 @@
+PASS index.html: share image
+PASS index.html: large card with matching text
+PASS index.html: no AI branding in the preview
+PASS store.html: share image
+PASS store.html: large card with matching text
+PASS store.html: no AI branding in the preview
+PASS store-pages/athlevo-coaching.html: share image
+PASS store-pages/athlevo-coaching.html: large card with matching text
+PASS store-pages/athlevo-coaching.html: no AI branding in the preview
+PASS webinar.html: share image
+PASS webinar.html: large card with matching text
+PASS webinar.html: no AI branding in the preview
+PASS virtual-run.html: share image
+PASS virtual-run.html: large card with matching text
+PASS virtual-run.html: no AI branding in the preview
+PASS method-pages/lessons.html: share image
+PASS method-pages/lessons.html: large card with matching text
+PASS method-pages/lessons.html: no AI branding in the preview
+PASS method-pages/lessons/athlete-assessment.html: share image
+PASS method-pages/lessons/athlete-assessment.html: large card with matching text
+PASS method-pages/lessons/athlete-assessment.html: no AI branding in the preview
+PASS method-pages/lessons/coaching-rules.html: share image
+PASS method-pages/lessons/coaching-rules.html: large card with matching text
+PASS method-pages/lessons/coaching-rules.html: no AI branding in the preview
+PASS method-pages/lessons/conversion-run.html: share image
+PASS method-pages/lessons/conversion-run.html: large card with matching text
+PASS method-pages/lessons/conversion-run.html: no AI branding in the preview
+PASS method-pages/lessons/hill-sprints-speed-reserve.html: share image
+PASS method-pages/lessons/hill-sprints-speed-reserve.html: large card with matching text
+PASS method-pages/lessons/hill-sprints-speed-reserve.html: no AI branding in the preview
+PASS method-pages/lessons/pace-ladder.html: share image
+PASS method-pages/lessons/pace-ladder.html: large card with matching text
+PASS method-pages/lessons/pace-ladder.html: no AI branding in the preview
+PASS method-pages/lessons/running-in-the-heat.html: share image
+PASS method-pages/lessons/running-in-the-heat.html: large card with matching text
+PASS method-pages/lessons/running-in-the-heat.html: no AI branding in the preview
+PASS method-pages/lessons/threshold-training.html: share image
+PASS method-pages/lessons/threshold-training.html: large card with matching text
+PASS method-pages/lessons/threshold-training.html: no AI branding in the preview
+PASS method-pages/lessons/total-cost-training-load.html: share image
+PASS method-pages/lessons/total-cost-training-load.html: large card with matching text
+PASS method-pages/lessons/total-cost-training-load.html: no AI branding in the preview
+PASS method-pages/lessons/training-block-phases.html: share image
+PASS method-pages/lessons/training-block-phases.html: large card with matching text
+PASS method-pages/lessons/training-block-phases.html: no AI branding in the preview
+PASS method-pages/lessons/training-week.html: share image
+PASS method-pages/lessons/training-week.html: large card with matching text
+PASS method-pages/lessons/training-week.html: no AI branding in the preview
+PASS method-pages/lessons/training-zones.html: share image
+PASS method-pages/lessons/training-zones.html: large card with matching text
+PASS method-pages/lessons/training-zones.html: no AI branding in the preview
+PASS the home page's search description and company description carry no AI branding
+PASS the image file is a 1200 x 630 JPEG under 300 KB

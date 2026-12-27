@@ -1,0 +1,25 @@
+
+──── Source — initializeAthlevoApp / eligibility ────
+PASS — early start is invoked before await restoreSession
+PASS — openPublicLegalRoute still precedes early start and restoreSession
+PASS — restoreSession finally still lifts the boot gate
+PASS — eligibility reuses returning-account, OAuth, and checkout markers
+PASS — startDiagnostic is idempotent for an already-active acquisition chat
+
+──── K/L — analytics duplication and diagnostic_started semantics ────
+PASS — K. second start() does not double-fire ai_landing_viewed
+PASS — J. second start() does not rebuild a second diagnostic_viewed
+PASS — L. start() still does not fire diagnostic_started
+PASS — composer remains enabled after early start
+PASS — acquisition flag is set after the first successful start
+PASS — L. diagnostic_started still fires once on first real interaction
+
+──── Auth still wins after an early start ────
+PASS — authenticated start after early paint calls routeAfterAuth, not a second view
+
+──── Guards still refuse returning / checkout / session before paint ────
+PASS — returning-account marker still blocks diagnostic paint
+PASS — checkout_return still blocks diagnostic paint
+PASS — live session still refuses acquisition and uses routeAfterAuth
+
+15 passed, 0 failed

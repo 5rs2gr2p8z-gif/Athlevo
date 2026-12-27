@@ -1,0 +1,34 @@
+
+──── Validation ────
+PASS — a normal workout validates
+PASS — empty workout is rejected
+PASS — unknown zone is rejected
+PASS — zero / negative / absurd durations are rejected
+PASS — unknown unit is rejected
+PASS — repeats must be 2-30 whole reps and cannot nest
+PASS — RPE, pace and heart-rate targets are range-checked
+PASS — sanitising drops unknown fields and trims notes
+
+──── Resolution to an athlete's own paces ────
+PASS — repeats are expanded: warm up + 4×(work+recovery) + cool down = 10 steps
+PASS — total time = 15 + 4×(8+2) + 10 = 65 min
+PASS — distance comes from each step's zone pace for THIS athlete
+PASS — a faster athlete gets different numbers from the same workout
+PASS — without paces, time stays exact and distance is not invented
+PASS — distance steps convert to time using the zone pace
+PASS — distance steps with no known pace are flagged as estimated for drawing only
+
+──── Text lines (athlete calendar reads these) ────
+PASS — warm up, main set and cool down are split like the AI planner's output
+PASS — repeat line uses the 'N × work / recovery' shape and shows the athlete's pace
+PASS — no step text contains the characters the calendar parser splits on (comma, plus, 'with')
+PASS — distances are written in km (a bare 'm' would be read as minutes)
+PASS — the existing athlete parser reads 4 work + 3 recovery segments from our line
+PASS — and gets the right work and recovery durations (8 min / 2 min)
+PASS — warm up and cool down durations parse correctly
+
+──── Segments for the athlete shape strip ────
+PASS — segments are ordered, typed and sum to the workout time
+PASS — summary line reads naturally
+
+24 passed, 0 failed

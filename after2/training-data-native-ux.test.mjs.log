@@ -1,0 +1,69 @@
+
+──── 1. The account step explains WHY and leads into the branded handoff ────
+PASS — title 'Create your free Sync account'
+PASS — explains why in plain words
+PASS — reassures it's normal and free
+PASS — a progress indicator marks step 2 of 4
+PASS — primary button leads to the branded handoff (not a cold redirect)
+PASS — no provider named in heading/button on the account step
+PASS — promises read-only access
+
+──── 1b. The branded transition (handoff) answers the next question before the redirect ────
+PASS — names the sync partner AND reassures it's secure
+PASS — promises an automatic return to Athlevo
+PASS — explains they may create a free account
+PASS — shows the 3-step tracker
+PASS — the primary button performs the real redirect via authorize()
+PASS — offers a Back path (no dead end)
+
+──── 2. State B — connected, zero workouts → explicit 'Connect Garmin' step ────
+PASS — headline does NOT say Intervals
+PASS — titled 'Connect <device>'
+PASS — gives the three explicit how-to steps
+PASS — promises automatic detection on return
+PASS — primary 'Open Sync Partner'
+PASS — secondary 'check now'
+
+──── 2c. State C — connected with activities (card fields) ────
+PASS — source reads 'Sync Partner'
+PASS — imported count is the real number
+PASS — latest activity shows type + distance
+PASS — last sync is populated
+PASS — status summarises the count
+
+──── 3. Training Data card — zero imports ────
+PASS — count is 0
+PASS — latest activity says 'Waiting for your first workout.'
+PASS — Open Sync Partner is available while connected
+PASS — Disconnect is available while connected
+
+──── 3b. Card controls per state ────
+PASS — disconnected: Connect shown
+PASS — disconnected: Disconnect hidden
+PASS — disconnected: Open Sync Partner hidden
+PASS — reconnect: Reconnect shown
+PASS — the status card carries all the connection controls
+PASS — Open Sync Partner is wired to openSyncPartner()
+
+──── 4. Lightweight help, not a docs page ────
+PASS — a 'Need help?' toggle exists
+PASS — answers the five common questions
+PASS — the answers are short and reassuring
+PASS — toggleHelp just shows/hides — no navigation, no docs page
+
+──── 5. Train page — never synced ────
+PASS — shows 'Waiting for your first workout.'
+PASS — explains what to do
+PASS — distinguishes 'has history but no plan' from 'never synced'
+PASS — brain exposes a synchronous count peek
+
+──── 6. Implementation detail does not leak ────
+PASS — no onboarding HEADING names Intervals
+PASS — 'Sync Partner' vocabulary is used
+PASS — Training Data card never shows Strava/Garmin/COROS as separate rows
+
+──── No OAuth / provider code was touched by this UX sprint ────
+PASS — Continue still routes through authorize() → connect()
+PASS — openSyncPartner opens the existing connections URL, no OAuth
+
+47 passed, 0 failed

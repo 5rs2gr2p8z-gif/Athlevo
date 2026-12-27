@@ -1,0 +1,37 @@
+Athlevo Onboarding v2 loaded
+
+── P4: custom distance normalisation ──
+PASS — "10 miles" → "10 miles"
+PASS — "10mi" → "10 miles"
+PASS — "1 mile" → "1 mile"
+PASS — "15 km" → "15 km"
+PASS — "15k" → "15 km"
+PASS — "50km" → "50 km"
+PASS — "100 km" → "100 km"
+PASS — "Chicago trail race" → "Chicago trail race"
+PASS — empty input returns null
+PASS — never invents a distance
+
+── P3: conversions round-trip ──
+PASS — 175cm → 68.9in
+PASS — 69in → 175.3cm
+PASS — 68kg → 149.9lb
+PASS — 150lb → 68.0kg
+PASS — 10km → 6.21mi
+PASS — cm→in→cm round-trips
+PASS — kg→lb→kg round-trips
+
+── P3: field spec follows the chosen units ──
+PASS — defaults to metric
+PASS — metric height is cm
+PASS — imperial height is in
+PASS — imperial weight is lb
+PASS — a field without unitKey is untouched
+
+── P4: the custom field only shows when 'Other' ──
+Athlevo Onboarding v2 loaded
+PASS — hidden for 5K
+Athlevo Onboarding v2 loaded
+PASS — shown for Other
+
+24 passed, 0 failed

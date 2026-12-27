@@ -1,0 +1,9 @@
+✓ passes when native assets match source
+✓ fails when a packaged JS file is stale
+✓ fails when a new source file never reached the native assets (e.g. fuel.js)
+✓ fails when a file removed from source is still packaged
+✓ fails on a QA build (injected API origin) and on a CDN Supabase script
+✓ fails when assets were never prepared at all
+✓ android:bundle runs prepare, then the asset check, then Gradle
+
+7 tests passed

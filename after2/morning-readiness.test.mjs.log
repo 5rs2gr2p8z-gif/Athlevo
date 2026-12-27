@@ -1,0 +1,51 @@
+
+──── Manila date and authoritative lookup ────
+PASS — 11:50 PM Manila belongs to that local date
+PASS — after Manila midnight the next day becomes eligible
+PASS — verified readiness query is scoped to JWT user and Manila day
+
+──── First authenticated open and no-flash behavior ────
+PASS — incomplete today opens the prompt
+PASS — prompt opens only once in the active session
+PASS — legacy Today compatibility still permits the readiness prompt
+PASS — completed today suppresses the prompt
+PASS — verification loading does not flash the modal
+PASS — completed verification remains suppressed
+PASS — yesterday's completion cannot suppress today's keyed lookup
+
+──── Onboarding, callbacks, blocking UI, and lifecycle ────
+PASS — onboarding is not interrupted
+PASS — auth/OAuth callback processing is not interrupted
+PASS — another blocking modal prevents the prompt
+
+──── Authoritative workspace isolation ────
+PASS — coach workspace never evaluates or opens athlete readiness
+PASS — admin coach workspace never evaluates or opens athlete readiness
+PASS — unresolved workspace cannot open athlete readiness early
+PASS — athlete workspace retains the existing daily prompt
+PASS — coach training in their own athlete workspace retains the prompt
+PASS — app resume on a new Manila date evaluates again
+
+──── Temporary dismissal isolation and delay ────
+PASS — Not now temporarily suppresses the same user and date
+PASS — dismissal is isolated by authenticated user
+PASS — prompt becomes eligible after the three-hour delay
+PASS — dismissal is isolated by Manila date
+
+──── Submission success, failure, and focused refresh ────
+PASS — successful submission persists and closes the prompt
+PASS — successful submission refreshes Direction and recommendation without reload
+PASS — completion analytics contain only safe categorical properties
+PASS — failed submission keeps the prompt open and preserves answers
+PASS — failed submission permits a successful retry
+
+──── Analytics privacy, accessibility, and no push ────
+PASS — shown analytics are persistently keyed once per user and Manila date
+PASS — prompt analytics contain no answers or health data
+PASS — registry allowlists only categorical readiness properties
+PASS — modal exposes dialog title, description, labels, focus trap, and inert background
+FAIL — manual readiness entry remains available after dismissal
+PASS — reduced motion remains covered by the global guard
+PASS — no push notification or permission request was added
+
+34 passed, 1 failed

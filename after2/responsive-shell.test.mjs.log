@@ -1,0 +1,33 @@
+PASS — a single layout-state script classifies mobile/tablet/desktop at the documented breakpoints
+PASS — layout state is applied on load and re-applied on resize (no separate desktop DOM tree built)
+PASS — .device phone-card rule (max-width/rounded corners) is untouched for mobile (<768px, no media query)
+PASS — mobile keeps the floating capsule tabbar markup
+PASS — tabbar is only force-hidden inside tablet/desktop layout classes, never unconditionally
+PASS — mobile hamburger side panel markup (slide-in overlay) still exists
+PASS — tablet (>=768px) and desktop (>=1100px) breakpoints both drop the fixed phone-card max-width
+PASS — the existing Coach side panel is promoted to a fixed nav rail on tablet/desktop, reusing the same DOM node (no clone)
+PASS — the rail (and its device padding-left/toggle) is scoped OFF whenever the retained marketing landing page is shown, even at tablet/desktop widths — .device, .coach-side-panel[-overlay], and .coach-rail-toggle all key off body:not(.landing-active)
+PASS — desktop/tablet rail nav (Calendar/Coach/You/Settings) reuses the canonical go(btn) and openSettings() functions
+PASS — rail nav is hidden by default and only shown at >=768px (tablet/desktop), not on mobile
+PASS — selectAppTab (the one canonical tab-selection function used by go()) also syncs the rail nav's active state
+PASS — Coach thread (#chatlog), composer, and empty state get a readable centered max-width column on tablet/desktop
+PASS — desktop (>=1100px) widens the readable column further without a hardcoded device-specific pixel width
+PASS — no logo/icon markup was added next to the Coach thinking/loading indicator
+PASS — renderCoachHeaderAuthState (the canonical auth-state renderer) triggers the real thread loader on tablet/desktop only
+PASS — no second/duplicate thread-list renderer was introduced (renderCoachHistoryList still defined exactly once, in js/coach.js)
+PASS — closeCoachMenu keeps the rail visually open (aria-hidden=false) on tablet/desktop instead of hiding it
+PASS — the signed-in-only side-panel sections (New chat, Chats list, gated Settings) still gate on data-coach-auth, so anonymous desktop never renders private thread history
+PASS — the always-visible rail nav itself carries no data-coach-auth gate (Calendar/Coach/You/Settings entries are auth-agnostic, matching spec)
+PASS — Calendar (screen-train), You (screen-trends), and Settings (screen-settings) get wider centered padding on tablet/desktop, without touching their internal markup/logic
+PASS — a persistent rail toggle button exists for tablet/desktop, hidden by default (shown only via layout-tablet/layout-desktop body classes, and never on the retained landing page)
+PASS — the toggle's fixed position tracks the rail width via the same CSS variable, not a hardcoded offset
+PASS — toggling sets a coach-rail-collapsed body class which collapses --athlevo-rail-w to 0 (workspace/rail both key off one variable)
+PASS — collapsing hides the rail panel visually without removing it (visibility/pointer-events only, no destructive markup change)
+PASS — toggleCoachRail flips the collapsed body class and is a no-op on mobile (never leaks into the mobile drawer)
+PASS — collapsed/open rail state is persisted per browser session via sessionStorage, not any longer-lived storage
+PASS — the stored rail state is only ever applied at tablet/desktop breakpoints, and mobile explicitly clears the collapsed class on entry
+PASS — the layout-state controller applies the stored collapse state whenever it enters tablet/desktop
+PASS — the in-header Coach hamburger (#coachMenuButton) is hidden on tablet/desktop, leaving exactly one rail control (#coachRailToggle)
+PASS — mobile's #coachMenuButton markup and its openCoachMenu() handler are unchanged
+
+31 passed, 0 failed

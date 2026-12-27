@@ -1,0 +1,77 @@
+
+──── 1 — /ai viewed ────
+PASS — startDiagnostic fires ai_landing_viewed
+PASS — /ai view fires ai_landing_viewed once per load
+
+──── 2 — diagnostic start is interaction, not page view ────
+PASS — page load does not emit diagnostic_started from engine.begin
+PASS — in-progress resume primes started from recorded answers, not begun
+PASS — page view alone does not fire diagnostic_started
+
+──── 3 — first real diagnostic interaction ────
+PASS — chip and composer paths mark diagnostic started
+PASS — silent autofill paths never mark diagnostic started
+PASS — A. fresh visit → first chip → diagnostic_started once
+PASS — B. fresh visit → first typed answer → diagnostic_started once
+PASS — reload before any answer does not treat diagnostic as started
+PASS — C. reload before any answer → first answer after resume → diagnostic_started fires
+PASS — recorded answers before reload count as already started
+PASS — D. first answer → reload → second answer → diagnostic_started does NOT fire again
+PASS — E. silent autofill alone does NOT count as diagnostic_started
+PASS — first real input after autofill-only still fires diagnostic_started once
+
+──── 4 — diagnostic completion ────
+PASS — diagnostic completion fires once
+PASS — completion payload stays structured, not free-text
+
+──── 5 — /ai-signup viewed ────
+PASS — openAiSignup fires ai_signup_viewed from the diagnostic
+PASS — /ai-signup view fires ai_signup_viewed once per load
+
+──── 6/7 — signup vs login ────
+PASS — email signup success uses completeRegistration
+PASS — login identifies without completeRegistration
+PASS — signup_completed is not aliased into this funnel
+PASS — signup_completed equivalent only fires after genuine new signup
+PASS — login does not count as registration_completed
+
+──── 8 — payment screen ────
+PASS — real checkout selector tracks payment_screen_viewed
+PASS — activating/recheck modes do not track the payment screen
+PASS — payment screen fires payment_screen_viewed once
+
+──── 9/10 — checkout started ────
+PASS — diagnostic checkout no longer double-fires checkout_started
+PASS — clicking card starts no checkout (the app is free)
+PASS — clicking local starts no checkout (the app is free)
+PASS — checkout events do not include email, tokens, or checkout URLs
+
+──── 11/12 — payment completed ────
+PASS — returning from checkout without paid entitlement does not fire payment_completed
+PASS — canonical paid_active fires payment_completed once
+
+──── 12b — checkout_return_viewed ────
+PASS — checkout_return_viewed is registered and not mapped to Meta
+PASS — return observation is first settled state for this page load
+PASS — returned unpaid fires checkout_return_viewed once with outcome=unpaid
+PASS — returned while entitlement is pending fires outcome=activating
+PASS — returned paid fires outcome=paid without replacing payment_completed
+PASS — activating → paid in the same return poll records paid only
+PASS — unrelated paywall view does not fire checkout_return_viewed
+
+──── 12c — diagnostic_ai_fallback_used ────
+PASS — router success path no longer always records fallback
+PASS — normal router success → no fallback event
+PASS — actual fallback → exactly one fallback event
+
+──── 12d — canonical eight-step funnel unchanged ────
+PASS — canonical PostHog funnel order is unchanged
+PASS — every canonical funnel event remains registered
+PASS — checkout_return_viewed is not a canonical funnel step
+PASS — subscription_activated remains server-authoritative and unmapped
+
+──── 13 — privacy ────
+PASS — no raw diagnostic text, email, or token reaches PostHog
+PASS — identify uses the internal user id, never email
+
+49 passed, 0 failed

@@ -1,0 +1,52 @@
+
+──── Active gcash_manual ────
+PASS — gcash_manual active resolves to paid_active
+PASS — gcash_manual active tier is 2 (performance)
+PASS — gcash_manual active planId is performance
+PASS — gcash_manual active unlocks adaptive_ai
+PASS — gcash_manual active unlocks daily_brief
+PASS — gcash_manual active unlocks workout_modifications
+PASS — gcash_manual active unlocks free coach_chat
+
+──── Expired gcash_manual ────
+PASS — gcash_manual expired resolves to paid_inactive
+PASS — gcash_manual expired tier drops to 0
+PASS — gcash_manual expired cannot use adaptive_ai
+PASS — gcash_manual expired cannot use daily_brief
+PASS — gcash_manual expired keeps free coach_chat
+PASS — gcash_manual status=expired resolves to paid_inactive
+
+──── Active Whop ────
+PASS — Whop active resolves to paid_active
+PASS — Whop active tier is 2
+PASS — Whop active planId is performance
+PASS — Whop active unlocks adaptive_ai
+PASS — Whop active unlocks daily_brief
+PASS — Whop with arbitrary plan_id still maps to performance
+
+──── Trial / Free behaviour ────
+PASS — null subscription resolves to free
+PASS — null subscription tier is 0
+PASS — null subscription allows coach_chat
+PASS — null subscription blocks adaptive_ai
+PASS — explicit free plan resolves to free
+PASS — gcash_manual with plan_id=free resolves to free
+
+──── Unsupported provider ────
+PASS — unsupported provider resolves to free
+PASS — unsupported provider tier is 0
+PASS — unsupported provider cannot use adaptive_ai
+PASS — empty provider resolves to free
+PASS — missing provider resolves to free
+
+──── PAID_PROVIDERS allowlist ────
+PASS — PAID_PROVIDERS contains whop
+PASS — PAID_PROVIDERS contains gcash_manual
+PASS — PAID_PROVIDERS does not contain stripe
+PASS — PAID_PROVIDERS does not contain founding_beta
+
+──── Cancelled within period ────
+PASS — gcash_manual cancelled with future period_end is still paid_active
+PASS — gcash_manual cancelled with past period_end is paid_inactive
+
+36 passed, 0 failed

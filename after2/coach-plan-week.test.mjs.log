@@ -1,0 +1,8 @@
+PASS — a plain insert opens the week and saves the workout
+PASS — only the chosen target is stored (distance, no time)
+PASS — when the adaptation column is missing, it is dropped and the week still opens
+PASS — a NOT NULL column our base doesn't carry is read from the error and filled in
+coach_plan_week_create_failed { status: 403, error: 'permission denied for table training_plans' }
+PASS — a real database refusal returns the reason and detail, not a blank error
+
+5 passed, 0 failed

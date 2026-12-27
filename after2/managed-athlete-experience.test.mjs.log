@@ -1,0 +1,39 @@
+
+──── Coach surface and authority ────
+PASS — primary tab bar remains the 3-tab athlete capsule (Calendar/Coach/You)
+PASS — managed Coach targets the production #screen-coachai
+PASS — obsolete #screen-coach target is absent
+PASS — AI DOM remains mounted and is hidden instead of replaced
+PASS — confirmed self-guided mode restores AI Coach and removes any human thread
+PASS — confirmed human-coached mode hides AI Coach before mounting the human thread
+PASS — human mode hides AI starter prompts and proposals with the complete AI surface
+PASS — unknown mode renders a neutral structured Coach shell before authority resolves
+PASS — Coach tab revalidates stale assignment state
+PASS — logout invalidates in-flight mode/thread work and clears stale AI DOM
+PASS — paused or ended transition restores self-guided Daily Brief
+PASS — AI history and ask execution both fail closed for managed or unknown mode
+PASS — human thread uses the dedicated athlete_messages action
+PASS — human messaging never uses AI coach_conversations
+PASS — human thread is bottom-anchored and has reduced-motion-safe loading skeletons
+PASS — You does not receive a duplicate assigned-coach card
+
+──── Managed Today suppression ────
+PASS — managed mode hides AI Daily Brief and Coach Memory
+PASS — self-guided mode restores Coach Memory and AI advice surfaces
+PASS — factual Today workout and direction markup remains present
+PASS — client never requests a managed Daily Brief
+PASS — server resolves coaching mode before entitlement and model generation
+
+──── Server privacy and identity boundary ────
+PASS — athlete identity comes from verified bearer user
+PASS — coach identity comes from the active server-side assignment
+PASS — client coach_id and athlete_id are never read
+PASS — message size uses the shared 4000-character validator
+PASS — thread response contains sanitized messages only
+PASS — message content is absent from analytics and server logs
+
+──── Executable managed Daily Brief block ────
+PASS — managed athlete receives a clear 403
+PASS — managed Daily Brief is blocked before any model request
+
+29 passed, 0 failed

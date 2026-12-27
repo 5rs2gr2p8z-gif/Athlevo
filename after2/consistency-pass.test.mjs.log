@@ -1,0 +1,33 @@
+
+──── Canonical button system exists, composed from tokens ────
+PASS — .btn{} defined
+PASS — .btn--primary{} defined
+PASS — .btn--secondary{} defined
+PASS — .btn--tertiary{} defined
+PASS — .btn--danger{} defined
+PASS — .btn--compact{} defined
+PASS — .btn--icon{} defined
+PASS — .btn-group{} defined
+PASS — min-height uses the shared comfortable thumb target (44px)
+PASS — padding + radius + type use tokens
+PASS — transition uses purpose-based motion tokens
+PASS — has disabled + loading + active states
+
+──── Temporary build/debug markers are gone ────
+PASS — no visible 'Workout graph build' marker in the component
+PASS — no data-wsv-version debug attribute is rendered
+PASS — no .wsv__build CSS remains
+PASS — no temporary [athlevo] build console logs remain
+
+──── Runtime/test compatibility hooks are preserved ────
+PASS — connect trace-version hook still present (used by tests + prod check)
+PASS — legacy hidden trainingDataRow hook kept (brain.js writes to it)
+
+──── Design-system tokens remain adopted (no regression) ────
+PASS — typography tokens still used
+PASS — spacing tokens still used
+PASS — elevation tokens still used
+PASS — motion tokens still used
+FAIL — no raw pill/card radius literals remain in app CSS
+
+22 passed, 1 failed

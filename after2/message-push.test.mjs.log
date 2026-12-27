@@ -1,0 +1,30 @@
+
+──── Endpoints and subscriptions ────
+PASS — FCM, Mozilla, Apple and Windows push services are accepted
+PASS — any other address is refused (the server must not call arbitrary URLs)
+PASS — a subscription with bad keys is refused
+PASS — a good subscription is kept as endpoint + keys only
+
+──── What the phone shows ────
+PASS — athlete notification names the coach and opens the Coach tab
+PASS — coach notification names the athlete and opens that conversation in Studio
+PASS — the notification builder has no way to include message text
+
+──── Sending ────
+PASS — off unless both VAPID keys are set
+PASS — the payload decrypts on the device to the fixed notification
+PASS — requests are signed with the VAPID key
+PASS — each of the athlete's devices gets one notification; Studio devices get none
+PASS — a device the push service reports gone (410) is removed
+PASS — nothing is sent when notifications are not set up
+PASS — a database error never throws into the message send
+PASS — saving a subscription to a non-push address is refused
+PASS — saving a valid subscription upserts one row per device and app
+
+──── Wiring ────
+PASS — athlete, app-coach, report-reply and Studio sends each trigger a notification
+PASS — only coaches and admins can register Studio notifications
+PASS — the service worker opens only same-site links from a notification
+PASS — signing out of the app or Studio stops this device's notifications
+
+20 passed, 0 failed

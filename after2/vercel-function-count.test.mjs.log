@@ -1,0 +1,27 @@
+
+Deployable serverless functions (12/12):
+  1. api/coach.js
+  2. api/daily-brief.js
+  3. api/memory/extract.js
+  4. api/providers/index.js
+  5. api/strava/callback.js
+  6. api/strava/connect.js
+  7. api/strava/sync.js
+  8. api/training/check-in.js
+  9. api/training/generate-plan.js
+  10. api/training/get-week.js
+  11. api/training/weekly-analysis.js
+  12. api/whop/webhook.js
+
+PASS — function count (12) is within Hobby limit (12)
+PASS — api/coach-dashboard.js is NOT in the deployable tree
+PASS — api/athlete-mode.js is NOT in the deployable tree
+PASS — api/diagnostic-chat.js is NOT in the deployable tree
+PASS — api/providers/index.js IS in the deployable tree
+PASS — POST /api/diagnostic-chat rewrites to providers?action=diagnostic_chat
+PASS — PayMongo checkout rewrite is unchanged
+PASS — /ai-signup rewrites to the SPA
+PASS — /signup rewrites to the SPA
+PASS — /pricing rewrites to the SPA
+
+10 passed, 0 failed

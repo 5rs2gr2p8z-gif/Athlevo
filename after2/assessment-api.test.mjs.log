@@ -1,0 +1,16 @@
+PASS the routes this feature adds are all listed for the gateway
+PASS access: signed-out is 401, an unassigned coach 403, a read-only coach can view but not change, an admin can assess themselves only
+PASS overview lists the missing consultation fields and the stored score preview
+PASS generating needs a saved consultation first
+PASS generate without an AI key makes a deterministic draft with a clear notice
+PASS generate with AI keeps checked statements, removes unsupported ones and sets engine fields
+PASS without the athlete's AI consent no model is called
+PASS an AI failure still returns a usable deterministic draft
+PASS regenerating asks first, replaces the draft in place, and the daily cap is 3
+PASS edit, review and the publish gate: blockers, confirmation, then version 1 is the baseline
+PASS a published version cannot be edited, and a new generation starts a new draft that becomes version 2 with progress
+PASS the athlete sees only their own published reports, sanitized; drafts and other athletes are invisible
+PASS if the database update is not applied, the coach sees a clear setup message instead of an error
+PASS a client cannot choose another athlete's data by passing a different id
+
+14 assessment API checks passed

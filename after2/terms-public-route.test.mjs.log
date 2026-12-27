@@ -1,0 +1,53 @@
+
+──── 1-2. /terms exists, is wired, and requires no auth ────
+PASS — vercel.json rewrites /terms to /index.html (same pattern as /privacy, /support)
+Athlevo Legal Loaded
+PASS — openPublicLegalRoute('/terms') returns true
+PASS — shows screen-terms
+PASS — scrolls the screen to top
+PASS — adds public-legal-active (no auth/session-restore gate)
+PASS — sets a Terms-specific page title
+PASS — closeLegal() redirects to / (never back into a login flow)
+PASS — initializeAthlevoApp calls openPublicLegalRoute
+PASS — openPublicLegalRoute runs BEFORE restoreSession (no login required to view /terms)
+PASS — legal.js has no app-shell/SPA-bootstrap dependency added for /terms beyond the shared showScreen helper already used by /privacy and /support
+
+──── 3. Renders real, canonical Terms of Service content ────
+Athlevo Legal Loaded
+PASS — fetches the canonical markdown source (legal/terms-of-service.md), nothing else
+PASS — rendered body contains the canonical H1
+PASS — rendered body contains the Acceptance section
+PASS — rendered body contains the Medical Disclaimer section
+PASS — rendered body reproduces canonical wording verbatim (medical-emergency sentence)
+PASS — LEGAL_DOCS.terms points at the same markdown file used by the in-app screen-terms view (single source of truth, no divergent copy)
+PASS — index.html's public /terms screen reuses the existing legalBodyTerms container (not a new/duplicate markup block)
+
+──── 4-5. /privacy and /support still work ────
+Athlevo Legal Loaded
+PASS — /privacy still returns true
+PASS — /privacy still shows screen-privacy
+PASS — /privacy still wired in vercel.json
+Athlevo Legal Loaded
+PASS — /support still returns true
+PASS — /support still shows screen-support
+PASS — /support still wired in vercel.json
+
+──── 6. landing-preview.html footer Terms link ────
+PASS — footer has an active <a href="/terms">Terms of Service</a> link
+PASS — no leftover inactive Terms placeholder remains in the footer
+PASS — landing-preview.html was not otherwise changed in a way that activates it as the live landing page
+
+──── 7. index.html untouched ────
+PASS — public /terms route is resolved before session restore/auth gating in boot
+
+──── 8. /ai routing unchanged ────
+PASS — index.html still routes /ai (and root) to the anonymous Coach entry
+Athlevo Legal Loaded
+PASS — openPublicLegalRoute('/ai') is not intercepted as a legal route (still falls through to /ai's own handling)
+
+──── 9. No signup/payment/wearable behavior touched by this change ────
+PASS — legal.js has no NEW payment/wearable references introduced by the /terms branch
+PASS — the /terms branch itself does not call any signup/payment/wearable function
+PASS — vercel.json's payment/AI provider rewrites are untouched
+
+32 passed, 0 failed

@@ -1,0 +1,49 @@
+
+──── Detection and OAuth interception ────
+PASS — Facebook iOS is detected
+PASS — Facebook iOS intercepts before Google OAuth
+PASS — Instagram iOS is detected
+PASS — Instagram iOS intercepts before Google OAuth
+PASS — normal Safari starts Google OAuth normally
+PASS — normal Chrome starts Google OAuth normally
+
+──── Copy-only handoff and safe URL ────
+PASS — handoff uses the required copy-only actions
+PASS — broken ordinary-navigation Open in browser action is removed
+PASS — dialog has accessible naming and initial focus
+PASS — blocked and copied events use categorical properties only
+PASS — copied URL contains an allowlisted signup continuation
+PASS — copied URL preserves approved UTM and fbclid values
+PASS — copied URL strips OAuth data, email, arbitrary parameters, and hashes
+PASS — copy success gives truthful manual instructions
+PASS — focus remains trapped within the handoff sheet
+PASS — Escape closes the sheet and restores focus
+PASS — dark-mode tokens, narrow mobile layout, and reduced motion are preserved
+
+──── Continuation routing and attribution restore ────
+PASS — invalid continuation values are rejected
+PASS — external browser accepts only the categorical continuation
+PASS — external load restores attribution into athlevo_utm
+PASS — handoff analytics contain categorical properties only
+PASS — valid continuation routes to the normal auth entry screen
+PASS — continuation never automatically starts Google OAuth
+PASS — landing and email signup/login no longer block before the athlete picks a method (acquisition fix)
+PASS — Google OAuth still has a pre-auth intercept — the one path that genuinely needs it
+
+──── AI acquisition IAB continuation ────
+PASS — Instagram IAB /ai signup continuation carries AI acquisition intent
+PASS — Facebook IAB /ai-signup continuation carries AI acquisition intent
+PASS — Facebook IAB /ai-signup login continuation stays on /signup
+PASS — existing AI signup handoff flag also produces /signup continuation
+PASS — generic non-AI signup continuation still lands on /
+PASS — external browser accepts the AI signup continuation marker
+PASS — AI continuation restore returns only categorical routing fields (plus an opaque handoff token slot)
+PASS — with no ?handoff= param present, handoffToken is null (never a diagnostic/PII fallback)
+PASS — Safari Google OAuth after AI continuation returns to /ai-signup
+PASS — forged AI marker still only yields categorical continuation data
+PASS — forged AI marker does not create a session or grant entitlement
+PASS — AI marker cannot widen the continue allowlist into an open redirect
+PASS — Safari AI continuation restores the existing /ai-signup handoff
+PASS — AI continuation restore does not record registration_completed
+
+39 passed, 0 failed

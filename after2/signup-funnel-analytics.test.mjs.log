@@ -1,0 +1,73 @@
+
+──── Canonical no-trial event schema ────
+PASS — landing_viewed is registered
+PASS — signup_cta_clicked is registered
+PASS — auth_screen_viewed is registered
+PASS — google_signup_clicked is registered
+PASS — email_signup_clicked is registered
+PASS — login_clicked is registered
+PASS — in_app_browser_signup_blocked is registered
+PASS — external_signup_link_copied is registered
+PASS — external_signup_continuation_viewed is registered
+PASS — registration_completed is registered
+PASS — onboarding_started is registered
+PASS — onboarding_completed is registered
+PASS — provider_skipped is registered
+PASS — first_plan_generated is registered
+PASS — first_value_viewed is registered
+PASS — activation_completed is registered
+PASS — data_connection_started is registered
+PASS — data_connection_completed is registered
+PASS — signup_failed is registered
+PASS — onboarding_failed is registered
+PASS — data_connection_failed is registered
+PASS — plan_generation_failed is registered
+PASS — activation_failed is registered
+PASS — upgrade_sheet_viewed is registered
+PASS — checkout_started is registered
+PASS — subscription_activated is registered
+PASS — obsolete trial_cta_clicked is absent
+PASS — live signup code no longer emits free_account_created
+PASS — legacy signup_started/signup_completed calls are absent
+
+──── Landing and auth intent ────
+PASS — the free app's signup CTA carries an explicit location
+PASS — Train With Athlevo is the primary self-serve /ai CTA without a second analytics location
+PASS — signup CTA captures text, location, and /ai destination
+PASS — logged-in landing users bypass signup intent analytics
+PASS — landing view supplies URL, path, and referrer context
+PASS — auth screen view uses remembered entry source and previous page
+PASS — email signup and login intent use separate event names
+PASS — verified existing-user login identifies analytics without registration
+PASS — Google signup is gated by a logged-out Supabase session
+
+──── Confirmed success conditions ────
+PASS — email registration requires Supabase's non-empty new identity result
+PASS — existing email handling occurs before registration completion
+PASS — Google registration is completed only from restored verified user data
+PASS — Google new-account proof compares creation, sign-in, and pending-intent time
+PASS — onboarding completion follows the confirmed required-profile save
+PASS — onboarding started only for a new registration or newly created profile
+PASS — first plan requires a saved plan and at least one dated saved session
+PASS — first plan event excludes already-existing plan responses
+PASS — first plan event includes user, goal distance, and start date when available
+PASS — connection start fires before provider OAuth begins
+PASS — opening an already-connected onboarding step does not claim a new completion
+PASS — Intervals completion follows the confirmed connected callback state
+PASS — OAuth finalize reaches the confirmed connected state before completion
+PASS — Strava completion is limited to a confirmed connected callback
+PASS — provider cancellation and failure emit only categorical failure events
+
+──── Attribution, deduplication, and privacy ────
+PASS — all requested attribution keys are captured and persist across app reopen
+PASS — landing URL keeps only approved attribution query keys
+PASS — view rerenders and user milestones have distinct duplicate guards
+PASS — milestones use a deterministic insertion key for cross-tab deduplication
+PASS — first value and activation require the active visible Train screen
+PASS — logout resets both PostHog and the Supabase analytics identity
+PASS — obsolete conversion event names are aliases only, never production calls
+PASS — analytics migration accepts every canonical event and retains old rows
+PASS — behavioural CTA events are not configured as once-per-view
+PASS — analytics property sanitizer rejects secret-bearing keys
+
+63 tests: 63 passed, 0 failed

@@ -1,0 +1,108 @@
+
+──── paidActivationProperties + fail-open helper ────
+PASS — helper sets source/provider/plan/price
+PASS — best-effort capture ran
+PASS — event is subscription_activated
+PASS — distinct_id is the Supabase UUID
+PASS — source is correct
+PASS — provider is correct
+PASS — plan_id is performance
+PASS — price_php is 597 string
+PASS — user_id is not an extra event property
+PASS — unsafe keys were stripped
+
+──── A. Whop first activation ────
+PASS — Whop webhook succeeds
+PASS — subscription was written
+PASS — capture called once
+PASS — event is subscription_activated
+PASS — distinct_id is the Supabase UUID
+PASS — source is correct
+PASS — provider is correct
+PASS — plan_id is performance
+PASS — price_php is 597 string
+PASS — user_id is not an extra event property
+PASS — PostHog payload has no email
+PASS — PostHog payload has no name token checkout URL or bearer
+
+──── B. PayMongo first activation ────
+PASS — PayMongo webhook succeeds
+PASS — RPC applied first activation
+PASS — capture called once
+PASS — event is subscription_activated
+PASS — distinct_id is the Supabase UUID
+PASS — source is correct
+PASS — provider is correct
+PASS — plan_id is performance
+PASS — price_php is 597 string
+PASS — user_id is not an extra event property
+PASS — PostHog payload has no email
+PASS — PostHog payload has no name token checkout URL or bearer
+
+──── C. Whop claim ────
+[whop] {"event":"whop_pending_purchase_claimed","provider":"whop","occurred_at":"2026-12-27T12:53:21.265Z","reason":"claimed","provider_subscription_id":"mem_claim","claimed":true}
+PASS — claim succeeds
+PASS — claimed captures subscription_activated once
+PASS — event is subscription_activated
+PASS — distinct_id is the Supabase UUID
+PASS — source is correct
+PASS — provider is correct
+PASS — plan_id is performance
+PASS — price_php is 597 string
+PASS — user_id is not an extra event property
+PASS — already_claimed succeeds
+PASS — already_claimed does not recapture subscription_activated
+
+──── D. Replay ────
+PASS — replayed Whop webhook is 200 duplicate
+PASS — replayed Whop webhook does not capture
+PASS — PayMongo duplicate is 200
+PASS — PayMongo applied=false does not capture
+
+──── E. PayMongo renewal ────
+PASS — renewal webhook succeeds
+PASS — renewal still applied entitlement
+PASS — renewal paid_until returned
+PASS — renewal does not capture subscription_activated
+
+──── Whop already paid_active is not recaptured ────
+PASS — Whop renewal webhook succeeds
+PASS — Whop still upserts on renewal
+PASS — Whop already paid_active does not recapture
+
+──── F. PostHog 500 ────
+PASS — Whop still 200 when PostHog 500
+PASS — PayMongo still 200 when PostHog 500
+
+──── G. PostHog timeout ────
+PASS — Whop still 200 when PostHog hangs
+PASS — webhook does not wait for PostHog timeout
+PASS — awaited capture returns false on timeout
+
+──── H. fetch throws ────
+PASS — Whop still 200 when PostHog fetch throws
+PASS — PayMongo still 200 when PostHog fetch throws
+
+──── I. POSTHOG_KEY missing ────
+PASS — Whop still 200 when POSTHOG_KEY missing
+PASS — no capture without key
+
+──── K. Non-success events do not capture ────
+PASS — refund webhook succeeds
+PASS — refund does not capture activation
+PASS — cancel-in-period webhook succeeds
+PASS — cancel does not capture activation
+PASS — ignored event is 200
+PASS — ignored event does not capture
+PASS — wrong amount is 400
+PASS — bad payment does not capture
+PASS — PayMongo refund is 200
+PASS — PayMongo refund does not capture activation
+
+──── Registry + SQL ────
+PASS — registry still marks subscription_activated as milestone
+PASS — registry allowlists conversion properties
+PASS — PayMongo RPC returns event_type
+PASS — PayMongo already-paid rows are renewed
+
+79 passed, 0 failed

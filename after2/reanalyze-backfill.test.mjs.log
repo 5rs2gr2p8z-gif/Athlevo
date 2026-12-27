@@ -1,0 +1,111 @@
+
+──── The browser's exact request routes to actionReanalyze ────
+PASS — actionReanalyze FUNCTION exists (was missing → 500 in prod)
+PASS — ...and is routed on action=reanalyze
+{"event":"intervals_reanalyze","correlationId":"30aa20270563dd0b","provider":"intervals","scanned":0,"analyzed":0,"skipped":0,"failed":0}
+PASS — the request returns 200, not a 500
+PASS — ...with the diagnostic shape
+
+──── A stored recognition-v1 activity is regenerated to v2 ────
+{"event":"intervals_reanalyze","correlationId":"a7a6cf2531169d17","provider":"intervals","scanned":1,"analyzed":1,"skipped":0,"failed":0}
+PASS — one activity analyzed
+PASS — it was counted as STALE, not skipped
+PASS — stored recognition is now v2
+PASS — FOUR work segments, not 17
+PASS — each work block ≈ 6 min
+PASS — the original laps are preserved
+PASS — analyzedAt was refreshed
+PASS — the stale '17 × 5:11' summary is gone
+
+──── Running again does not re-analyze or duplicate ────
+{"event":"intervals_reanalyze","correlationId":"aeab2e94c541bc08","provider":"intervals","scanned":1,"analyzed":1,"skipped":0,"failed":0}
+{"event":"intervals_reanalyze","correlationId":"3fcf3910ed1175ca","provider":"intervals","scanned":1,"analyzed":0,"skipped":1,"failed":0}
+PASS — first run analyzes
+PASS — second run skips (already current)
+PASS — the stored record is unchanged the second time
+
+──── User-scoped and authenticated ────
+{"event":"intervals_reanalyze","correlationId":"91b05daf9b1f15e7","provider":"intervals","scanned":1,"analyzed":1,"skipped":0,"failed":0}
+PASS — only my activities are scanned
+PASS — another user's activity is untouched
+PASS — unauthenticated is rejected
+
+──── Per-activity failure never aborts the batch ────
+{"event":"intervals_reanalyze","correlationId":"8a052206f07594e2","provider":"intervals","scanned":2,"analyzed":2,"skipped":0,"failed":0}
+PASS — the good activity still analyzes
+PASS — counts are returned even with a bad row
+
+──── Diagnostics report the real stored shape (safely) ────
+{"event":"intervals_reanalyze","correlationId":"323735182501091a","provider":"intervals","scanned":2,"analyzed":2,"skipped":0,"failed":0}
+PASS — rowsWithIntervals is reported
+PASS — rowsWithoutIntervals is reported
+PASS — missingRecognition is reported
+PASS — no raw activity data leaks into the response
+
+──── Recognition backfill survives the timeline removal ────
+PASS — the client still selects recognition so cards/modal can read it
+PASS — the automatic backfill still runs once on load
+PASS — the one-time flag is set ONLY on a reached, successful response
+PASS — the timeline render function is removed
+PASS — the timeline builder is removed
+PASS — the manual backfill button/handler is removed
+
+──── The modal no longer double-renders the old live classifier ────
+FAIL — the legacy classifier block is gated behind 'no stored recognition'
+FAIL — recognition is read once via the canonical helper
+FAIL — the live 'Detected intervals' line is inside the gated fallback only
+
+──── Version comparison is canonical across shapes ────
+PASS — recognition-v2 is current
+PASS — bare number 2 is current
+PASS — string '2' is current
+PASS — recognition-v1 is stale
+PASS — missing version is stale
+PASS — null is stale
+PASS — actionReanalyze uses isCurrentRecognitionVersion, not a raw === compare
+
+──── The reanalyze response carries the production-debug diagnostics ────
+{"event":"intervals_reanalyze","correlationId":"e55369c4f195c96e","provider":"intervals","scanned":1,"analyzed":1,"skipped":0,"failed":0}
+PASS — routeReached is true
+PASS — build id is present
+PASS — the matched activity is found
+PASS — ...reports its stored (stale) version
+PASS — ...reports lap structure
+PASS — ...reconstructs 4 work reps from the REAL stored laps
+PASS — PART 5: read-after-write proof is included
+PASS — ...persisted version is v2
+PASS — the stored record is the fresh v2 with 4 work segments
+
+──── found:false when no activity matches ────
+{"event":"intervals_reanalyze","correlationId":"4565d92b29ad08a3","provider":"intervals","scanned":1,"analyzed":1,"skipped":0,"failed":0}
+PASS — matched.found is false
+
+──── End-to-end: v1 activity → reanalyze → client refetch → modal 4×6 ────
+PASS — before: stored recognition is stale v1 with 17 'reps'
+{"event":"intervals_reanalyze","correlationId":"fea5027b8db199a2","provider":"intervals","scanned":1,"analyzed":1,"skipped":0,"failed":0}
+PASS — no navigation/error — a 200 with counts
+PASS — after: the stored record is v2 with FOUR work segments
+PASS — after: each is ≈ 6 min
+PASS — the modal reads the stored recognition (4 reps), not the live classifier
+{"event":"intervals_reanalyze","correlationId":"d75918742ad8da38","provider":"intervals","scanned":1,"analyzed":0,"skipped":1,"failed":0}
+PASS — second run skips, no duplication
+
+──── The modal renders ONE analysis block, gated by the canonical helper ────
+PASS — a canonical getStoredRecognition helper exists
+PASS — it checks activity.recognition
+PASS — ...and raw_data.recognition
+PASS — ...and rawData.recognition
+FAIL — the modal reads recognition ONCE via the canonical helper
+FAIL — the legacy block is gated by !recognition (not a nested field)
+PASS — the old storedRecognitionShown flag is gone
+PASS — the modal body is REPLACED, not appended
+PASS — finds recognition on activity.recognition
+PASS — finds it on raw_data.recognition
+PASS — finds it on rawData.recognition
+PASS — returns null when absent (legacy fallback allowed)
+PASS — returns null for a record without workoutType (not real recognition)
+FAIL — the legacy Analysis block and the Detected Workout block share ONE recognition value
+PASS — the Detected Workout block never emits '17 × 5:11'-style live reps
+FAIL — no recognition → legacy Analysis block can still render (fallback intact)
+
+65 passed, 7 failed

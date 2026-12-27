@@ -1,0 +1,51 @@
+
+── server sync status never invents a success
+PASS — nothing connected → not connected, no success time
+PASS — Intervals: last success is when the sync finished, not the run's start time
+PASS — Intervals: provider label
+PASS — Strava: a later failure is reported as the last status
+PASS — Strava: success time stays the last real success
+PASS — Strava: new-activity count comes from the success row
+PASS — Intervals reconnect_required → needsReconnect
+PASS — Strava revoked → needsReconnect
+PASS — Intervals wins when both exist (same rule as the app's sync)
+
+── Intervals window covers the athlete's local 'today'
+PASS — newest date is tomorrow (UTC), so a 5 AM Manila run is inside the window
+PASS — Intervals syncs write a sync log row
+PASS — activity_sync_status selects no token column
+
+── Strava sync is incremental and keeps stored data
+PASS — no stored activity → full import
+PASS — stored activity → 3-day overlap
+PASS — re-sync keeps stored laps
+PASS — re-sync keeps the duplicate flag
+PASS — fresh laps win over stored ones
+PASS — Strava sync has a 60 s limit
+PASS — Strava sync reports genuinely new activities
+
+── reports sent before the run arrived get linked
+PASS — JB's case: Dec 19 report links to the Dec 19 5:24 AM run
+PASS — fills empty distance
+PASS — never overwrites what the athlete typed
+PASS — respects a rejected suggestion
+PASS — skipped workouts are not linked
+PASS — an activity already used by another report is not reused
+PASS — a run never links to a strength workout
+
+── Home card: duplicates, labels, truthful sync line
+PASS — same run from two services shows once
+PASS — superseded rows never show
+PASS — run metrics: distance, time, pace
+PASS — no record → never says synced
+PASS — syncing state
+PASS — success shows new count
+PASS — failure is red and says what is shown
+PASS — reconnect is offered
+PASS — coach-reviewed label only when the coach reviewed it
+PASS — imported but unplanned is labelled Unplanned
+PASS — planned but not reported is labelled
+PASS — card shows the source of the import
+PASS — card has a Refresh button
+
+39 passed, 0 failed

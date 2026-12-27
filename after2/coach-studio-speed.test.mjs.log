@@ -1,0 +1,14 @@
+PASS — a repeat page read within seconds costs far fewer database reads
+PASS — fresh=1 bypasses the server memory
+PASS — another user never receives the first user's remembered data (coach sees own scope)
+PASS — any write empties the server memory
+PASS — responses carry Server-Timing for measurement
+PASS — client cache lives in memory only
+PASS — messages, unread and searches are never cached
+PASS — cache is keyed by the signed-in user
+PASS — sign-out empties the cache
+PASS — every write empties the cache and asks for fresh data
+PASS — navigation keeps the previous page visible (no blank Loading screen)
+PASS — Refresh skips both caches
+
+12 passed, 0 failed

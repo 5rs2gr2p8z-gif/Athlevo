@@ -1,0 +1,27 @@
+PASS — first workout of the day saves in slot 0
+PASS — a strength workout can share the day (slot 1) with its exercises stored
+PASS — the strength workout is a draft with plain-text lines mirrored for older screens
+PASS — a third workout takes the next free slot
+PASS — moving a workout to an empty day resets it to slot 0
+PASS — moving a workout onto a day that already has two gives it the next slot
+PASS — duplicating a strength workout to two days for two athletes creates four drafts
+PASS — copies are drafts, keep their exercises and belong to the right athletes
+PASS — a date in the past is skipped, not created
+PASS — copying a week creates every workout for every athlete as drafts
+PASS — both workouts of a day land on the same weekday, in separate slots
+PASS — copying onto days that already have workouts asks first
+PASS — after confirming, the copies are added alongside the existing workouts
+PASS — an athlete the coach is not assigned to is refused
+PASS — an empty week cannot be copied
+PASS — a template goes to every chosen athlete and day as drafts
+PASS — assign and publish makes the workout visible at once
+PASS — a day that already has a workout asks first
+PASS — another coach's template cannot be used
+PASS — one unassigned athlete refuses the whole assignment
+PASS — a template needs at least one athlete
+PASS — ordinary duplicates stay drafts even if publish is sent
+PASS — before the update, a normal run still saves as before
+PASS — before the update, a second workout on the same day is still refused clearly
+PASS — before the update, strength says what is needed instead of failing silently
+
+25 passed, 0 failed

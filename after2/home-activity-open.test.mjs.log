@@ -1,0 +1,53 @@
+PASS — fast load, Calendar not opened yet: today opens its own details, once
+PASS — fast load, Calendar not opened yet: today stays the selected day and shows once
+PASS — fast load, Calendar not opened yet: older opens its own details, once
+PASS — fast load, Calendar not opened yet: older stays the selected day and shows once
+PASS — fast load, Calendar opened before: today opens its own details, once
+PASS — fast load, Calendar opened before: today stays the selected day and shows once
+PASS — fast load, Calendar opened before: older opens its own details, once
+PASS — fast load, Calendar opened before: older stays the selected day and shows once
+PASS — load slower than the old 250 ms timer, Calendar not opened yet: today opens its own details, once
+PASS — load slower than the old 250 ms timer, Calendar not opened yet: today stays the selected day and shows once
+PASS — load slower than the old 250 ms timer, Calendar not opened yet: older opens its own details, once
+PASS — load slower than the old 250 ms timer, Calendar not opened yet: older stays the selected day and shows once
+PASS — load slower than the old 250 ms timer, Calendar opened before: today opens its own details, once
+PASS — load slower than the old 250 ms timer, Calendar opened before: today stays the selected day and shows once
+PASS — load slower than the old 250 ms timer, Calendar opened before: older opens its own details, once
+PASS — load slower than the old 250 ms timer, Calendar opened before: older stays the selected day and shows once
+PASS — the tab's own load finishes last, Calendar not opened yet: today opens its own details, once
+PASS — the tab's own load finishes last, Calendar not opened yet: today stays the selected day and shows once
+PASS — the tab's own load finishes last, Calendar not opened yet: older opens its own details, once
+PASS — the tab's own load finishes last, Calendar not opened yet: older stays the selected day and shows once
+PASS — the tab's own load finishes last, Calendar opened before: today opens its own details, once
+PASS — the tab's own load finishes last, Calendar opened before: today stays the selected day and shows once
+PASS — the tab's own load finishes last, Calendar opened before: older opens its own details, once
+PASS — the tab's own load finishes last, Calendar opened before: older stays the selected day and shows once
+PASS — the tab's own load starts late, Calendar not opened yet: today opens its own details, once
+PASS — the tab's own load starts late, Calendar not opened yet: today stays the selected day and shows once
+PASS — the tab's own load starts late, Calendar not opened yet: older opens its own details, once
+PASS — the tab's own load starts late, Calendar not opened yet: older stays the selected day and shows once
+PASS — the tab's own load starts late, Calendar opened before: today opens its own details, once
+PASS — the tab's own load starts late, Calendar opened before: today stays the selected day and shows once
+PASS — the tab's own load starts late, Calendar opened before: older opens its own details, once
+PASS — the tab's own load starts late, Calendar opened before: older stays the selected day and shows once
+PASS — the first load finishes after the second, Calendar not opened yet: today opens its own details, once
+PASS — the first load finishes after the second, Calendar not opened yet: today stays the selected day and shows once
+PASS — the first load finishes after the second, Calendar not opened yet: older opens its own details, once
+PASS — the first load finishes after the second, Calendar not opened yet: older stays the selected day and shows once
+PASS — the first load finishes after the second, Calendar opened before: today opens its own details, once
+PASS — the first load finishes after the second, Calendar opened before: today stays the selected day and shows once
+PASS — the first load finishes after the second, Calendar opened before: older opens its own details, once
+PASS — the first load finishes after the second, Calendar opened before: older stays the selected day and shows once
+PASS — activity missing: the day shows and no empty sheet opens
+PASS — nothing could be loaded: no empty sheet opens
+PASS — the athlete left the Calendar: no sheet opens over another screen
+PASS — the next normal visit to the Calendar starts on today
+PASS — a second activity tapped while the first visit is still loading: the tapped day stays and its details open
+PASS — the later visit finishes before the earlier one: the tapped day stays and its details open
+PASS — an activity tapped right after a normal Calendar visit: the tapped day stays and its details open
+PASS — reloading the week on screen keeps the day visible
+PASS — the week fills its card
+PASS — all seven days fit the week strip on a phone
+PASS — Coach Studio: the More menu spans the card on phones
+
+51 passed, 0 failed

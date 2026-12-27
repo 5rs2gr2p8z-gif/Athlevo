@@ -1,0 +1,25 @@
+PASS — Athlevo Coaching is the only public offer: ₱599/week, ₱1,999/month, ₱4,599/3 months, monthly first
+PASS — it includes exactly the eight confirmed things (nutrition guidance added by the owner, 2026-12-25)
+PASS — 12% tax on top gives the confirmed totals
+PASS — the private alternatives are ₱999 and ₱4,998 a month, monthly only, and not public
+PASS — Guided can no longer be started, but its price stays for the athletes on it
+PASS — product ids never change: existing payments keep their meaning
+PASS — a quarter is 90 days of access, a month 30
+PASS — VIP is discontinued and not on sale; legacy Guided ₱2,997 is a known earlier price
+PASS — VIP at ₱7,998 → Performance tier, legacy, discontinued, paid ₱7,998 against a ₱4,998 list price
+PASS — Guided at ₱2,997 → Guided tier, legacy
+PASS — Guided at ₱1,998 → Guided tier, current
+PASS — Performance quarterly → current, ₱4,000 a month recurring
+PASS — checkout products are the catalog's
+PASS — planSignup.js holds no price of its own
+PASS — js/storeCatalog.js's generated offers block matches the catalog (run node scripts/build-store-pages.mjs)
+PASS — the store shows one offer, with its name and three prices, and names no private price
+PASS — the landing shows Athlevo Coaching with the catalog's prices and inclusions, and no other tier or price
+PASS — the homepage's search data lists the three public prices only
+PASS — trial and subscription pages do not load the full catalog (it holds the private prices)
+PASS — Coach Studio's tiers and list prices are the catalog's, and 'legacy' is not a tier
+PASS — a VIP payment reads as a Performance enrollment with a legacy VIP arrangement at ₱7,998
+PASS — a partner-discounted payment at the old Guided price reads as legacy Guided ₱2,997 with the discount, not as a new price
+PASS — a quarterly Guided payment reads as current quarterly Guided
+
+23 passed, 0 failed

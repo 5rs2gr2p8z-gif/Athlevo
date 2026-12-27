@@ -1,0 +1,33 @@
+
+──── Aggregation ────
+PASS — 4W, 8W, and 12W ranges are available
+PASS — running distance is aggregated without mixing other units
+PASS — volume compares current period against the real previous period
+PASS — volume chart contains exactly one point per selected week
+PASS — modified counts as completed and skipped remains in adherence denominator
+PASS — future sessions never count against adherence
+PASS — performance uses only recognized threshold sessions
+PASS — performance does not claim similar effort without HR/RPE support
+PASS — summary is deterministic and evidence-derived
+PASS — aggregated analytics payload contains no sensitive keys
+
+──── Partial and empty data ────
+PASS — partial history preserves supported adherence
+PASS — no history returns intentional insufficiency instead of zeros
+PASS — unrecognized runs cannot fabricate a performance trend
+
+──── UI and security wiring ────
+PASS — Analytics is athlete-scoped with no athlete picker
+PASS — UI renders one compact summary and supported modules
+PASS — unsupported performance renders a truthful state
+PASS — Analytics introduces no mutation controls
+PASS — read and read_write permissions produce identical analytics
+PASS — range switching changes summary/chart context without changing athlete data
+PASS — range controls are bound locally without another athlete request
+PASS — cached Athlete Detail renders before any loading skeleton
+PASS — Analytics layout remains mobile-first and bounded
+PASS — API still checks JWT, coach role, and active assignment before athlete load
+PASS — historical reads stay user-scoped and raw history stays server-side
+PASS — analytics history does not fetch full provider raw_data payloads
+
+25 passed, 0 failed

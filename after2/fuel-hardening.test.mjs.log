@@ -1,0 +1,120 @@
+
+──── AI consent v2 — client re-prompt ────
+PASS — client consent version is 2
+PASS — granted under v2 passes with NO prompt
+PASS — granted under old v1 is RE-PROMPTED once
+PASS — continue -> allowed and re-recorded as v2
+PASS — 'Not now' -> not allowed, nothing written
+PASS — withdrawn consent is re-asked (photo analysis unavailable until granted again)
+PASS — Settings withdrawal still writes 'withdrawn'
+PASS — consent modal keeps Continue / Not now / Learn more
+PASS — consent copy covers Fuel photo analysis, is optional, manual always available
+PASS — consent copy does not claim permanent storage or provider deletion
+PASS — no second Fuel-specific consent system (Fuel uses the shared module)
+
+──── Consent withdrawn — server behaviour (real gate) ────
+PASS — withdrawn: manual POST still logs
+PASS — withdrawn: manual edit works
+PASS — withdrawn: manual delete works
+PASS — meals endpoint never consults AI consent
+PASS — withdrawn: photo analysis is refused (403 AI_CONSENT_REQUIRED), provider never called
+
+──── Review edits → logged values ────
+PASS — totals update from edits (410.5 + 40)
+PASS — payload uses USER-EDITED values, not the original AI object
+PASS — edited AI item keeps ai_estimated=true; user-added item is not AI
+PASS — original AI suggestion object was not mutated
+PASS — decimals parse (0.5, 1,200)
+PASS — manual quick entry: only name + calories needed (macros default 0)
+
+──── Double-submit protection ────
+PASS — client id is a UUID
+PASS — retry of the SAME draft sends the SAME client_id
+PASS — a different draft gets a different key
+PASS — edit (PATCH) carries no client_id
+PASS — server accepts a valid client_id
+PASS — server rejects a malformed client_id
+PASS — migration: unique (user_id, client_id) + ON CONFLICT DO NOTHING + no duplicate items
+PASS — oversized meal body is refused (413)
+PASS — submitDraft guards on state.busy BEFORE any await
+PASS — Log meal button is disabled while saving
+PASS — analyze() is single-flight (state.analyzing)
+PASS — failed save keeps the draft and re-enables Retry
+
+──── Activity energy ────
+PASS — superseded duplicate is not double-counted
+PASS — no calorie data → null (existing 'not available' state)
+PASS — UI labels it 'Activity energy' from recorded activities, never total daily
+PASS — planned sessions are read from training_sessions, never summed as energy
+
+──── Training context ────
+PASS — rest day is shown as a rest day
+PASS — easy run with distance
+PASS — interval session by title
+PASS — long run by duration
+PASS — no session today → tomorrow's, labelled Tomorrow
+PASS — nothing planned → null (card hidden, nothing invented)
+PASS — two sessions in a day → first + '+1 more session'
+PASS — uses the same canonical table as the rest of the app (training_sessions), no plan parser
+PASS — no nutrition prescriptions in training card
+
+──── Incomplete-diary safety ────
+PASS — no deficit/surplus/underfuel/overeat/remaining/goal-missed wording
+PASS — 'No logged meals' for empty days, never '0 kcal' text
+PASS — 6 blank days + 1 logged: average is 700 (not 100)
+
+──── Migration + native permissions ────
+PASS — SECURITY DEFINER function pins an empty search_path
+PASS — function EXECUTE limited to service_role
+PASS — client write privileges revoked on meals/items
+PASS — anon has no access to Fuel tables
+PASS — RLS enabled on all three tables
+PASS — iOS camera string is specific and not background
+PASS — no photo-library / microphone permission added
+PASS — Android: no CAMERA permission declared (capture goes through the system camera intent)
+PASS — HEIC is not claimed as supported
+
+──── Consent v1→v2: no repeat prompt once granted ────
+PASS — after Continue (v2 saved) the next analysis does NOT show the prompt again
+[AthlevoAiConsent] save failed: undefined undefined
+PASS — if v2 cannot be saved, analysis is NOT allowed (never claim consent that isn't stored)
+
+──── Day boundaries (Asia/Manila, UTC+8) ────
+PASS — 23:50 PHT is still Sep 30 locally (although it is Sep 30 in UTC too)
+PASS — 00:10 PHT is Oct 1 locally even though UTC is still Sep 30
+PASS — Oct 1 view groups only the after-midnight meal (grouping uses local_date, never the UTC date of logged_at)
+PASS — Sep 30 keeps the pre-midnight meal
+PASS — week view: Sep 30 = 500, Oct 1 = 300
+PASS — server accepts the athlete's local date when it is a day ahead of UTC (PHT morning)
+PASS — server still rejects dates 2+ days ahead
+PASS — timestamps stay canonical: DB logged_at is timestamptz set server-side, grouping column is local_date
+PASS — draft date is the LOCAL day at creation
+
+──── Number display precision ────
+PASS — whole kcal / whole grams in display
+PASS — no toFixed / raw float rendering of macros in the UI
+PASS — server stores at most one decimal (37.428571 -> 37.4)
+PASS — summed totals do not show float noise (0.1+0.2)
+
+──── Malicious / oversized input fails safely ────
+PASS — empty image data rejected
+PASS — Infinity via JSON (1e999) rejected
+PASS — huge calories rejected
+PASS — huge macro rejected
+PASS — string 'NaN' / 'Infinity' rejected
+PASS — exactly 30 items accepted, 31 rejected
+PASS — very long food name is capped
+PASS — negative quantity/grams rejected
+PASS — huge note is capped before reaching the model
+PASS — provider failure: friendly copy, no key/stack/provider text
+PASS — DB failure: no SQL / relation names leak to the client
+PASS — client describeError never echoes raw server/provider text
+PASS — 413 maps to human copy
+PASS — save-failure copy says changes are kept
+
+──── Account deletion ────
+PASS — deletion stage 3 removes fuel_meals and fuel_preferences
+PASS — fuel_meal_items removed via ON DELETE CASCADE (meal + auth.users) — verified against real Postgres
+PASS — deletion tolerates a not-yet-migrated table (404) so it can never block account deletion
+
+91 passed, 0 failed

@@ -1,0 +1,63 @@
+
+──── A · No diagnostic data, email, auth token, or free text in the URL ────
+PASS — buildContinuationUrl only ever sets categorical params plus an opaque handoff token
+PASS — no questionAnswers/result/pendingFacts/email/password field is ever assembled into the continuation URL
+PASS — the handoff token is length-capped before being placed in the URL (defence in depth)
+
+──── B–D · A handoff token is created only for genuinely browser-incompatible actions ────
+PASS — showNotice() is the single place a handoff is created (fire-and-forget, only reached via guard/guardSignupHandoff)
+PASS — handoff creation happens only inside the browser-incompatible notice flow, not in openSignup/doSignup/doLogin
+PASS — Google OAuth still routes through guardSignupHandoff → showNotice (which creates the handoff)
+PASS — Strava/wearable connection still routes through AthlevoEnv.guard (which creates the handoff)
+PASS — the client module refuses to create a handoff when there is no pending diagnostic (never one per visitor)
+
+──── E–F · Restoring a valid payload repopulates the SAME DiagnosticEngine localStorage the existing diagnosticHandoff flow already reads ────
+PASS — restoreFromServer() returns a live engine instance for a valid payload
+PASS — restoreFromServer() writes into the SAME localStorage key diagnosticHandoff.js already reads
+PASS — after restoring, hasPending() is true in the new browser (diagnosticHandoff.js's own trigger condition)
+
+──── G–I · Expired / malformed / already-consumed payloads are rejected, not trusted ────
+PASS — an expired payload is rejected by restoreFromServer (fails gracefully, does not throw)
+PASS — a malformed payload (missing required fields) is rejected, not thrown
+PASS — a null/undefined payload is rejected, not thrown
+PASS — the server endpoint claims a token atomically (consumed_at IS NULL guard) so a second GET cannot replay it
+PASS — the claim query also excludes already-expired rows (expires_at gt now) in the same atomic step
+
+──── J · The opaque token is stripped from the visible URL once consumption is attempted ────
+PASS — authSupport.js exposes a stripHandoffToken() that removes only the handoff param via history.replaceState
+PASS — stripHandoffToken is exported on window.AthlevoEnv
+PASS — the client module's consume() always calls stripHandoffToken, on both success and failure paths
+
+──── K · No auth/session/access tokens, email, or password ever enter the stored handoff payload ────
+PASS — toStoredPayload() (the payload shape sent to the handoff endpoint) has no auth/email/password fields
+PASS — the server endpoint explicitly rejects a payload carrying any auth/credential-shaped field
+PASS — the migration's own comment records the no-credentials / no-wearable-data guarantee
+PASS — the table stores only a token HASH, never the raw token
+
+──── L–M · Anonymous Coach isolation and the authenticated Coach path are untouched ────
+PASS — anonymous Coach endpoint still never references coach_threads/thread_id/trainingState
+PASS — the new handoff endpoint is a fully separate module from the authenticated /api/coach path
+PASS — the new handoff endpoint never imports or calls anything from coachMessaging/coachAnalytics/trainingState modules
+
+──── Deployment · new endpoint reuses the gateway pattern, no 13th Hobby function ────
+PASS — tests/vercel-function-count.test.mjs still passes (anonymous-handoff did not add a 13th deployed function)
+PASS — api/anonymous-handoff.js is excluded from deployment via .vercelignore (thin local wrapper only)
+PASS — vercel.json rewrites /api/anonymous-handoff to the shared provider gateway
+PASS — api/providers/index.js wires the anonymous_handoff action to the new endpoint
+PASS — the handoff-create endpoint is rate-limited via the existing anonymous AI rate limiter (not a new mechanism)
+
+──── Analytics · new events reuse the existing browser/intent/source_surface taxonomy; no message/answer text ────
+PASS — all four handoff analytics events are registered
+PASS — the new events only use props already in the existing browser/intent/source_surface/failure_category taxonomy
+PASS — the client module never sends diagnostic answers or free text as analytics properties
+
+──── Failure behaviour · never a hard error, always a quiet fallback to normal onboarding ────
+PASS — GET (consume) always resolves 200 with { payload: null } rather than an error status on any failure path
+PASS — the client consume() never throws — network/parse errors are caught and simply mean restored=false
+PASS — restoreSession()'s handoff-consumption call is fire-and-forget and cannot delay or fail the existing routing branches
+
+──── N · Re-run the Meta-IAB acquisition regression gate from 6f1c8c4 ────
+PASS — tests/meta-iab-acquisition-flow.test.mjs (the 6f1c8c4 regression gate) passes with zero failures
+PASS — tests/in-app-browser-handoff.test.mjs passes with zero failures
+
+39 passed, 0 failed

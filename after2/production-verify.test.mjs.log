@@ -1,0 +1,65 @@
+
+──── Read integrity ────
+PASS — pages past the 200-row loader cap and sees every row
+PASS — counts Intervals rows correctly
+PASS — splits inside vs outside the 180-day window
+PASS — no duplicate external ids within one provider
+
+──── Duplicate detection ────
+PASS — finds the resolved cross-provider pair
+PASS — CATCHES the planted unresolved duplicate
+PASS — does NOT flag two legitimate same-day workouts
+PASS — superseded rows counted, not deleted
+PASS — canonical = total - superseded
+
+──── Volume before / after dedup ────
+PASS — dedup REDUCES mileage (the superseded copy is excluded)
+PASS — the reduction equals exactly the superseded activity (12.0 km)
+
+──── Classification through the REAL engine ────
+PASS — threshold sessions recognized
+PASS — ...sourced from Intervals
+PASS — high-intensity sessions recognized
+PASS — ...sourced from Intervals
+PASS — threshold km attributed
+PASS — high-intensity km attributed
+
+──── End-to-end example integrity ────
+PASS — a REAL threshold example is surfaced with lap structure
+PASS — a REAL high-intensity example is surfaced
+PASS — examples come from the Intervals import
+PASS — threshold example shows lap-derived evidence, not estimation
+PASS — threshold example reports reps + work pace
+PASS — threshold example contributes threshold km
+PASS — speed example contributes high-intensity km
+
+──── Score gating ────
+PASS — reports the real threshold count
+PASS — threshold component gate is >=2 sessions
+PASS — speed component gate is >=1 session
+PASS — gating rule is stated explicitly
+
+──── Loader truncation ────
+PASS — detects that the 200-row cap hides canonical activities
+PASS — cap is reported as 200
+PASS — superseded rows consume cap slots (counted before filtering)
+
+──── Production schema contract ────
+PASS — every selected column exists in production
+PASS — activity reads order only by real activity columns
+PASS — chronology is ordered by start_date, not an import timestamp
+PASS — no created_at anywhere in executable code
+PASS — import time comes from raw_data.normalized.importedAt
+PASS — verifier touches only known Athlevo tables
+
+──── The old bug is now caught by the harness ────
+PASS — selecting a non-existent column returns Postgres 42703
+PASS — ...with the same message production gave
+PASS — ordering by a non-existent column also fails
+
+──── Read-only guarantee ────
+PASS — run() performs no insert/update/delete/upsert
+PASS — run() issues no POST/PATCH/PUT
+PASS — the only write path is the opt-in idempotency check
+
+43 passed, 0 failed

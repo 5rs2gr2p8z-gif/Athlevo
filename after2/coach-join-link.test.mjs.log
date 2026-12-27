@@ -1,0 +1,43 @@
+
+──── Join codes ────
+PASS — codes are 8 chars from the unambiguous alphabet
+PASS — 500 codes are all different
+PASS — normalising trims and lowercases; junk is rejected
+
+──── Migration ────
+PASS — table, unique code, one active link per coach, RLS on
+PASS — both functions are service-role only
+PASS — joining refuses a second active coach and never promotes to admin
+
+──── Gateway behaviour (in-memory database) ────
+PASS — a coach gets a link: 8-char code and an athlevo.org/?coach= URL
+PASS — asking again returns the same link
+PASS — an athlete cannot get a coach link
+PASS — signed-out requests are refused
+PASS — rotating makes a new code and the old one stops working
+PASS — the retired code is invalid
+PASS — a malformed code is rejected before any lookup
+PASS — preview shows the coach's name and that joining is possible
+PASS — a coach opening their own link gets 'conflict'
+PASS — an athlete who already has another coach is told so
+PASS — …and cannot join anyway
+PASS — confirming adds the athlete to the coach's roster
+PASS — joining twice is harmless
+PASS — an admin can make a signed-up user a coach
+PASS — an unknown email gets a clear 'sign up first' message
+PASS — a coach (not admin) cannot grant coach access
+PASS — an athlete cannot grant access to themselves
+PASS — an admin cannot change their own access
+PASS — a bad email is rejected
+
+──── Client ────
+PASS — the ?coach= link is captured for the session and removed from the URL
+PASS — after sign-in the athlete confirms before joining (never silent)
+PASS — a pending join link counts as a pending invite (welcome, not landing)
+PASS — the coach's Invite Athlete dialog leads with the link: copy, share, new link
+PASS — admins get an Add Coach button; coaches do not
+PASS — the join link is wired into the gateway without a new serverless function
+PASS — coaches and admins land in the Coach Workspace after sign-in (athlete view stays one tap away)
+PASS — a bootstrap script exists to make the first admin by email
+
+33 passed, 0 failed

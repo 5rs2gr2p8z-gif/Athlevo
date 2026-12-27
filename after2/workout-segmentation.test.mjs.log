@@ -1,0 +1,61 @@
+
+──── 17 near-uniform 1 km auto-splits do NOT become 17 intervals ────
+PASS — segment count is small, not ~17
+PASS — zero work reps from a steady run
+PASS — no segment is a tiny fragment
+
+──── 4 × 6-min threshold reconstructs to warmup / 4 work / 3 recovery / cooldown ────
+PASS — exactly 4 work reps
+PASS — each work rep ≈ 6 min
+PASS — first segment is warm-up ≈ 20 min
+PASS — last segment is cooldown
+PASS — 3 recoveries between the 4 reps
+PASS — work is faster than recovery
+PASS — every boundary records WHY it was chosen
+
+──── Explicit Intervals.icu types are used, not reconstructed ────
+PASS — uses the explicit types
+PASS — 4 work reps
+PASS — contiguous same-type laps merge
+
+──── Explicit types: consecutive WORK laps merge into ONE rep ────
+PASS — two work reps, not four
+PASS — each merged rep is 8 min
+
+──── 6 × 800 m intervals ────
+PASS — 6 work reps
+PASS — no fragment shorter than the min recovery
+PASS — not dozens of segments
+
+──── 10 × 400 m intervals ────
+PASS — 10 work reps
+PASS — never dozens of tiny intervals
+
+──── 20-min tempo (one sustained effort) ────
+PASS — ONE continuous work block, not four
+PASS — the block is ~20 min
+
+──── Long run (steady) ────
+PASS — no work reps in a steady long run
+PASS — one steady segment
+
+──── Progression run (gradually faster) ────
+PASS — a smooth progression is NOT chopped into many reps
+PASS — stays a small number of segments
+
+──── Fartlek (irregular surges) ────
+PASS — surges are found but not exploded
+PASS — no fragment below the minimum
+
+──── Easy run (flat) ────
+PASS — zero reps
+PASS — one segment
+
+──── Configurable + robust ────
+PASS — empty laps → empty segmentation
+PASS — null → no throw
+PASS — minWorkSec is configurable
+PASS — deterministic
+PASS — segment shape matches the Part-4 contract
+
+35 passed, 0 failed

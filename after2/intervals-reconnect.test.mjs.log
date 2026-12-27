@@ -1,0 +1,56 @@
+
+──── 403 (scope) must not be treated as an expired token ────
+PASS — sync succeeds while athlete-settings returns 403
+PASS — account stays 'connected' — a 403 never flips status
+PASS — diagnose does NOT claim the token was rejected
+PASS — liveness probe uses an IN-SCOPE endpoint and passes
+PASS — settings 403 is reported as FORBIDDEN_SCOPE, not AUTH_EXPIRED
+PASS — verdict reflects a working API
+PASS — status endpoint still reports connected
+
+──── Genuine 401 → reconnect_required ────
+PASS — sync reports RECONNECT_REQUIRED
+PASS — account status flipped to reconnect_required
+PASS — sync lock released so the athlete isn't stuck
+PASS — failure logged
+PASS — status endpoint surfaces reconnect_required to the UI
+PASS — diagnose verdict says reconnect
+
+──── Reconnect via the SAME OAuth flow ────
+PASS — reconnect reuses the standard authorize endpoint
+PASS — ...requesting the same read-only activity and wellness scopes
+PASS — callback redirects back to the app
+PASS — ...having written nothing yet
+PASS — finalize completes the reconnect
+PASS — NO duplicate provider_accounts row
+PASS — same row id reused (updated in place)
+PASS — stored token REPLACED with the new one
+PASS — status restored to connected
+PASS — stale last_sync_status cleared
+PASS — stale sync lock cleared — first sync isn't blocked
+PASS — upsert targets (user_id, provider)
+PASS — sync works right after reconnect (no SYNC_IN_PROGRESS)
+PASS — ...and imports
+PASS — account remains connected
+
+──── Reconnect cannot hijack another athlete's connection ────
+PASS — different Athlevo user is blocked from an already-linked account
+PASS — ...with a privacy-safe message
+
+──── UI reflects reconnect_required ────
+PASS — status 'reconnect_required' maps to the reconnect UI state
+PASS — reconnect state tells the athlete what to do
+PASS — reconnect text is not overridden by a stale 'Last synced' detail
+PASS — tapping in reconnect state restarts OAuth (falls through to connect)
+PASS — a sync rejected with RECONNECT_REQUIRED sets the reconnect state
+PASS — disconnect control exists in the connections UI
+PASS — disconnect is hidden when not connected
+PASS — connect is offered instead when not connected
+PASS — disconnect keeps imported activities
+PASS — reconnect state is visually flagged
+
+──── Strava untouched ────
+PASS — all Strava endpoints still present
+PASS — Strava provider still registered as active
+
+42 passed, 0 failed

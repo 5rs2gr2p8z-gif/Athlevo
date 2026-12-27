@@ -1,0 +1,57 @@
+
+──── 1. Trigger taxonomy is registered, not free text ────
+PASS — upgrade_clicked accepts trigger
+PASS — upgrade_sheet_viewed accepts trigger
+PASS — checkout_started accepts trigger
+PASS — trigger values are a closed enum: first_plan, coach_limit, plan_limit, settings, pricing_direct
+
+──── 2. Every PAYWALL_CONTEXTS entry maps to a canonical trigger ────
+PASS — "athlete-status" carries a trigger property
+PASS — "training-plan" carries a trigger property
+PASS — "trends" carries a trigger property
+PASS — "coach-limit" carries a trigger property
+PASS — "first-plan-aha" carries a trigger property
+PASS — "plan-limit" carries a trigger property
+PASS — "general-upgrade" carries a trigger property
+PASS — "settings-upgrade" carries a trigger property
+PASS — coach-limit is tagged coach_limit specifically (Funnel D)
+PASS — first-plan-aha is tagged first_plan specifically
+PASS — plan-limit is tagged plan_limit specifically
+PASS — openPaywall() actually forwards ctx.trigger into showUpgradeSheet()
+
+──── 3. Settings upgrade CTA is distinguishable from a direct/pricing open ────
+PASS — the Settings plan-status CTA opens the settings-upgrade context
+PASS — settings-upgrade is a distinct PAYWALL_CONTEXTS key from general-upgrade
+
+──── 4. Coach-limit conversion branch (Funnel D) is measurable end to end ────
+PASS — the coach quota-exhaustion prompt opens the coach-limit paywall context
+PASS — the coach.js direct showUpgradeSheet fallback also tags coach_limit
+
+──── 5. Categorical sanitizer keeps trigger, drops everything unsafe ────
+PASS — upgrade_clicked/premium_feature_viewed forward a present trigger
+PASS — upgrade_sheet_viewed forwards a present trigger
+PASS — checkout_started forwards a present trigger
+
+──── 6. accessGuard never passes an arbitrary trigger value through ────
+PASS — categoricalContext() validates trigger against UPGRADE_TRIGGERS before use
+PASS — an unknown trigger value is dropped (null), never forwarded raw
+
+──── 7. No sensitive keys were introduced by this change ────
+PASS — PROHIBITED_KEYS still blocks email/name/token/message/etc.
+PASS — the new trigger prop is a short categorical enum, not matched by PROHIBITED_KEYS
+
+──── 8. Canonical funnel event names are unchanged (reuse, not renaming) ────
+PASS — "signup_started" is still a registered canonical event
+PASS — "registration_completed" is still a registered canonical event
+PASS — "onboarding_completed" is still a registered canonical event
+PASS — "payment_screen_viewed" is still a registered canonical event
+PASS — "free_account_created" is still a registered canonical event
+PASS — "first_plan_generated" is still a registered canonical event
+PASS — "free_plan_aha_seen" is still a registered canonical event
+PASS — "coach_weekly_limit_reached" is still a registered canonical event
+PASS — "checkout_started" is still a registered canonical event
+PASS — "subscription_activated" is still a registered canonical event
+PASS — "coach_opened" is still a registered canonical event
+PASS — "first_coach_message_sent" is still a registered canonical event
+
+39 passed, 0 failed

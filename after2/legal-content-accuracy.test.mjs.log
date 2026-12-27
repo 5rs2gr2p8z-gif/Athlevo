@@ -1,0 +1,24 @@
+
+──── Apple Health / HealthKit accuracy ────
+PASS — feature registry marks apple_health as unavailable (client)
+PASS — feature registry marks apple_health as unavailable (server)
+PASS — Apple Health is NOT listed as a current integration
+PASS — Apple Health IS listed only as a future integration
+PASS — policy explicitly states HealthKit is not currently integrated / no HealthKit data collected today
+
+──── PayMongo / Whop accuracy ────
+PASS — live PayMongo checkout endpoint exists in the codebase
+PASS — live PayMongo webhook endpoint exists in the codebase
+PASS — privacy policy no longer calls PayMongo a 'future' payment processor
+PASS — privacy policy lists PayMongo as a current payment processor
+PASS — privacy policy also names Whop as a current payment processor
+PASS — terms of service no longer calls PayMongo a 'future' payment processor
+PASS — terms of service reflects that Whop and PayMongo currently process payments
+
+──── AI-processing consent consistency (Section 4 vs. in-product modal) ────
+PASS — policy names OpenAI as the AI provider
+PASS — in-product consent modal also names OpenAI (no contradiction with the policy)
+PASS — in-product consent modal frames AI processing the same way as the policy (third-party AI services)
+PASS — Apple Sign-In is not described as a live authentication provider in the policy
+
+16 passed, 0 failed

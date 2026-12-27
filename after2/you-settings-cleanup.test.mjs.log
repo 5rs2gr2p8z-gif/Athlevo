@@ -1,0 +1,126 @@
+
+──── You screen — removed items ────
+PASS — no 'Open today's check-in' row
+PASS — no settings gear button
+
+──── You screen — Settings entry point ────
+PASS — Settings row present (opens full Settings surface)
+
+──── Settings screen — Appearance / Notifications / App (consolidated) ────
+PASS — No Appearance / theme control (the app is light-only)
+PASS — Notification settings surface present (real controls, not a stub)
+PASS — Install Athlevo row present
+
+──── Settings screen — Account row (App Store readiness dead-CTA fix) ────
+PASS — Account row no longer shows an 'Account settings coming soon' dead-end toast
+PASS — Account name/email is still shown as static info (not a fake destination)
+PASS — Account row is no longer a clickable button (no onclick handler)
+
+──── Settings screen — Support & Legal section ────
+PASS — Support & Legal section title present
+PASS — Support row present
+PASS — Privacy Policy row present
+PASS — Terms of Service row present
+
+──── Settings screen — Danger zone ────
+PASS — Danger zone section present
+PASS — Danger zone title present
+PASS — Danger zone explanatory copy present
+PASS — Danger zone divider present
+PASS — Delete button uses you-danger-btn class
+PASS — Delete button has trash icon (svg)
+PASS — Delete button text is 'Delete account'
+PASS — Delete button calls openDeleteAccount
+PASS — Delete Account NOT in a rowlink-danger card
+
+──── Settings screen — Log Out (bottom, neutral) ────
+PASS — Log Out present
+PASS — Log Out uses you-logout-row (neutral style)
+PASS — Log Out calls doLogout
+PASS — Log Out appears after Danger zone
+
+──── Settings — canonical training data card (Connections) ────
+PASS — Settings renders the real syncStatusCard mount
+PASS — Settings has no duplicate syncStatusCard id
+PASS — Settings no longer shows a generic 'Training Data' link row
+PASS — Connections section title present
+
+──── You screen — kept items ────
+PASS — Training Data card moved to Settings (no longer on You)
+PASS — Profile header remains (profileName)
+PASS — Profile initial remains (profileInitial)
+PASS — App version footer remains
+PASS — Coach memory section still exists
+
+──── You screen — profile photo CSS ────
+PASS — pfp img style for photo display
+PASS — pfp has overflow:hidden
+
+──── You screen — compact Appearance ────
+PASS — seg control has compact padding (3px)
+PASS — seg-btn has reduced min-height (36px)
+PASS — seg-btn uses smaller font size (body-sm)
+
+──── You screen — Danger zone CSS ────
+PASS — you-danger-zone CSS exists
+PASS — you-danger-btn CSS exists
+PASS — danger btn has outlined border (border:1px solid var(--danger))
+PASS — danger btn uses pill radius
+PASS — danger btn has restrained red text
+PASS — danger btn does NOT have red background
+PASS — danger title uses uppercase + danger color
+
+──── Settings screen — Install Athlevo on native ────
+PASS — youInstallRow still exists in markup for web/PWA
+PASS — runtimeEnvironment.js hides youInstallRow on native
+
+──── Settings screen — full surface ────
+PASS — has 'Settings' title
+PASS — has back button with aria-label='Back'
+PASS — back calls closeSettings()
+PASS — has profile photo area
+PASS — has Change photo button
+PASS — has Remove photo button
+PASS — has file input for photo selection
+PASS — has account name display
+PASS — has account email display
+PASS — has version display
+
+──── Navigation ────
+PASS — openSettings function exists
+PASS — closeSettings function exists
+PASS — openSettings is window-global
+PASS — closeSettings is window-global
+PASS — Android back button listener for Settings
+PASS — Capacitor backButton wired for closeSettings
+PASS — closeSettings restores You screen
+PASS — You scroll position is preserved
+
+──── Profile photo ────
+PASS — updateAllProfilePhotos function exists
+PASS — renderProfilePhotoElement function exists
+PASS — changeProfilePhoto function exists
+PASS — handleProfilePhotoSelect function exists
+PASS — removeProfilePhoto function exists
+PASS — Google avatar fallback cached (_athlevoGoogleAvatarUrl)
+PASS — Custom photo takes priority (_athlevoProfilePhotoUrl)
+PASS — Profile photo cleared on logout
+
+──── Loading skeleton ────
+PASS — skeleton has profile block
+PASS — skeleton has training data card
+PASS — skeleton does NOT have support rows
+PASS — skeleton does NOT have support label
+PASS — skeleton does NOT have old preferences rows (multiple asl-preference for admin)
+
+──── Coach / workspace integrity ────
+PASS — Coach workspace switcher injection still exists
+PASS — Coach memory section still exists
+PASS — Coach workspace logic untouched
+
+──── Service worker cache ────
+PASS — cache version bumped (≥v86)
+
+══════════════════════════════════════════════════
+  84 passed, 0 failed  (84 total)
+══════════════════════════════════════════════════

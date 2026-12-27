@@ -1,0 +1,31 @@
+PASS duplicate activities from two sources count once, and the richer source wins
+PASS the Athlevo Score is copied from the latest stored snapshot, with date, model and stale flag
+PASS an old snapshot is flagged stale, and no snapshot is Unavailable, never a made-up number
+PASS a score that is still Building has no overall number
+PASS running figures come from de-duplicated activities and use full Manila weeks
+PASS a stale onboarding race date is flagged, and the consultation goal is kept separate
+PASS races become measured facts with distance, time and pace
+PASS missing consultation fields are listed, and blank fields are never filled in
+PASS consultation input is trimmed, length-limited and drops unknown fields and bad dates
+PASS the draft has every section, nothing reviewed, and the score block equals the stored snapshot
+PASS without AI, missing information is marked Unavailable and nothing is invented
+PASS every item carries one of the five labels
+PASS a Building score is described as Building, never as a low number
+PASS good AI output passes and is labelled AI-assisted
+PASS AI text with a number that is not in the cited evidence is rejected
+PASS AI text without evidence ids, or citing unknown ids, is rejected
+PASS the AI cannot state or change a score
+PASS medical diagnoses are rejected unless the coach already recorded the term
+PASS recommended ranges outside safe bounds are dropped, not clamped
+PASS non-JSON AI output is an error, not a draft
+PASS coach edits turn AI text into a coach observation, and measured figures cannot be edited
+PASS the report cannot be published until every section is reviewed and the plan is confirmed
+PASS editing a section after review sends it back to unreviewed
+PASS engine fields are validated: phase list, ranges and milestone metrics
+PASS the coach message is coach-written and replaces the placeholder
+PASS progress against the baseline is computed deterministically and checks milestones
+PASS the athlete view hides the evidence, consultation answers, generation record and evidence ids
+PASS the coach view carries notices but not the raw evidence
+PASS the daily generation cap is three
+
+29 assessment core checks passed

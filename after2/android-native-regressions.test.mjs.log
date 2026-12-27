@@ -1,0 +1,35 @@
+✓ successful authentication is not reclassified when post-login hydration fails
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
++ []
+- [
+-   'screen-today',
+-   'screen-coachai',
+-   'screen-train',
+-   'screen-trends',
+-   'screen-you'
+- ]
+
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/android-native-regressions.test.mjs:209:10
+    at test (file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/android-native-regressions.test.mjs:15:9)
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/android-native-regressions.test.mjs:206:7 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [],
+  expected: [
+    'screen-today',
+    'screen-coachai',
+    'screen-train',
+    'screen-trends',
+    'screen-you'
+  ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.18.0

@@ -1,0 +1,75 @@
+
+──── Entitlement states and Whop authority ────
+PASS — missing subscription is free
+PASS — verified active Whop row is paid_active
+PASS — inactive Whop row is paid_inactive
+PASS — non-Whop row cannot grant paid access
+PASS — timed trial fields do not affect entitlement
+
+──── Feature allocation ────
+PASS — today is available on free
+PASS — basic_trends is available on free
+PASS — training_calendar is available on free
+PASS — initial_plan is available on free
+PASS — readiness is available on free
+PASS — coach_chat is available on free
+PASS — coach_history is available on free
+PASS — provider_connection is available on free
+PASS — activity_import is available on free
+PASS — profile_settings is available on free
+PASS — adaptive_ai requires Performance
+PASS — workout_modifications requires Performance
+PASS — additional_plan_generation requires Performance
+PASS — weekly_analysis requires Performance
+PASS — daily_brief requires Performance
+PASS — advanced_trends requires Performance
+PASS — premium_recommendations requires Performance
+PASS — workout_analysis requires Performance
+
+──── Atomic repeatable limits and persisted first-plan allowance ────
+PASS — Coach limit is exactly 10 messages per calendar month
+PASS — initial plan is not consumed through a pre-AI counter
+PASS — server resolves no subscription row as free
+PASS — first ten monthly Coach messages succeed
+PASS — eleventh Coach message this month is blocked
+PASS — first thirty monthly Pro Coach messages succeed
+PASS — thirty-first Pro Coach message this month is blocked
+PASS — Pro+ user bypasses usage counters entirely (unlimited)
+
+──── Server enforcement wiring ────
+PASS — Coach consumes server-side coach_message usage before AI
+PASS — plan generation checks persisted plans before AI
+PASS — plan generation never consumes a pre-AI lifetime counter
+PASS — Daily Brief requires paid access before AI
+PASS — weekly analysis requires paid access before analysis
+PASS — plan adjustments require paid access before writes
+
+──── Freemium onboarding, upgrade UI, and removed trial copy ────
+PASS — onboarding offers Athlevo Coaching once, then hands off to provider connection, not the old paywall
+PASS — connection completion builds the first plan
+PASS — first-plan UI no longer checks paywall
+PASS — free Coach, Train, and Trends tabs are not blocked
+PASS — Start Free is the free app card's CTA
+PASS — global brand CTA enters the AI acquisition path through /ai
+PASS — in-app UI contains no timed free-trial messaging
+PASS — landing contains no timed free-trial pricing disclosure
+PASS — the obsolete paywall screen and bundle are removed
+PASS — explicit upgrade UI names Athlevo Pro and ₱597/month
+PASS — Whop opens only from the explicit upgrade handler
+
+──── Privacy-safe analytics ────
+PASS — analytics registry includes free_account_created
+PASS — analytics registry includes onboarding_completed
+PASS — analytics registry includes data_connection_completed
+PASS — analytics registry includes first_plan_generated
+PASS — analytics registry includes free_limit_reached
+PASS — analytics registry includes premium_feature_viewed
+PASS — analytics registry includes upgrade_clicked
+PASS — analytics registry includes upgrade_sheet_viewed
+PASS — analytics registry includes checkout_started
+PASS — analytics registry includes checkout_failed
+PASS — analytics registry includes subscription_activated
+PASS — paid activation comes from verified Whop webhook
+PASS — analytics registry prohibits sensitive content
+
+61 passed, 0 failed

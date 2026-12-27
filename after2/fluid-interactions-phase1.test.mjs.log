@@ -1,0 +1,34 @@
+
+──── Tokens and canonical press rule ────
+PASS — semantic press, fast, and base durations extend the existing token set
+PASS — one canonical enabled-state rule owns opacity and control scale
+PASS — press transitions animate compositor-safe properties
+PASS — large rows and icon controls use restrained scale variants
+
+──── Coverage and state safety ────
+PASS — canonical selector covers button
+PASS — canonical selector covers [role="tab"]
+PASS — canonical selector covers .rowlink
+PASS — canonical selector covers .edu-card
+PASS — canonical selector covers .workout
+PASS — canonical selector covers .tcp-card.clickable
+PASS — canonical selector covers .tcp-actrow
+PASS — canonical selector covers .cm-open-row
+PASS — canonical selector covers .cm-global-athlete
+PASS — canonical selector covers .cm-msg-item
+PASS — canonical selector covers .cm-workout-row
+PASS — canonical selector covers .cm-day-row[data-workout-id]
+PASS — readiness, Build Plan, payment, Invite, Send Invite, and Send Message remain native buttons
+PASS — disabled/loading controls cannot enter the press transform
+PASS — focus-visible and the 44px target tokens remain intact
+
+──── Pointer capability and reduced motion ────
+FAIL — every static hover rule is guarded for a fine hover pointer
+FAIL — coach hover rules use the same fine-pointer guard
+PASS — reduced motion removes press transforms but keeps acknowledgement
+
+──── Phase boundary ────
+PASS — top-level screen transition contract remains present and unchanged in shape
+PASS — Phase 1 adds no pointer event loop or drag machinery
+
+22 passed, 2 failed

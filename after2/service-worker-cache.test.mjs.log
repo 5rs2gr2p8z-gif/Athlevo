@@ -1,0 +1,32 @@
+
+──── Cache activation ────
+FAIL — cache version was bumped to v126 (athlete Home redesign)
+PASS — every old Athlevo cache is deleted
+PASS — current Athlevo cache is retained
+PASS — unrelated origin caches are retained
+PASS — new worker claims existing clients
+
+──── Navigation is network-first ────
+PASS — online navigation returns network HTML
+PASS — navigation bypasses the browser HTTP cache
+PASS — successful navigation refreshes the offline shell
+PASS — store navigation returns the store document
+PASS — store navigation does not overwrite the app shell cache
+
+──── Offline fallback cannot cross into an old cache ────
+PASS — offline navigation uses only the current shell
+PASS — an old cache is never used when the current shell is absent
+
+──── Static assets retain offline support ────
+PASS — current static assets remain available offline
+
+──── Worker activation and product UI contracts ────
+PASS — new worker skips waiting
+PASS — registration bypasses cached worker scripts
+PASS — controlled clients reload once after controller change
+FAIL — old timed-trial strings do not exist in current product source
+PASS — obsolete trial screen and handler do not exist
+PASS — paid action uses the explicit approved label
+PASS — Whop opener remains isolated to the explicit checkout handler
+
+18 passed, 2 failed

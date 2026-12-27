@@ -1,0 +1,8 @@
+PASS — a future-issued cached JWT is refreshed exactly once
+PASS — the refreshed JWT is verified against the same user
+PASS — a non-temporal invalid JWT remains an auth failure
+PASS — legacy service-role JWT remains a Bearer credential
+PASS — opaque secret key is never sent as a Bearer JWT
+PASS — the missing production RPC now has an atomic, service-only migration
+
+6 passed, 0 failed

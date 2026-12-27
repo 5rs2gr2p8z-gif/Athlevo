@@ -1,0 +1,117 @@
+
+──── Module loading ────
+PASS — exports AthlevoProductAnalytics on window
+PASS — does not throw when PostHog key is absent
+
+──── Event names ────
+PASS — trackAthlevoEvent("landing_viewed") captures to PostHog
+PASS — trackAthlevoEvent("signup_cta_clicked") captures to PostHog
+PASS — trackAthlevoEvent("auth_screen_viewed") captures to PostHog
+PASS — trackAthlevoEvent("google_signup_clicked") captures to PostHog
+PASS — trackAthlevoEvent("email_signup_clicked") captures to PostHog
+PASS — trackAthlevoEvent("login_clicked") captures to PostHog
+PASS — trackAthlevoEvent("in_app_browser_signup_blocked") captures to PostHog
+PASS — trackAthlevoEvent("external_signup_link_copied") captures to PostHog
+PASS — trackAthlevoEvent("external_signup_continuation_viewed") captures to PostHog
+PASS — trackAthlevoEvent("registration_completed") captures to PostHog
+PASS — trackAthlevoEvent("onboarding_started") captures to PostHog
+PASS — trackAthlevoEvent("onboarding_completed") captures to PostHog
+PASS — trackAthlevoEvent("data_connection_started") captures to PostHog
+PASS — trackAthlevoEvent("provider_skipped") captures to PostHog
+PASS — trackAthlevoEvent("data_connection_completed") captures to PostHog
+PASS — trackAthlevoEvent("first_plan_generated") captures to PostHog
+PASS — trackAthlevoEvent("first_value_viewed") captures to PostHog
+PASS — trackAthlevoEvent("activation_completed") captures to PostHog
+PASS — trackAthlevoEvent("signup_failed") captures to PostHog
+PASS — trackAthlevoEvent("onboarding_failed") captures to PostHog
+PASS — trackAthlevoEvent("data_connection_failed") captures to PostHog
+PASS — trackAthlevoEvent("plan_generation_failed") captures to PostHog
+PASS — trackAthlevoEvent("activation_failed") captures to PostHog
+PASS — trackAthlevoEvent("free_limit_reached") captures to PostHog
+PASS — trackAthlevoEvent("premium_feature_viewed") captures to PostHog
+PASS — trackAthlevoEvent("upgrade_clicked") captures to PostHog
+PASS — trackAthlevoEvent("upgrade_sheet_viewed") captures to PostHog
+PASS — trackAthlevoEvent("checkout_started") captures to PostHog
+PASS — trackAthlevoEvent("checkout_failed") captures to PostHog
+PASS — trackAthlevoEvent("checkout_return_viewed") captures to PostHog
+PASS — trackAthlevoEvent("subscription_activated") captures to PostHog
+PASS — trackAthlevoEvent("readiness_prompt_shown") captures to PostHog
+PASS — trackAthlevoEvent("ai_landing_viewed") captures to PostHog
+PASS — trackAthlevoEvent("ai_signup_viewed") captures to PostHog
+PASS — trackAthlevoEvent("payment_screen_viewed") captures to PostHog
+PASS — trackAthlevoEvent("payment_completed") captures to PostHog
+PASS — trackAthlevoEvent("readiness_prompt_dismissed") captures to PostHog
+PASS — trackAthlevoEvent("readiness_check_completed") captures to PostHog
+PASS — trackAthlevoEvent("coach_message_submitted") captures to PostHog
+PASS — trackAthlevoEvent("coach_message_completed") captures to PostHog
+PASS — trackAthlevoEvent("coach_weekly_limit_reached") captures to PostHog
+PASS — trackAthlevoEvent("coach_request_failed") captures to PostHog
+PASS — trackAthlevoEvent("app_returned") captures to PostHog
+PASS — obsolete aliases capture only their canonical event name
+PASS — unknown event names are rejected before PostHog capture
+
+──── Duplicate protection ────
+PASS — same event fires only once per page load
+PASS — different events each fire once
+PASS — behavioural CTA clicks are not collapsed into one event
+PASS — reset clears dedup state so events can fire again
+PASS — behavioural events may fire again in a new browser session
+
+──── Identity and reset ────
+PASS — identifyAthlete calls posthog.identify with user.id
+PASS — identifyAthlete is safe with null/undefined user
+PASS — resetAthleteAnalytics calls posthog.reset
+
+──── Property sanitization ────
+PASS — only SAFE_PROPS pass through
+PASS — boolean and number values pass through for safe keys
+PASS — overly long strings are dropped
+PASS — checkout_return_viewed keeps outcome and drops payment identifiers
+PASS — premium events contain only categorical feature and surface
+PASS — handoff events contain only allowlisted categorical properties
+PASS — Coach events contain only access/failure/surface categories
+PASS — invalid handoff categories are discarded
+PASS — unapproved CTA text is dropped while approved Start Training is kept
+PASS — caller-supplied analytics URLs cannot carry OAuth or email query data
+
+──── UTM parameters ────
+PASS — captures UTM from URL and includes in events
+PASS — captures the complete approved attribution set
+PASS — persists UTM in sessionStorage and restores
+PASS — UTM and fbclid restore after app close clears sessionStorage
+PASS — first-touch UTM is not overwritten by a later campaign URL
+PASS — registration_completed from /ai-signup carries source=ai_signup and method=email
+PASS — payment_completed fires once per user activation
+PASS — landing context strips non-attribution query values and referrer queries
+
+──── Registration and milestone guards ────
+PASS — registration_completed requires an explicitly confirmed new account
+PASS — registration completion is not repeated for the same user
+PASS — registration completion remains deduplicated after a refresh
+PASS — Google completion accepts a recent new account and rejects an existing one
+PASS — user milestones survive rerenders within the signup session
+PASS — user milestones remain deduplicated after a refresh
+PASS — user milestones remain deduplicated after sessionStorage is cleared
+PASS — milestones use the same anonymous insertion key across simultaneous tabs
+PASS — first value requires an active visible personalized screen
+PASS — boot-hidden and background screens do not emit viewed events
+
+──── app_returned calendar-date guard ────
+PASS — checkAppReturned returns false on first visit
+PASS — checkAppReturned returns false on same-day revisit
+PASS — checkAppReturned returns true on different date
+
+──── Device type detection ────
+PASS — adds device_type=desktop for desktop user agent
+PASS — adds device_type=mobile for mobile user agent
+
+──── Silent failure ────
+PASS — trackAthlevoEvent does not throw when posthog.capture throws
+
+──── Init guard ────
+PASS — _initDone flag is true after first event, preventing re-init
+
+──── Key resolution ────
+PASS — reads PostHog key from meta tag when window.POSTHOG_KEY is absent
+
+91 tests: 91 passed, 0 failed

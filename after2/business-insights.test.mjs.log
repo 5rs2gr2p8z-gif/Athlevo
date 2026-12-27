@@ -1,0 +1,16 @@
+  ok  each quick range is compared with the same days before it
+  ok  cash growth needs complete earlier records
+  ok  a client who paid without coaching dates makes MRR incomplete, and no MRR growth or churn is claimed
+  ok  a month with no coaching dates is empty, not zero
+  ok  missing advertising or expenses are never zero and never give a profit
+  ok  new clients: first payment only, not in the first 90 days, nameless payments left out
+  ok  second payment is counted within 100 days, for a large enough group
+  ok  the action list: starting later, paid without an account
+  ok  an amount maps to the plan length it usually bought
+  ok  payments without dates: a part payment is one plan, a late payment keeps the client, the next payment ends the last
+  ok  estimates stand beside the recorded figures and are marked, recorded dates win
+  ok  churn and client value are estimates, and need enough clients
+  ok  Meta spend can be recorded with its 12% VAT
+  ok  the page opens on this month and keeps the long tables in Reports
+  ok  a bar shows its exact value on a click, a tap or the keyboard
+15 passed

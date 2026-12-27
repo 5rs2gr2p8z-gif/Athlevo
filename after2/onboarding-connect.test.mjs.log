@@ -1,0 +1,129 @@
+
+──── STEP 1 — 'Connect your training data' (explain before any redirect) ────
+PASS — Step 1 is titled 'Connect your training data'
+PASS — one plain sentence explains the Sync Partner
+PASS — the technical service is NOT named on the first screen
+PASS — supported platforms are shown
+PASS — an honest time estimate is given
+PASS — a progress indicator is present
+PASS — a single Continue is the primary action
+PASS — a no-watch escape exists
+PASS — help is available on this screen
+PASS — routes to the setup screen, tab bar hidden
+
+──── STEP 2 — 'Create your free Sync account' (why + it's normal) ────
+PASS — Step 2 is titled 'Create your free Sync account'
+PASS — it explains WHY, in plain words
+PASS — it reassures this is normal and free
+PASS — the sync partner is named exactly ONCE, here, in prose
+PASS — it promises read-only access
+PASS — the progress indicator advances to step 2
+PASS — help is available here too
+
+──── STEP 4–5 — waiting, then success in the athlete's own numbers ────
+PASS — authorization goes through the data-source adapter
+PASS — lands on success with the real count
+PASS — names the finish line — the coaching is ready
+PASS — the CTA is 'Continue to Athlevo'
+PASS — shows real weekly / longest / recent numbers
+PASS — Continue reaches Home, tab bar restored
+PASS — funnel order is correct
+PASS — already-connected wizard rendering does not claim a new connection completion
+
+──── Persona 1 — Garmin user who has never heard of Intervals ────
+PASS — first screen never mentions Intervals (no cold jargon)
+PASS — only THEN is the account explained and the service named once
+PASS — help answers 'Why do I need another account?'
+PASS — help answers 'Is it free?'
+
+──── Persona 2 — existing Intervals user (already connected) ────
+PASS — skips the explanation and goes straight to import
+PASS — reaches success with their real count
+
+──── Persona 3 — user who leaves midway and comes back not connected ────
+PASS — does NOT silently fail
+PASS — names it plainly: Garmin isn't connected yet
+PASS — offers Reconnect
+PASS — offers Open Sync Partner
+PASS — offers help
+PASS — Reconnect returns to the account step (not a cold login)
+
+──── Persona 4 — user who returns after Garmin is connected ────
+PASS — detects and imports automatically
+PASS — confirms with the real number
+PASS — tells them their coaching is ready
+
+──── Persona 5 — connected, but no workouts yet (watch not linked in Sync) ────
+PASS — becomes the explicit 'Connect Garmin' step, not an error
+PASS — gives the exact three steps
+PASS — promises automatic detection on return
+PASS — primary CTA opens the Sync Partner
+PASS — offers a 'check now' path
+PASS — did not run a pointless import
+PASS — tracked no_activities (never a silent failure)
+
+──── Persona 6 — user with multiple providers picks one, copy adapts ────
+PASS — intro lists multiple providers to choose from
+PASS — the chosen provider is highlighted
+PASS — the connect step names the chosen provider (COROS)
+
+──── Errors are human, never technical ────
+PASS — RECONNECT_REQUIRED → human message
+PASS — RECONNECT_REQUIRED → actionable button
+PASS — RECONNECT_REQUIRED → no status code shown
+PASS — RECONNECT_REQUIRED → sync_failed tracked
+PASS — rate limit 429 → human message
+PASS — rate limit 429 → actionable button
+PASS — rate limit 429 → no status code shown
+PASS — rate limit 429 → sync_failed tracked
+PASS — Failed to fetch → human message
+PASS — Failed to fetch → actionable button
+PASS — Failed to fetch → no status code shown
+PASS — Failed to fetch → sync_failed tracked
+PASS — 403 forbidden → human message
+PASS — 403 forbidden → actionable button
+PASS — 403 forbidden → no status code shown
+PASS — 403 forbidden → sync_failed tracked
+
+──── Transient failures retry automatically ────
+PASS — recovers from transient detection failures without user action
+
+──── OAuth round-trip ────
+PASS — guided setup is marked active before leaving
+PASS — chosen watch is remembered
+PASS — after reload the app knows setup was in progress
+PASS — finishing clears the flag so it can't resume forever
+
+──── OAuth return must not run the flow twice ────
+PASS — detection runs exactly once
+PASS — import runs exactly once
+PASS — still reaches success normally
+
+──── The guard does not block legitimate retries ────
+PASS — a hard failure shows the error screen
+PASS — Try again restarts the flow after the guard released
+PASS — ...and recovers to success
+
+──── Swappable provider + guided-wizard structure ────
+PASS — flow never calls a provider function directly
+PASS — everything routes through the data-source adapter
+PASS — wearable list comes from the adapter, not hard-coded in the UI
+PASS — service name is injected, never literal in UI copy
+PASS — the wizard has the guided steps
+PASS — a help system with five FAQ answers exists
+PASS — adapter declares all five platforms
+PASS — each platform records how it is reached today (swappable)
+
+──── Analytics never blocks onboarding ────
+PASS — a failing analytics write does not stop the import
+PASS — ...and the athlete still reaches success
+PASS — events are still buffered in memory
+
+──── No developer surface anywhere in the wizard ────
+PASS — no screen mentions the console
+PASS — no screen asks the athlete to refresh
+PASS — no screen shows a function-call token
+PASS — no screen shows a status code
+PASS — no screen shows provider jargon
+
+93 passed, 0 failed

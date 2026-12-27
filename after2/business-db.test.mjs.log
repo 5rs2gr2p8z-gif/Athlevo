@@ -1,0 +1,1 @@
+SKIP business-db: @electric-sql/pglite not available (set PGLITE_DIR)

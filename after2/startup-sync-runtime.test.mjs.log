@@ -1,0 +1,50 @@
+
+──── Intervals-connected startup → syncIntervals once, Strava never ────
+PASS — syncIntervals called exactly once
+PASS — syncStravaActivities never called
+PASS — returns the provider result
+
+──── No-provider startup → neither sync called ────
+PASS — syncIntervals never called
+PASS — syncStravaActivities never called
+PASS — returns null (nothing to sync)
+
+──── Strava-only startup (real strava_accounts row) → syncStravaActivities once ────
+PASS — syncStravaActivities called exactly once
+PASS — syncIntervals never called
+PASS — returns the Strava result
+
+──── Failed Intervals sync → NO Strava fallback ────
+PASS — syncIntervals was attempted
+PASS — syncStravaActivities never called after failure
+PASS — authoritative Strava check skipped (provider was connected)
+PASS — returns null on provider failure
+
+──── Duplicate concurrent startup → provider sync fires once ────
+PASS — syncIntervals fired only once despite two concurrent calls
+PASS — both callers received the same result
+PASS — Strava never called
+PASS — guard cleared: a later sync runs again
+
+──── Stale strava_connected=true but NO strava_accounts row → no Strava request ────
+PASS — syncStravaActivities NOT called on stale flag alone
+PASS — syncIntervals NOT called
+PASS — returns null (no authoritative connection)
+
+──── Real strava_accounts row present → Strava sync once ────
+PASS — syncStravaActivities called once
+PASS — returns the Strava result
+
+──── providerStatus failure + stale Strava flag → neither provider called ────
+PASS — syncIntervals never called
+PASS — authoritative Strava check never reached (unknown state, no guess)
+PASS — syncStravaActivities never called
+PASS — returns null (truthful unknown state)
+
+──── Intervals connected + stale Strava flag → Intervals only ────
+PASS — syncIntervals called once
+PASS — syncStravaActivities never called
+PASS — Strava check never even performed (Intervals is exclusive)
+PASS — returns the provider result
+
+30 passed, 0 failed

@@ -1,0 +1,22 @@
+  ok  each billing period becomes a monthly amount; each client's own price is used
+  ok  trials, paused, closed, expired and free periods are not revenue; a client with two periods counts once
+  ok  a period without a price is counted as a client and reported, never as zero revenue in silence
+  ok  the change in MRR adds up: new, returning, higher, lower and left
+  ok  prepaid shrinks day by day, excludes tax, and a full refund clears it
+  ok  a refund counts in the month it was returned; growth without a start is not available
+  ok  a month that is not over shows no churn rate, and a cost over several days is marked as an estimate when split
+  ok  upcoming renewals leave out clients who are leaving or already renewed
+  ok  Whop's 12% on top of the price is recognised in reconciliation, not called an overpayment
+  ok  one payment for several periods and an early deposit are matched, only when the amounts fit exactly
+  ok  payments without a name go to the recorded clients who paid them, or stay without a name when that is not certain
+  ok  an ad account that is not connected keeps its later days unknown, and Meta's ROAS is not shown without it
+  ok  dates and amounts are read exactly or refused
+  ok  CSV: quotes, commas, semicolons, blank lines and a title above the header
+  ok  Meta's own export matches the columns, and its currency is carried
+  ok  Excel: shared text, date cells, gaps between columns, the first visible sheet
+  ok  Whop reader only ever sends GET requests, with its own key
+  ok  a Whop payment in the format Whop really sends
+  ok  Coach Studio's own totals: a trial is neither revenue nor a lost client
+  ok  the other administrator keeps Coach Studio and its billing details, without company totals or the Business page
+  ok  the browser hides the page unless the server names the founder, and never caches it
+business-metrics: 21 passed

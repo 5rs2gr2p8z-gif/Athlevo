@@ -1,0 +1,134 @@
+
+──── ROLE SECURITY ────
+PASS — default/missing role resolves to athlete
+PASS — athlete cannot access coach dashboard
+PASS — coach can access coach dashboard
+PASS — admin can access coach dashboard
+PASS — role is case/whitespace tolerant but explicit
+PASS — only admin may manage assignments
+PASS — isCoach/isAdmin helpers correct
+PASS — API derives role from server-loaded profile, not client input
+PASS — API never trusts a client-supplied role field
+
+──── ASSIGNMENTS ────
+PASS — coach sees active assigned athlete
+PASS — coach cannot see unassigned athlete
+PASS — read_write assignment permits coach programming
+PASS — read-only assignment cannot mutate programming
+PASS — ended assignment grants no access
+PASS — paused/invited assignment grants no access
+PASS — assignedAthleteIds returns only active, deduped
+PASS — coach A cannot see coach B's athlete via A's assignments
+PASS — duplicate live assignment is detected
+PASS — re-assign allowed after ended (not a live duplicate)
+PASS — duplicate active assignment prevented by validateNewAssignment
+PASS — coach cannot self-assign (coach_id === athlete_id)
+PASS — a client athlete_id alone cannot bypass authorization
+
+──── RLS / API SECURITY ────
+PASS — service-role key absent from browser bundle
+PASS — API authorizes athlete_id against active assignments before loading data
+PASS — Coach API never SELECTs provider tokens
+PASS — API provider read is limited to last_sync fields
+PASS — API does not leak raw DB errors
+PASS — RLS: coach read gated by active-assignment predicate
+PASS — RLS: coach policies are SELECT-only on athlete data
+PASS — RLS: provider/subscription tables get NO coach policy
+PASS — RLS: assignments have no client insert/update/delete policy
+PASS — migration is additive and not auto-applied
+PASS — assignment table enforces distinct coach/athlete + live uniqueness
+PASS — provider tokens/email never appear in athlete overview
+PASS — provider tokens/email never appear in roster entry
+
+──── ROSTER ────
+PASS — assigned athlete renders operational fields
+PASS — adherence computed from planned vs completed (80%)
+PASS — latest activity is sport-aware (ride)
+PASS — initials derived without email
+PASS — unread_count is a placeholder (messaging not built)
+PASS — missing seven-day load is null (not 0)
+PASS — missing adherence is null (not 0)
+PASS — missing recovery falls back to 'unknown'
+PASS — readiness with no data reads 'No recent data'
+PASS — client roster sort prioritizes needs-attention
+PASS — STATUS_SORT_ORDER matches spec ordering
+PASS — server compareByAttention prioritizes needs-attention then severity
+
+──── PROFILE MAPPING ────
+PASS — populated profile renders real name
+PASS — populated profile renders correct initials
+PASS — primary sport renders canonical key (run)
+PASS — goal renders from profile.goal
+PASS — target_event renders from profile.target_race
+PASS — no activities: readiness shows 'No recent data'
+PASS — no activities: latest_activity is null
+PASS — no activities: last_active_at is null
+PASS — no activities: name still renders from profile
+PASS — missing profile falls back to 'Athlete'
+PASS — missing profile: initials fallback to 'A'
+PASS — missing profile: primary_sport is null
+PASS — missing profile: goal is null
+PASS — missing profile: target_event is null
+PASS — sensitive profile fields never reach roster response
+PASS — sensitive profile fields never reach overview response
+PASS — overview matches roster: name
+PASS — overview matches roster: sport
+PASS — overview matches roster: goal
+PASS — overview matches roster: target_event
+PASS — profiles query does not include target_race_date
+PASS — profiles query includes identity, goal, target race, and real race_date
+
+──── COACH TRAINING ────
+PASS — training week preserves prescriptions and execution statuses
+PASS — completed workout is immutable from coach calendar
+PASS — today pending workout remains safely editable
+PASS — future workout status is upcoming
+PASS — past prescription without execution is not falsely called missed
+PASS — past and executed workouts cannot be removed
+PASS — coach workout input is allowlisted and normalized
+PASS — invalid workout date is rejected
+PASS — workout mutations re-check active assignment and read_write permission
+PASS — workout mutations scope session reads and writes to athlete
+PASS — coach writes stamp existing human-coach authority
+PASS — client authority fields are stripped before mutation
+
+──── ATTENTION ────
+PASS — pain report produces needs_attention (high)
+PASS — illness report produces needs_attention
+PASS — very low readiness produces a high alert
+PASS — missed key workout produces needs_attention
+PASS — two missed sessions produce a monitor alert
+PASS — no data at all → no_recent_data (a state, not an alarm)
+PASS — healthy/on-track athlete is NOT falsely flagged
+PASS — classifier uses coaching language, not medical diagnosis
+PASS — review does not erase the underlying condition (classifier is review-independent)
+PASS — reviewed alert remains historically traceable (upsert, not per-render insert)
+
+──── ATHLETE OVERVIEW ────
+PASS — overview shows correct athlete identity + goal
+PASS — recent run activity is pace/distance
+PASS — recent ride activity is speed/power/cadence (no running pace)
+PASS — recent strength activity is duration/category (no distance/pace)
+PASS — overview carries active attention reasons
+PASS — overview exposes only truthful cockpit plan/load context
+PASS — no sensitive fields leak into overview
+PASS — unassigned athlete is blocked at the authorization layer
+PASS — deriveLastActiveAt picks the most recent signal
+
+──── ANALYTICS PRIVACY ────
+PASS — roster analytics props are categorical only
+PASS — attention analytics props are categorical only
+PASS — analytics props contain no sensitive keys
+PASS — registry declares coach_dashboard_viewed
+PASS — registry declares coach_roster_athlete_opened
+PASS — registry declares coach_attention_item_viewed
+PASS — registry declares coach_attention_item_reviewed
+PASS — coach analytics events declare no forbidden props
+PASS — client coach analytics calls carry only categorical props
+
+──── SENSITIVE-KEY GUARD ────
+PASS — findSensitiveKeys detects a planted token
+PASS — SENSITIVE_KEYS covers tokens + email
+
+════════════════════════════════════════
+111 passed, 0 failed

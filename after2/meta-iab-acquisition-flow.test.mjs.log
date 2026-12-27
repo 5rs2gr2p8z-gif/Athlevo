@@ -1,0 +1,41 @@
+
+──── 1–4 · Anonymous Coach entry is never gated on browser type ────
+PASS — restoreSession never checks AthlevoEnv.shouldWarn/isEmbeddedBrowser before routing
+PASS — the one AthlevoEnv use inside restoreSession is routing continuation, not a browser gate
+PASS — showAnonymousCoachPreview (the authoritative anonymous renderer) has no browser check
+PASS — renderNavState's / and /ai anonymous branch has no browser check before showAnonymousCoachPreview
+
+──── 5–6 · Anonymous Coach interaction (starter suggestion + typed message) is never gated ────
+PASS — askAnonymousCoach has no embedded-browser check
+PASS — the anonymous coach CTA/starter-suggestion tracking path has no embedded-browser check
+
+──── 7 · No authenticated setup verification runs for anonymous visitors ────
+PASS — the signed-out / and /ai branch does not call authenticated profile/setup verification
+PASS — anonymous Coach never calls the authenticated /api/coach endpoint or its quota
+
+──── 8 · Signup CTA still routes to the canonical signup surface ────
+PASS — Start Training still fires signup_cta_clicked and destination /ai (unchanged canonical CTA)
+PASS — choosing Sign up still opens the canonical auth modal (email + Google/Apple), not a dead end
+
+──── 9 · Email signup/login is no longer blocked by the Meta IAB check ────
+PASS — openSignup no longer intercepts before the modal opens
+PASS — openLogin no longer intercepts before the modal opens
+PASS — showSignupForm no longer intercepts
+PASS — doSignup (email/password account creation) no longer calls AthlevoEnv.guard
+PASS — doLogin (email/password login) no longer calls AthlevoEnv.guard
+
+──── 10 · Google/Apple/wearable handoff still happens, but only at the right moment ────
+PASS — Google OAuth still triggers the external-browser handoff at the moment it is chosen
+PASS — Apple sign-in stays disabled (unaffected by this change — not a routing decision)
+PASS — Strava/wearable connection still triggers the handoff (genuinely needs an external browser)
+PASS — the handoff module (guard/shouldWarn/showNotice) is unchanged — reused, not duplicated
+
+──── 12–13 · Anonymous Coach stays isolated from authenticated data ────
+PASS — anonymous Coach never writes to coach_threads/coach_conversations (module's own contract, still true)
+PASS — the anonymous Coach server route never reads trainingState, athlete profile rows, or thread ids
+
+──── 14 · Browser-type analytics conventions are unchanged (no invented taxonomy) ────
+PASS — the existing facebook/instagram handoff-browser taxonomy is intact (Messenger still coalesces into facebook, by design)
+PASS — existing handoff/analytics event names are untouched by this fix
+
+23 passed, 0 failed

@@ -1,0 +1,27 @@
+
+──── Cold app shell ────
+PASS — boot uses a layout-matched skeleton and no centered spinner
+PASS — boot status has exactly three compact 54px placeholders
+PASS — boot shell presents no fake athlete values
+PASS — boot uses the one real navigation instead of a duplicate loading nav
+PASS — 375, 390, 430px and desktop/PWA keep the shell within the viewport
+
+──── Shared moving tab indicator ────
+PASS — one indicator is reused across selections
+PASS — indicator measures and moves to the selected tab
+PASS — selection remains legible without depending only on red
+PASS — legacy per-tab dots are visually retired
+
+──── Screen transition runtime ────
+PASS — a completed transition leaves exactly one visible screen
+PASS — temporary transition classes are fully cleaned up
+PASS — reduced motion switches immediately without transition classes
+
+──── Shared contracts ────
+PASS — cached tab taps never force page skeleton state
+PASS — coach workspace tabs reuse the shared motion system
+PASS — decorative Today red top rules are removed
+PASS — missing Today rings remain compact, neutral, and dash-free
+PASS — global reduced-motion protection disables shimmer and transitions
+
+17 passed, 0 failed

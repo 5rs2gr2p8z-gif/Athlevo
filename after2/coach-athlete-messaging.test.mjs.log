@@ -1,0 +1,84 @@
+
+──── Message model and thread identity ────
+PASS — blank messages are rejected
+PASS — valid message preserves exact trimmed text
+PASS — overlong messages fail instead of truncating
+PASS — sanitized message retains only display fields
+PASS — unknown sender roles fail closed
+PASS — history is ordered oldest to newest
+PASS — assignment pair is the thread identity; no thread table exists
+PASS — human messaging never reuses athlete AI coach_conversations
+
+──── Athlete-scoped and empty/history UI ────
+PASS — athlete name is explicit in compact thread header
+PASS — existing coach and athlete messages are distinguishable
+PASS — date separator is rendered once for same-day messages
+PASS — timestamps stay secondary and omit repeated full dates
+PASS — thread contains no athlete picker or conversation selector
+PASS — composer is available in athlete context
+PASS — no-thread state is truthful and permits first send
+PASS — messages are escaped before DOM rendering
+
+──── Routing, context, caching, and global coexistence ────
+PASS — Athlete Detail header has one subtle Message action
+PASS — entry passes the active athlete and originating tab
+PASS — Athlete Detail back restores the same athlete and tab
+PASS — global directory remains and opens the selected athlete
+PASS — global thread can open Athlete Detail with the same athlete
+PASS — cached thread renders before the network request
+PASS — thread cache is keyed by athlete, preventing stale Adi content
+PASS — account logout clears cached message history
+PASS — load failures do not masquerade as an empty conversation
+PASS — stale send responses cannot overwrite a newly opened athlete
+PASS — messaging uses the existing single bottom-nav screen
+PASS — mobile composer and thread are min-width safe at 375/390/430
+
+──── Messaging polish and motion ────
+PASS — recent conversation content anchors to the bottom
+PASS — message widths stay natural and below 78 percent
+PASS — Send begins disabled and follows meaningful trimmed input
+PASS — desktop Enter sends while Shift+Enter remains multiline
+PASS — composer grows only to a bounded multiline height
+PASS — one pending bubble is appended and replaced by the server thread
+PASS — duplicate submit and Enter paths are locked during one send
+PASS — failed send removes pending state and restores a genuine empty state
+PASS — scroll follows newest only when the coach was already near the bottom
+PASS — server refresh preserves an intentional upward scroll position
+PASS — cold thread has bubble-shaped loading while cache renders immediately
+PASS — screen and bubble entrance use shared motion tokens
+PASS — reduced motion removes message animation and smooth scroll
+
+──── Server and migration security boundary ────
+PASS — server derives coach identity from verified bearer user
+PASS — role and active assignment are checked before read/send
+PASS — existing read_write permission policy controls message sends
+PASS — every history query is scoped to coach and athlete
+PASS — client has no direct privileged Supabase messaging access
+PASS — migration enforces sender identity matches sender role
+PASS — RLS default-denies direct athlete and coach access
+PASS — message content is never tracked or logged
+PASS — account deletion cleans every participant reference
+
+──── Executable authenticated messaging route ────
+PASS — GET loads existing thread without creating a duplicate
+PASS — GET returns a valid empty thread when none exists
+PASS — active read assignment can view but receives a view-only thread
+PASS — active read assignment cannot send
+PASS — active read_write assignment can send
+PASS — server stamps sender identity and never trusts client role
+PASS — different-athlete thread fails closed
+PASS — athlete role cannot access coach messaging route
+
+──── Executable athlete-facing messaging route ────
+PASS — active managed athlete can read the assigned coach thread
+PASS — active managed athlete receives a valid empty thread
+PASS — coach messages are visible to the assigned athlete
+PASS — active managed athlete can send a message
+PASS — athlete route ignores spoofed identities and stamps verified ownership
+PASS — paused assignment immediately removes athlete messaging authority
+PASS — ended assignment cannot send
+PASS — unassigned athlete cannot select another coach thread
+PASS — athlete route enforces the shared 4000-character limit
+PASS — assignment lookup failures fail closed instead of becoming self-guided
+
+68 passed, 0 failed

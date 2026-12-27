@@ -1,0 +1,93 @@
+
+──── Backend SSE streaming ────
+PASS — api/coach.js passes stream:true to OpenAI
+PASS — backend responds with text/event-stream content type
+PASS — backend sends delta events followed by a done event
+PASS — done event contains the validated answer with direct_answer
+PASS — done event actions are server-validated (UUIDs assigned)
+PASS — stream ends after done event
+
+──── Pre-stream errors remain JSON ────
+{"event":"ai_auth_failed","endpoint":"coach","correlationId":"9881d4c7-b2f5-41e8-9afd-4c6904645b52"}
+PASS — auth failure returns JSON 401 (not SSE)
+{"event":"ai_rate_limited","endpoint":"coach","correlationId":"165aa703-c2dd-4d3c-b167-9f4422a680c0","retryAfterSeconds":407}
+PASS — rate-limited response returns JSON 429 (not SSE)
+
+──── Mid-stream errors ────
+PASS — mid-stream failure sends SSE error event
+PASS — stream ends cleanly after mid-stream error
+
+──── Provider unavailable pre-stream ────
+{"event":"coach_request_failed","endpoint":"coach","category":"provider_unavailable","providerStatus":503,"correlationId":"baa438ab-409b-48c0-893a-6d1ba8110c60"}
+PASS — OpenAI 503 returns JSON error, not SSE
+
+──── Auth/limits precede streaming ────
+PASS — consumeFreeUsage call precedes the SSE writeHead in source order
+PASS — verifySupabaseAccessToken runs before any SSE output
+PASS — checkAiRateLimit runs before SSE output
+
+──── Partial JSON direct_answer parser ────
+PASS — extracts complete direct_answer
+PASS — extracts partial direct_answer (no closing quote)
+PASS — handles JSON escapes (\n, \")
+PASS — handles unicode escapes
+PASS — returns null when direct_answer is absent
+PASS — returns null for empty input
+PASS — handles direct_answer after other keys
+PASS — stops at incomplete escape at buffer edge
+
+──── consumeCoachStream structure ────
+PASS — uses response.body.getReader() for stream consumption
+PASS — uses TextDecoder with stream option for chunk decoding
+PASS — batches DOM updates with requestAnimationFrame
+PASS — uses appendCoachProse for DOM-safe text rendering (no innerHTML injection)
+PASS — handles delta, done, and error event types
+PASS — mid-stream error with visible content keeps text and appends notice
+PASS — error before any content throws for caller error UI
+
+──── askCoach streaming integration ────
+PASS — detects SSE content-type to branch into streaming path
+PASS — falls back to JSON parsing for non-streaming responses
+PASS — tracks interrupted streams as coach_message_interrupted
+PASS — interrupted streams skip persistence (early return before save)
+
+──── Smart scroll during streaming ────
+PASS — captures scroll position before streaming starts
+PASS — only auto-scrolls when user was near bottom or still near bottom
+
+──── Sending state / duplicate prevention ────
+PASS — early return if coachRequestInFlight is true
+PASS — coachRequestInFlight set to true before fetch
+PASS — coachRequestInFlight reset in finally block
+
+──── Conversation persistence ────
+PASS — persists completed message to coach_conversations via Supabase insert
+PASS — persistence happens after streaming completes (not per chunk)
+PASS — partial/interrupted responses are not persisted
+
+──── No fake cursor or typewriter simulation ────
+PASS — no blinking cursor CSS class in coach streaming code
+PASS — no setTimeout-based character-by-character animation
+PASS — progressive rendering is driven by real SSE deltas, not timers
+
+──── Backend SSE format correctness ────
+PASS — delta events include type and text fields
+PASS — done event includes type and validated answer
+PASS — SSE lines are properly formatted with data: prefix and double newline
+PASS — action UUIDs assigned server-side via randomUUID
+
+──── Client disconnect handling ────
+PASS — backend listens for req close to abort OpenAI request
+PASS — AbortError during stream read is treated as normal disconnect
+
+──── Vercel / Safari compatibility ────
+PASS — backend calls flushHeaders for Vercel streaming
+PASS — X-Accel-Buffering: no is set to prevent proxy buffering
+PASS — Cache-Control: no-cache, no-transform prevents caching
+PASS — Connection: keep-alive is set for SSE
+
+──── Empty response handling ────
+PASS — backend sends SSE error when accumulated text is empty
+PASS — malformed JSON falls back to direct_answer wrapping
+
+56 passed, 0 failed

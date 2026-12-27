@@ -1,0 +1,52 @@
+
+──── A/B — pricing renders exactly 3 tiers, named and priced correctly ────
+PASS — exactly three .pricing-tier cards render
+PASS — Free is ₱0
+PASS — Athlevo Pro is ₱597/month
+PASS — Athlevo Pro\+ is ₱1,497/month
+
+──── C — Pro is the emphasized/default recommendation ────
+PASS — Pro card carries the restrained recommendation badge
+PASS — badge copy is restrained, not salesy
+
+──── D/E/F — CTA wiring: Free bypasses checkout, Pro uses canonical checkout, Pro+ has no fake checkout ────
+PASS — Free CTA calls chooseFreeTier(), not any checkout function
+PASS — chooseFreeTier() never opens a checkout URL or Whop
+PASS — Pro CTA uses the existing canonical beginOfferCheckout()/₱597 Whop flow
+PASS — Pro+ CTA does not invent a checkout URL
+
+──── G — entitlement mapping free / performance (Pro) / elite (Pro+) ────
+PASS — no subscription resolves to free, tier 0
+PASS — Whop row with plan_id performance resolves to Athlevo Pro (performance, tier 2)
+PASS — Whop row with plan_id elite resolves to Athlevo Pro+ (elite, tier 3)
+PASS — legacy/unknown Whop plan_id still resolves to Pro (existing subscriber safety)
+
+──── H — existing active ₱597 Whop subscribers map to Pro ────
+PASS — existing subscriber keeps full Pro-level feature access
+
+──── I/J/K — Coach monthly quotas: Free 10, Pro 30, Pro+ unlimited ────
+PASS — Free Coach limit is 10 per calendar month
+PASS — FREE_LIMITS back-compat alias matches TIER_LIMITS.free
+PASS — Pro Coach limit is 30 per calendar month
+PASS — Pro+ Coach usage is unlimited (no counter consulted)
+
+──── L — reaching a Coach limit blocks new sends but never hides history ────
+PASS — Coach limit path shows an upgrade prompt instead of touching stored conversation history
+
+──── M/N — responsive pricing layout: mobile stacks, desktop shows 3 columns ────
+PASS — mobile default is a single column (stacked)
+PASS — desktop (>=880px) shows 3 columns side by side
+
+──── O — dark-mode token usage on the new pricing cards ────
+PASS — pricing-tier cards use semantic tokens, not hardcoded colors
+
+──── P — annual plan stays disabled (no real annual product exists) ────
+PASS — ANNUAL_CHECKOUT_READY remains false
+PASS — no annual toggle appears on the new 3-tier pricing screen
+
+──── Q — Pro+ is hidden from the pricing screen for iOS V1 (App Store readiness) ────
+PASS — Pro+ tier tile is hidden (display:none)
+PASS — Pro+ tier markup and copy still exist (presentation-only hide)
+PASS — Pro+ internal entitlement tier (elite) is untouched
+
+28 passed, 0 failed

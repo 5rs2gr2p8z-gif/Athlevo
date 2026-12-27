@@ -1,0 +1,38 @@
+
+──── ROOT CAUSE — isAiSignupPath() no longer aliases isSignupPath() ────
+PASS — isAiSignupPath() exists
+PASS — isAiSignupPath() no longer delegates to isSignupPath() (that made plain /signup register as paid-first)
+PASS — isAiSignupPath() checks the dedicated /ai-signup path specifically
+
+──── ROOT CAUSE — boot-time rememberAiSignupHandoff() scoped to /ai-signup only ────
+PASS — boot init block found (initializeAthlevoApp aiPath handling)
+PASS — plain /signup no longer sets the ai-signup handoff marker at boot
+PASS — /ai-signup itself still sets the handoff marker (legacy link stays paid-first)
+PASS — rememberAppEntryIntent for /ai, /, and /signup is untouched (unrelated tracking, not the paid-first gate)
+
+──── ROUTER ORDER — paid-first resolver, then onboarding-completion, then pricing gate ────
+PASS — paid-first acquisition resolver runs before the onboarding_complete determination
+PASS — onboarding_complete is determined before the unpaid pricing gate (gateUnpaidAthlete)
+PASS — the unpaid pricing gate (gateUnpaidAthlete) is reached only after the !completed branch already returned
+PASS — fresh/loading profile (profile === null, e.g. row not yet created) is never treated as completed
+
+──── PAID-FIRST FUNNEL UNTOUCHED ────
+PASS — js/diagnosticAcquisition.js resolveAfterAuth / isAcquisitionGated logic is unmodified by this fix (fromAiSignup gate still present, unchanged shape)
+PASS — resolveAfterAuth still short-circuits to the app/onboarding for verified paid access first (unchanged)
+
+──── ACCOUNT DELETION — flag override preserved, everything else cleared ────
+PASS — confirmDeleteAccount found
+PASS — still wipes sessionStorage and localStorage wholesale as the baseline
+PASS — captures athlevo_ff_ prefixed keys before localStorage.clear()
+PASS — restores the captured athlevo_ff_ override(s) after localStorage.clear()
+PASS — does not special-case the diagnostic acquisition STORAGE_KEY or any other non-flag key for preservation
+
+──── ACCOUNT DELETION — server-side athlete_diagnostics cleanup ────
+PASS — actionDeleteAccount deletes athlete_diagnostics rows for this user (added to the Stage 3 userDataTables loop)
+PASS — athlete_diagnostics cleanup (stage 3, via userDataTables) happens before the profiles row is deleted (stage 4)
+
+──── MISSING/LOADING PROFILE NEVER READS AS COMPLETE ────
+PASS — profile lookup error path falls back to onboarding (or paywall only for genuine ai-signup), never straight to app
+PASS — authenticatedOnboarding.start() fails safe (returns false -> legacy onboarding) when the profile row does not exist yet
+
+22 passed, 0 failed

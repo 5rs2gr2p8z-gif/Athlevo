@@ -1,0 +1,1 @@
+SKIP coach-messaging-rollback-db: @electric-sql/pglite not available (set PGLITE_DIR)

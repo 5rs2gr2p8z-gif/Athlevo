@@ -1,0 +1,35 @@
+
+──── Public, auth, and hidden-shell guards ────
+PASS — all production renderers register the actual locked element
+PASS — landing load emits landing_viewed but no premium impression
+PASS — landing rendering does not consume a session deduplication key
+PASS — production landing routing emits only after visible-screen confirmation
+PASS — hidden Today shell is registered but cannot emit
+PASS — anonymous visitors never emit
+PASS — open auth modal blocks premium impressions
+PASS — auth entry screen blocks premium impressions
+PASS — hidden Trends rendering does not emit
+PASS — locked markup outside the viewport does not emit
+PASS — IntersectionObserver emits once when the locked feature enters view
+
+──── Entitlement and document gates ────
+PASS — unknown/loading entitlement does not emit
+PASS — paid_active does not emit
+PASS — hidden document does not emit
+
+──── Real locked-feature visibility ────
+PASS — authenticated free user sees Training Load once
+PASS — authenticated free user sees Recovery once
+PASS — authenticated free user sees Athlevo Score once
+PASS — only categorical feature and surface properties are captured
+PASS — harmless rerenders do not duplicate impressions
+PASS — leaving and re-entering Today does not duplicate in one session
+PASS — paid_inactive is treated as a locked entitlement
+PASS — authenticated free user opening Trends emits one Trends impression
+
+──── Browser-session deduplication ────
+PASS — same user/feature/surface remains deduplicated in one browser session
+PASS — a different authenticated user has an independent session key
+PASS — a new browser session may emit again
+
+25 passed, 0 failed

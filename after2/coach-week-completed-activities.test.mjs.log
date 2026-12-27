@@ -1,0 +1,6 @@
+PASS completed activities are returned for the viewed week only
+PASS a day is read in the athlete's local time, not UTC
+PASS runs carry distance, time and pace; strength carries no distance
+PASS no tokens or raw provider data reach the coach
+PASS no activities given still returns an empty list
+5 passed

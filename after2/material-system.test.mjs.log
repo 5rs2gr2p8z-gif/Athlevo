@@ -1,0 +1,61 @@
+
+──── Shared tokens and classes exist (one implementation per level) ────
+PASS — Level 1 (navigation) tokens are defined once, not scattered magic values
+PASS — Level 2 (interactive) tokens are defined once
+PASS — Level 3 (premium content surface) tokens are defined once
+PASS — every material token is declared exactly once (single source of truth, no duplicate re-definition)
+PASS — shared reusable classes exist for each level
+PASS — shared classes derive from theme tokens (--ink/--paper/--card/--line), not a disconnected hardcoded palette
+
+──── Level 1 — bottom navigation uses navigation material ────
+PASS — the tab bar's background/border tokens are now real declared values (previously only a fallback default)
+PASS — the tab bar carries the navigation-strength blur and a restrained inset top highlight
+PASS — the active tab feels slightly lifted (translateY + soft shadow), not just a color swap
+PASS — the tab lift respects prefers-reduced-motion
+PASS — exactly one generic .tabbar rule still owns the capsule geometry (unchanged contract)
+PASS — the tab bar capsule CSS block still contains no gradient or glow (existing contract preserved)
+
+──── Level 2 — control surfaces use interactive material ────
+PASS — Coach header icon controls reference the shared interactive-material tokens
+PASS — Coach header authenticated group reference the shared interactive-material tokens
+PASS — Coach composer surface reference the shared interactive-material tokens
+PASS — Coach suggestion pills reference the shared interactive-material tokens
+PASS — Coach send button reference the shared interactive-material tokens
+PASS — Coach jump-to-latest floating control reference the shared interactive-material tokens
+PASS — Calendar previous/next controls reference the shared interactive-material tokens
+PASS — You/Trends time-range segmented control reference the shared interactive-material tokens
+PASS — Calendar Today chip keeps its red accent identity while gaining a restrained glass edge (not genericized to gray)
+PASS — no gradient function was introduced anywhere inside the locked gradient-free Coach chat CSS block
+PASS — control press/active feedback is reduced-motion safe
+
+──── Level 3 — premium content surfaces use quieter glass-inspired material ────
+PASS — Calendar month card uses the shared Level 3 surface material
+PASS — Settings Connections grouped surface uses the shared Level 3 surface material
+PASS — Settings rows (Account, Install, legal, etc.) uses the shared Level 3 surface material
+PASS — Settings Plan card uses the shared Level 3 surface material
+PASS — Level 3 surfaces stay quieter than Level 1/2 — no backdrop-filter blur radius larger than the nav's, and no true strong-glass class applied to content
+PASS — Level 3 pseudo-element highlights keep the DOM flat (::before only, no extra wrapper markup)
+PASS — You's Athlete Status card keeps its existing flat/no-gradient contract (today-direction.test.mjs) — only a compatible restrained touch was added, not the full gradient tile
+PASS — generic .card/.stat classes remain untouched (explicit 'ordinary internal cards keep their fixed-radius system' contract)
+
+──── No glass on content: charts, activity feed, and Coach message bubbles stay plain ────
+PASS — Coach message bubbles were not wrapped in glass (no material tokens on .msg.ai/.msg.user)
+PASS — Calendar activity feed cards remain the plain content layer (no material tokens on .af-card)
+PASS — Trends/Training Status charts were not touched by this pass (chart render functions still literally present, untouched)
+PASS — no backdrop-filter was applied to a scrolling content container (#screen-train, #screen-coachai, #trendsContent, #screen-settings)
+
+──── Light + dark mode, accessibility, and performance ────
+PASS — material tokens are theme-relative (color-mix off existing --ink/--paper/--card/--line/--card2), not hardcoded per-theme duplicates
+PASS — prefers-reduced-transparency flattens all three levels to opaque, blur-free surfaces
+PASS — prefers-contrast:more strengthens the hairline border on all three levels
+PASS — no constant/looping animation was introduced on any material surface (no @keyframes referencing athlevo-glass or athlevo-material)
+PASS — glass hierarchy stays shallow — no rule nests backdrop-filter inside another backdrop-filter surface's own selector (no '.athlevo-glass-nav .athlevo-glass-control' or similar compound nesting)
+
+──── No product/behavior regressions ────
+PASS — no JS file was modified by this visual pass — trainingState, Coach reasoning, Calendar data, and routing logic are untouched
+PASS — the athlete tab bar DOM (three tabs, screen ids, click handlers) is unchanged
+PASS — Calendar, Coach, You, and Settings screens are all still present in the DOM
+PASS — Settings Plan upgrade CTA and its paid-tier hide rule are unchanged
+PASS — responsive capsule sizing math is unchanged (390/430/narrow viewport margins)
+
+45 passed, 0 failed

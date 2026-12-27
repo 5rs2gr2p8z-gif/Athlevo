@@ -1,0 +1,168 @@
+
+──── 0. The authorization request Intervals.icu actually receives ────
+PASS — connect returns an authorization URL
+PASS — it points at the Intervals.icu authorize endpoint
+PASS — response_type=code is present
+PASS — client_id is present
+PASS — redirect_uri is present
+PASS — scope is present
+PASS — state is present
+PASS — no required OAuth parameter is missing
+PASS — redirect_uri targets our callback action
+PASS — scope stays read-only
+PASS — state is the signed two-part form
+PASS — the client secret never reaches the browser
+PASS — that exact state is accepted by the callback
+
+──── 1. Same account throughout ────
+PASS — the callback saves NOTHING to provider_accounts
+PASS — it parks an encrypted pending connection instead
+PASS — the redirect says pending, not connected
+PASS — a completion token is issued
+PASS — finalize succeeds
+PASS — the row is written under A
+PASS — the real provider token was stored
+PASS — status now reads connected
+
+──── 2. Session changed mid-flow — the bug this refactor exists for ────
+PASS — finalize is REJECTED
+PASS — ...with SESSION_CHANGED
+PASS — ...and the athlete is told to restart from the right account
+PASS — NO row written for B
+PASS — NO row written for A either — ownership was not transferred
+PASS — the database is completely untouched
+PASS — the pending connection was invalidated
+PASS — even the correct account cannot reuse the burned token
+
+──── 3. Completion tokens are single-use ────
+PASS — first use succeeds
+PASS — second use is rejected
+PASS — no duplicate row was created
+
+──── 4. Expired completions are rejected ────
+PASS — rejected as expired
+PASS — no row written
+PASS — the message tells them to connect again
+
+──── 5. Tampered / forged completion tokens are rejected ────
+PASS — a flipped character is rejected
+PASS — a truncated token is rejected
+PASS — an invented token is rejected
+PASS — no row written by any forgery
+PASS — the genuine token still works afterwards
+PASS — a forged token is indistinguishable from a used one
+
+──── 6. An Intervals athlete already owned elsewhere stays blocked ────
+PASS — blocked at the callback, before anything is parked
+PASS — no pending connection created
+PASS — the original owner still owns it
+
+──── 6b. Ownership taken DURING the flow is caught at finalize ────
+PASS — finalize re-checks ownership and refuses
+PASS — ownership was NOT transferred
+
+──── 7. Provider tokens never reach URLs or logs ────
+PASS — the access token is not in the redirect URL
+PASS — no athlete id in the redirect URL
+PASS — the ONLY params are the state and the opaque token
+PASS — the access token appears in NO log line
+PASS — the completion token appears in no log line
+PASS — logs still record the outcome
+PASS — the parked credential is encrypted at rest
+PASS — ...as iv.tag.ciphertext
+PASS — the raw completion token is NOT stored — only its hash
+
+──── 8. Finalize requires authentication ────
+PASS — rejected with 401
+PASS — no row written
+PASS — the pending connection was NOT consumed by the anonymous attempt
+PASS — a client-supplied user_id is ignored
+PASS — ...and grants nothing
+
+──── 9/10. The client finalizes BEFORE detection, and routes failure truthfully ────
+PASS — the client has a finalize call
+PASS — ...that posts to the finalize action
+PASS — ...and is exported
+PASS — the return handler detects the pending state
+PASS — it finalizes with the current session
+PASS — detection only runs AFTER finalization succeeds
+PASS — a failed finalization never reaches detection
+PASS — the completion token is stripped from the URL immediately
+PASS — SESSION_CHANGED has its own truthful screen
+PASS — ...with the exact required copy
+PASS — ...and a Restart connection action
+PASS — expired and already-used completions are routed
+PASS — the already-linked state is preserved
+PASS — the athlete NEVER sees 'no workouts' on a failed finalize
+
+──── 11. Existing working connections remain readable ────
+PASS — an account connected before this change still reads connected
+PASS — ...and its row was not migrated or rewritten
+
+──── 12. Concurrent finalize calls create exactly one row ────
+PASS — exactly ONE request succeeds
+PASS — the rest are rejected as invalid
+PASS — exactly one provider row exists
+PASS — ...owned by A
+
+──── Superseded diagnostics removed; safe logging retained ────
+PASS — the linkedToAnotherAccount probe is gone
+PASS — countRowsOwnedByOthers is gone
+PASS — structured outcome logging is retained
+PASS — the log allowlist still gates every field
+PASS — no token field is on the allowlist
+
+──── 13. A pending return issues exactly one finalize, before any diagnose ────
+PASS — the snapshot is captured before anything else runs
+PASS — the completion token is captured
+PASS — oauth_return_detected is recorded
+PASS — the trail records presence, NEVER the token
+PASS — even after the URL is wiped, the snapshot survives
+PASS — ...and window.location genuinely no longer has it
+PASS — reading location here would have yielded nothing — the old bug
+PASS — a reload recovers the pending return from sessionStorage
+PASS — the pending branch reads the snapshot, not window.location
+PASS — checkIntervalsReturn is driven by the snapshot too
+PASS — the token is stripped only AFTER finalize resolves
+PASS — finalize is attempted BEFORE any diagnose can run
+PASS — a not-ready client is reported as such, not as a write failure
+PASS — stage oauth_return_detected is emitted
+PASS — stage completion_token_present is emitted
+PASS — stage session_ready is emitted
+PASS — stage finalize_called is emitted
+PASS — stage finalize_response is emitted
+PASS — no stage ever carries the token
+
+──── 14. The callback proves its own execution, without leaking anything ────
+PASS — invocation is recorded before anything else
+PASS — ...with method, action and pathname
+PASS — ...and presence of code / state / error
+PASS — state verification result is recorded
+PASS — token exchange attempt and status are recorded
+PASS — the pending write attempt is recorded
+PASS — ...and its outcome
+PASS — the final redirect state is recorded
+PASS — both origins are recorded
+PASS — ...and compared
+PASS — they match in a correct configuration
+PASS — the redirect_uri source is named
+PASS — NO authorization code is logged
+PASS — NO access token is logged
+PASS — NO client secret is logged
+PASS — NO completion token is logged
+PASS — NO signed state body is logged
+
+──── 14b. A divergent APP_URL cannot change the canonical return origin ────
+PASS — the fixed origins still match
+PASS — ...naming the outbound origin
+PASS — ...and retaining the canonical return origin
+PASS — ...and which variable supplied the redirect_uri
+
+──── 14c. A failed pending write reports why ────
+PASS — a missing table is reported, not swallowed
+PASS — ...with the HTTP status
+PASS — ...and the Postgres code
+PASS — the athlete is redirected to a failure state, never left hanging
+PASS — no row was written
+
+130 passed, 0 failed

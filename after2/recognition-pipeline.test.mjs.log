@@ -1,0 +1,64 @@
+
+──── 1. Every imported activity carries a stored recognition ────
+PASS — recognition is stored in raw_data
+PASS — ...with a workoutType
+PASS — ...a confidence
+PASS — ...segments
+PASS — ...a coach summary (the stored insight)
+PASS — ...an analyzedAt timestamp
+PASS — ...and a version tag
+PASS — a structured run is recognised as a quality session, not generic
+
+──── 1b. Recognition never breaks an import ────
+PASS — the row still builds
+PASS — recognition is null rather than throwing
+
+──── 2. Re-import never changes a stored recognition (analyze once) ────
+PASS — the recognition CONTENT is identical on re-import
+PASS — buildRecognition is deterministic
+
+──── 3. The Train card shows the DETECTED workout, not '12.6 km' ────
+PASS — label is a recognised session, not a distance
+PASS — a quality session gets a 'Session' suffix
+PASS — it is flagged as auto-detected
+PASS — an easy run reads as Easy Run
+PASS — no recognition → distance fallback
+
+──── 3b. The train card markup surfaces the coach fields ────
+FAIL — card uses AthlevoCoach.activityLabel
+FAIL — card shows a 'Detected automatically' badge
+FAIL — card shows the Workout detail heading
+FAIL — card shows the coach summary
+FAIL — card offers 'View Analysis'
+
+──── 4. The coach summary IS the persisted, once-generated insight ────
+PASS — the summary is stored WITH the activity
+PASS — it is generated at import time (analyzedAt present)
+PASS — import preserves an existing record instead of regenerating it
+
+──── 6. Celebration stats are real, derived values ────
+PASS — activities counted
+PASS — long runs counted
+PASS — quality sessions counted (threshold-type)
+PASS — weeks-of-training is derived from the date span
+PASS — training load is flagged as estimable once there's data
+PASS — empty input yields zeros, not invented values
+
+──── 7. Activity detail renders recognition, not just distance/pace ────
+PASS — detail reads the STORED recognition
+FAIL — shows the Workout detail heading
+FAIL — shows Confidence
+FAIL — shows the coach summary
+PASS — shows the workout structure visualization
+FAIL — metrics come after the workout block
+
+──── 13. PART 4 — the exact 12.63 km / 4 × 6-min threshold fixture, end to end ────
+PASS — workout type = Threshold-family quality (not a generic run)
+PASS — four work intervals detected
+PASS — work duration ≈ 6 min each
+PASS — confidence is appropriately high
+PASS — Train card says a Session, not '12.6 km'
+PASS — detail can show 4 × 6 min
+PASS — re-import preserves the SAME analysis object
+
+35 passed, 9 failed

@@ -1,0 +1,60 @@
+PASS — unsupported on web: isSupported() is false, nothing native is ever touched
+PASS — OS permission is never requested before the soft-ask is accepted
+PASS — permission denial does not throw and leaves notifications disabled
+FAIL — granting permission schedules a workout reminder for a planned next-day session
+   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+0 !== 1
+
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:154:10
+    at async at (file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:28:5)
+    at async file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:148:1
+PASS — no workout reminder is scheduled when the workout toggle is off
+FAIL — recovery reminder schedules only when the recovery toggle is enabled
+   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+false !== true
+
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:179:10
+    at async at (file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:28:5)
+    at async file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:169:1
+FAIL — stable, date-derived IDs prevent duplicate reminders for the same date
+   AssertionError [ERR_ASSERTION]: the same training date must always resolve to the same notification id
+
+0 !== 1
+
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:192:10
+    at async at (file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:28:5)
+    at async file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:182:1
+FAIL — plan regeneration cancels stale reminders no longer in the plan
+   TypeError: Cannot read properties of undefined (reading 'id')
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:201:66
+    at async at (file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:28:5)
+    at async file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:195:1
+FAIL — logout cancels every scheduled reminder for that athlete
+   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(scheduled.length > 0)
+
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:215:10
+    at async at (file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:28:5)
+    at async file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:210:1
+PASS — account deletion cancels reminders and clears cached preferences
+FAIL — switching users cancels the previous athlete's reminders before loading the next athlete's
+   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(userAIds.length > 0)
+
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:236:10
+    at async at (file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:28:5)
+    at async file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/notifications.test.mjs:230:1
+PASS — a scheduling failure never throws and never blocks the caller
+PASS — analytics events carry only safe categorical properties
+PASS — soft prompt appears only after first plan creation, on native, once, and shows the Athlevo-owned UI
+PASS — soft prompt does not repeatedly appear across sessions for the same athlete
+PASS — athletes who already granted OS permission are never shown the soft prompt
+PASS — the soft prompt is native-only and is never surfaced on web/PWA
+PASS — an athlete who denied OS permission outside the soft prompt is not re-prompted by Athlevo's own UI
+PASS — Settings reflects real OS permission state instead of a faked-on toggle when permission was revoked
+
+13 passed, 6 failed (19 total)

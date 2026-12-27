@@ -1,0 +1,7 @@
+PASS — renderNavState returns early for a signed-in person in the coach-led app
+PASS — the early return comes before any screen-welcome / landing rendering
+PASS — opening an athlete from the roster pushes a coach-athlete history entry
+PASS — popstate closes an open athlete page when the entry is no longer coach-athlete
+PASS — both My Athletes buttons go through requestCloseAthletePage (history first)
+
+5 passed, 0 failed

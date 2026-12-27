@@ -1,0 +1,4 @@
+PASS — the save before the payoff marks onboarding complete when only optional screens remain
+PASS — the optional screens really are all optional (so the jump to the payoff can happen)
+
+2 passed, 0 failed

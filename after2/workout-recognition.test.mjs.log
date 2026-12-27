@@ -1,0 +1,81 @@
+
+──── Threshold: 20' warmup + 4 × 6' threshold + 2' jogs + cooldown ────
+PASS — recognised as Threshold
+PASS — NOT a generic run
+PASS — high confidence from lap structure
+PASS — finds four work reps (as four work blocks)
+PASS — each work block ≈ 6 min
+PASS — has warmup and cooldown segments
+PASS — coach summary names the rep structure
+PASS — summary is one honest sentence-ish, not empty
+
+──── VO2 / intervals: 5 × 3 min hard with recoveries ────
+PASS — a hard rep session is quality, not easy
+PASS — finds five work reps (five work blocks)
+PASS — confident from structure
+
+──── Speed: 8 × 30 sec very fast ────
+PASS — short fast reps → Speed
+
+──── Easy run: steady, easy pace, no structure ────
+PASS — recognised as Easy
+PASS — no work reps detected
+PASS — summary talks about aerobic volume
+
+──── Recovery run: short and very easy ────
+PASS — recognised as Recovery
+
+──── Long run: 2 hours ────
+PASS — recognised as Long Run
+PASS — summary mentions durability or time on feet
+
+──── Progression run (title) ────
+PASS — recognised as Progression Run
+
+──── Race (title) ────
+PASS — recognised as Race
+PASS — summary frames it as a fitness anchor
+
+──── Hill repeats (title + structure) ────
+PASS — recognised as Hill Repeats
+
+──── Fartlek (title) ────
+PASS — recognised as Fartlek
+
+──── Unknown when there is nothing to go on ────
+PASS — degrades to Unknown, not a confident guess
+PASS — low confidence
+PASS — summary admits it can't classify
+
+──── Robust to junk input ────
+PASS — no throw on null
+PASS — no throw on undefined
+PASS — no throw on {}
+PASS — no throw on {"laps":"nope"}
+PASS — no throw on {"distance_meters":"x"}
+
+──── Deterministic — same input, same output ────
+PASS — identical result twice
+PASS — input was not mutated
+
+──── Signals are machine-readable and PII-free ────
+PASS — signals describe WHY
+PASS — no athlete name or free text in signals
+
+──── Part 1 — coach activation milestone ────
+PASS — title 'Your coaching plan is ready.'
+PASS — subtitle names the analysis
+PASS — shows 'Athlete profile analyzed'
+PASS — shows 'Training history analyzed'
+PASS — shows 'Current fitness estimated'
+PASS — shows 'First training week created'
+PASS — primary CTA is 'Open My Coach'
+PASS — it is a ONE-TIME state gated on the first plan
+PASS — no auto-dismiss on the milestone
+
+──── Part 2 — Today uses one contextual plan action ────
+PASS — the legacy refresh hook delegates to the combined Direction renderer
+PASS — the obsolete standalone Today plan-card mount is gone
+PASS — the old connection/build card cannot reappear
+
+47 passed, 0 failed

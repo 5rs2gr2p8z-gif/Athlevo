@@ -1,0 +1,66 @@
+
+──── Coach trigger heuristic — when the action should/should not show ────
+PASS — module exports AthlevoPlanIntent.shouldOfferBuildPlan
+PASS — SHOULD show action for: "Build my week"
+PASS — SHOULD show action for: "Can you make my training plan this week?"
+PASS — SHOULD show action for: "How should I taper this week?"
+PASS — SHOULD show action for: "I have no training scheduled"
+PASS — SHOULD show action for: "I missed my long run, what should I do now?"
+PASS — SHOULD NOT show action for generic education: "What is threshold?"
+PASS — SHOULD NOT show action for generic education: "What does HRV mean?"
+PASS — SHOULD NOT show action for generic education: "How many carbs should I eat?"
+PASS — SHOULD NOT show action for generic education: "What is Zone 2?"
+PASS — relevant week-level advice (taper) with an existing plan still offers the action
+PASS — generic reply with an existing plan and no change recommended does NOT offer the action
+
+──── Canonical plan path — Coach and Calendar call the SAME action, no second engine ────
+PASS — Coach invokes window.AthlevoBuildWeekPlan.trigger("coach")
+PASS — Calendar invokes window.AthlevoBuildWeekPlan.trigger("calendar")
+PASS — buildWeekPlan.js calls the canonical /api/training/generate-plan endpoint
+PASS — no second plan-generation endpoint is introduced (no /api/training/build-week or similar)
+PASS — index.html loads both canonical-action modules
+PASS — Calendar empty-state CTA routes through the canonical trigger, not a bespoke generator
+
+──── Existing-plan confirmation and generation UX copy ────
+PASS — re-building over an existing meaningful week asks for confirmation before overwriting
+PASS — passes an explicit regenerate flag so the idempotency guard does not silently no-op
+PASS — shows a start-state message
+PASS — shows a success message
+PASS — failure path never leaves the user stuck silently (toast or chat message on every failure branch)
+PASS — missing-input failure asks only for the minimum (availability), does not restart onboarding
+
+──── Calendar empty state exposes a plan CTA (no dead end) ────
+PASS — Calendar empty-state build entry point exists and is reachable from markup/JS, not just a comment
+
+──── Anonymous users cannot persist a real plan ────
+PASS — trigger() short-circuits to the signup path before any generate-plan fetch when unauthenticated
+PASS — anonymous branch never calls fetch/generate-plan itself
+PASS — anonymous Coach routes an explicit plan-building ask toward the signup CTA using the SAME intent detector
+
+──── Completed-workout protection in the canonical generation endpoint ────
+PASS — generate-plan computes protected dates before saving sessions
+PASS — protection considers both already-completed sessions and elapsed dates
+PASS — protection considers synced/logged execution records, not just status field
+PASS — generated sessions are filtered against protectedDates before saveTrainingSessions runs
+PASS — the filter runs BEFORE the write, not after
+PASS — the write path is never a raw DELETE of existing sessions (upsert only)
+
+──── Entitlement — reuses existing gates, no invented counters ────
+PASS — buildWeekPlan.js reuses the existing canUseTrainingFeature gate rather than inventing one
+PASS — no new entitlement counter/table name is introduced in buildWeekPlan.js
+PASS — generate-plan's Free/Pro/Pro+ gate is untouched by the protection change (still references free_plan_generated)
+
+──── Analytics events are registered with safe, non-content props ────
+PASS — registry declares "plan_action_shown"
+PASS — registry declares "plan_action_clicked"
+PASS — registry declares "plan_generation_completed"
+PASS — registry declares "calendar_empty_plan_clicked"
+PASS — pre-existing event "plan_generation_started" is reused, not redefined twice
+PASS — pre-existing event "plan_generation_failed" is reused, not redefined twice
+PASS — buildWeekPlan.js never logs message text or raw athlete context as an analytics prop
+
+──── Existing Calendar/Today rendering is unaffected ────
+PASS — renderNoPlan() still falls back to the pre-existing onboarding start flow when nothing has ever been set up
+PASS — generateWeek() (existing Calendar regenerate path) is untouched/still exported
+
+46 passed, 0 failed

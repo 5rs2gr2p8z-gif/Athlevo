@@ -1,0 +1,140 @@
+
+──── MODE RESOLUTION ────
+PASS — no assignments → self_guided
+PASS — null/undefined assignments → self_guided
+PASS — one active assignment → human_coached
+PASS — invited/paused/ended do NOT activate
+PASS — multiple active coaches → human_coached + ambiguous
+PASS — primary = earliest assigned_at (deterministic)
+PASS — duplicate active rows from same coach → not ambiguous
+PASS — other athlete's assignments ignored
+PASS — isHumanCoached shortcut
+PASS — empty athleteId → self_guided
+
+──── PLAN AUTHORITY ────
+PASS — sessionOwnerType defaults to athlete_ai
+PASS — sessionOwnerType reads owner_type
+PASS — sessionOwnerType falls back to source
+PASS — unknown source → athlete_ai (never human_coach)
+PASS — isCoachOwned
+PASS — canAIDirectlyWriteSession — self_guided always yes
+PASS — canAIDirectlyWriteSession — human_coached + coach-owned → no
+PASS — canAIDirectlyWriteSession — human_coached + ai-owned → yes
+PASS — coachOwnedTargets filters correctly
+PASS — classifyWriteIntent
+PASS — evaluatePlanWrite — self_guided always allowed
+PASS — evaluatePlanWrite — human_coached + coach-owned → blocked
+PASS — evaluatePlanWrite — human_coached + no coach-owned → allowed
+PASS — evaluatePlanWrite — athlete origin + coach-owned → athlete_request_required
+
+──── CLIENT SPOOFING PREVENTION ────
+PASS — stripClientAuthorityFields removes dangerous keys
+PASS — stripClientAuthorityFields preserves non-authority keys
+PASS — stripClientAuthorityFields handles null/non-object
+PASS — stampOwnership derives from server actorRole, not client input
+
+──── TRANSITION SAFETY ────
+PASS — COACHING_MODES are exactly self_guided and human_coached
+PASS — OWNER_TYPES are the four categories
+
+──── TODAY AUTHORSHIP ────
+PASS — authorshipLabel — coach-owned → 'Prescribed by …'
+PASS — authorshipLabel — recently updated → 'Updated by …'
+PASS — authorshipLabel — ai-owned → null
+PASS — authorshipLabel — pending proposal
+PASS — authorshipLabel — awaiting review
+PASS — authorshipLabel — fallback coach name
+
+──── COACH-TAB SWITCHING (client) ────
+PASS — module exposes expected API surface (three-state)
+PASS — mode() starts 'unknown' (not fetched yet)
+PASS — isManaged() starts false
+PASS — isUnknown() starts true
+PASS — isConfirmed() starts false
+PASS — coach() returns null when unknown
+PASS — transition() returns null when unknown
+PASS — authorshipLabel returns null when unknown (not managed)
+
+──── TRAIN PERMISSIONS ────
+PASS — canAIDirectlyWriteSession blocks coach-owned in managed mode
+PASS — canAIDirectlyWriteSession allows athlete-owned in managed mode
+
+──── ADJUSTMENT REQUESTS ────
+PASS — requestAdjustment is callable
+
+──── YOU ASSIGNED-COACH ────
+PASS — buildSafeCoachProfile never includes email
+PASS — buildSafeCoachProfile includes email only when explicitly public
+PASS — buildSafeCoachProfile handles missing data gracefully
+PASS — buildSafeCoachProfile single-word name → single initial
+
+──── SELF-GUIDED REGRESSION ────
+PASS — self_guided: evaluatePlanWrite always allows
+PASS — self_guided: canAIDirectlyWriteSession always true
+PASS — self_guided: coachOwnedTargets returns empty
+PASS — self_guided: classifyWriteIntent returns direct
+
+──── ANALYTICS PRIVACY ────
+PASS — managed-athlete events are registered
+PASS — athlete_coaching_mode_resolved allows coaching_mode only
+PASS — managed events carry no PII-eligible props
+PASS — coach_adjustment_requested allows request_type only
+PASS — sanitizeProps strips email/name from managed events
+PASS — sanitizeProps validates coaching_mode values
+PASS — sanitizeProps validates request_type values
+
+──── SERVER SOURCE CHECKS ────
+PASS — athlete-mode.js scopes assignments to user.id
+PASS — athlete-mode.js sets origin server-side
+PASS — athlete-mode.js uses stripClientAuthorityFields
+PASS — athlete-mode.js never returns email
+PASS — generate-plan.js imports guardPlanWrite
+PASS — generate-plan.js blocks COACH_OWNED_PLAN
+PASS — generate-plan.js guard is before saveTrainingSessions
+PASS — get-week.js imports guardPlanWrite
+PASS — get-week.js has pending_coach_approval fallback
+
+──── UNKNOWN MODE — three-state security ────
+PASS — network failure resolves unknown, not self_guided
+PASS — 401 resolves unknown
+PASS — 403 resolves unknown
+PASS — 500 resolves unknown
+PASS — no token resolves to 'anonymous', not 'unknown'
+PASS — anonymous mode carries no lastError (it is not a failure)
+PASS — anonymous mode is NOT reported as unknown (isUnknown() === false)
+PASS — anonymous mode is NOT reported as managed (isManaged() === false)
+PASS — unrecognized server mode → unknown
+PASS — self_guided requires successful server response
+PASS — human_coached requires successful server response
+PASS — unknown mode does not emit athlete_coaching_mode_resolved
+PASS — confirmed self_guided emits athlete_coaching_mode_resolved
+PASS — confirmed human_coached emits athlete_coaching_mode_resolved
+PASS — unknown mode: coach() is null
+PASS — unknown mode: authorshipLabel returns null
+PASS — unknown mode: renderCoachTab is no-op (no coach identity rendered)
+PASS — unknown mode: renderAssignedCoach is no-op
+PASS — unknown mode: applyTrainPermissions is no-op
+PASS — unknown mode: applyTodayLabels is no-op
+PASS — unknown is not cached as confirmed
+PASS — retry: unknown allows re-attempt (isConfirmed false)
+PASS — retry: can resolve to human_coached after success
+PASS — confirmed mode is cached (no re-fetch without force)
+PASS — client source: no 'self_guided' fallback in catch blocks
+PASS — client source: _mode initial value is 'unknown'
+
+──── ANONYMOUS COACH PREVIEW — signed-out "/" and "/ai" ────
+PASS — anonymous onCoachTabEnter() resolves 'anonymous'
+PASS — anonymous onCoachTabEnter() makes zero fetch calls (no private bootstrap)
+PASS — anonymous preview renders no 'Coach is temporarily unavailable' error mount
+PASS — anonymous preview HTML never contains 'temporarily unavailable'
+PASS — authenticated verification failure still resolves 'unknown'
+PASS — authenticated verification failure still renders the error notice (unchanged)
+PASS — fresh anonymous entry resolves 'anonymous'
+PASS — re-entering Coach (e.g. resize/back-forward) stays 'anonymous', not 'unknown'
+PASS — expired/no session resolves 'anonymous' (not an auth failure)
+PASS — expired/no session carries no lastError
+
+════════════════════════════════════════════════════════════
+  Managed Athlete Mode:  107 passed, 0 failed
+════════════════════════════════════════════════════════════
+

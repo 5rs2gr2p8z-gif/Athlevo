@@ -1,0 +1,62 @@
+
+──── 274 canonical activities (real production shape) ────
+PASS — full window returns ALL 274 — nothing silently dropped
+PASS — the 74 previously hidden by the 200 cap are present
+PASS — history window returns every activity inside 400 days
+PASS — history is not capped at 200
+PASS — recent window returns only ~120 days
+PASS — recent window excludes everything older than 120 days
+PASS — history window excludes everything older than 400 days
+PASS — recent is cheaper than history (fewer rows)
+PASS — short window costs a single request
+
+──── Pagination — 1,240 activities ────
+PASS — returns all 1,240 activities across pages
+PASS — used multiple paged requests
+PASS — no request exceeded PostgREST's 1000-row limit
+PASS — newest-first ordering preserved across page boundaries
+PASS — no duplicated rows across pages
+PASS — exactly 1000 rows: all returned
+PASS — ...stopping only after a short page
+
+──── Safety ceiling ────
+PASS — stops at the 5,000-row safety ceiling
+PASS — warns when the ceiling is hit
+PASS — does not page unboundedly
+
+──── Superseded duplicates never cost a canonical activity ────
+PASS — all 300 canonical activities returned despite 300 duplicates
+PASS — zero superseded rows leak through
+PASS — superseded rows filtered SERVER-SIDE (before paging)
+PASS — old 200-cap would have lost activities; new loader does not
+
+──── Window contract ────
+PASS — recent = 120 days
+PASS — history = 400 days
+PASS — full = unbounded
+PASS — page size is a real page, not a cap
+PASS — legacy numeric argument maps to history, never a truncated set
+PASS — unknown window falls back to history
+PASS — no argument defaults to history
+PASS — loadAthleteActivities(200) no longer returns exactly 200
+
+──── Caching is per-window ────
+PASS — second call for the same window is served from cache
+PASS — a DIFFERENT window is not served the recent cache
+PASS — invalidateActivityCache forces a refetch
+
+──── Resilience ────
+PASS — a failed page returns partial data rather than nothing
+PASS — the failure is logged
+
+──── No numeric call sites remain in production code ────
+PASS — every consumer requests a named window
+PASS — Today/brain uses the cheap recent window
+PASS — workout analysis uses recent
+PASS — Trends uses history
+PASS — Score uses history
+PASS — Coach uses history
+PASS — athlete model uses history
+PASS — race detection uses full (all-time bests)
+
+44 passed, 0 failed

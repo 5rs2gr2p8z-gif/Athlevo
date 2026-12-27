@@ -1,0 +1,58 @@
+
+──── 1 — Header Sign up routes to the dedicated full-page signup screen, not the modal ────
+PASS — header Sign up button calls openAiSignup() (the full-page acquisition entrypoint)
+PASS — header Sign up button no longer opens the centered #authModal directly
+PASS — openAiSignup shows the dedicated full-page screen-welcome (is-ai-signup), not a modal overlay on top of Coach
+PASS — no second/legacy signup modal implementation was added for anonymous Coach
+
+──── 2 — First anonymous send no longer force-opens signup ────
+PASS — anonymous branch still gates on !window.athlevoSessionUserId
+PASS — anonymous branch no longer calls openSignup/openLogin as its primary path
+PASS — anonymous branch hands off to window.AthlevoAnonymousCoach.ask(...)
+PASS — a graceful fallback to signup still exists if the anonymous module fails to load
+PASS — the authenticated branch (claimCoachRequest / quota / verified session) is unchanged below the anonymous gate
+
+──── 3/4/5 — Anonymous diagnostic reasoning: no hallucinated athlete data ────
+PASS — developer prompt explicitly forbids claiming unavailable athlete data
+PASS — developer prompt tells the model it has no training history for this visitor
+PASS — developer prompt asks for one small insight + the next most useful question, not a form
+PASS — only the CURRENT diagnostic question's fields are ever sent to the model
+
+──── 6 — Conversion CTA, not a first-message interrupt ────
+PASS — CTA only appears after a minimum number of real exchanges or a completed diagnostic
+PASS — CTA button text matches the requested continuation copy
+PASS — CTA routes to the same canonical openAiSignup() full-page entrypoint used by the header
+PASS — CTA no longer opens the centered #authModal directly as its primary path
+PASS — CTA is only ever shown once per session (not re-injected every turn)
+
+──── 7 — Anonymous facts preserved through the EXISTING diagnostic handoff ────
+PASS — anonymous module reuses window.AthlevoDiagnostic — no second profile/fact store
+PASS — anonymous module does not define its own storage key for athlete facts
+PASS — existing diagnosticHandoff.js is untouched and still gates import on a COMPLETED engine
+PASS — anonymous module marks the engine completed via the engine's own complete() when sufficient
+
+──── 8 — Anonymous funnel is compatible with, but does not add, the future paid-tier UI ────
+PASS — no payment/plan-selection UI was added by this change
+PASS — authenticated Coach quota logic (api/coach.js) applies per-tier monthly allowances
+
+──── 9 — Starters reuse the single askCoach() gate ────
+PASS — starter buttons still call askCoach(prompt), same as typed sends
+
+──── 10 — Security / data boundaries on the new endpoint ────
+PASS — no auth/session/token check gates the anonymous endpoint (by design — no private data to protect it from)
+PASS — anonymous endpoint is rate-limited via the anonymous limiter, not the per-user one
+PASS — sanitizeBody only reads message/question_key/question_fields/history from the request
+PASS — endpoint source has no code path reading trainingState/wearable/coach_threads (only explanatory comments)
+PASS — request payload is strictly sanitized (message length cap, field allowlist, history cap)
+PASS — rate limit config adds a dedicated, tighter anonymous entry
+
+──── 11 — Deployment wiring follows the existing Hobby-plan-safe pattern ────
+PASS — gateway (api/providers) dispatches action=coach_anonymous to the new handler
+PASS — vercel.json rewrites /api/coach-anonymous to the gateway, like diagnostic-chat
+PASS — .vercelignore excludes the thin local entrypoint from deployment (does not spend a 13th function slot)
+
+──── 12 — Nothing else in Coach/auth architecture was touched ────
+PASS — authenticated verified-session check (AthlevoSession.getVerifiedSession) is unchanged
+PASS — saveConversationMessage (coach_threads/coach_conversations persistence) is unchanged and untouched by anonymous code
+
+36 passed, 0 failed

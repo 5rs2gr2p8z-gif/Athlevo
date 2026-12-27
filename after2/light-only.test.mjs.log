@@ -1,0 +1,10 @@
+PASS — the page declares a light-only color scheme
+PASS — theme-color meta stays white
+PASS — the head script stamps data-theme=light before first paint
+PASS — a theme choice saved by an older version is cleared
+PASS — no theme setter/getter or live theme listener remains
+PASS — no dark styles keyed on data-theme or the OS dark preference
+PASS — no Appearance control in the athlete You screen or the coach You screen
+PASS — the native status bar is always styled for a light app, with no theme observer
+
+8 passed, 0 failed

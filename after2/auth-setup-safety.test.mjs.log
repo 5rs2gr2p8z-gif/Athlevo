@@ -1,0 +1,39 @@
+
+──── Safety timeout on screen-auth-setup ────
+PASS — showPostAuthTransition sets a safety timer
+PASS — safety timer checks if screen-auth-setup is still active
+PASS — safety timer navigates away on timeout (openAppEntry or showScreen)
+PASS — safety timer unlocks auth entry controls
+PASS — safety timer is cleared when another screen replaces auth-setup
+PASS — showScreen wrapper clears safety timer for non-auth-setup screens
+
+──── restoreSession error handling around routeAfterAuth ────
+PASS — restoreSession has routeAfterAuth calls
+PASS — restoreSession routeAfterAuth call #1 is wrapped in try/catch
+PASS — restoreSession routeAfterAuth call #2 is wrapped in try/catch
+PASS — restoreSession catch blocks navigate away on error
+
+──── doLogin error handling for screen-auth-setup ────
+PASS — doLogin catch block checks for stuck auth-setup screen
+PASS — doLogin catch block navigates away if auth-setup is active
+
+──── doSignup error handling for screen-auth-setup ────
+PASS — doSignup catch block checks for stuck auth-setup screen
+
+──── onAuthStateChange error handling ────
+PASS — onAuthStateChange routeAfterAuth catch handles auth-setup screen
+
+──── Duplicate auth event ownership ────
+PASS — beginAuthenticatedRouting claims ownership before showing auth-setup
+PASS — duplicate SIGNED_IN exits without repainting auth-setup
+PASS — already-claimed restore exits without repainting auth-setup
+
+──── OAuth pending path has fail-open ────
+PASS — OAuth pending calls scheduleOAuthHydrationFailOpen after showPostAuthTransition
+PASS — OAuth hydration fail-open navigates to a usable screen
+
+──── No screen-auth-setup path ends without navigation ────
+FAIL — routeAfterAuth eventually shows screen-train for paid completed users
+PASS — routeAfterAuth calls startOnboarding for incomplete profiles
+
+20 passed, 1 failed

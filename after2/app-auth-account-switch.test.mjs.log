@@ -1,0 +1,21 @@
+
+──── App versus public routing ────
+PASS — fresh signed-out browser remains eligible for public landing
+PASS — signed-out app intent resolves to welcome instead of landing
+PASS — app intent is explicit and tab-scoped
+PASS — successful account routing consumes the old signed-out intent
+PASS — logout installs app entry as the browser-history floor
+PASS — coach logout delegates to the same authoritative logout function
+
+──── Coach → athlete → coach isolation ────
+PASS — logout resets active athlete identity and originating tab
+PASS — logout clears roster, Athlete Detail, and message caches
+PASS — logout resets Coach Mode so the next account is re-authorized
+PASS — logout restores athlete navigation and removes coach-only switching
+PASS — managed-athlete mode and identity UI are not cached across accounts
+PASS — managed workout controls are restored without enabling originally disabled controls
+PASS — morning readiness session sets cannot leak between accounts
+PASS — an open readiness modal is closed before app entry is shown
+PASS — both coach and athlete logins still use the one role-aware route
+
+15 passed, 0 failed

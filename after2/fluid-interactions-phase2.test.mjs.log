@@ -1,0 +1,26 @@
+
+──── Immediate directional top-level navigation ────
+PASS — direction derives from live tab order with exact left/right symmetry
+PASS — incoming screen activates before the first animation frame
+PASS — rightward destination enters right while outgoing screen moves left
+PASS — outgoing screen is immediately removed from interaction and accessibility
+PASS — screen scroll positions are untouched during activation
+PASS — the old 140ms leave gate is gone and cleanup matches screen motion
+PASS — completion leaves exactly one active, interactive target
+
+──── Cancellation, same-tab, and reduced motion ────
+PASS — rapid taps replace rather than queue the stale target
+PASS — rapid taps finish on one latest target without stale classes
+PASS — same-tab selection does not replay screen motion
+PASS — reduced motion swaps immediately with no translation classes
+
+──── Indicator, secondary tabs, and phase boundaries ────
+PASS — nav indicator and screen content share one duration and easing
+PASS — athlete and coach navigation select the indicator target before content
+PASS — Athlete Detail tabs use smaller mirrored X motion with overlap
+PASS — Athlete Detail has no leave gate and reduced motion swaps directly
+PASS — directional navigation never animates layout or Y position
+FAIL — workspace changes cancel transition state through an immediate screen swap
+PASS — drill-down remains distinct from peer-tab navigation
+
+17 passed, 1 failed

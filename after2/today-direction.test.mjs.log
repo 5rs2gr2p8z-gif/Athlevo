@@ -1,0 +1,123 @@
+
+──── Direction score and state behavior ────
+PASS — missing readiness safely resolves to HOLD
+PASS — moderate readiness resolves to HOLD
+PASS — good readiness resolves to PUSH
+PASS — existing readiness thresholds map 0–39 RECOVER, 40–59 HOLD, 60–100 PUSH
+PASS — recent pain resolves to RECOVER
+PASS — very high acute load resolves to RECOVER
+PASS — direction labels stay short and human
+
+──── Readiness ring presentation ────
+PASS — 0–39 maps exactly to Low and the semantic red tone
+PASS — 40–69 maps exactly to Moderate and the semantic amber tone
+PASS — 70–100 maps exactly to Ready and the semantic green tone
+PASS — missing readiness has no arc and no fabricated number
+PASS — score 61 stays Moderate even when source status metadata says good
+
+──── Truthful contributors and confidence ────
+PASS — real readiness score is displayed without recomputation
+PASS — readiness signal uses compact label
+PASS — stable real load is labelled compactly
+PASS — completed pain check-in can truthfully say clear
+PASS — PUSH receives concise presentation copy without changing classification
+PASS — complete signal set hides the missing-data indicator
+PASS — missing readiness is not replaced with a fabricated score
+PASS — missing load and pain are labelled honestly
+PASS — incomplete signals show Limited data
+PASS — missing signals retain the controlled-day coaching sentence
+PASS — reported soreness is shown from the check-in
+PASS — load labels use the same conservative boundaries as Direction
+PASS — a partial check-in is not mislabeled as absent
+PASS — RECOVER receives concise presentation copy without changing classification
+
+──── Composite Recovery presentation ────
+PASS — Recovery bands preserve real scores across the existing thresholds
+PASS — Recovery bands use the requested supporting copy and semantic tones
+PASS — insufficient Recovery stays neutral without a precise score or arc
+PASS — Recovery no longer renders Form state labels
+PASS — Recovery does not duplicate the subjective readiness score directly
+PASS — Today Recovery input uses real check-in and load fields without Form
+
+──── Direction safety overrides ────
+PASS — pain override keeps RECOVER even with a high readiness score
+PASS — high load override keeps HOLD even with a high readiness score
+
+──── Readiness ring transition behavior ────
+PASS — initial confirmed readiness animates from an empty arc without flashing zero
+PASS — accessible readiness text exposes score, scale, and status immediately
+PASS — initial animation settles on the confirmed arc, color, and number together
+PASS — unchanged readiness renders the final state without replaying
+PASS — a changed score begins at the previously confirmed value
+PASS — a changed score finishes at the new confirmed value and tone
+PASS — reduced motion renders the final confirmed state immediately
+PASS — missing readiness uses coaching copy and never animates from fake zero
+
+──── Recovery ring transition behavior ────
+PASS — initial confirmed Recovery animates once without showing fake zero
+PASS — Recovery accessibility exposes score, band, and data quality
+PASS — confirmed Recovery settles on its real score and semantic color
+PASS — unchanged Recovery does not replay
+PASS — reduced motion renders confirmed Recovery immediately
+PASS — Recovery loading and insufficient data never animate from fake zero
+
+──── Training context ────
+PASS — current plan renders race and exact week position
+PASS — plan phase is used when week fields are unavailable
+PASS — profile supplies a truthful fallback
+PASS — missing plan and profile do not invent training position
+
+──── Workout and CTA behavior ────
+PASS — no plan produces the single Build plan action
+PASS — no plan recommendation explains the truthful next step
+PASS — today's saved workout produces the primary training card view
+PASS — a valid plan without today's workout produces View plan
+PASS — an explicit rest day produces View plan rather than Open workout
+PASS — an explicitly adjusted saved session receives the subtle adjustment label
+
+──── Markup, data wiring, and accessibility ────
+PASS — Today follows greeting → state boundary → training → coaching explanation
+PASS — Today greeting hides the phase and week subtitle
+PASS — loading, no-plan, error, and active-plan states have distinct mounts
+PASS — the no-plan state uses the approved coaching voice and one plan action
+PASS — the shared compact Athlete status follows both primary plan states
+PASS — the active primary card exposes real workout fields, one workout action, and compact weather opt-in
+PASS — classification words are absent from visible first-viewport text
+PASS — interactive scale, slider, marker, tab, gauge, and needle markup are absent
+PASS — controlled recommendation is concise and limited-data aware
+PASS — status remains separate from controls and keeps only the explicit premium action
+PASS — all three compact signal indicators have dynamic mounts
+PASS — the third signal is visibly and accessibly named Recovery
+PASS — Recovery exposes quiet Full, Partial, or Limited data quality
+PASS — missing signals avoid giant dashes and use coaching labels
+PASS — real signal values remain dynamic
+PASS — training-load display mapping remains categorical and unchanged
+PASS — readiness and Recovery use normalized scores while load remains categorical
+PASS — three compact progress rings stay secondary and use no gradients
+PASS — the training card is visually primary while status uses the quieter surface
+PASS — narrow phones reduce greeting size with the existing display token
+PASS — narrow phones keep all three indicators in one responsive row
+PASS — semantic ring colors use the theme tokens without gradients
+PASS — CTA dispatch keeps existing plan build and Train navigation
+PASS — there is no duplicate legacy workout or plan CTA
+PASS — Why this today is a native disclosure after the training card
+PASS — workout summary uses only saved session metadata
+PASS — Last 7 days is one real-only section and precedes the install utility
+PASS — Home no longer carries the Training Paces card (it moved off Home; You keeps it)
+PASS — Today no longer renders analysis, development, journey, race countdown, or coach note
+PASS — seven-day presentation hides unavailable values and keeps real values
+PASS — install prompt is secondary and existing installed/unavailable hiding remains intact
+PASS — loading skeleton matches the workout-first layout without fake values
+PASS — 375, 390, and 430px retain a single-column screen without horizontal overflow
+PASS — current-week data comes from the authenticated server endpoint
+PASS — Today uses the server-selected valid plan and saved sessions
+PASS — signal collector exposes only real sleep, soreness, and pain check-in fields
+PASS — greeting uses the athlete's first name without an email fallback
+PASS — Today cards use theme-aware editorial surfaces and no gradient
+PASS — only confirmed readiness transitions, using the calm 640ms ease-out treatment
+PASS — global reduced-motion support remains present
+PASS — workout analysis engine remains exported for Train and other surfaces
+PASS — workout auto-recognition still runs without a Today preview mount
+PASS — profile race date and coach notes remain in the athlete writer
+
+101 passed, 0 failed

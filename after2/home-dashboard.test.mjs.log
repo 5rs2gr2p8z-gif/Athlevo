@@ -1,0 +1,31 @@
+
+──── Home structure (first viewport = Today / context / Next) ────
+PASS — all Home sections exist
+PASS — order is Today → Next → Last 7 days → Fuel → Pro upgrade (upsell no longer above today's training)
+PASS — Home keeps the existing greeting and training-context data sources
+PASS — Home has no hero banner element
+PASS — Home's first card reaches the coach through the canonical go() path; the separate Coach row is gone
+PASS — Fuel row on Home is hidden by default, follows the Fuel flag, and is marked Beta
+PASS — Fuel now lives on Home only (the You card was removed)
+PASS — Fuel is not the dominant Home feature (single link row, no Fuel summary markup)
+
+──── Today status (upcoming / completed / missed) ────
+PASS — planned workout with no execution is Upcoming
+PASS — completed execution is Completed
+PASS — modified execution counts as Completed
+PASS — a matched activity counts as Completed
+PASS — skipped execution is surfaced as missed
+PASS — rest day carries no workout status
+PASS — planned duration/distance are surfaced when present
+
+──── Next (tomorrow / next session / race) — only real data ────
+PASS — no plan → nothing invented
+PASS — tomorrow's session is shown first and labelled Tomorrow
+PASS — falls back to the next planned session later in the week
+PASS — a rest day tomorrow is shown as Rest day
+PASS — today's and past sessions never appear under Next
+PASS — no race row when the plan carries no race date
+PASS — race row appears only for a future race date
+PASS — a past race date is not shown
+
+23 passed, 0 failed

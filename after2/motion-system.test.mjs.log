@@ -1,0 +1,31 @@
+
+──── Motion tokens exist and are actually used ────
+PASS — --dur-fast/base/slow defined
+PASS — --ease-standard/emphasized defined
+PASS — duration tokens are widely adopted
+PASS — easing tokens are widely adopted
+PASS — no more than three duration + two easing tokens (no sprawl)
+
+──── No overshoot/bounce; easing curves are tokenized ────
+PASS — no raw cubic-bezier() remains (all tokenized)
+PASS — no overshoot/bounce easing anywhere
+
+──── Entrance keyframes are GPU-friendly (no layout-shifting props) ────
+PASS — no keyframe animates layout properties
+
+──── Shared app-shell motion stays wrapper-level and restrained ────
+PASS — one shared tab indicator replaces per-tab red dots
+PASS — tab indicator is synchronized to the screen motion token
+PASS — peer screens overlap with directional X-only transform and opacity
+PASS — cached tab navigation does not force a loading skeleton
+
+──── Reduced motion is covered globally ────
+PASS — a prefers-reduced-motion media query exists
+PASS — global rule neutralizes animation + transition durations
+PASS — reduced motion also disables smooth scrolling
+
+──── No expensive shadow/blur animation ────
+PASS — no transition animates box-shadow's spread on the whole element badly (filters)
+PASS — skeleton shimmer stays a single loading indicator
+
+17 passed, 0 failed

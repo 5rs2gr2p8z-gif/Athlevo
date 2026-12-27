@@ -1,0 +1,29 @@
+
+──── Free onboarding and plan journey ────
+PASS — onboarding enters provider connection
+PASS — onboarding has no checkout or paywall fallback
+PASS — a free user never sees a paywall (the app is free)
+PASS — plan setup does not open Whop for free users
+
+──── Explicit paid upgrade ────
+PASS — nothing opens before an explicit upgrade click
+PASS — checkout goes nowhere: the app is free
+PASS — no checkout is reported as started
+PASS — checkout sends no timed-trial parameter
+PASS — locked Trends CTA invokes checkout directly
+PASS — paid users render Trends content with the locked CTA hidden
+
+──── Native checkout handoff ────
+PASS — native checkout opens no external browser (the app is free)
+PASS — native checkout never navigates the local WebView
+
+──── Removed timed screen ────
+PASS — obsolete paywall bundle is deleted
+PASS — obsolete paywall screen and mount are deleted
+FAIL — timed CTA and checklist copy are absent
+PASS — every paid CTA uses the approved label
+PASS — plan flow has no automatic paywall fallback
+PASS — denied additional-plan action does not open checkout automatically
+PASS — client upgrade code contains no server secret
+
+18 passed, 1 failed

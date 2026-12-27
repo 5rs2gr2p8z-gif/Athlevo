@@ -1,0 +1,36 @@
+
+── Real Intervals response shape is detected ──
+PASS — counts all 289 activities
+PASS — verdict says the API is fine
+PASS — sample keys expose the real schema
+PASS — id/type/source captured
+PASS — sync imports them
+
+── A genuinely empty account is distinguishable ──
+PASS — count is 0
+PASS — raw body proves it was really []
+PASS — verdict says genuinely zero
+
+── A FAILURE is never reported as zero activities ──
+PASS — probe records an error, not a count
+PASS — the HTTP status is preserved
+PASS — the response BODY is captured
+PASS — verdict does NOT claim zero activities
+
+── Athlete-id form (bare vs i-prefixed) is disambiguated ──
+PASS — the alt-form probe runs
+PASS — ...and finds the activities the stored form missed
+PASS — the stored id FORM is reported
+PASS — '0' shorthand was tried first
+PASS — SYNC recovers via the alt form too
+
+──── 404 is reserved for routing; NOT_CONNECTED is a state ────
+PASS — NOT_CONNECTED is 409, not 404
+PASS — every remaining 404 is a genuine unknown-route case
+PASS — diagnose IS implemented and routed
+PASS — the client POSTs, matching the server's method gate
+PASS — ...and asks for the action name the server implements
+PASS — a failed connection routes to a real reason, not to 'no workouts'
+PASS — detection cannot run before finalization succeeds
+
+24 passed, 0 failed

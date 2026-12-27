@@ -1,0 +1,114 @@
+
+──── 1. Every required funnel event is registered ────
+PASS — registry has landing_viewed
+PASS — registry has signup_cta_clicked
+PASS — registry has auth_screen_viewed
+PASS — registry has google_signup_clicked
+PASS — registry has email_signup_clicked
+PASS — registry has login_clicked
+PASS — registry has registration_completed
+PASS — registry has onboarding_started
+PASS — registry has data_connection_started
+PASS — registry has free_account_created
+PASS — registry has onboarding_completed
+PASS — registry has data_connection_completed
+PASS — registry has free_limit_reached
+PASS — registry has premium_feature_viewed
+PASS — registry has upgrade_clicked
+PASS — registry has upgrade_sheet_viewed
+PASS — registry has checkout_started
+PASS — registry has checkout_failed
+PASS — registry has checkout_return_viewed
+PASS — registry has ai_landing_viewed
+PASS — registry has ai_signup_viewed
+PASS — registry has payment_screen_viewed
+PASS — registry has payment_completed
+PASS — registry has in_app_browser_signup_blocked
+PASS — registry has external_signup_link_copied
+PASS — registry has external_signup_continuation_viewed
+PASS — registry has subscription_activated
+PASS — registry has account_created
+PASS — registry has email_verified
+PASS — registry has athlete_onboarding_started
+PASS — registry has athlete_onboarding_completed
+PASS — registry has wearable_setup_started
+PASS — registry has sync_account_step_viewed
+PASS — registry has wearable_provider_step_viewed
+PASS — registry has wearable_connection_succeeded
+PASS — registry has wearable_connection_failed
+PASS — registry has first_sync_started
+PASS — registry has first_activity_imported
+PASS — registry has activity_imported
+PASS — registry has first_workout_analysis_viewed
+PASS — registry has plan_generation_started
+PASS — registry has first_plan_generated
+PASS — registry has plan_generation_failed
+PASS — registry has coach_opened
+PASS — registry has first_coach_message_sent
+PASS — registry has coach_message_submitted
+PASS — registry has coach_message_completed
+PASS — registry has coach_weekly_limit_reached
+PASS — registry has coach_request_failed
+PASS — registry has adaptive_plan_reviewed
+PASS — registry has adaptive_plan_applied
+PASS — registry has readiness_prompt_shown
+PASS — registry has readiness_prompt_dismissed
+PASS — registry has readiness_check_completed
+PASS — registry has app_session_started
+PASS — registry has primary_tab_viewed
+PASS — no duplicate/near-duplicate names for one action (aliases resolve)
+
+──── 2. Invalid event names are rejected (dev-loud, never persisted) ────
+PASS — unknown event is not persisted
+PASS — unknown event warns in dev
+
+──── 3. Prohibited / free-form properties are stripped ────
+PASS — allowed categorical props kept
+PASS — email is never recorded
+PASS — name is never recorded
+PASS — token is never recorded
+PASS — message content is never recorded
+
+──── 4. Analytics failure never throws into product code ────
+PASS — a failing insert does not throw
+
+──── 5–7. Milestones fire once; behavioural events repeat ────
+PASS — 6. first_activity_imported persists exactly once
+PASS — 7. activity_imported may fire for later activities
+PASS — 5. a re-fired milestone is not duplicated by rerenders
+PASS — milestone rows are marked event_kind=milestone
+
+──── 8. Anonymous pre-auth events merge safely after identify ────
+PASS — pre-auth events are not persisted yet
+PASS — after identify, queued events are flushed to the real user
+
+──── 9–10. Admin endpoint authorizes server-side ────
+PASS — 9. a normal user gets 403
+PASS — unauthenticated gets 401
+PASS — 10. an allow-listed admin gets 200 with aggregates
+PASS — no service-role key is ever returned to the client
+
+──── 11. Funnel stage counts + conversion are correct ────
+PASS — start = 10 accounts
+PASS — onboarding 6/10 = 60% from start
+PASS — wearable 4/6 from previous step
+PASS — first activity total conversion 3/10 = 30%
+
+──── 12. Retention (D1/D3/D7/D14) is correct ────
+PASS — cohort = 3
+PASS — D1 = 2 (A,C)
+PASS — D7 = 2 (A,C)
+PASS — D14 = 1 (C only)
+PASS — D14 not counted for the day-8 returner
+
+──── 13. Email-ready segments classify correctly ────
+PASS — signed-up-but-onboarding-incomplete finds s1
+PASS — onboarding-complete-no-wearable finds s2
+PASS — recent-wearable-failure finds s3
+PASS — segments carry safe server-side ids only (uuids, no PII)
+
+──── 14. No raw workout / token / email / name / message enters analytics ────
+PASS — only categorical provider_type + failure_category survive
+PASS — no gps / token / name / message anywhere in persisted analytics
+
+90 passed, 0 failed

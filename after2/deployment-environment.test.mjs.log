@@ -1,0 +1,74 @@
+
+──── Browser picks its project from the hostname ────
+PASS — athlevo.org → production
+PASS — www.athlevo.org → production
+PASS — programs.athlevo.org → production
+PASS — athlevo-ai.vercel.app → production
+PASS — athlevo-ai-git-main-team.vercel.app → production
+PASS — athlevo-staging.vercel.app → staging
+PASS — athlevo-staging-git-staging-dec12-team.vercel.app → staging
+PASS — staging.athlevo.org → staging
+PASS — localhost → staging
+PASS — 127.0.0.1 → staging
+PASS — evil-athlevo-staging.vercel.app → production
+PASS — athlevo-staging.vercel.app.evil.com → production
+PASS — the native app always uses production
+PASS — production uses the production project and keeps analytics on
+PASS — production page gets no banner, no noindex, no title change
+PASS — staging uses the staging project, never the production one
+PASS — staging publishable key differs from production's
+PASS — staging turns analytics and the Meta Pixel off
+PASS — staging adds noindex and a visible STAGING banner
+PASS — staging prefixes the tab title
+PASS — no service-role key or secret in the client environment file
+
+──── index.html wiring ────
+PASS — appEnvironment.js loads before analytics and before the Supabase client
+PASS — the PostHog snippet only runs when analytics are enabled
+PASS — the Supabase client no longer hard-codes the production project
+PASS — a misconfigured environment refuses to create a client
+PASS — js/analytics.js and js/metaPixel.js stand down on staging
+PASS — the virtual-run staff page loads appEnvironment.js before its own script
+PASS — the virtual-run staff page switches to staging values off production
+
+──── Server environment rules ────
+PASS — unset ATHLEVO_ENV means production (today's deployment keeps working)
+PASS — staging with the staging project and a test key is valid
+PASS — staging pointed at the production project is rejected
+PASS — production pointed at the staging project is rejected
+PASS — staging with a live PayMongo key is rejected
+PASS — production with a PayMongo test key is rejected
+PASS — an unknown environment name is rejected
+PASS — development behaves like staging
+PASS — the guard is not active in plain test runs
+PASS — the guard is active on Vercel and whenever ATHLEVO_ENV is set
+
+──── Server fetch guard ────
+PASS — staging can call its own project
+PASS — staging cannot call the production project (REST)
+PASS — staging cannot call the production project (auth)
+PASS — staging cannot call the production project (storage, Request object)
+PASS — no production call ever reached the network
+PASS — staging email to a real customer is suppressed (never sent)
+PASS — one non-allowlisted recipient suppresses the whole email
+PASS — allowlisted test address is sent, with [STAGING] in the subject
+PASS — allowlisted test domain is sent
+PASS — with no allowlist, staging sends no email at all
+PASS — staging analytics are dropped
+PASS — staging cannot call Whop
+PASS — staging cannot call the Meta Graph API
+PASS — staging can reach PayMongo with a test key
+PASS — a live key on staging stops PayMongo calls
+PASS — a live key on staging stops database calls too
+PASS — staging configured with the production URL cannot reach either project
+PASS — production behaves exactly as before (db, email, analytics pass through untouched)
+PASS — production cannot call the staging project
+PASS — install is a no-op outside Vercel unless ATHLEVO_ENV is set
+PASS — install wraps fetch once
+PASS — environment_status reports name, project and mode, never secret values
+
+──── Every API entry point installs the guard first ────
+PASS — all 21 api files import the guard on line 1
+PASS — the gateway exposes environment_status
+
+62 passed, 0 failed

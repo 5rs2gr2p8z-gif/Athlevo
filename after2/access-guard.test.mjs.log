@@ -1,0 +1,32 @@
+
+──── Free navigation ────
+PASS — screen-coachai remains available to free users
+PASS — screen-train remains available to free users
+PASS — screen-trends remains available to free users
+PASS — advanced Trends has a static Performance preview entry
+PASS — Today is never blocked
+
+──── Whop authority ────
+PASS — verified active Whop subscription has paid access
+PASS — paid user state is resolved only from verified entitlement
+PASS — non-Whop row cannot grant paid access
+
+──── Onboarding and limits ────
+PASS — onboarding continues to training-data connection
+PASS — onboarding does not open checkout or paywall
+PASS — Coach uses the atomic server free-usage helper
+PASS — Coach client handles the categorical weekly-limit response
+PASS — Coach client uses the reusable Performance upgrade sheet
+
+──── Upgrade and safety ────
+PASS — checkout refuses: the app is free
+PASS — checkout never navigates or opens a browser
+PASS — no checkout is reported as started
+PASS — no Whop checkout link remains in client code
+PASS — app navigation still invokes the access guard
+PASS — obsolete paywall screen and bundle are removed
+PASS — exactly one reusable Performance upgrade sheet exists
+FAIL — no timed free-trial copy remains
+PASS — no server secret appears in client access code
+
+21 passed, 1 failed

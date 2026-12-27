@@ -1,0 +1,13 @@
+✓ Capacitor Android is pinned to the core/CLI version
+✓ native identities and release versions are coherent
+✓ Android 16 build levels and Capacitor 8 toolchain are explicit
+✓ Android manifest exposes only the launcher and exact OAuth callbacks
+✓ Android permissions are foreground-only and cleartext/backup are disabled
+✓ adaptive, round, themed, and density launcher assets use Athlevo resources
+✓ Android 12 splash uses existing branding and the post-splash app theme
+✓ iOS uses automatic signing without stale identity or a hard-coded team
+✓ privacy manifest is target-bundled, evidence-based, and tracking-disabled
+✓ Meta Pixel is disabled only for native runtimes
+✓ reproducible native scripts cover sync, debug APK, and release AAB
+
+11 native build-readiness tests passed.

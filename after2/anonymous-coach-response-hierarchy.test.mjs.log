@@ -1,0 +1,43 @@
+Athlevo Coach Response Renderer Loaded
+
+──── A — discovery-stage anonymous reply is NOT one large/bold block ────
+PASS — discovery renderer never applies coach-response-lead (the oversized/bold class)
+PASS — discovery renderer produces more than one visual block (not a single wall of text)
+PASS — discovery renderer marks the container with the restrained coach-anon-response class
+PASS — full reply text is preserved somewhere in the rendered output
+
+──── B — a short insight sentence can be emphasized ────
+PASS — an insight block using the restrained (non-oversized) coach-anon-insight class exists
+
+──── C — explanation uses normal Coach body typography, not the insight class ────
+PASS — a normal-body block using coach-anon-body exists alongside the insight
+PASS — the explanation block is a distinct class from the insight block (not both bold)
+
+──── D — the follow-up question is visually separated ────
+PASS — a dedicated coach-anon-question block renders for a trailing question
+PASS — coach-anon-question gets its own margin-top spacing rule in CSS (separated, not run-on)
+PASS — the question is NOT rendered in the oversized coach-response-lead class
+
+──── E — authenticated Coach rendering (renderCoachResponse) is unchanged ────
+PASS — renderCoachResponse() body is untouched — still applies coach-response-lead to the lead paragraph
+PASS — headline/mission/sections/actions rendering in renderCoachResponse() is untouched
+PASS — the new anonymous renderer is an ADDITION, not a rewrite of renderCoachResponse
+PASS — renderCoachResponse still applies coach-response-lead to a single-paragraph direct_answer
+
+──── F — sufficient-context anonymous state still uses the stronger hierarchy ────
+PASS — anonymousCoach.js computes sufficientContext from the existing diagnostic engine's canComplete(), not turn count alone
+PASS — when context is sufficient, anonymousCoach.js calls the shared renderCoachResponse (stronger hierarchy)
+PASS — when context is NOT sufficient, anonymousCoach.js calls the restrained renderAnonymousCoachResponse
+PASS — no second/new sufficiency system was invented — canComplete() is the existing diagnostic engine API
+
+──── G — existing anonymous signup CTA behavior is intact ────
+PASS — CTA still gated on MIN_TURNS_BEFORE_CTA or engine.completed, unchanged by the rendering switch
+PASS — CTA still appended as its own trailing block (appendSignupCta), not folded into either renderer
+PASS — appendSignupCta remains visually separate (own wrapper div, own class) from the conversational response
+
+──── H — no quota/auth/thread regressions from this rendering change ────
+PASS — anonymous module still never calls /api/coach (the authenticated + quota-metered endpoint)
+PASS — anonymous module still has no coach_threads / coach_conversations WRITE calls
+PASS — anonymous module still keeps history in sessionStorage only
+
+24 passed, 0 failed

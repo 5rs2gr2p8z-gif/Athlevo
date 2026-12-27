@@ -1,0 +1,80 @@
+
+──── Color system ────
+PASS — running uses the run theme
+PASS — strength uses the graphite theme
+PASS — cycling uses the ride theme
+PASS — swim / walk / other have distinct themes
+PASS — CSS defines restrained sport tokens, not full-card fills
+
+──── Metric rules by sport ────
+PASS — run card includes duration, distance, pace, HR, load, RPE
+PASS — run card does not invent missing cadence or elevation
+PASS — run values stay real
+PASS — run card uses compact unlabeled lines
+PASS — missing run data yields no fake metrics
+PASS — strength shows duration, load, volume — not distance or pace
+PASS — strength lines stay compact
+PASS — cycling shows speed and power, not running pace
+PASS — cycling lines use speed not pace
+
+──── Card markup ────
+PASS — completed run is a tappable button card
+PASS — completed run opens this activity's detail
+PASS — matched completed card includes plan context, not a second plan card
+PASS — completed cards do not use the planned outline treatment
+PASS — run card is the Intervals.icu layout: coloured header (icon, duration, distance), stats, no labelled boxes
+PASS — run and strength cards use distinct sport treatments
+PASS — planned card stays outlined and unlabeled as completed
+
+──── Selected-day composition ────
+PASS — matched completed day renders one completed card and no planned card
+PASS — unmatched plan + activity stay separate
+PASS — run + strength on the same date keep distinct cards
+PASS — each card opens its own activity id
+
+──── Mini graph inside completed cards ────
+PASS — completed run + lap data renders a bar graph inside the card, coloured by effort
+PASS — lap profile is real pace data, not a decorative placeholder
+PASS — completed run + cached full stream renders a bar graph from the stream
+PASS — completed run with only summary values has no fake graph
+PASS — planned workout has no mini activity graph
+PASS — matched plan + completed still shows the graph
+PASS — each eligible same-day activity has its own graph
+PASS — mini graph uses the sport accent token
+PASS — graph container has a visible non-zero height
+PASS — tapping the card still opens detail graphs
+PASS — selected-day cards do not prefetch streams
+
+──── Architecture ────
+PASS — selected-day filtering is still the only feed renderer
+PASS — week load does not prefetch activity streams
+PASS — detail loads streams only after the card is opened
+PASS — activityStreams script is loaded before the calendar
+
+──── Scanability ────
+PASS — run card can be read without metric labels: heart rate, pace, Load and RPE
+PASS — the sport accent is the card's only colour: tinted icon chip and a one-hue graph
+PASS — strength does not show a fake graph
+FAIL — detail top is one compact metric line
+PASS — a faster second half is a negative split, with both half paces
+PASS — a slower second half is a positive split
+PASS — within 1.5% is an even split
+PASS — the card says which split, with the pace of each half
+PASS — the graph has a distance axis and a plain-language summary for screen readers
+PASS — an interval session gets no split label (halves say nothing)
+PASS — a short run gets no split label
+PASS — rides and strength never get a pace split
+PASS — with only an average there is a flat, faded bar and no split
+PASS — bars are tallest where the effort is highest and coloured harder as they get faster
+PASS — RPE colours: 1-3 green, 4-6 amber, 7+ red
+PASS — the feel face shows only when the source recorded one
+PASS — each card fetches its real stream once and redraws its graph
+PASS — coach analysis is clipped to two sentences
+PASS — splits strip appears only with real laps
+PASS — no splits strip without real laps
+PASS — coach block is one short interpretation
+PASS — steady-only recognition does not render a Workout Structure block
+PASS — structured intervals still render below the telemetry stack
+PASS — Train no longer shows weekly progress or training context below cards
+
+63 passed, 1 failed

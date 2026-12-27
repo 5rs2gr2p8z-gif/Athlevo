@@ -1,0 +1,59 @@
+
+──── Typography tokens are defined in :root ────
+PASS — size --fs-display:32px
+PASS — size --fs-h1:24px
+PASS — size --fs-h2:20px
+PASS — size --fs-h3:17px
+PASS — size --fs-body:14.5px
+PASS — size --fs-body-sm:13px
+PASS — size --fs-caption:12px
+PASS — size --fs-micro:11px
+PASS — line-height --lh-display
+PASS — line-height --lh-heading
+PASS — line-height --lh-body
+PASS — line-height --lh-compact
+PASS — line-height --lh-caption
+PASS — weight --fw-regular:400
+PASS — weight --fw-medium:550
+PASS — weight --fw-semibold:650
+PASS — weight --fw-bold:750
+PASS — letter-spacing --ls-tight
+PASS — letter-spacing --ls-normal
+PASS — letter-spacing --ls-wide
+PASS — display family maps to Fraunces (serif)
+PASS — ui family maps to the sans
+PASS — exactly 8 core size roles
+
+──── Typography utilities exist and compose tokens (no duplicate values) ────
+PASS — .type-display defined
+PASS — .type-h1 defined
+PASS — .type-h2 defined
+PASS — .type-h3 defined
+PASS — .type-body defined
+PASS — .type-body-sm defined
+PASS — .type-caption defined
+PASS — .type-micro defined
+PASS — .type-metric defined
+PASS — .type-button defined
+PASS — utilities use var(--fs-*), not raw px
+PASS — display + h1 use the display font
+PASS — metric utility uses tabular-nums
+
+──── Font-size sprawl collapsed to tokens + a few hero one-offs ────
+FAIL — near-identical clusters are gone (no 12.5/13.5/14/14.5 literals)  [11,10,13,16,38,32,34,19,13.5,12,9,15,14,12.5,11.5,20,24,36,42,64]
+FAIL — no 10/10.5/11.5 micro-cluster literals remain
+FAIL — remaining raw font-size literals are few (≤5 display/visual one-offs)  [11,10,13,16,38,32,34,19,13.5,12,9,15,14,12.5,11.5,20,24,36,42,64]
+PASS — the eight tokens are actually used
+PASS — body token is a readable mobile size (≥13px)
+
+──── Body/heading line-heights use tokens ────
+FAIL — no 1.45 / 1.55 near-duplicate line-heights remain
+PASS — line-height tokens are used
+PASS — the near-duplicate 640 weight is gone
+
+──── Accessibility: no ultra-light weights, uppercase keeps tracking ────
+PASS — no ultra-light font-weight (<400) anywhere
+PASS — micro utility is uppercase WITH wide tracking
+PASS — focus states untouched (still --focus-ring)
+
+43 passed, 4 failed

@@ -1,0 +1,34 @@
+
+──── Delayed (Safari) session restore → finalize still fires, then sync ────
+PASS — finalize was sent (not skipped)
+PASS — finalize fired exactly once
+PASS — sync began only AFTER finalize
+PASS — callback params removed after success
+PASS — one-time snapshot consumed on success
+
+──── Session present at load → finalize once ────
+PASS — finalize fired exactly once
+PASS — sync ran after finalize
+
+──── Duplicate init in the same load → finalize fires once ────
+PASS — finalize fired exactly once despite two concurrent inits
+PASS — a later re-entry does not re-finalize
+
+──── Definitive failure (SESSION_CHANGED) → single attempt, token burned, no sync ────
+PASS — finalize attempted exactly once (no retry loop)
+PASS — no sync after a failed finalize
+PASS — no status polling after a definitive failure
+PASS — token/snapshot consumed (definitive verdict)
+PASS — callback params stripped
+
+──── Session never restores in budget → NO finalize, token retained for retry ────
+PASS — finalize never sent without a session
+PASS — no status polling while unfinalized
+PASS — one-time snapshot RETAINED (not burned on a timing miss)
+PASS — completion token removed from the address bar (hygiene)
+
+──── Pre-fetch sign-in miss, then session arrives → finalize succeeds once ────
+PASS — finalize retried and ultimately succeeded
+PASS — token consumed only after success
+
+20 passed, 0 failed

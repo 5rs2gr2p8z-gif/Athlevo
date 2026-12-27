@@ -1,0 +1,11 @@
+PASS — the ending no longer says 'Build my training plan' or 'Your profile is ready'
+PASS — the final button is 'Let's get to work' and keeps the existing hand-off (obPayoffContinue)
+PASS — the welcome from Coach Dean is the exact text Dean wrote
+PASS — an athlete card with the athlete's own answers and a share button exists
+PASS — sharing uses the phone share sheet when it can and downloads a PNG otherwise (no uploads)
+PASS — milestones come from the athlete's answers (days, race date, goal), not fixed claims
+PASS — no new analytics event names are introduced (the database only accepts known names)
+PASS — reduced motion shows everything immediately
+PASS — the onboarding completion safeguard code path is untouched (obFinish still writes the race then completes)
+
+9 passed, 0 failed

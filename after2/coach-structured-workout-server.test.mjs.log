@@ -1,0 +1,41 @@
+
+──── Coach workout input with a structure ────
+PASS — a structured workout is accepted
+PASS — duration and distance are derived from the steps and this athlete's paces
+PASS — the plain arrays the athlete screens read are filled
+PASS — pace guidance and intensity are derived when the coach left them blank
+PASS — the coach's own wording is never overwritten
+PASS — an invalid structure is rejected with a readable message
+PASS — without paces the workout still saves; distance is left empty, not invented
+PASS — a plain (non-structured) workout is unchanged: no structure or array keys appear
+PASS — a client cannot smuggle ownership fields through the workout payload
+PASS — withoutStructureColumn drops only the structure column
+
+──── Coach training week exposes the structure for re-editing ────
+PASS — a valid stored structure is returned
+PASS — a corrupt stored structure is dropped, not passed to the browser
+
+──── Athlete paces ────
+PASS — a confirmed race gives paces for every zone from the existing VDOT engine
+PASS — no evidence gives no paces (builder falls back to zone names)
+PASS — an old race is ignored and a recent run is used instead
+PASS — a casual or manual race entry is not treated as fitness evidence
+
+──── Library ────
+PASS — a library workout is validated and summarised
+PASS — a library workout needs a name and a valid structure
+PASS — library rows are shaped without leaking the owner
+
+──── Endpoint wiring and migration ────
+PASS — library actions are routed
+PASS — every library query is scoped to the authenticated coach, never a client-supplied id
+PASS — library endpoints require the coach role
+PASS — saving falls back cleanly when the structure column does not exist yet
+PASS — a missing library table is reported as unavailable, not as an empty library
+PASS — a coach can schedule for an athlete who has no AI plan (insert-if-absent, never overwrite)
+PASS — coach-owned sessions keep the existing ownership stamp and edit guards
+PASS — one workout per day is still enforced (the athlete screens assume it)
+PASS — athlete detail returns the athlete's paces for the builder
+PASS — migration is additive: one nullable column, one new table, RLS on, no policies, no drops
+
+29 passed, 0 failed

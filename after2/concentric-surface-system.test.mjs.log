@@ -1,0 +1,13 @@
+✓ web: concentric edge-surface tokens are defined
+✓ web: floating tab capsule uses the concentric tokens, not a hardcoded pair
+✓ web: ordinary internal cards keep their fixed-radius system (untouched)
+✓ web: bottom-sheet radius token is unchanged (still 26px, only aliased)
+✓ native: helper only touches ConcentricRectangle behind an iOS 26 availability guard
+✓ native: pre-iOS-26 path falls back to continuous RoundedRectangle
+✓ native: helper is not wired into AppDelegate or any other native surface
+✓ native: deployment target is unchanged at iOS 15.0 across all build configs
+✓ native: no availability warnings possible — RoundedRectangle fallback branch has no #available gate needed
+✓ native: AthlevoConcentricSurface.swift is registered exactly once in the Xcode project
+✓ native helper does not reference Coach reasoning, pricing, auth, trainingState, Calendar, analytics or entitlements
+
+11 passed

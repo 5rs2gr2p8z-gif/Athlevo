@@ -1,0 +1,59 @@
+
+──── CASE 1 — existing user still gets a direct subscription ────
+PASS — matched mapping still activates
+
+──── CASE 2 / 7 — unmatched webhook persists one pending row ────
+[whop] {"event":"whop_pending_purchase_created","provider":"whop","occurred_at":"2026-12-27T12:53:22.572Z","reason":"no_matching_user","provider_event_id":"msg_p1","provider_subscription_id":"mem_claim","checkout_email":"buyer@example.com","webhook_action":"membership.activated"}
+[whop] {"event":"whop_pending_purchase_created","provider":"whop","occurred_at":"2026-12-27T12:53:22.573Z","reason":"no_matching_user","provider_event_id":"msg_p2","provider_subscription_id":"mem_claim","checkout_email":"buyer@example.com","webhook_action":"membership.activated"}
+PASS — first unmatched webhook stores pending, not a subscription
+PASS — duplicate unmatched webhook does not create a second pending row
+
+──── CASE 3 / 8 / 11 — same email claims once, then idempotent ────
+[whop] {"event":"whop_pending_purchase_claimed","provider":"whop","occurred_at":"2026-12-27T12:53:22.574Z","reason":"claimed","provider_subscription_id":"mem_claim","claimed":true}
+PASS — claim creates the canonical Whop subscription
+PASS — claimed row resolves paid_active
+PASS — pending row is marked claimed
+PASS — second claim is idempotent
+PASS — client body email/membership cannot retarget the claim
+
+──── CASE 4 — different email cannot claim ────
+[whop] {"event":"whop_pending_purchase_claim_failed","provider":"whop","occurred_at":"2026-12-27T12:53:22.574Z","reason":"no_pending_purchase"}
+PASS — other email does not receive a subscription
+
+──── CASE 5 / 6 — query param and localStorage never grant entitlement ────
+PASS — claim without a session is 401
+PASS — checkout_return does not write subscriptions
+PASS — logged-out checkout_return opens auth, not another checkout
+PASS — claim is posted to the server with the session bearer only
+PASS — welcome copy does not assert payment success
+
+──── CASE 9 / 10 — Google and Email share routeAfterAuth ────
+FAIL — email signup awaits routeAfterAuth
+PASS — email signup no longer jumps to startOnboarding
+PASS — claim runs before diagnostic attach
+
+──── CASE 12 — payment claim is server-side, diagnostic localStorage optional ────
+PASS — claim fetch does not read diagnostic localStorage
+
+──── CASE 13 — cancelled/expired pending does not grant paid_active ────
+PASS — invalid mapping is not grantable
+[whop] {"event":"whop_pending_purchase_claim_failed","provider":"whop","occurred_at":"2026-12-27T12:53:22.578Z","reason":"invalid_status"}
+PASS — expired pending returns invalid_status and no subscription
+
+──── CASE 14 — Whop trialing still maps to active ────
+PASS — trialing maps to stored active
+PASS — trialing pending is grantable
+
+──── CASE 15 / 16 — onboarding missing-field behavior preserved ────
+PASS — prefill still skips satisfied screens
+PASS — paid incomplete still enters onboarding
+FAIL — paid complete still enters the app through Train
+
+──── Security + schema ────
+PASS — pending table has RLS and no client grant
+PASS — membership id is unique
+PASS — ensure_free_trial skips insert while unmatched Whop is pending
+PASS — email helper lowercases
+PASS — claim is folded into providers, not a new serverless function
+
+28 passed, 2 failed

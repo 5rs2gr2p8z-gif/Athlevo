@@ -1,0 +1,10 @@
+PASS 50 activities with no usable data is the 'empty' state
+PASS some usable data is still 'connected'
+PASS callers that do not pass usable keep the old behaviour
+PASS zero activities is still 'waiting'
+PASS a lost connection stays 'lost'
+PASS the card explains the data is empty
+PASS the card offers Connect Strava directly
+PASS the not-connected card also offers Strava
+PASS the Strava action calls connectStrava()
+9 passed

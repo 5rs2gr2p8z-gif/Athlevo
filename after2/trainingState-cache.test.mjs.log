@@ -1,0 +1,21 @@
+
+trainingState cache safety tests
+
+  ✓ 1. Same user cache hit within TTL
+  ✓ 2. Concurrent requests share one fetch
+  ✓ 3. invalidateCache() forces fresh fetch
+  ✓ 4. Inflight stale write race — stale result does NOT repopulate cache
+  ✓ 5. User switch — Athlete B cannot receive Athlete A's cached state
+  ✓ 6. Inflight user switch — A's inflight must not populate B's cache
+  ✓ 7. syncIntervals invalidates trainingState cache
+  ✓ 8. reanalyzeActivities invalidates trainingState cache
+  ✓ 9. Lap backfill invalidates trainingState cache
+  ✓ 10. Readiness is independent — no unnecessary trainingState invalidation
+  ✓ 11. Failed sync does NOT invalidate trainingState cache
+  ✓ 12. Anonymous user (no supabaseClient) gets deterministic behavior
+
+─────────────────────────────────────────────
+Results: 12 passed, 0 failed
+
+All tests passed.
+

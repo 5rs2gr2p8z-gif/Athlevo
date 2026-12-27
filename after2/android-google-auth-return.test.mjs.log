@@ -1,0 +1,13 @@
+✓ A. Android native Google sign-in asks Supabase for the native callback
+✓ B. Web Google sign-in keeps the web callback and never uses the custom scheme
+✓ C. AndroidManifest handles exactly athlevo://auth/callback on the launch activity
+✓ C. one canonical scheme: no web app-links, no second custom scheme
+✓ D. appUrlOpen with the callback exchanges the code and signals auth-complete
+✓ D. cold start: a callback delivered as the launch URL also completes sign-in
+✓ H/I. the same callback delivered twice exchanges and completes only once
+✓ J. sign out then sign in again (new code) completes a second time
+✓ H. cancelled or failed Google return never exchanges a code or loops
+✓ F. the callback is never treated as a website and web URLs are not accepted as callbacks
+✓ E/G. auth-complete restores the session through the single routeAfterAuth path
+
+11 tests passed

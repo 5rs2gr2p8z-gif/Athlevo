@@ -1,0 +1,16 @@
+✓ accepts exact web and iOS state schemas
+✓ rejects invalid return targets instead of defaulting
+✓ rejects unknown, missing, and invalidly typed fields
+✓ rejects future-dated, expired, malformed, and oversized states
+✓ rejects forged signatures and modified signed payloads
+✓ keeps concurrent signed states bound to their starting users
+✓ Strava production callbacks and app returns cannot downgrade to HTTP
+✓ supports only exact pre-returnTarget legacy states for ten minutes
+✓ connect endpoints reject unsupported return targets
+strava_callback {"cid":"cc41ddd1","stage":"authorize","code":"STRAVA_AUTH_DENIED"}
+strava_callback {"cid":"013c4240","stage":"authorize","code":"STRAVA_AUTH_DENIED"}
+strava_callback {"cid":"210ce0c1","stage":"state","code":"STRAVA_STATE_INVALID"}
+✓ signed target alone selects fixed Strava web or iOS destinations
+✓ signed target alone selects fixed Intervals web or iOS destinations
+
+11 OAuth state security tests passed.

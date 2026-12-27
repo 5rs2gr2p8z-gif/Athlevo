@@ -1,0 +1,67 @@
+
+──── 1. Generated files are current ────
+PASS — the lesson count is 11 and every lesson is in exactly one hub group
+PASS — every generated file on disk matches what the generator writes (run: node scripts/build-method-pages.mjs)
+PASS — the generator writes the hub, one page per lesson and the sitemap (13 files)
+PASS — package.json has build:method and test:method
+PASS — no serverless function was added for the lesson site (the Vercel Hobby plan allows 12)
+
+──── 2. SEO basics on every page ────
+PASS — every page has a title of 65 characters or fewer, and all titles are different
+PASS — every page has a meta description of 70 to 160 characters, and all are different
+PASS — every page has exactly one h1, all different, and the h1 is not the title
+PASS — every page names its own address (no trailing slash) as canonical, on the method host
+PASS — every page can be indexed and has a page-level robots meta that allows rich snippets
+PASS — every page has Open Graph and Twitter tags that match its title and description
+PASS — every page declares English and a mobile viewport
+PASS — no page loads a script other than its JSON-LD (static, no JavaScript on the method host)
+PASS — every page loads the shared stylesheet with a version query and no other local stylesheet
+PASS — the Brand DNA fonts are the only fonts loaded (Barlow Condensed bold and Inter)
+PASS — the page has a skip link, one main landmark and a footer with the lesson list
+
+──── 3. Structured data ────
+PASS — every page has valid JSON-LD that matches what is on the page (12 checked)
+PASS — the structured data makes no review, rating, price or FAQ claim
+
+──── 4. Page structure a reader and a crawler both use ────
+PASS — every lesson has a breadcrumb, lesson number, byline with date, In short box, contents, previous and next, related lessons, sources, a safety note and a call to action (11 checked)
+PASS — previous and next follow the hub's reading order, with no link past either end
+
+──── 5. Internal links and sitemap ────
+PASS — every internal link and local file on every page resolves (to a lesson, the hub or a file that exists)
+PASS — every lesson is linked from the hub and from at least three other pages (no orphans)
+PASS — fragment links point at ids that exist on the same page
+PASS — sitemap-method.xml lists the hub and the 11 lessons, once each, each with a lastmod
+PASS — every sitemap address is the canonical address of its page
+PASS — robots.txt allows crawling and lists the method sitemap beside the other two
+PASS — the apex sitemap does not list the method pages (each host lists its own)
+
+──── 6. Links out ────
+PASS — every external link is https and opens safely
+PASS — the lessons send the reader to the programs page and the app, never to a checkout or a payment address
+PASS — the call to action goes to the programs page on programs.athlevo.org
+PASS — every research source in the lessons is a link to a page and is listed under Sources
+
+──── 7. Copy rules ────
+PASS — no em dash or en dash anywhere on the pages
+PASS — distances use a lowercase k and km (never 10K or 5 K or KM)
+PASS — no hype, urgency or guarantee wording
+PASS — no promise of a result or a finishing time
+PASS — no statement of how many clients a coach handles or how many athletes Athlevo has
+PASS — no emoji, exclamation marks or all-capital shouting in the copy
+PASS — the copy is English only (ASCII, the degree sign, the peso, the copyright sign and the accent in one author's name in a citation)
+PASS — the lessons do not claim to be medical advice, a diagnosis or a cure, and each carries the safety note
+PASS — no lesson shows the 12-week sample block, the ASR reference ranges or an unverified taper percentage (left out until checked, see docs/method-site.md)
+PASS — every H1 is a plain phrase with no more than 70 characters
+PASS — red is only used as the key word on the hub and on the call to action button (the stylesheet keeps it to a few rules)
+
+──── 8. Routing in vercel.json (the host, the old addresses and the other hosts) ────
+PASS — vercel.json: 73 requests on method.athlevo.org and the other hosts behave as designed
+PASS — the root of the method host is a permanent redirect to the lessons hub (the hub is the front page of the host)
+PASS — the host's only other redirect is the temporary catch-all that sends everything not served here to athlevo.org
+PASS — athlevo.org's two lesson redirects are temporary, exclude the method host, and come before the legacy /store rules
+PASS — the lesson rewrites are not tied to a host (previews and local servers serve /lessons) and the app's rewrites are untouched
+PASS — the service worker does not cache lesson navigations as the app shell
+PASS — the preview server answers like vercel.json for the method host, athlevo.org, the programs host and any other host (20 requests)
+
+49 passed, 0 failed

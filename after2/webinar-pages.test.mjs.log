@@ -1,0 +1,146 @@
+
+──── 1. Pages are built from content/webinar.mjs ────
+PASS — both generated pages are up to date (run: node scripts/build-webinar-pages.mjs)
+PASS — a Meta Pixel pasted into the marked spot is kept when the pages are rebuilt
+PASS — and it is kept when the date and time change
+PASS — an empty spot stays empty on rebuild
+PASS — the build produces exactly webinar.html and webinar-thank-you.html
+PASS — the date and time are set in one place and appear on both pages
+PASS — changing the date and time changes nothing else on either page
+PASS — a date or time with symbols is escaped, never injected as markup
+PASS — until you set them the date and time read 'To be announced'
+
+──── 2. Wording ────
+PASS — every line in the content file is on the landing page
+PASS — every emphasised heading is on the page with its word wrapped in <em>
+PASS — the submit failure message is on the page for the script to show
+PASS — every line in the thank-you content is on the thank-you page
+PASS — the supplied landing-page copy is on the page word for word
+PASS — the form failure message is word for word
+PASS — the plain line under the cards is the only price on the page
+PASS — the supplied thank-you copy is on the page word for word
+PASS — the thank-you footer is the shorter one (no finish-time line)
+PASS — the pages do not mention "testimonial"
+PASS — the pages do not mention "agenda"
+PASS — the pages do not mention "topic"
+PASS — the pages do not mention "template"
+PASS — the pages do not mention "download"
+PASS — the pages do not mention "countdown"
+PASS — the pages do not mention "spots left"
+PASS — the pages do not mention "limited seats"
+PASS — the pages do not mention "before and after"
+PASS — the pages do not mention "personal best"
+PASS — the pages do not mention "pr of"
+PASS — no results, stats or percentages beyond the one in the FAQ
+PASS — no emoji on either page or in the form script
+PASS — no popups, dialogs or sticky bars in the markup or the styles
+
+──── 3. Structure ────
+PASS — sections appear in the order: hero, how it works, coach, session, FAQ, closing, footer
+PASS — the header is the wordmark only, and the logo is small (no image)
+PASS — exactly one h1 on each page
+PASS — headings never skip a level (h1, h2, h3 only, h3 only inside a section with an h2)
+PASS — semantic landmarks: header, main, footer on both pages
+PASS — a skip link points at the main content
+PASS — the only links in the page are the skip link and buttons that scroll to the form
+PASS — the form exists once, with the id the buttons point at
+PASS — both primary buttons scroll to the form, with the supplied labels
+PASS — the hero button comes before the form and the closing button after it
+PASS — the thank-you page has no form and no links out
+PASS — the details block comes before the form (the form follows the details on a phone)
+PASS — the details block lists date, time, format, cost in that order
+PASS — the FAQ is a list of details/summary with five questions and the first one open
+
+──── 4. Form ────
+PASS — posts to the registration endpoint
+PASS — the fields are name, mobile, email, distance, training, question (plus the trap)
+PASS — name is required text
+PASS — mobile is required and type tel
+PASS — email is optional and type email
+PASS — distance is a required select
+PASS — training is a required select
+PASS — question is an optional textarea
+PASS — "name" has a visible <label for>
+PASS — "mobile" has a visible <label for>
+PASS — "email" has a visible <label for>
+PASS — "distance" has a visible <label for>
+PASS — "training" has a visible <label for>
+PASS — "question" has a visible <label for>
+PASS — "name" has an error message the script can show
+PASS — "mobile" has an error message the script can show
+PASS — "distance" has an error message the script can show
+PASS — "training" has an error message the script can show
+PASS — email has its error message too
+PASS — the first option of each select is 'Choose one' with an empty value
+PASS — the select options are the ones in the content file
+PASS — the spam trap is hidden from people and assistive tech, skipped by the keyboard, and not auto-filled
+PASS — the trap is not hidden with display:none (bots skip those)
+PASS — the failure message area is a live alert
+PASS — the submit button is the site's red large button and says 'Register free'
+PASS — fields use 16px text so phones do not zoom the page
+PASS — the script only ever sends the visitor to the thank-you page
+PASS — the form script holds no wording of its own (messages come from the HTML)
+PASS — the form script is loaded once, deferred, from the site
+PASS — the script's option lists equal the content file's
+
+──── 5. Head ────
+PASS — title, description and Open Graph tags are the supplied ones
+PASS — canonical is https://programs.athlevo.org/webinar/
+PASS — og:url matches the canonical and og:type is website
+PASS — the landing page is indexable (no robots meta)
+PASS — viewport is set for phones
+PASS — the thank-you page is noindex, nofollow
+PASS — the thank-you page has the supplied title and no canonical or social tags
+PASS — neither page is blocked in robots.txt (a blocked page cannot be read as noindex)
+PASS — the thank-you page is not in the sitemaps
+PASS — landing page: a marked Meta Pixel spot sits in the <head>
+PASS — landing page: the Pixel spot is before the stylesheets, so it loads early
+PASS — landing page: the spot is empty (nothing pasted in yet)
+PASS — thank-you page: a marked Meta Pixel spot sits in the <head>
+PASS — thank-you page: the Pixel spot is before the stylesheets, so it loads early
+PASS — thank-you page: the spot is empty (nothing pasted in yet)
+PASS — the Lead event fires on the thank-you page only
+PASS — the Lead event does nothing until the Pixel is installed
+PASS — the Lead event is counted once per browser session, so a refresh does not repeat it
+PASS — the Lead script is inline, so nothing extra loads
+
+──── 6. Styling ────
+PASS — every colour, font and size variable the new CSS uses is defined in store.css
+PASS — the new CSS adds no colours of its own (no hex or named colours; only the shadow already used by cards)
+PASS — the new CSS adds no fonts (no @font-face, @import or literal font families)
+PASS — both pages load the site's own stylesheet first, then the small webinar one
+PASS — the page loads the same Brand DNA font link as the storefront
+PASS — it reuses the storefront's own components
+PASS — visible focus on every field, summary and the skip link
+PASS — no rule removes focus outlines except on the programmatic scroll targets
+PASS — the page offsets the jump to the form below the header
+PASS — layouts are mobile-first: single column by default, wider layouts only inside min-width queries
+PASS — contrast ink on white (body text on cards and the form) is at least 4.5:1
+PASS — contrast ink on paper (body text on the page) is at least 4.5:1
+PASS — contrast muted on white (help text on cards) is at least 4.5:1
+PASS — contrast muted on paper (eyebrows and small text) is at least 4.5:1
+PASS — contrast red on white (emphasised words and error text on cards) is at least 4.5:1
+PASS — contrast red on paper (emphasised words on the page) is at least 4.5:1
+PASS — contrast white on red (button label) is at least 4.5:1
+
+──── 7. Speed ────
+PASS — each page is small
+PASS — the only outside hosts are Google Fonts, the same ones the storefront uses
+PASS — no third-party scripts
+PASS — every image has alt text, width and height (no layout shift)
+PASS — the hero image loads first and the coach photo waits
+PASS — every picture file the page points at exists in the repository
+PASS — the tab icon on both pages points at a file that exists (the site renamed it once already)
+PASS — the stylesheets exist and are small
+
+──── 8. Routing ────
+PASS — /webinar serves the landing page, with and without a trailing slash
+PASS — /webinar/thank-you serves the thank-you page, with and without a trailing slash
+PASS — the registration endpoint is routed through the existing gateway
+PASS — the programs-site catch-all (which sends strangers to athlevo.org) lets the webinar paths through
+PASS — the catch-all still sends unknown paths away
+PASS — on athlevo.org, /webinar and everything under it moves to programs.athlevo.org, temporarily and keeping the query
+PASS — no webinar rewrite is limited to one host, so previews and the programs site both work
+PASS — the local preview server serves the same webinar routes
+
+128 passed, 0 failed

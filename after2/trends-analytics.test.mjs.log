@@ -1,0 +1,26 @@
+
+──── Pure provider normalization ────
+PASS — uses provider ctl as Fitness
+PASS — uses provider atl as Fatigue
+PASS — derives absolute Form as ctl - atl
+PASS — uses ctlLoad as completed daily load
+PASS — does not invent planned load
+PASS — preserves missing values as null instead of zero
+PASS — normalized response documents absolute mode and field map
+PASS — 3-month server range is bounded to 90 days
+PASS — normalized response returns only the requested bounded date range
+PASS — unsupported range falls back to 3 months
+
+──── Authenticated provider route and security ────
+PASS — paid_active receives personalized premium Trends data
+PASS — route scopes provider lookup to verified JWT user
+PASS — request-body user_id cannot override ownership
+PASS — route reads wellness through athlete 0 bound to the bearer credential
+file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/trends-analytics.test.mjs:151
+    response.body.days[2].fitness === 48 &&
+                          ^
+
+TypeError: Cannot read properties of undefined (reading 'fitness')
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/trends-analytics.test.mjs:151:27
+
+Node.js v24.18.0

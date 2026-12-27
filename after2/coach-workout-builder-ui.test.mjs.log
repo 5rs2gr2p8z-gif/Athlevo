@@ -1,0 +1,26 @@
+
+──── Scripts ────
+PASS — core, builder and coach mode load in that order
+PASS — the native bundle copies js/ wholesale, so the new files ship in the Android app
+
+──── Coach workout editor wiring ────
+PASS — the editor has a builder mount and passes the athlete's paces and existing structure
+PASS — read-only sessions render the builder read-only; the library is offered only to editors
+PASS — the simple target/pace fields hide while steps exist (the server derives them)
+PASS — saving validates the steps client-side and sends the structure
+PASS — derived fields are not sent back stale when the coach edits a built workout
+PASS — emptying the builder on a structured workout asks the server to clear it
+PASS — library calls go to the coach-scoped endpoints with the coach's own session token
+PASS — the simple form still works with no steps (structure is only sent when steps exist)
+
+──── Builder safety ────
+PASS — library item names are escaped before being put in markup
+PASS — the builder makes no network calls itself
+PASS — the library 'save' form stays hidden until opened (display:flex must not override [hidden])
+
+──── Athlete calendar draws the coach's exact steps ────
+PASS — a structured session is drawn from its steps: 1 warm up + 6 work + 6 recovery + 1 cool down
+PASS — distance reps are not misread as minutes (the old text parser would have read '800 m' as 800 minutes)
+PASS — a session without a structure still uses the existing text parser
+
+16 passed, 0 failed

@@ -1,0 +1,56 @@
+
+──── Pixel init / PageView ────
+PASS — Pixel initializes only once
+PASS — existing PageView remains exactly once per script init
+PASS — init still uses fbq('init') then fbq('track','PageView')
+PASS — no second PageView helper exists
+
+──── Native ────
+PASS — native runtime skips Pixel completely
+PASS — mapped conversion calls also no-op natively
+
+──── Canonical mapping ────
+PASS — ai_landing_viewed → ViewContent
+PASS — ViewContent contains no athlete props
+PASS — diagnostic_completed → Lead
+PASS — Lead contains no diagnostic props
+PASS — registration_completed → CompleteRegistration
+PASS — CompleteRegistration contains no user_id
+PASS — checkout_started → InitiateCheckout
+PASS — InitiateCheckout payload exactly { value:597, currency:PHP }
+PASS — payment_completed → Purchase
+PASS — Purchase payload exactly { value:597, currency:PHP }
+
+──── Unmapped events ────
+PASS — payment_screen_viewed → no Meta conversion
+PASS — diagnostic_started → no Meta conversion
+PASS — ai_signup_viewed → no Meta conversion
+PASS — subscription_activated → no browser Meta Purchase
+PASS — checkout_return_viewed → no Meta conversion
+
+──── Privacy boundary ────
+PASS — no prohibited diagnostic/health/identity keys survive into Meta payloads
+PASS — adapter constructs Meta payloads from scratch, never spreads caller props
+
+──── Failure isolation ────
+PASS — blocked/missing fbq never throws
+PASS — throwing fbq does not escape into product flow
+PASS — Meta adapter failure does not stop PostHog capture
+
+──── Dedupe / funnel guards ────
+PASS — repeated genuine checkout_started may emit repeated InitiateCheckout
+PASS — canonical registration/login guards remain unchanged
+PASS — confirmed new account maps to CompleteRegistration once
+PASS — canonical diagnostic completion produces one Lead
+PASS — completed diagnostic resume does not produce another Lead
+PASS — unpaid checkout return does not produce Purchase
+PASS — paid_active payment_completed does produce Purchase
+
+──── Architecture ────
+PASS — adapter hook lives only on the ProductAnalytics path
+PASS — AthlevoAnalytics.track is not a Meta hook
+PASS — no new Athlevo product event names were added for Meta
+PASS — StartTrial is not mapped
+PASS — pixel remains loaded before analytics in index.html
+
+38 passed, 0 failed

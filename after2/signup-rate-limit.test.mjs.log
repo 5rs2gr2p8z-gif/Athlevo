@@ -1,0 +1,1 @@
+PASS — signup sends one guarded request, locks confirmed accounts, and distinguishes Supabase limits

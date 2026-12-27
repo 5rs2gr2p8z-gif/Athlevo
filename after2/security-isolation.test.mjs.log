@@ -1,0 +1,150 @@
+
+──── 1 — MIGRATION FILES define RLS for every user-data table (NOT a production check) ────
+PASS — security/001-atomic-rate-limit-rpc.sql exists and is non-empty
+PASS — security/002-athlete-table-rls.sql exists and is non-empty
+PASS — Old remediation-migration.sql has been removed
+PASS — Old rollback-migration.sql has been removed
+PASS — profiles: migration defines 'enable row level security'
+PASS — profiles: migration defines SELECT policy
+PASS — activities: migration defines 'enable row level security'
+PASS — activities: migration defines SELECT policy
+PASS — training_plans: migration defines 'enable row level security'
+PASS — training_plans: migration defines SELECT policy
+PASS — training_sessions: migration defines 'enable row level security'
+PASS — training_sessions: migration defines SELECT policy
+PASS — strava_accounts: migration defines 'enable row level security'
+PASS — beta_feedback: migration defines RLS
+PASS — weekly_check_ins: migration defines RLS
+PASS — weekly_progress_summaries: migration defines RLS
+PASS — workout_execution_records: migration defines RLS
+PASS — athlete_memory: migration defines RLS
+PASS — coach_conversations: migration defines RLS
+PASS — coach_action_proposals: migration defines RLS
+PASS — activity_data_overrides: migration defines RLS
+PASS — daily_readiness: migration defines RLS
+PASS — subscriptions: migration defines RLS
+PASS — subscription_events: migration defines RLS
+PASS — subscription_plans: migration defines RLS
+PASS — athlete_metrics: migration defines RLS
+PASS — athlevo_score_history: migration defines RLS
+PASS — pace_feedback: migration defines RLS
+PASS — race_results: migration defines RLS
+PASS — activation_events: migration defines RLS
+PASS — ai_rate_limits: migration defines RLS
+PASS — provider_accounts: migration defines RLS
+PASS — pending_provider_connections: migration defines RLS
+PASS — pending_whop_entitlements: migration defines RLS
+
+──── 2 — Migration policies use auth.uid() for ownership (NOT a production check) ────
+PASS — profiles: policies reference auth.uid()
+PASS — activities: policies reference auth.uid()
+PASS — training_plans: policies reference auth.uid()
+PASS — training_sessions: policies reference auth.uid()
+
+──── 3 — Rate limiting: all AI endpoints import and call checkAiRateLimit ────
+PASS — coach: imports checkAiRateLimit
+PASS — coach: calls checkAiRateLimit()
+PASS — daily-brief: imports checkAiRateLimit
+PASS — daily-brief: calls checkAiRateLimit()
+PASS — memory/extract: imports checkAiRateLimit
+PASS — memory/extract: calls checkAiRateLimit()
+PASS — generate-plan: imports checkAiRateLimit
+PASS — generate-plan: calls checkAiRateLimit()
+PASS — weekly-analysis: imports checkAiRateLimit
+PASS — weekly-analysis: calls checkAiRateLimit()
+PASS — diagnostic-chat: imports checkAiRateLimit
+PASS — diagnostic-chat: calls checkAiRateLimit()
+
+──── 4 — Rate limit config: AI_LIMITS covers all endpoint types ────
+PASS — AI_LIMITS includes "coach"
+PASS — AI_LIMITS includes "daily-brief"
+PASS — AI_LIMITS includes "memory-extract"
+PASS — AI_LIMITS includes "generate-plan"
+PASS — AI_LIMITS includes "weekly-analysis"
+PASS — AI_LIMITS includes "diagnostic-chat"
+
+──── 5 — Rate limiter uses atomic increment (not read-then-write) ────
+PASS — rateLimit.js uses atomic upsert (not read-then-write)
+
+──── 6 — Daily aggregate AI cap exists ────
+PASS — rateLimit.js has a daily aggregate cap
+
+──── 7 — Webhook signature forgery rejection ────
+PASS — Valid signature accepted
+PASS — Tampered body rejected
+PASS — Wrong secret rejected
+PASS — Replay (6min old) rejected
+
+──── 8 — No secrets in frontend code ────
+PASS — Frontend does not contain OPENAI_API_KEY
+PASS — Frontend does not contain service_role key
+PASS — Frontend does not contain WHOP_WEBHOOK_SECRET
+PASS — Frontend does not contain WHOP_API_KEY
+PASS — Frontend does not contain process.env.OPENAI
+PASS — Frontend does not contain process.env.SERVICE_ROLE
+
+──── 9 — API routes derive user_id from JWT, never request body ────
+PASS — coach.js: does not trust user_id from request body
+PASS — daily-brief.js: does not trust user_id from request body
+PASS — extract.js: does not trust user_id from request body
+PASS — generate-plan.js: does not trust user_id from request body
+PASS — weekly-analysis.js: does not trust user_id from request body
+PASS — get-week.js: does not trust user_id from request body
+PASS — check-in.js: does not trust user_id from request body
+PASS — diagnosticChatEndpoint.js: does not trust user_id from request body
+
+──── 10 — Subscriptions table: users cannot write ────
+PASS — subscriptions: no INSERT policy for users
+PASS — subscriptions: no UPDATE policy for users
+
+──── 11 — strava_accounts: migration enables RLS (tokens become server-only) ────
+PASS — strava_accounts: migration defines RLS
+PASS — strava_accounts: no broad SELECT policy exposes tokens
+
+──── 12 — Feature system: deny-by-default for unknown features ────
+PASS — Unknown feature returns false
+PASS — Unshipped feature returns false even for elite
+PASS — Free user can use limited coach_chat
+PASS — Inactive paid subscription retains free Coach access
+PASS — Inactive paid subscription cannot use adaptive AI
+
+──── 13 — Migration separation: no cross-contamination between 001 and 002 ────
+PASS — 001: defines increment_rate_limit function
+PASS — 001: uses SECURITY DEFINER
+PASS — 001: sets safe search_path
+PASS — 001: schema-qualifies ai_rate_limits as public.ai_rate_limits
+PASS — 001: RPC is atomic (INSERT...ON CONFLICT...DO UPDATE)
+PASS — 001: revokes execution from PUBLIC
+PASS — 001: revokes execution from anon
+PASS — 001: revokes execution from authenticated
+PASS — 001: no athlete RLS code (no ENABLE ROW LEVEL SECURITY on athlete tables)
+PASS — 001: no CREATE POLICY statements
+PASS — 002: no RPC function code
+PASS — 002: no REVOKE on increment_rate_limit
+PASS — 002: enables RLS on profiles
+PASS — 002: enables RLS on activities
+PASS — 002: enables RLS on training_plans
+PASS — 002: enables RLS on training_sessions
+PASS — 002: enables RLS on strava_accounts
+PASS — 002: does not use FORCE ROW LEVEL SECURITY
+PASS — 002: strava_accounts has no client SELECT policy
+PASS — 002: policies include auth.uid() IS NOT NULL guard
+PASS — 002: write policies contain WITH CHECK clauses
+
+──── 14 — Rollback files are safe and scoped ────
+PASS — Rollback 001 exists and is non-empty
+PASS — Rollback 001: drops only increment_rate_limit function
+PASS — Rollback 001: does not touch RLS or policies
+PASS — Rollback 001: is idempotent (IF EXISTS)
+PASS — Rollback 002 exists and is non-empty
+PASS — Rollback 002: drops policies introduced by migration 002
+PASS — Rollback 002: does NOT disable RLS (previous state unknown)
+PASS — Rollback 002: does not touch rate-limit RPC
+PASS — Rollback 002: all DROP POLICY are idempotent (IF EXISTS)
+
+──── 15 — JS RPC call matches SQL function name ────
+PASS — rateLimit.js calls increment_rate_limit RPC
+PASS — Migration 001 defines increment_rate_limit function
+PASS — JS and SQL use matching parameter names (p_user_id, p_endpoint, p_window_start, p_limit)
+
+═══ Security isolation: 118 passed, 0 failed ═══

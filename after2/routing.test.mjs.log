@@ -1,0 +1,195 @@
+
+──── Static markup — nothing may paint before auth resolves ────
+PASS — NO screen is active in static markup — nothing can paint pre-auth
+PASS — an opaque boot gate covers the first frame
+PASS — gate is an overlay, not a screen → reveal is a fade, not a reflow
+PASS — <body> boots in the gated state, not landing-active
+PASS — landing section exists but is NOT active
+PASS — boot gate preserves the shared tab bar without making it interactive
+PASS — gate survives showScreen — Today reveals populated, not empty
+PASS — 6s safety valve so a slow load can't hold a blank overlay
+PASS — cold load shows a Today-shaped shell instead of a blank spinner
+PASS — reduced motion leaves skeletons static
+
+──── Routing scenarios ────
+PASS — 1. new visitor opens athlevo.org (root) → anonymous Coach preview, not landing
+PASS — 1a. root anonymous entry actually invoked showAnonymousCoachPreview() (not a fallback)
+PASS — 1b. boot gate is lifted
+PASS — boot IIFE remembers app-entry intent "ai" for root "" as well as /ai
+PASS — 1-landing. explicit /landing still renders the retained marketing landing page
+PASS — 1c. valid external signup continuation opens the auth entry screen
+PASS — 1c-generic. generic continuation is not an AI paid-acquisition signup
+PASS — 1c-ai. external AI continuation restores /ai-signup paid-first intent
+PASS — 1c-ai-flag. AI continuation writes the existing signup handoff flag
+PASS — 1c-ai-auth. public AI marker does not authenticate or enter the app
+PASS — 1c-ai-session. AI marker cannot bypass restoreSession auth into a private route
+PASS — 1c-ai-login. AI login continuation restores paid-first intent then login
+PASS — 1d. logged-out Whop return opens auth, not landing or diagnostic
+PASS — 1e. checkout_return does not route into the paid app
+PASS — 2. signed-in browser user refreshes → Home with athlete tabs, never landing
+PASS — 2b. landing never became active during boot
+PASS — 2c. tab bar shown
+PASS — 3. signed-in user closes and reopens tab → Home
+PASS — 4. installed PWA, signed-in launch → Home
+PASS — 4b. landing never rendered in the PWA, not even once
+PASS — 5. PWA cold launch (same path, no warm state) → Home
+PASS — 6. PWA with expired/absent session → auth screen, NOT landing
+PASS — 6b. marketing page is unreachable in the installed app
+PASS — 7. logout in BROWSER → auth screen, not the landing page
+PASS — 7b. Supabase signOut was actually called
+PASS — 7c. session id cleared
+PASS — 7d. tab bar hidden
+PASS — 7e. landing page is NOT shown
+PASS — 7f. logout records explicit app-entry intent
+PASS — 7g. logout replaces browser history floor with app entry
+PASS — 8c. same-tab reload after logout remains at app entry
+PASS — 8. logout in PWA → auth screen
+PASS — 8b. same destination in both contexts (no branch on standalone)
+
+──── Logout clears state that must not outlive the session ────
+PASS — guided-setup resume flag cleared
+PASS — remembered wearable cleared
+PASS — auth history flag reset so Back behaves
+PASS — activity cache invalidated (no data leaks to the next athlete)
+PASS — athlete UI reset
+PASS — logout does NOT start onboarding
+PASS — logout does NOT trigger a training import
+PASS — a failed signOut aborts before clearing UI state
+
+──── Public visitors still see marketing (unchanged) ────
+PASS — a visitor with no session still lands on marketing
+PASS — PWA with no session still shows the auth screen
+PASS — boot logic still branches on standalone; only logout stopped doing so
+
+──── Landing CTAs (source-level) ────
+PASS — 9. Landing AI CTA navigates to /ai without opening checkout or welcome
+PASS — 10. Sign In → app when signed in, else entry + login
+PASS — 11. Open App → app when signed in, else entry
+
+──── Onboarding ────
+PASS — 12. first-time user: restore routes via routeAfterAuth (onboarding-aware)
+PASS — 12b. routeAfterAuth still starts onboarding when incomplete
+PASS — 12c. unpaid athletes are gated before Home/tab bar
+PASS — 12d. incomplete onboarding starts before the unpaid gate
+PASS — 12e. obFinish sends unpaid athletes to the offer before Home/tabs
+PASS — 13. returning onboarded user → Home
+
+──── Failure modes ────
+PASS — boot gate lifts even when routing throws (no blank-screen hang)
+PASS — ...and escapes the stuck auth-setup screen instead of leaving an infinite spinner
+PASS — timeout guard present in shipped source
+PASS — no-session path resolves promptly
+
+──── Back-navigation floor ────
+PASS — Back never drops a signed-in athlete onto marketing
+PASS — Back never shows marketing inside the PWA
+
+──── /ai acquisition routing ────
+PASS — /ai paid session still uses routeAfterAuth, not a second paid check
+PASS — session timeout is tracked separately from a true logged-out session
+PASS — a session timeout stays neutral instead of being treated as signed out
+PASS — boot gate on /ai uses the same 6s fail-open as other public routes
+PASS — endBootGate renders a neutral shell under every unresolved restore
+PASS — PERMANENT: restoreSession anonymous /ai goes Coach-direct (screen-welcome), not the diagnostic
+PASS — 6s fail-open on /ai shows only the neutral setup shell before restore paints
+PASS — unresolved installed-app boot cannot flash signup/login
+PASS — PERMANENT: anonymous /ai is Coach-direct (real Coach shell), not the diagnostic
+PASS — logged-out /ai does not enter the authenticated app
+PASS — logged-out /ai does not show pricing before signup
+PASS — leftover signup handoff on anonymous /ai still goes Coach-direct, not the diagnostic
+PASS — popstate on anonymous /ai goes Coach-direct (real Coach shell), not the diagnostic
+PASS — anonymous /ai with pending diagnostic stays on diagnostic, not signup or pricing
+PASS — authenticated /ai user is routed into the app, not diagnostic
+PASS — pending diagnostic localStorage loses to a live session
+PASS — timeout with stored token stays neutral and grants no app access
+PASS — timeout without a stored token is still unresolved and stays neutral
+PASS — logged-out /ai with a stored auth token opens sign-in, not diagnostic
+PASS — pending diagnostic cannot override a stored returning-account token
+PASS — bound acquisition userId is a returning-account marker, not a new lead
+PASS — paid/authenticated refresh on / still routes into the app
+PASS — logged-out /signup opens the existing auth/signup screen
+PASS — logged-out /signup does not 404 into diagnostic or pricing
+PASS — logged-out /ai-signup stays on the auth handoff, not diagnostic
+PASS — logged-out /ai-signup does not enter the app
+PASS — logged-out /ai-signup does not open pricing before auth
+PASS — OAuth/signup handoff flag returns to /ai-signup auth, not generic landing
+PASS — authenticated /ai-signup continues via routeAfterAuth, not a second sales flow
+PASS — logged-out /pricing opens the public pricing page
+PASS — logged-out /pricing does not enter the app or restart /ai
+PASS — authenticated /pricing still uses routeAfterAuth so paid users reach the app
+PASS — unpaid /pricing refresh stays on pricing, not Today
+PASS — unpaid paywall-exit refresh stays on auth, not the app
+PASS — unpaid /ai with paywall-exit still opens pricing, not anonymous auth
+PASS — paid paywall-exit refresh still enters via routeAfterAuth
+PASS — fresh Google OAuth ignores leftover paywall-exit and routes once
+PASS — ...and does not bounce back to signup
+PASS — OAuth return waits for hydration instead of painting /ai-signup
+PASS — E. delayed OAuth hydration does not flash /ai-signup
+PASS — F. OAuth terminal no-session fail-open returns to signup, not an infinite spinner
+PASS — failed OAuth hydration on /ai-signup stays off the app during pending callback
+PASS — cancelled Google OAuth returns to auth with usable controls
+PASS — F. cancelled Google OAuth does not leave the post-auth transition spinning
+PASS — OAuth return uses a bounded AUTH RESTORING wait before treating the user as logged out
+PASS — fresh OAuth/native login clears athlevo_paywall_exit before post-auth routing
+PASS — resolveAfterAuth checks verified paid access before any paywall
+PASS — paid_active completes stale acquisition instead of showing checkout
+PASS — startDiagnostic never paints acquisition when a returning-account marker exists
+
+──── Root domain "/" converges on Coach preview (same as /ai) ────
+PASS — logged-out root "/" shows the real Coach shell, not the marketing landing
+PASS — logged-out root "/" does not show the full-page signup landing (screen-welcome)
+PASS — logged-out root "/" does not start the diagnostic acquisition flow
+PASS — logged-out root "/" does not enter the authenticated app
+PASS — logged-out root "/" invoked the REAL showAnonymousCoachPreview() renderer
+PASS — popstate to root "/" (signed out) goes Coach-direct, not landing
+PASS — logged-in root "/" routes into the authenticated app (Coach), not landing
+PASS — /landing (signed out) still renders the retained marketing landing page
+
+──── Anonymous /ai early-start (before restoreSession) ────
+PASS — initializeAthlevoApp early-starts /ai before await restoreSession
+PASS — legal public routes still run before restoreSession
+PASS — Strava provider return skips early diagnostic start
+PASS — boot gate still lifts in restoreSession finally
+PASS — A. plain anonymous /ai no longer early-starts the diagnostic
+PASS — B. fresh anonymous /ai does not paint the diagnostic before getSession resolves
+PASS — C. slow getSession keeps a neutral shell, not the diagnostic
+PASS — D. restore with no session lands on the Coach-oriented signed-out shell, not the diagnostic
+PASS — J. restoreSession /ai start branch does not start the diagnostic at all
+PASS — E. later authenticated unpaid session uses existing routeAfterAuth
+PASS — F. later paid session still uses routeAfterAuth, not a checkout restart
+PASS — G. known returning-account marker does not early-start diagnostic
+PASS — H. OAuth callback does not early-start diagnostic
+PASS — I. checkout_return=1 does not early-start diagnostic
+PASS — M. generic non-/ai routes are unchanged (landing, no diagnostic)
+PASS — M2. direct /landing shows the existing marketing view even with a saved diagnostic
+PASS — M3. authenticated /landing preserves the existing authenticated route
+PASS — M4. Vercel refresh on /landing serves the existing SPA shell
+PASS — M5. /landing uses a path guard, not a redirect to /ai
+PASS — early-start eligibility requires /ai and existing returning/OAuth/checkout guards
+PASS — early-start does not grant paid_active or invent entitlement
+
+──── Post-auth transition ────
+PASS — B. paid session on /signup routes to the app without leaving welcome active
+PASS — O. paid_active restore does not open checkout because of the transition
+PASS — L. SIGNED_IN owns routing and overlapping doLogin continuation is a no-op
+PASS — J. confirmed auth disables signup CTAs immediately
+PASS — L. duplicate auth after destination cannot repaint the setup screen
+PASS — L. already-claimed restore does not launch a second routeAfterAuth
+PASS — D. OAuth-ready session restore does not paint signup
+PASS — M. /ai fail-open never starts the diagnostic (Coach-direct, no early-start path)
+PASS — transition helper exists and does not mention paid_active
+PASS — J. confirmed auth locks signup/login controls
+PASS — doLogin does not re-enable Log In after confirmed auth
+PASS — H. payment_screen_viewed is not fired from the transition helper
+PASS — pending OAuth skips openAiSignup until a terminal no-session fail-open
+
+──── Service worker ────
+PASS — cache version is at or past the routing fix (v16+)
+PASS — navigations are network-first (stale shell can't dictate routing)
+PASS — successful navigation refreshes the cached shell
+PASS — cached shell still serves offline from the current cache only
+PASS — programs (and the old store path) and landing-preview navigations never overwrite or fall back to the cached app shell
+PASS — old Athlevo cache names are purged during activation
+PASS — auth + API remain network-only
+
+167 passed, 0 failed

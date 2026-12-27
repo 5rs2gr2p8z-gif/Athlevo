@@ -1,6 +1,6 @@
 /* Message notifications: separate from reminders, each athlete's choice, quiet hours, held once. Needs PGLITE_DIR. */
 import assert from "node:assert/strict";
-import { loadPGlite, openRetentionDb, service, CONTROLS } from "./fixtures/retention-db.mjs";
+import { loadPGlite, openRetentionDb, service, CONTROLS, MILESTONES } from "./fixtures/retention-db.mjs";
 import { read } from "./fixtures/business-db.mjs";
 import { makeMessageNotify } from "../lib/server/messageNotify.js";
 import { makeEngagement } from "../lib/server/engagement/endpoint.js";
@@ -59,10 +59,18 @@ await db.query("delete from training_sessions"); await add("easy");
 await db.query("insert into activities (user_id, start_date, moving_time_seconds, distance_meters) values ($1,'2026-12-22T21:00:00Z',2400,6000)", [ana]);
 await run(); assert.equal(pushed.length, at, "this morning's recorded run is already the workout");
 await db.query("delete from activities"); await run(); assert.equal(pushed.length, at + 1); assert.match(pushed.at(-1).body, /workout planned today/);
-await db.query("delete from engagement_notifications"); await save({ workout_on: false, weekly_on: true });
+await db.query("delete from engagement_notifications"); await save({ workout_on: false, weekly_on: false, milestones_on: true });
 for (let i = 0; i < 10; i += 1) { const id = await add("easy", "2026-12-0" + (i % 9 + 1)); await db.query("insert into workout_execution_records (user_id, training_session_id, status, completed_at) values ($1,$2,'completed',$3)", [ana, id, i < 9 ? "2026-12-10T00:00:00Z" : "2026-12-22T10:00:00Z"]); }
 at = pushed.length; await run(); assert.equal(pushed.length, at + 1); assert.match(pushed.at(-1).body, /10 workouts/);
 clock = "2026-12-23T23:10:00Z"; await run(); assert.equal(pushed.length, at + 1, "the same milestone is not repeated the next day");
 
-await db.exec(read(CONTROLS + ".rollback.sql")); await db.exec(read(CONTROLS + ".sql"));
+// The milestone switch: whoever had the combined one keeps both, and a second run changes nobody's choice.
+const both = async () => (await db.query("select weekly_on, milestones_on from engagement_preferences")).rows;
+await db.query("update engagement_preferences set weekly_on = true");
+await db.exec(read(MILESTONES + ".rollback.sql")); await db.exec(read(MILESTONES + ".sql"));
+assert.ok((await both()).length > 0 && (await both()).every(r => r.weekly_on && r.milestones_on));
+await db.query("update engagement_preferences set milestones_on = false"); await db.exec(read(MILESTONES + ".sql"));
+assert.ok((await both()).every(r => r.weekly_on && !r.milestones_on));
+await db.exec(read(MILESTONES + ".rollback.sql"));
+await db.exec(read(CONTROLS + ".rollback.sql")); await db.exec(read(CONTROLS + ".sql")); await db.exec(read(MILESTONES + ".sql"));
 console.log("message-notify: all passed");

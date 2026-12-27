@@ -1,0 +1,78 @@
+
+──── Zero activities is NOT labeled healthy ────
+PASS — state key is 'waiting', not 'connected'
+PASS — does NOT say 'Everything is working normally'
+PASS — says 'No training activities found yet'
+PASS — explains Athlevo can only import what exists upstream
+PASS — does NOT show a green check
+
+──── Zero activities shows correct action buttons ────
+PASS — offers 'Open Sync Partner'
+PASS — offers 'check again'
+PASS — offers 'continue without data'
+PASS — does NOT offer 'disconnect' or 'connect'
+
+──── Connected with activities shows truthful count, not generic OK ────
+PASS — shows the actual imported count in status
+PASS — does NOT say 'Everything is working normally'
+PASS — shows checkmark (has real data)
+
+──── Connected with ONE activity uses singular ────
+PASS — singular 'activity' not 'activities'
+
+──── Connected but zero activities shows no false confidence ────
+PASS — with zero count on connected state, says no activities available
+PASS — no green checkmark for zero activities
+
+──── 'Check now' actions exist for connected state ────
+PASS — connected offers 'check'
+PASS — connected offers 'disconnect'
+
+──── OAuth success + zero activities → visible zero-activity state, NOT silent Today ────
+PASS — does NOT silently land on Today
+PASS — shows 'Connect Garmin' step (zero-activity guidance)
+PASS — did not run a pointless import when no activities exist
+PASS — tracked no_activities event
+
+──── Callback does NOT silently land on Today when activities are found ────
+PASS — shows success with count, NOT a bare Today screen
+PASS — tab bar remains hidden during the flow
+
+──── Activities returned → import success state ────
+PASS — shows the imported count
+PASS — coaching is ready
+PASS — sync was called
+
+──── Multiple activities import correctly ────
+PASS — imports the full set
+PASS — sync ran exactly once
+
+──── 'Check again' works (onboarding flow) ────
+PASS — on zero activities, offers a 'check now' path
+
+──── Fetch failure shows error state, not silent ────
+PASS — shows a human error message
+PASS — offers retry
+
+──── Existing connection is preserved (already-connected user) ────
+PASS — does not show the intro/account steps
+PASS — does not force re-OAuth
+PASS — imports their activities
+
+──── Continue without data works ────
+PASS — shows 'No problem' skip confirmation
+PASS — finishes to Train eventually
+
+──── Unknown activity type does not block valid activities ────
+PASS — unknown type does NOT throw
+PASS — unknown type still produces a normalized result with an externalId
+
+──── Duplicate safety — same external ID imports only once ────
+PASS — cross-provider likely duplicate is detected
+PASS — resolveDuplicates returns a mark for the duplicate
+
+──── Paid and free flows remain intact (no regression) ────
+PASS — free user can complete the onboarding flow
+PASS — paid user can complete the onboarding flow
+
+42 passed, 0 failed

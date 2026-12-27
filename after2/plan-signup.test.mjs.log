@@ -1,0 +1,458 @@
+
+── 1. Closed by default
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — checkout is unavailable until GUIDED_SIGNUP_ENABLED is set
+PASS — status still answers while sign-up is closed (buyers keep their confirmation)
+PASS — status is unavailable only when the database is not configured
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — enabled but no questionnaire link: still closed
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — a non-https questionnaire link keeps it closed
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — a javascript: questionnaire link keeps it closed
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL, and PAYMONGO_SECRET_KEY).
+PASS — without a PayMongo key it is closed
+PASS — checkout is POST-only
+
+── 2. Checkout session
+PASS — returns only a checkout URL
+PASS — amount is the server-owned ₱1,998 whatever the browser sends
+PASS — offers the same methods as Athlevo Pro (QRPh, GrabPay, Maya); GCash is not offered
+PASS — reference number has the Guided format
+PASS — tagged as the Guided product, with no Athlevo user
+PASS — returns to the Guided page with the reference, or back on cancel
+PASS — no secret or key reaches the browser
+PASS — asks PayMongo to email a receipt
+PASS — a Vercel preview returns to itself, so a test payment never lands on the live site
+[guided-signup] checkout creation failed: PayMongo API 500
+PASS — a PayMongo failure is a generic 502 that leaks nothing
+PASS — checkout creation is rate limited per visitor
+
+── 3. Status
+PASS — a malformed reference is rejected
+PASS — a missing reference is rejected
+PASS — before the webhook arrives it reports pending, with no links
+PASS — status is POST-only (the reference never goes in a URL)
+
+── 4. Webhook records the payment
+PASS — an unsigned or wrongly signed event is rejected and writes nothing
+PASS — a signed payment is accepted
+PASS — one sign-up row exists with the verified amount and ids
+PASS — contact details come from PayMongo, email normalised
+PASS — test-mode payments are marked livemode=false
+PASS — paid_through is 30 days after payment
+PASS — a Guided payment touches no app subscription or Pro ledger
+PASS — the same delivery twice records it once
+PASS — a retried event with a new event id is also recorded once
+
+── 5. Status after payment
+PASS — paid: returns the questionnaire and scheduling links, the questionnaire as the redirect, and no personal data
+PASS — lower-case reference still resolves
+PASS — without a scheduling link the field is null, not missing or invented
+PASS — a non-https scheduling link is dropped
+
+── 6. Rejected payments
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-1234567890A-BBBBBBBBBBBBBBBBBBBBBBBB payment=pay_2 product=ATHLEVO_PLAN_MONTHLY amount_cents=59700
+PASS — the wrong amount is rejected with 400 and not recorded
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-PM-NOT-A-PLAN-REFERENCE payment=pay_3 product=ATHLEVO_PLAN_MONTHLY amount_cents=299700
+PASS — a reference that is not a Guided reference is rejected
+PASS — a live event signed with the test key is rejected
+PASS — a live payment is stored as livemode=true, tolerating missing contact details
+
+── 7. Athlevo Pro is unaffected
+[paymongo] webhook processing failed: Known checkout validation failed
+PASS — a Pro payment still goes down the Pro path (unknown checkout → 400) and writes no Guided row
+PASS — a Pro refund falls through to the Pro path (unknown to the Guided table)
+PASS — closing sign-up never loses a payment already in flight: it is still recorded
+PASS — and its refund is still applied while closed
+PASS — a buyer can still open their confirmation after sign-up is closed
+PASS — before the migration is run, a Pro refund is unaffected by the missing Guided table
+[paymongo] webhook processing failed: Supabase 404
+PASS — a Guided payment with no table fails loudly (500) so PayMongo retries instead of dropping it
+
+── 8. Refunds
+PASS — a full refund marks the sign-up refunded
+PASS — a repeated refund event is a no-op
+PASS — a refunded sign-up no longer returns the next-step links
+PASS — a partial refund is ignored
+
+── 9. Athlevo Coaching (₱4,998)
+[coaching-signup] checkout refused: Athlevo Performance is closed on the server (needs COACHING_SIGNUP_ENABLED=true and a valid COACHING_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — Coaching checkout is unavailable until COACHING_SIGNUP_ENABLED is set
+PASS — Coaching status still answers while closed (buyers keep their confirmation)
+[coaching-signup] checkout refused: Athlevo Performance is closed on the server (needs COACHING_SIGNUP_ENABLED=true and a valid COACHING_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — opening the Guided does not open Coaching
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — opening Coaching does not open the Guided
+[coaching-signup] checkout refused: Athlevo Performance is closed on the server (needs COACHING_SIGNUP_ENABLED=true and a valid COACHING_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — enabled with no questionnaire link anywhere: still closed
+PASS — with no Coaching link it uses the shared PLAN_ questionnaire (same questionnaire)
+PASS — and shows that questionnaire after payment, with no schedule link when none is set
+[coaching-signup] checkout refused: Athlevo Performance is closed on the server (needs COACHING_SIGNUP_ENABLED=true and a valid COACHING_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — a non-https Coaching link keeps it closed and does not fall back to the shared one
+PASS — a blank Coaching link counts as not set and uses the shared one
+PASS — Coaching checkout is POST-only
+PASS — returns only a checkout URL
+PASS — amount is the server-owned ₱4,998 whatever the browser sends
+PASS — same payment methods as the Guided; GCash is not offered
+PASS — reference number has the Coaching format, never the Guided's
+PASS — tagged as the Coaching product, with no Athlevo user
+PASS — returns to the Coaching page with the reference, or back on cancel
+PASS — a Vercel preview returns to itself
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — the Guided's rate limit is used up for this visitor
+PASS — Coaching is rate limited separately from the Guided
+PASS — Coaching checkout creation is rate limited per visitor
+PASS — a malformed reference is rejected
+PASS — a Guided reference is rejected by the Coaching status endpoint
+PASS — a Coaching reference is rejected by the Guided status endpoint
+PASS — before the webhook arrives it reports pending, with no links
+PASS — recording a Coaching payment as the Guided product (the default) is refused outright
+PASS — the same payment is recorded when the matching product is given
+PASS — a signed Coaching payment is accepted
+PASS — the row carries the Coaching product and the verified ₱4,998
+PASS — contact details come from PayMongo, email normalised
+PASS — paid_through is 30 days after payment
+PASS — a Coaching payment touches no app subscription or Pro ledger
+PASS — the same payment delivered twice is recorded once
+PASS — paid: returns the Coaching questionnaire and scheduling links, and no personal data
+PASS — with both open, each offer shows its own next-step links
+PASS — the status lookup is scoped to the Performance products (monthly and quarterly)
+PASS — a row for another product is never shown as a Coaching sign-up
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-CO-1234567890A-BBBBBBBBBBBBBBBBBBBBBBBB payment=pay_co2 product=ATHLEVO_COACHING_MONTHLY amount_cents=299700
+PASS — the Guided's price on a Coaching payment is rejected and not recorded
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-1234567890A-BBBBBBBBBBBBBBBBBBBBBBBB payment=pay_co3 product=ATHLEVO_PLAN_MONTHLY amount_cents=499800
+PASS — the Coaching price on a Guided payment is rejected too
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-PL-1234567890A-CCCCCCCCCCCCCCCCCCCCCCCC payment=pay_co4 product=ATHLEVO_COACHING_MONTHLY amount_cents=499800
+PASS — a Guided reference on a Coaching payment is rejected
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-CO-1234567890A-DDDDDDDDDDDDDDDDDDDDDDDD payment=pay_co5 product=ATHLEVO_PLAN_MONTHLY amount_cents=299700
+PASS — a Coaching reference on a Guided payment is rejected
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-CO-NOT-A-REFERENCE payment=pay_co6 product=ATHLEVO_COACHING_MONTHLY amount_cents=499800
+PASS — a malformed Coaching reference is rejected
+PASS — an unknown store product is never recorded as a sign-up
+PASS — (and falls to the Pro path, which rejects it)
+PASS — closing Coaching sign-up never loses a payment already in flight
+PASS — and the buyer can still open their confirmation
+PASS — its refund is still applied while closed
+PASS — a refunded Coaching sign-up no longer returns the next-step links
+PASS — a partial refund on a Coaching payment is ignored
+PASS — a full refund marks it refunded
+
+── 9b. Athlevo VIP Coaching (₱7,998)
+PASS — VIP checkout is refused as discontinued (closed)
+PASS — with a code too (closed)
+PASS — VIP checkout is refused as discontinued (switched on)
+PASS — with a code too (switched on)
+PASS — VIP status still answers (members keep their confirmation)
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[coaching-signup] checkout refused: Athlevo Performance is closed on the server (needs COACHING_SIGNUP_ENABLED=true and a valid COACHING_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — the VIP switch does not open the Guided or Performance
+PASS — VIP checkout is POST-only
+PASS — a malformed reference is rejected
+PASS — a Guided reference is rejected by the VIP status endpoint
+PASS — a Coaching reference is rejected by the VIP status endpoint
+PASS — a VIP reference is rejected by the Guided status endpoint
+PASS — a VIP reference is rejected by the Coaching status endpoint
+PASS — before the webhook arrives it reports pending, with no links
+PASS — recording a VIP payment as the Guided product (the default) is refused outright
+PASS — recording it as Coaching is refused too
+PASS — the same payment is recorded when the matching product is given
+PASS — a signed VIP payment is accepted
+PASS — the row carries the VIP product and the verified ₱7,998
+PASS — contact details come from PayMongo, email normalised
+PASS — paid_through is 30 days after payment
+PASS — an ordinary VIP payment has no partner columns
+PASS — a VIP payment touches no app subscription or Pro ledger
+PASS — the same payment delivered twice is recorded once
+PASS — paid: returns the VIP questionnaire and scheduling links, and no personal data
+PASS — the status lookup is scoped to the VIP product
+PASS — a row for another product is never shown as a VIP sign-up
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-EL-1234567890A-BBBBBBBBBBBBBBBBBBBBBBBB payment=pay_el2 product=ATHLEVO_ELITE_MONTHLY amount_cents=299700
+PASS — the Guided's price on a VIP payment is rejected and not recorded
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-EL-1234567890A-CCCCCCCCCCCCCCCCCCCCCCCC payment=pay_el3 product=ATHLEVO_ELITE_MONTHLY amount_cents=499800
+PASS — the Coaching price on a VIP payment is rejected too
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-1234567890A-BBBBBBBBBBBBBBBBBBBBBBBB payment=pay_el4 product=ATHLEVO_PLAN_MONTHLY amount_cents=799800
+PASS — the VIP price on a Guided payment is rejected
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-CO-1234567890A-BBBBBBBBBBBBBBBBBBBBBBBB payment=pay_el5 product=ATHLEVO_COACHING_MONTHLY amount_cents=799800
+PASS — the VIP price on a Coaching payment is rejected
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-PL-1234567890A-DDDDDDDDDDDDDDDDDDDDDDDD payment=pay_el6 product=ATHLEVO_ELITE_MONTHLY amount_cents=799800
+PASS — a Guided reference on a VIP payment is rejected
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-EL-1234567890A-DDDDDDDDDDDDDDDDDDDDDDDD payment=pay_el7 product=ATHLEVO_PLAN_MONTHLY amount_cents=299700
+PASS — a VIP reference on a Guided payment is rejected
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-EL-NOT-A-REFERENCE payment=pay_el8 product=ATHLEVO_ELITE_MONTHLY amount_cents=799800
+PASS — a malformed VIP reference is rejected
+PASS — closing VIP sign-up never loses a payment already in flight
+PASS — and the buyer can still open their confirmation
+PASS — its refund is still applied while closed
+PASS — a refunded VIP sign-up no longer returns the next-step links
+PASS — a partial refund on a VIP payment is ignored
+PASS — a full refund marks it refunded
+
+── 9c. Test keys never open a checkout on the production site
+PASS — only an sk_test_ key counts as a test key (spaces ignored, live and empty keys do not)
+PASS — blocked only on production with a test key
+[plan-signup] checkout refused: production is using a PayMongo test key (sk_test_). Set the live key.
+[plan-signup] checkout refused: production is using a PayMongo test key (sk_test_). Set the live key.
+[guided-signup] checkout refused: production is using a PayMongo test key (sk_test_). Set the live key.
+[guided-signup] checkout refused: production is using a PayMongo test key (sk_test_). Set the live key.
+[coaching-signup] checkout refused: production is using a PayMongo test key (sk_test_). Set the live key.
+[coaching-signup] checkout refused: production is using a PayMongo test key (sk_test_). Set the live key.
+PASS — production + test key: every offer's checkout and code check answer 'not open yet' and open nothing
+PASS — the status lookup still answers, so a buyer who already paid keeps their confirmation
+PASS — production + live key: every offer opens its checkout
+PASS — a preview deployment may still use a test key
+
+── 9d. Athlevo Plan (₱999/month, a 4-week plan, no call) and the settings Guided borrows
+[plan-signup] checkout refused: Athlevo Plan is closed on the server (needs PLAN_SIGNUP_ENABLED=true).
+PASS — Plan checkout is unavailable until PLAN_SIGNUP_ENABLED is set
+PASS — Plan status still answers while closed (buyers keep their confirmation)
+[plan-signup] checkout refused: Athlevo Plan is closed on the server (needs PLAN_SIGNUP_ENABLED=true).
+PASS — opening Guided does not open the Plan
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+[coaching-signup] checkout refused: Athlevo Performance is closed on the server (needs COACHING_SIGNUP_ENABLED=true and a valid COACHING_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — opening the Plan opens nothing else: Guided does not inherit the Plan's switch
+PASS — returns only a checkout URL
+PASS — amount is the server-owned ₱999 whatever the browser sends, described as one month like the other offers
+PASS — reference number has the Plan format (TP), never Guided's (PL)
+PASS — tagged as the Plan product with its own id, not Guided's
+PASS — returns to the Plan page with the reference, or back on cancel
+PASS — a Guided reference is rejected by the Plan status endpoint
+PASS — a Plan reference is rejected by the Guided status endpoint
+PASS — before the webhook arrives it reports pending, with no links
+PASS — recording a Plan payment as the Guided product is refused outright
+PASS — a signed Plan payment is accepted
+PASS — the row carries the Plan product and the verified ₱999
+PASS — the table still gets its 30-day paid_through
+PASS — a Plan payment touches no app subscription or Pro ledger
+PASS — the same payment delivered twice is recorded once
+PASS — paid: the Athlevo app sign-up to redirect to, never a questionnaire or a scheduling link (even with PLAN_SCHEDULE_URL and PLAN_QUESTIONNAIRE_URL set), and the agreement link if set
+PASS — the status lookup is scoped to the Plan products (monthly and quarterly)
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-TP-1234567890A-BBBBBBBBBBBBBBBBBBBBBBBB payment=pay_tp2 product=ATHLEVO_TRAINING_PLAN amount_cents=299700
+PASS — Guided's price on a Plan payment is rejected and not recorded
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-1234567890A-BBBBBBBBBBBBBBBBBBBBBBBB payment=pay_tp3 product=ATHLEVO_PLAN_MONTHLY amount_cents=99900
+PASS — the Plan's price on a Guided payment is rejected too
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-1234567890A-CCCCCCCCCCCCCCCCCCCCCCCC payment=pay_tp4 product=ATHLEVO_PLAN_MONTHLY amount_cents=149900
+PASS — a Guided payment at an amount Guided was never sold at is rejected, so it can never be recorded at the wrong price
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-PL-1234567890A-DDDDDDDDDDDDDDDDDDDDDDDD payment=pay_tp5 product=ATHLEVO_TRAINING_PLAN amount_cents=99900
+PASS — a Guided reference on a Plan payment is rejected
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-TP-1234567890A-EEEEEEEEEEEEEEEEEEEEEEEE payment=pay_tp6 product=ATHLEVO_PLAN_MONTHLY amount_cents=299700
+PASS — a Plan reference on a Guided payment is rejected
+[store-signup] payment NOT recorded (bad_reference): reference=ATH-TP-NOT-A-REFERENCE payment=pay_tp7 product=ATHLEVO_TRAINING_PLAN amount_cents=99900
+PASS — a malformed Plan reference is rejected
+PASS — closing Plan sign-up never loses a payment already in flight
+PASS — its refund is still applied while closed
+PASS — Guided with only PLAN_* links set uses all three, and has a call
+PASS — so the links already set for the old Plan keep working: Guided is open
+PASS — and the confirmation shows them
+PASS — Guided's own links win over the PLAN_* ones when set
+PASS — a non-https Guided link keeps it closed and does not fall back to the PLAN_ one
+PASS — Coaching and VIP borrow only the questionnaire, never the scheduling or agreement links
+PASS — the Plan has no call and no questionnaire: it never has a scheduling link, and sends buyers to the Athlevo app sign-up
+PASS — the Plan opens with only PLAN_SIGNUP_ENABLED (no questionnaire link needed), while the coached offers still need theirs
+PASS — the coached offers redirect to their questionnaire after payment
+PASS — the Plan's buyer email: create your Athlevo account (athlevo.org/signup), then onboarding and the plan in the app; no questionnaire, no call; covers one month
+PASS — the Plan's owner alert shows the month and the paid-through date
+PASS — Guided's buyer email still has the call step and the one-month wording
+PASS — Guided's owner alert shows the month and the paid-through date
+
+── 10. Wiring
+PASS — public API paths rewrite to the existing gateway (no new serverless function)
+PASS — the old Elite Coaching API paths are gone
+PASS — the gateway dispatches both actions of every offer
+PASS — each gateway action calls its own offer's handler (no copy-paste crossover)
+PASS — each offer has its own rate-limit scopes
+PASS — migration enables RLS and defines no policy (service role only)
+PASS — migration is re-runnable
+PASS — unique constraints back the idempotent insert
+
+── 11. Sign-up emails (buyer next steps + owner alert)
+PASS — with no RESEND_API_KEY nothing is sent and the payment is recorded as before
+PASS — a new Guided payment sends exactly two emails: the buyer's and the owner's
+PASS — the buyer's email goes only to the buyer, with the Guided subject and the default sender
+PASS — requests carry the Resend key and a per-email idempotency key built from the reference
+PASS — the buyer's email carries the price, reference, questionnaire and scheduling links
+PASS — it links back to the confirmation page for that reference
+PASS — it makes no weekly promise, says it does not renew automatically, and has no agreement link when none is set
+PASS — it does not repeat the buyer's phone number or any coach's name
+PASS — the owner's alert goes to every configured recipient in one message
+PASS — the alert is marked TEST for a test-mode payment and names offer, amount and buyer
+PASS — the alert lists contact details, reference, payment method and dates
+PASS — the row notes how each email went, with statuses only (no personal data)
+PASS — a redelivered or retried payment event sends nothing more
+PASS — a Coaching payment emails the Coaching subject, price and links
+PASS — it never shows the Guided's questionnaire, scheduling or agreement link
+PASS — it shows the Coaching agreement link when one is set
+PASS — the alert names Athlevo Coaching and its price
+PASS — a VIP payment emails the VIP subject, price and links
+PASS — it never shows the Guided's or Coaching's links
+PASS — it shows the VIP agreement link when one is set
+PASS — the alert names Athlevo VIP Coaching and its price
+PASS — a Guided email shows the Guided agreement link and not the Coaching one
+PASS — each offer's status returns only its own agreement link
+PASS — an insecure or missing agreement link is null, not invented
+PASS — a pending sign-up exposes no agreement link
+PASS — Coaching without its own questionnaire link emails the shared PLAN_ one, matching the confirmation page
+FAIL — the buyer's HTML escapes whatever name PayMongo returned
+FAIL — the alert's HTML escapes name and phone
+PASS — no subject carries a line break, and recipients are exactly the validated addresses
+PASS — an email field holding several addresses is not used for the buyer
+PASS — with no buyer email only the alert is sent, and it says so
+PASS — and the row records the buyer as no_email
+PASS — with no SIGNUP_ALERT_EMAIL only the buyer's email is sent
+PASS — the sender falls back to the invite sender, and reply-to is configurable
+PASS — SIGNUP_FROM_EMAIL wins over the invite sender
+PASS — a live payment's alert is not marked TEST
+[signup-notify] email rejected, status 500
+[signup-notify] email rejected, status 500
+PASS — a rejecting mail service still returns 200 and records the payment
+PASS — and the row records both emails as failed (reject)
+[signup-notify] email not sent: TypeError
+[signup-notify] email not sent: TypeError
+PASS — a failing mail service still returns 200 and records the payment
+PASS — and the row records both emails as failed (throw)
+[signup-notify] email not sent: AbortError
+[signup-notify] email not sent: AbortError
+PASS — a mail service that never answers is given up on within a few seconds, and the payment is still recorded
+PASS — alert recipients: valid, lower-cased, de-duplicated, at most five
+PASS — the buyer's email is not built without a questionnaire link or a usable address
+PASS — the webhook notifies only inside the store branch, after the payment is recorded
+
+── 11b. A payment the server refuses is loud, not silent
+PASS — a payment at a price Guided was never sold at is refused with 400 and nothing is recorded
+PASS — the refusal is written to the server log with the reason, reference, payment id and amount
+PASS — the log line carries no buyer name, email or phone
+PASS — the owner is emailed once that a payment was received but not recorded, and the buyer is not emailed
+PASS — the alert's idempotency key is the payment id, so PayMongo's retries cannot send a dozen emails
+PASS — a TEST payment is labelled as such in the alert
+PASS — with the mail service down the answer is the same 400 and nothing is recorded
+PASS — with no mail configured the answer is the same 400, nothing is sent, and the log line is still written
+PASS — a payment at the current price is recorded as before, with no refusal logged and no 'not recorded' email
+PASS — the alert escapes everything the payer controls and says 'not provided' for what is missing or invalid
+PASS — with no recipient or no payment there is nothing to send
+PASS — every reason the validator can give has a plain-language line in the alert
+
+── 11c. Closed offers explain themselves; no payment is checked against a default offer
+PASS — a checkout on a closed offer still answers 'not open yet' and opens nothing; discontinued VIP answers 410
+PASS — the server log names the offer and the switch that is off
+PASS — an old ELITE_* switch does not open VIP Coaching
+PASS — validating a payment without naming the offer refuses it instead of assuming the new Plan
+PASS — recording a payment without naming the offer throws and writes nothing
+
+── 12. Partner discount codes (unique per runner, 10% off every payment)
+PASS — a code is read case-insensitively, ignoring spaces and hyphens
+PASS — anything that cannot be a code is rejected without a lookup (wrong length, 0/1/I/L/O, symbols, non-strings)
+PASS — the price after a discount is exact whole centavos, rounded half up
+PASS — only whole percentages from 1 to 50 are valid
+PASS — checking a Guided code answers the discounted price and opens no checkout
+PASS — the answer never names the partner or the batch
+PASS — the same code gives the Coaching price too (₱4,498.20 off ₱4,998)
+PASS — the percentage comes from the code's row: a 20% code takes 20% off
+PASS — an unknown, expired, switched-off, wrong-offer, out-of-range or malformed code is the same 400
+PASS — an offer-specific code works on its own offer
+PASS — checking with no code is a 400
+PASS — VIP is discontinued: even a code that names it opens nothing and checks out at nothing
+PASS — a code that names only VIP is not valid on the Guided or Performance
+PASS — a code that lists several offers works on each, at that offer's own price
+PASS — a code with no product list, or one made for Guided or Coaching, is not valid on the ₱999 Plan
+PASS — a code that names the Plan checks out at ₱899.10 off ₱999, with no checkout opened
+PASS — a code that names only the Plan is not valid on Guided
+PASS — a code made for 'the Plan' before the rename (it names ATHLEVO_PLAN_MONTHLY) works on Guided, at Guided's price
+PASS — a coded Plan checkout is priced by the server and says it covers one month
+PASS — and the webhook accepts exactly that amount for the Plan
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-TP-1234567890A-AAAAAAAAAAAAAAAAAAAAAAAA payment=pay_tpc2 product=ATHLEVO_TRAINING_PLAN amount_cents=99900
+PASS — the Plan's full price with a code on it is rejected
+PASS — a VIP payment of exactly the discounted price is recorded with the code and the list price
+PASS — the owner's alert shows the VIP price and discount
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-EL-FEEDFACE02-000000000000000000000028 payment=pay_ew1 product=ATHLEVO_ELITE_MONTHLY amount_cents=799800
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-EL-FEEDFACE02-000000000000000000000029 payment=pay_ew2 product=ATHLEVO_ELITE_MONTHLY amount_cents=719820
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-EL-FEEDFACE02-00000000000000000000002A payment=pay_ew3 product=ATHLEVO_ELITE_MONTHLY amount_cents=449820
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-EL-FEEDFACE02-00000000000000000000002B payment=pay_ew4 product=ATHLEVO_ELITE_MONTHLY amount_cents=719820
+PASS — every other VIP amount or half-filled discount is refused and nothing is recorded
+PASS — a coded checkout is priced by the server: ₱1,798.20, whatever the browser claims
+PASS — the session records the code, the percentage and the list price for the webhook to check
+PASS — PayMongo shows that a discount was applied, and the line item name is unchanged
+PASS — nothing in what PayMongo or the browser sees names the partner
+PASS — a coded Coaching checkout is ₱4,498.20
+PASS — an invalid code never opens a checkout (the buyer is not silently charged full price)
+PASS — a code that is not text is ignored: the normal full-price checkout
+PASS — with no code the checkout carries no discount, only its list price and billing period
+[partner-codes] lookup failed: 404
+[partner-codes] lookup failed: 404
+PASS — before the migration, codes say 'unavailable' (503) and open no checkout, while a normal sign-up still works
+PASS — code guessing is rate limited (30 checks an hour), separately from opening checkouts
+PASS — and a rate-limited guesser can still open a normal checkout
+[guided-signup] checkout refused: Athlevo Guided is closed on the server (needs GUIDED_SIGNUP_ENABLED=true and a valid GUIDED_QUESTIONNAIRE_URL or PLAN_QUESTIONNAIRE_URL).
+PASS — an owner who switches sign-up off also switches the code check off
+PASS — a payment of exactly the discounted price is recorded, with the code and the partner label
+PASS — the sign-up row's metadata also carries the code, and shows no sharing flag the first time
+PASS — the owner's alert shows what was paid, the discount, the code and the partner batch
+PASS — the buyer's email shows the amount paid and the discount, and never names the partner
+PASS — a redelivered discounted event is a duplicate: nothing new is recorded or sent
+PASS — a renewal with the same code from the same email is discounted again and is not flagged
+PASS — a different email using the same code is still recorded, but flagged on the row and in the alert
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-FEEDFACE02-000000000000000000000004 payment=pay_w1 product=ATHLEVO_PLAN_MONTHLY amount_cents=299700
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-FEEDFACE02-000000000000000000000005 payment=pay_w2 product=ATHLEVO_PLAN_MONTHLY amount_cents=269730
+[store-signup] payment NOT recorded (bad_discount): reference=ATH-PL-FEEDFACE02-000000000000000000000006 payment=pay_w3 product=ATHLEVO_PLAN_MONTHLY amount_cents=269730
+[store-signup] payment NOT recorded (bad_discount): reference=ATH-PL-FEEDFACE02-000000000000000000000007 payment=pay_w4 product=ATHLEVO_PLAN_MONTHLY amount_cents=269730
+[store-signup] payment NOT recorded (bad_discount): reference=ATH-PL-FEEDFACE02-000000000000000000000008 payment=pay_w5 product=ATHLEVO_PLAN_MONTHLY amount_cents=99900
+[store-signup] payment NOT recorded (bad_discount): reference=ATH-PL-FEEDFACE02-000000000000000000000009 payment=pay_w6 product=ATHLEVO_PLAN_MONTHLY amount_cents=269730
+[store-signup] payment NOT recorded (bad_discount): reference=ATH-PL-FEEDFACE02-00000000000000000000000A payment=pay_w7 product=ATHLEVO_PLAN_MONTHLY amount_cents=269730
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-FEEDFACE02-00000000000000000000000B payment=pay_w8 product=ATHLEVO_PLAN_MONTHLY amount_cents=269730
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-CO-FEEDFACE02-00000000000000000000000C payment=pay_w9 product=ATHLEVO_COACHING_MONTHLY amount_cents=269730
+PASS — every other amount or half-filled discount is refused with a 400 and nothing is recorded
+PASS — validation names the reason: ok, bad_discount, wrong_amount
+PASS — a discounted Coaching payment (₱4,498.20) is recorded under the Coaching product
+PASS — a full refund of a discounted payment is recognised against the amount actually paid
+PASS — if the new columns are missing, the payment is still recorded with the code in metadata
+PASS — an ordinary payment's row has no partner columns at all
+PASS — the owner's alert for an ordinary payment is unchanged (no discount rows)
+PASS — the generator makes 1000 distinct, valid codes
+PASS — a repeated code is thrown away, never written twice
+PASS — options: defaults to 10%, both products means 'every product', expiry is the end of that day in Philippine time
+PASS — options: leaving --products out means the default scope (Guided and Coaching), stored as no list
+PASS — options: VIP is only ever included when it is named
+PASS — options: the ₱999 Athlevo Plan is only ever included when it is named, as training-plan
+PASS — options: the old name 'plan' is refused, with a message that points to guided and training-plan, so an old command cannot quietly make codes for a different offer
+PASS — options: one product, a custom percent
+PASS — options: every malformed input is refused
+PASS — the SQL inserts each code once, quotes text safely, and skips codes that already exist
+PASS — the CSV lists codes the way runners type them
+PASS — the migration is additive, locks both tables to the service role, and matches the code alphabet
+PASS — only the code text is read from the browser's request, never an amount or a percentage
+PASS — the partner label is never put in anything sent to PayMongo or the browser
+PASS — the code check reuses the checkout endpoint (no new function under api/)
+
+── 13. Offer catalog: quarterly billing, legacy prices, discontinued VIP (2026-12-16)
+PASS — ATHLEVO_TRAINING_PLAN (monthly) checks out at the catalog's ₱999
+PASS — ATHLEVO_TRAINING_PLAN_QUARTERLY (quarterly) checks out at the catalog's ₱2,500
+PASS — ATHLEVO_PLAN_MONTHLY (monthly) checks out at the catalog's ₱1,998
+PASS — ATHLEVO_GUIDED_QUARTERLY (quarterly) checks out at the catalog's ₱5,000
+PASS — ATHLEVO_COACHING_MONTHLY (monthly) checks out at the catalog's ₱4,998
+PASS — ATHLEVO_PERFORMANCE_QUARTERLY (quarterly) checks out at the catalog's ₱12,000
+PASS — an unknown billing period is refused, never silently monthly
+PASS — no period means monthly
+PASS — a quarterly Guided payment is recorded under its own product with 90 days of access
+PASS — the row says which tier and period were sold, and that it is not legacy
+PASS — the Guided status page finds a quarterly payment
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-1234567890A-888888888888888888888888 payment=pay_q2 product=ATHLEVO_GUIDED_QUARTERLY amount_cents=199800
+PASS — a quarterly product paid at the monthly price is refused
+PASS — a Guided checkout opened at ₱2,997 before the change is still recorded at what was paid
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-1234567890A-666666666666666666666666 payment=pay_l2 product=ATHLEVO_PLAN_MONTHLY amount_cents=299700
+PASS — a new checkout (₱1,998 list price) paid at ₱2,997 is refused
+[store-signup] payment NOT recorded (wrong_amount): reference=ATH-PL-1234567890A-555555555555555555555555 payment=pay_l3 product=ATHLEVO_PLAN_MONTHLY amount_cents=100
+PASS — a list price the product was never sold at is refused
+PASS — a VIP payment already in flight is still recorded, as a discontinued legacy arrangement under Performance
+PASS — the catalog maps every product id to a tier, and none of them changed
+
+335 passed, 2 failed

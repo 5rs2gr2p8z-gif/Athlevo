@@ -1,0 +1,60 @@
+
+──── Signatures are verified (Standard Webhooks spec) ────
+PASS — a correct Standard Webhooks signature verifies
+PASS — a tampered body fails
+PASS — a wrong secret fails
+PASS — missing headers fail
+PASS — a missing secret fails
+PASS — multiple signatures (key rotation) — one valid is enough
+PASS — a stale timestamp (>5min) is rejected
+
+──── Every lifecycle event maps to the correct subscription state ────
+PASS — activation → effect activate, status active
+PASS — activation captures provider ids
+PASS — email is lower-cased for matching
+PASS — plan resolves to the fallback paid slug
+PASS — provider trial label does not create a timed Athlevo trial state
+PASS — renewal → effect activate/renew, still active
+PASS — cancel-in-period keeps status active
+PASS — expiry → status expired
+PASS — refund forces inactive regardless of 'valid'
+PASS — dispute forces inactive regardless of 'valid'
+PASS — activated with valid:false does NOT activate
+PASS — legacy went_valid action still maps correctly
+
+──── Premium checks reuse the central entitlement system ────
+PASS — active paid subscription is premium
+PASS — free plan is not premium
+PASS — expired subscription is not premium
+PASS — a missing row is treated as free (not premium)
+PASS — summary exposes active + plan + provider
+PASS — feature gate delegates to canUse
+PASS — Performance plan unlocks adaptive_ai
+PASS — Performance plan unlocks workout_modifications
+PASS — Free plan does NOT unlock adaptive_ai
+PASS — Free plan still gets morning_checkin
+
+──── No Whop/Supabase secret is exposed to the browser ────
+PASS — no WHOP_API_KEY in client code
+PASS — no WHOP_WEBHOOK_SECRET in client code
+PASS — no service-role key in client code
+PASS — whop client reads the key from process.env
+
+──── The webhook endpoint grants entitlement server-side only ────
+PASS — a bad signature is rejected 401
+PASS — nothing is written on a bad signature
+PASS — a valid signature is accepted 200
+PASS — the matched user's subscription is written
+PASS — provider + membership id captured
+PASS — status is active + a paid plan
+PASS — an audit event was recorded
+PASS — provider_event_id uses webhook-id header
+PASS — no secret is echoed to the caller
+PASS — a duplicate delivery is a no-op 200
+PASS — no subscription upsert happens on a duplicate
+PASS — an unmatched email is persisted as a pending claim, not a subscription
+PASS — logs a structured pending-purchase record with reason
+PASS — ...with provider_event_id, membership id, email, action, provider, timestamp
+PASS — ...and no secret/payment data in the log
+
+48 passed, 0 failed

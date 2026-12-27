@@ -1,0 +1,2 @@
+{"event":"diagnostic_chat_failed","category":"provider_unavailable","providerStatus":500,"correlationId":"93dc9094-5b92-4317-8057-50dba2c7afff"}
+PASS — diagnostic-chat API (structured output, fallback, CORS, no leaks)

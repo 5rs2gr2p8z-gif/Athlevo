@@ -1,0 +1,47 @@
+
+──── A — Free CTA exists and is enabled ────
+PASS — Free tier card renders a Start Free button wired to chooseFreeTier()
+PASS — Start Free button has no disabled attribute in markup
+
+──── B — Start Free activates canonical Free access with no checkout ────
+PASS — chooseFreeTier never calls a Whop or PayMongo checkout path
+PASS — chooseFreeTier writes the canonical profiles.free_tier_started_at marker
+PASS — chooseFreeTier verifies the write persisted before routing in (no fake state)
+PASS — chooseFreeTier keeps the athlete on the paywall (does not route) when the write errors
+PASS — chooseFreeTier routes into the app via routeAfterAuth on success
+
+──── C — Free users are not bounced back to the paywall ────
+PASS — resolveAfterAuth short-circuits on profile.free_tier_started_at before any athlete_diagnostics lookup (the lookup that only exists for the AI-diagnostic funnel and previously caused the bounce-back)
+PASS — that short-circuit routes to app/onboarding, never to the paywall
+PASS — gateUnpaidAthlete (the reload-time gate) also recognizes free_tier_started_at
+PASS — hasCompletedFreeTierEntry checks the profiles table, not only athlete_diagnostics
+PASS — routeAfterAuth's profile query fetches free_tier_started_at
+PASS — the athlete_diagnostics migration cannot silently satisfy Free activation for a user without a diagnostic row (import_key is NOT NULL there)
+
+──── D/E/F — Free (10) / Pro (30) / Pro+ (unlimited) quotas are unchanged ────
+PASS — Free Coach quota remains 10/month
+PASS — Pro (performance) Coach quota remains 30/month
+PASS — Pro+ (elite) has no configured limit entry (enforced unlimited upstream)
+
+──── G — Pro CTA text matches the real Whop 3-day trial ────
+PASS — Pro tier CTA reads "Start 3-Day Free Trial"
+PASS — truthful compact trial copy sits under the Pro CTA and still names ₱597/month
+PASS — Pro card still shows ₱597 \/ month as the base price (not overwritten by trial copy)
+PASS — applyOfferCta() (client-side CTA text setter) also reads Start 3-Day Free Trial
+PASS — no oversized promotional trial banner was added (only the existing compact trust line)
+
+──── H — Existing Pro checkout is untouched ────
+PASS — Pro CTA still wires to the existing beginOfferCheckout() handler
+PASS — no Whop Pro checkout remains: the app is free
+PASS — no new/second Whop or PayMongo checkout URL was introduced by this change
+
+──── I — Pro+ remains unavailable, no checkout ────
+PASS — Pro+ CTA still wires to choosePlusTier(), not a checkout call
+PASS — choosePlusTier() never opens a checkout URL or navigates away
+PASS — Pro+ price is still displayed at ₱1,497/month
+
+──── J — Existing paid users unaffected ────
+PASS — resolveAfterAuth still checks verifiedPaidAccess first, before the Free short-circuit
+PASS — a paid user's route does not depend on free_tier_started_at (paid branch returns before it)
+
+29 passed, 0 failed

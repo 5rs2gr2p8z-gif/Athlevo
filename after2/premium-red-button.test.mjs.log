@@ -1,0 +1,19 @@
+✓ the shared group lists exactly the audited primary CTAs
+✓ destructive, chip, icon, neutral and Google buttons are NOT in the system
+✓ block comes after every other stylesheet so it wins ties with per-button rules
+✓ no one-off Email button CSS remains; the button uses the shared class
+✓ default state: red, white label, raised gradient + inner highlight + soft shadow (touch-safe)
+✓ the highlight lift is a single light-theme value (no dark variant)
+✓ ring + bloom are absolutely positioned pseudo-elements; ring reuses --qr-angle
+✓ hover glow only on fine hover pointers; focus-visible and press cover keyboard/touch
+✓ pressed state is full opacity (beats the app-wide pressed fade) and sinks
+✓ pressed rule out-ranks the global press contract (>= its 5 :not() exclusions)
+✓ glow never clips: visible reach (inset + 2×blur) fits inside the side padding of the CTA containers
+✓ reduced motion: no lift, no animation or transition, static ring angle
+✓ disabled buttons get no lift/glow (every hover/press rule excludes :disabled)
+✓ block never changes size, spacing, display or position of the buttons (no layout jump)
+✓ per-button base rules are untouched (copy, size, spacing still defined by their own CSS)
+✓ login modal handlers and copy are unchanged
+✓ signup CTA order logic, Meta handling and analytics hooks still present
+
+17 passed, 0 failed

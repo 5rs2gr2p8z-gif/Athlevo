@@ -1,0 +1,42 @@
+
+──── Semantic tokens and component geometry ────
+PASS — --athlevo-red is defined
+PASS — --athlevo-red-dark is defined
+PASS — --athlevo-red-soft is defined
+PASS — --text-primary is defined
+PASS — --text-secondary is defined
+PASS — --text-muted is defined
+PASS — --surface-base is defined
+PASS — --surface-raised is defined
+PASS — --surface-soft is defined
+PASS — --border-default is defined
+PASS — --border-strong is defined
+PASS — --success is defined
+PASS — --success-soft is defined
+PASS — --warning is defined
+PASS — --warning-soft is defined
+PASS — --danger is defined
+PASS — --danger-soft is defined
+PASS — --info is defined
+PASS — --info-soft is defined
+PASS — legacy palette names map into the semantic foundation
+PASS — control, card, sheet, tap, and page tokens are centralized
+PASS — one canonical card rule owns border, radius, padding, and elevation
+
+──── App-only interaction and accessibility contract ────
+PASS — shared refinements are explicitly excluded from the landing page
+PASS — interactive rows and app actions receive subtle tokenized press feedback
+PASS — app controls use the shared focus ring and 44px target
+PASS — inputs share control height, font, caret, placeholder, and disabled behavior
+FAIL — profile action rows are native buttons rather than clickable divs
+PASS — global reduced-motion coverage remains authoritative
+
+──── Status, loading, sheets, and coach consistency ────
+PASS — completed, modified, and skipped states use semantic aliases
+PASS — all app skeletons reuse one quiet shimmer token set
+PASS — core sheets reuse backdrop, radius, depth, and motion tokens
+PASS — coach status colors and fields consume the shared foundation
+PASS — managed-athlete states no longer introduce a separate blue/amber palette
+PASS — auth handoff sheet shares the same sheet and interaction tokens
+
+33 passed, 1 failed

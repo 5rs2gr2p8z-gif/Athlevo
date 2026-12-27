@@ -1,0 +1,102 @@
+
+──── Excellent week + low fatigue → ONE threshold progression ────
+PASS — posture is progress
+PASS — exactly one proposed change
+PASS — ...it progresses the upcoming threshold
+PASS — ...duration 24 → 27
+PASS — the change carries before, after, and a reason
+PASS — not stable (a card should show)
+PASS — a fingerprint is produced
+
+──── High fatigue → maintain, never a progression ────
+PASS — fatigue reads high
+PASS — no change is an increase
+
+──── Missed long run → a safe reschedule proposal ────
+PASS — a reschedule change exists
+PASS — ...it converts a FUTURE easy slot
+PASS — ...with a stored reason mentioning the missed long run
+PASS — no past/missed session is ever a target
+
+──── Nothing meaningful to change → stable, no card ────
+PASS — posture is maintain
+PASS — stable — zero proposed changes
+
+──── Safety guards: taper/race week never increases; injury forces maintain ────
+PASS — taper/race week holds — no increases
+PASS — injury/pain forces maintain — no increases
+PASS — injury guard is reported active (pain_present exists)
+
+──── Weekly review is present and compact ────
+PASS — review attached to the excellent proposal
+PASS — has completed / quality / mileage / takeaway
+PASS — takeaway is one concise paragraph
+
+──── Determinism — identical inputs → identical fingerprint ────
+PASS — same inputs → same fingerprint
+
+──── Handler: preview returns a proposal + fingerprint for the owner ────
+[adaptive] preview {"memoryBlock":"Build","fatigue":"low","posture":"progress","changes":1,"fingerprint":"adp_1sz2gwx","suppressed":false,"alreadyApplied":false,"taperHold":false,"injuryHold":false}
+PASS — 200 with a proposal
+PASS — one proposed change with before/after/reason
+PASS — weekly review included
+PASS — a fingerprint is returned
+
+──── Handler: apply patches ONLY the specified future workout ────
+[adaptive] preview {"memoryBlock":"Build","fatigue":"low","posture":"progress","changes":1,"fingerprint":"adp_1sz2gwx","suppressed":false,"alreadyApplied":false,"taperHold":false,"injuryHold":false}
+[adaptive] apply.success {"fingerprint":"adp_1sz2gwx","applied":1,"proposalId":"row_1000"}
+PASS — apply succeeds with applied:1
+PASS — the future threshold is updated (24 → 27)
+PASS — the unrelated future easy is untouched
+PASS — the past/completed workout is never modified
+PASS — an applied audit envelope is stored with metadata
+
+──── Handler: confirmed Coach plan changes require verified payment ────
+PASS — verified paid athlete can apply a confirmed Coach change
+PASS — the confirmed paid change reaches the plan write
+PASS — free athlete is blocked before a confirmed Coach plan write
+PASS — blocked Coach change leaves the session untouched
+
+──── Handler: Keep current plan dismisses the exact fingerprint; card then hidden ────
+[adaptive] preview {"memoryBlock":"Build","fatigue":"low","posture":"progress","changes":1,"fingerprint":"adp_1sz2gwx","suppressed":false,"alreadyApplied":false,"taperHold":false,"injuryHold":false}
+[adaptive] dismiss.success {"fingerprint":"adp_1sz2gwx"}
+PASS — dismiss succeeds
+PASS — a cancelled row stores the fingerprint
+[adaptive] preview {"memoryBlock":"Build","fatigue":"low","posture":"progress","changes":1,"fingerprint":"adp_1sz2gwx","suppressed":true,"alreadyApplied":false,"taperHold":false,"injuryHold":false}
+PASS — the same recommendation is now suppressed
+
+──── Handler: identical inputs never create duplicate proposals ────
+[adaptive] preview {"memoryBlock":"Build","fatigue":"low","posture":"progress","changes":1,"fingerprint":"adp_1sz2gwx","suppressed":false,"alreadyApplied":false,"taperHold":false,"injuryHold":false}
+[adaptive] dismiss.success {"fingerprint":"adp_1sz2gwx"}
+PASS — only ONE dismissal row exists for the fingerprint
+[adaptive] preview {"memoryBlock":"Build","fatigue":"low","posture":"progress","changes":1,"fingerprint":"adp_1sz2gwx","suppressed":true,"alreadyApplied":false,"taperHold":false,"injuryHold":false}
+PASS — preview fingerprint is stable across identical inputs
+
+──── Handler: a mid-apply DB failure rolls back — nothing left changed ────
+[adaptive] preview {"memoryBlock":"Build","fatigue":"low","posture":"progress","changes":1,"fingerprint":"adp_1sz2gwx","suppressed":false,"alreadyApplied":false,"taperHold":false,"injuryHold":false}
+[adaptive] apply.rollback {"fingerprint":"adp_1sz2gwx","done":0,"of":1}
+PASS — apply reports a rolled-back failure
+PASS — the target session is unchanged
+PASS — no applied envelope is left behind
+
+──── Handler: another athlete cannot read or modify this plan ────
+PASS — free user B is blocked before reading a paid adaptive preview
+PASS — free user B cannot apply against A's plan
+PASS — A's future session is untouched by B
+
+──── Handler GET: current-plan selection requires a usable session ────
+PASS — an active current placeholder with no sessions returns hasPlan:false
+PASS — an active current plan with an owned session returns hasPlan:true
+PASS — an empty newer placeholder cannot hide another usable current plan
+
+──── Client: card only shows when changes exist; modal shows before/after/reason ────
+PASS — the card renders when a change exists
+PASS — the weekly review renders compactly
+PASS — modal shows the before → after diff
+PASS — modal shows the reason
+PASS — modal shows the affected date
+PASS — modal is shown
+PASS — no card when the plan is stable
+PASS — no card when the proposal was dismissed
+
+57 passed, 0 failed

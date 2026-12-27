@@ -1,0 +1,44 @@
+
+──── Server authority and fail-closed ordering ────
+PASS — Trends authenticates and requires paid access before provider lookup
+PASS — free response is structured and contains no premium series
+PASS — client-provided subscription or checkout state is never consulted
+
+──── Today free and paid presentation ────
+PASS — Training status remains a normal visible signal
+PASS — Training Load and Recovery fail closed while entitlement loads
+PASS — locked signals contain only a mask, Pro copy, and safe aria text
+PASS — paid branch alone renders real Training Load and Recovery
+PASS — free users retain the recommendation and get one insight teaser
+PASS — locked metrics have neutral preview arcs and restrained lock icons
+
+──── Athlevo Score preview ────
+PASS — free Athlevo Score renders no personalized number or component values
+PASS — locked score uses the compact Pro summary and explicit paywall action
+PASS — free transition clears previously rendered score details
+PASS — entitlement resolves before score data or history is loaded
+
+──── Trends premium preview ────
+FAIL — unknown/loading hides charts, previews, and range controls
+PASS — free renders preview without requesting personalized Trends
+PASS — free preview contains exactly three generic chart shells
+PASS — preview names all three premium analytics surfaces without exact values
+FAIL — entering Trends never opens checkout automatically
+PASS — paid Trends rendering removes previews and restores real range controls
+
+──── Reusable upgrade sheet, focus, and checkout ────
+PASS — a feature click opens no upgrade sheet: the app is free
+PASS — opening the sheet does not synthesize a premium feature impression
+PASS — no upgrade sheet impression is recorded
+PASS — the sheet's primary action opens nothing (no Whop)
+PASS — no checkout is reported as started
+PASS — checkout opening does not alter entitlement
+PASS — one reusable accessible upgrade sheet exists
+
+──── Analytics privacy and responsive styling ────
+PASS — premium analytics registry allows only feature and surface
+PASS — locked UI supports dark theme tokens and narrow mobile layout
+PASS — global reduced-motion protection remains active
+FAIL — new Performance UI contains no timed-trial language
+
+27 passed, 3 failed

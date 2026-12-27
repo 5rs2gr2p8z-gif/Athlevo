@@ -1,0 +1,60 @@
+
+──── Validation and sanitized model ────
+PASS — empty note is rejected
+PASS — valid create preserves human-authored text
+PASS — overlong note is rejected instead of silently truncated
+PASS — patch permits body-only edits
+PASS — patch permits boolean pin-only edits
+PASS — empty patch fails closed
+PASS — sanitized note includes required opaque id and content
+PASS — sanitized note excludes athlete and author UUIDs
+PASS — author name is displayed without exposing internal id
+
+──── Assignment and author ownership ────
+PASS — active read_write assignment grants athlete management
+PASS — read assignment grants view but not write
+PASS — different athlete is denied
+PASS — own note with write permission may be changed
+PASS — another coach cannot overwrite the author's note
+PASS — read-only author still cannot mutate
+
+──── Ordering, multi-coach authorship, and rendering ────
+PASS — pinned notes sort before newer unpinned notes
+PASS — only author-owned note exposes edit/delete
+PASS — pinned and recent hierarchy renders
+PASS — multiple coach names render subtly
+PASS — author note has edit, pin, and delete controls
+PASS — another coach's note has no mutation controls
+PASS — note body is escaped
+
+──── Empty, read-only, and unavailable states ────
+PASS — empty state and composer coexist for read_write
+PASS — read-only assignment sees no composer
+PASS — unapplied migration is not misrepresented as empty notes
+PASS — no athlete picker exists in Notes renderer
+
+──── Server, privacy, cache, deletion, and migration boundary ────
+PASS — single-athlete API reads notes only after assignment guard
+PASS — write route rechecks role, assignment, and read_write permission
+PASS — create stamps authenticated author and selected athlete server-side
+PASS — edit/delete lookup and writes are athlete + author scoped
+PASS — client uses authenticated API boundary, never Supabase note writes
+PASS — delete requires explicit confirmation copy
+PASS — successful mutations refresh notes without overwriting cached training weeks
+PASS — athlete account deletion cleans athlete- and author-owned notes
+PASS — note values are never logged or sent to analytics
+PASS — migration enables RLS and default-denies direct browser access
+PASS — migration creates no client write policy
+PASS — athletes receive no coach-notes RLS policy
+PASS — mobile rules prevent narrow metadata/body collisions
+
+──── Executable authenticated Notes route ────
+PASS — actual route creates a note for the authenticated author
+PASS — actual route edits own note with athlete and author filters
+PASS — actual route deletes own note only after scoped verification
+PASS — actual route blocks read-only creation before note write
+PASS — actual route blocks a different athlete before note write
+PASS — actual route blocks overwriting another coach's note
+PASS — actual route blocks athlete-role access
+
+46 passed, 0 failed

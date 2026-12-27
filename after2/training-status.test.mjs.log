@@ -1,0 +1,46 @@
+
+──── Each status ────
+PASS — Productive: fitness climbing, carrying fatigue
+PASS — Peaking: fitness built then fatigue dropped (fresh, near the high)
+PASS — Maintaining: fitness flat, form near neutral
+PASS — Recovery: fresh and fitness a little under its high, not climbing
+PASS — Detraining: fitness fading 25% in four weeks with fresh legs
+PASS — Unproductive: heavy load while fitness goes nowhere
+PASS — Overreaching: fatigue far above fitness (form -35)
+PASS — Overreaching: a fast ramp with form at -22
+
+──── What the card shows ────
+PASS — the ring carries today's fitness, the note a plain-language reason
+PASS — ring fill is fitness as a share of the six-week high
+PASS — tones: good for productive/peaking, caution for unproductive/detraining, risk for overreaching
+
+──── Not enough data is never guessed ────
+PASS — no days
+PASS — under two weeks of history
+PASS — days without fitness are ignored
+PASS — no fatigue figure, no status
+PASS — unordered input is sorted before reading
+
+──── Loading the data ────
+PASS — reads the 6-week provider trends and paints the Home signal
+PASS — a second paint within five minutes reuses the data (no extra Intervals request)
+PASS — invalidate() forces a fresh read
+PASS — not connected: says to connect training data, shows no fake status
+PASS — missing permission: asks to reconnect
+PASS — any other failure: 'Unavailable right now', and it is not cached
+PASS — signed out: no request, no status
+PASS — one athlete's cached status is keyed to that user
+
+──── Connecting from the card ────
+PASS — not connected: the signal becomes a button
+PASS — clicking or pressing Enter opens the connect flow
+PASS — with a real status it is not a button and does not open the connect flow
+
+──── Wired into the app ────
+PASS — the Home card's first signal is Training status, not Readiness
+PASS — the renderer asks AthlevoTrainingStatus to paint it
+PASS — the script is loaded after the trends scripts, with a version
+PASS — the user is read through the global lexical supabaseClient, not window.supabaseClient (a const is not a window property)
+PASS — logout reset clears the new signal
+
+32 passed, 0 failed

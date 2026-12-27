@@ -1,0 +1,64 @@
+
+──── 1. Plan setup and Today agree via one authoritative source ────
+PASS — renderSetup takes an explicit connected override
+PASS — start() asks providerStatus, like the Today card
+PASS — ...and passes the verdict into renderSetup
+PASS — the profile flag is FALLBACK only, not the primary source
+PASS — a CONNECTED athlete does NOT see a Connect button in plan setup
+PASS — ...and instead sees 'Training data connected'
+PASS — ...with the reassuring personalization copy
+PASS — the server status endpoint was actually consulted
+
+──── 1b. A disconnected athlete still gets the connect CTA ────
+PASS — shows 'Connect your training data'
+PASS — connect routes into the existing provider flow
+PASS — no new provider OAuth path was invented
+
+──── 1c. A failed status check does not falsely block ────
+PASS — start() survives a status outage
+
+──── 2. The generate-plan function is given enough wall-clock ────
+PASS — generate-plan sets an explicit maxDuration
+PASS — ...well above the Hobby default of 10s
+PASS — ...and within the Hobby ceiling of 60s
+PASS — the client timeout sits BEYOND the function limit
+
+──── 3. Build sends exactly one request and renders the plan ────
+PASS — exactly ONE generate-plan request
+PASS — ...as a POST
+PASS — the plan journey reaches success
+PASS — successful persistence invalidates and refreshes Today
+
+──── 3b. Duplicate submissions are prevented ────
+PASS — a second concurrent Build is ignored
+PASS — the re-entrancy guard exists
+
+──── 3c. A stored plan is recovered after a client timeout ────
+PASS — after a timeout, the client CHECKS for a stored plan
+PASS — ...and recovers it rather than showing a false failure
+
+──── 3d. A timeout with NO stored plan is honest, and offers to re-check ────
+PASS — the timeout is surfaced truthfully
+PASS — ...offering to check rather than blindly regenerate
+PASS — recheckPlan never generates — it only reads
+
+──── 3e. A genuine failure is distinguished from a timeout ────
+PASS — a server error shows a recoverable message
+PASS — ...with a Try again action, not a timeout re-check
+PASS — the message never exposes internals
+
+──── 3f. Retry cannot create a duplicate plan ────
+PASS — the endpoint refuses to regenerate without explicit intent
+PASS — the client's automatic path never sends regenerate:true
+
+──── 3g. The loader does not fake completion before success ────
+PASS — the final step is held active, not auto-completed
+PASS — ...and completed only when the plan is genuinely stored
+
+──── 3h. View My Current Plan never opens an empty calendar ────
+PASS — a revalidated usable plan opens Train
+PASS — the plan is revalidated before navigation
+PASS — no usable plan returns to Build My Plan
+PASS — no usable plan never opens the empty Train screen
+
+38 passed, 0 failed

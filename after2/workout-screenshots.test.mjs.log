@@ -1,0 +1,92 @@
+
+──── Which files can be attached (server rule, same as the database check) ────
+PASS — own file for this workout is accepted
+PASS — another athlete's folder is refused
+PASS — another workout's folder is refused
+PASS — '..' and backslashes are refused
+PASS — extra folders are refused
+PASS — non-image names are refused
+PASS — over-long paths are refused
+PASS — non-strings are refused
+PASS — cleaning keeps only own unique files, at most 3
+PASS — no list sent means 'leave the saved list as it is'
+PASS — an empty list removes all screenshots
+PASS — a non-list is ignored, not saved
+PASS — removed files are the saved ones no longer listed
+PASS — limits match the Package E bucket
+PASS — feature is off unless switched on
+PASS — AI copy of execution rows has no screenshot paths
+
+──── Storage helpers (service role, best effort) ────
+PASS — signs each file for 10 minutes and skips files that cannot be signed
+PASS — sign request asks for 600 seconds
+PASS — delete sends only safe paths
+PASS — lists every file in the athlete's own folder
+PASS — storage outages never throw
+
+──── Saving a report with screenshots (POST /api/training/get-week) ────
+PASS — switched off: report saves exactly as before, no screenshot column, no storage calls
+PASS — switched on but nothing attached: saved list is left alone
+PASS — attached screenshots are saved with the report
+PASS — another athlete's or another workout's file is dropped and reported, the report still saves
+PASS — a 4th screenshot is not saved
+PASS — replacing deletes the old file from storage
+PASS — removing all screenshots clears the list and deletes the files
+PASS — database not ready (column missing): the report still saves, screenshots reported as not saved
+PASS — database refuses the screenshot list: the report is saved again without it
+
+──── Coach access: only the currently assigned coach, through the server ────
+PASS — assigned coach gets signed links for this workout's files only
+PASS — links are not cached
+PASS — the read is scoped to the athlete and the workout
+PASS — coach view is read-only
+PASS — a coach not assigned to the athlete gets nothing
+PASS — a former coach (assignment ended) gets nothing
+PASS — athletes cannot use the coach endpoint
+PASS — switched off: no reads, no links
+PASS — athlete and workout are required
+
+──── Never sent to AI, analytics or Community ────
+PASS — api/daily-brief.js strips screenshots from execution rows
+PASS — api/training/generate-plan.js strips screenshots from execution rows
+PASS — api/training/weekly-analysis.js strips screenshots from execution rows
+PASS — only the save path, the coach gateway and the screenshot module touch screenshots
+PASS — the gateway never adds screenshots to AI, community or analytics actions
+PASS — only the upload module, the report sheet, athlete mode and the coach views know about screenshots
+PASS — community code never mentions screenshots
+
+──── Account deletion removes the athlete's screenshots ────
+PASS — deletion lists and deletes the athlete's own folder before the rows go
+
+──── Phone side: optional, checked before upload, small on mobile ────
+PASS — JPEG, PNG, WebP and HEIC are accepted
+PASS — an iPhone HEIC with no type is accepted by name
+PASS — other files are refused
+PASS — empty and huge files are refused
+PASS — a 4th screenshot is refused
+PASS — images are shrunk to 1600 px on the long side, never enlarged
+PASS — upload paths are <athlete>/<workout>/<uuid>.jpg
+PASS — uploads go to the private bucket as JPEG without overwriting
+PASS — re-drawing on a canvas drops hidden metadata such as GPS
+PASS — upload failures resolve, never throw
+
+──── Report sheet: optional, preview, remove, replace, never blocks the report ────
+PASS — only coached athletes with the switch on see the screenshot field
+PASS — the field says it is optional and private
+PASS — preview, remove and replace controls exist
+PASS — saved screenshots preview through short-lived private links
+PASS — nothing is sent unless the athlete changed the screenshots
+PASS — a failed upload still saves the report and tells the athlete
+PASS — if the report itself fails, the just-uploaded files are removed
+PASS — files the server did not keep are removed again
+PASS — previews are released when the sheet closes
+PASS — thumbnails load lazily
+PASS — coach sees lazy thumbnails from server-signed links only
+PASS — coach thumbnails only accept https links
+PASS — upload module loads before the report sheet
+
+──── Cleanup process for deleted reports and orphans ────
+PASS — orphan sweep is a dry run unless --delete is given
+PASS — orphan sweep only removes files no report points to and older than a day
+
+72 passed, 0 failed

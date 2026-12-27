@@ -1,0 +1,52 @@
+
+─── CAUSE 1: account genuinely empty ───
+{"event":"intervals_sync_start","correlationId":"c7cdf7c796f0047b","provider":"intervals"}
+{"event":"intervals_sync_success","correlationId":"c7cdf7c796f0047b","provider":"intervals","imported":0,"failed":0,"duplicatesMarked":0,"windows":2,"returnedByApi":0,"unparseableWindows":0,"durationMs":1}
+PASS — sync reports returnedByApi 0 with 0 unparseable
+{"event":"intervals_diagnose","correlationId":"f8b9b97309ff73b8","provider":"intervals","httpStatus":200,"count":0}
+PASS — diagnose verdict: genuinely zero activities
+
+─── CAUSE 2: wrong date window (data older than 180d) ───
+{"event":"intervals_diagnose","correlationId":"e1ae623c11052684","provider":"intervals","httpStatus":200,"count":0}
+PASS — diagnose verdict: date window is the cause
+
+─── CAUSE 3: athlete id '0' shorthand broken ───
+{"event":"intervals_diagnose","correlationId":"2e49c1998300f8d4","provider":"intervals","httpStatus":200,"count":0}
+PASS — diagnose verdict: '0' shorthand is the cause
+{"event":"intervals_sync_start","correlationId":"e0493243a6199a3d","provider":"intervals"}
+{"event":"intervals_sync_success","correlationId":"e0493243a6199a3d","provider":"intervals","imported":1,"failed":0,"duplicatesMarked":0,"windows":2,"returnedByApi":2,"unparseableWindows":0,"durationMs":1}
+PASS — sync AUTO-RECOVERS via explicit athlete id
+PASS — ...and records that it did
+
+─── CAUSE 4: response shape mismatch (wrapped object) ───
+{"event":"intervals_sync_start","correlationId":"cc96bb5358a185cd","provider":"intervals"}
+{"event":"intervals_sync_shape_mismatch","correlationId":"cc96bb5358a185cd","provider":"intervals","httpStatus":200,"oldest":"2026-09-29","newest":"2026-12-28"}
+{"event":"intervals_sync_shape_mismatch","correlationId":"cc96bb5358a185cd","provider":"intervals","httpStatus":200,"oldest":"2026-06-30","newest":"2026-09-28"}
+{"event":"intervals_sync_success","correlationId":"cc96bb5358a185cd","provider":"intervals","imported":0,"failed":0,"duplicatesMarked":0,"windows":2,"returnedByApi":0,"unparseableWindows":2,"durationMs":0}
+PASS — sync counts unparseable windows instead of silently skipping
+PASS — ...and reports returnedByApi 0 so the two causes are distinguishable
+{"event":"intervals_diagnose","correlationId":"fac9ee112868bc8c","provider":"intervals","httpStatus":200,"count":null}
+PASS — diagnose exposes the wrapper keys
+
+─── CAUSE 5: returned but dropped by normalization ───
+{"event":"intervals_sync_start","correlationId":"bbe1a7ddd492151f","provider":"intervals"}
+{"event":"intervals_sync_partial","correlationId":"bbe1a7ddd492151f","provider":"intervals","imported":0,"failed":2,"duplicatesMarked":0,"windows":2,"returnedByApi":2,"unparseableWindows":0,"durationMs":0}
+PASS — returnedByApi > 0 while imported 0 → points at normalization
+
+─── Healthy path (regression) ───
+{"event":"intervals_sync_start","correlationId":"8655b129972abb89","provider":"intervals"}
+{"event":"intervals_sync_success","correlationId":"8655b129972abb89","provider":"intervals","imported":1,"failed":0,"duplicatesMarked":0,"windows":2,"returnedByApi":2,"unparseableWindows":0,"durationMs":0}
+PASS — normal sync still imports
+{"event":"intervals_diagnose","correlationId":"49263de3e210d85d","provider":"intervals","httpStatus":200,"count":1}
+PASS — diagnose confirms API is fine
+
+─── Auth failure ───
+{"event":"intervals_diagnose","correlationId":"e94ec9b6d794f32d","provider":"intervals","httpStatus":401,"count":null}
+PASS — diagnose verdict: token rejected
+
+─── Privacy ───
+{"event":"intervals_diagnose","correlationId":"fc70eef3017fa68a","provider":"intervals","httpStatus":200,"count":1}
+PASS — no access token in the diagnostic payload
+PASS — no client secret in the diagnostic payload
+
+15 passed, 0 failed

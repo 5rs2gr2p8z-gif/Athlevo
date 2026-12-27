@@ -1,0 +1,15 @@
+PASS — a new workout is saved as a draft (hidden from the athlete)
+PASS — saving with Publish makes it visible at once
+PASS — Publish week releases every draft in the week
+PASS — a single draft can be published by id
+PASS — Discard drafts deletes the unpublished workouts
+PASS — on an un-migrated database the workout still saves (and is reported visible)
+PASS — publishing on an un-migrated database is a safe no-op
+PASS — the athlete week read filters to published workouts
+PASS — ...and falls back to the unfiltered read if the column is missing
+PASS — today's session type ignores drafts, with a fallback
+PASS — fuel planning ignores drafts, with a fallback
+PASS — the migration is additive and backfills existing rows as visible
+PASS — the coach week marks each workout published or draft
+
+13 passed, 0 failed

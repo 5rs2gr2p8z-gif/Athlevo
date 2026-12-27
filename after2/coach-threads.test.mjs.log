@@ -1,0 +1,67 @@
+▶ coach_threads migration
+  ✔ 1. migration file exists (0.297542ms)
+  ✔ 2. creates coach_threads table (0.054417ms)
+  ✔ 3. adds thread_id to coach_conversations (0.038375ms)
+  ✔ 4. composite foreign key enforces same-user ownership (0.042209ms)
+  ✔ 5. RLS enabled and policies created (0.07025ms)
+  ✔ 6. backfill creates one thread per user with existing messages (0.166833ms)
+  ✔ 7. thread_id set NOT NULL after backfill (0.071417ms)
+  ✔ 8. indexes for performance (0.062291ms)
+  ✔ 9. ON DELETE CASCADE from auth.users (0.084625ms)
+✔ coach_threads migration (1.500459ms)
+▶ coach.js thread support
+  ✔ 10. defines thread state (getActiveThreadId, setActiveThreadId) (0.121833ms)
+  ✔ 11. saveConversationMessage includes thread_id (0.036292ms)
+  ✔ 12. loadConversationHistory scopes to active thread (0.033583ms)
+  ✔ 13. loadRecentConversationForCoach scopes to active thread (0.024084ms)
+  ✔ 14. New Chat does NOT delete messages (0.044ms)
+  ✔ 15. New Chat clears _activeThreadId (0.019417ms)
+  ✔ 16. ensureActiveThread restores latest thread (0.027916ms)
+  ✔ 17. createThread function exists (0.018291ms)
+  ✔ 18. deriveThreadTitle derives from user message (0.028541ms)
+  ✔ 19. renderCoachHistoryList renders threads not messages (0.036166ms)
+  ✔ 20. selectThread loads a specific thread (0.023ms)
+  ✔ 21. athlete memory remains cross-thread (0.063875ms)
+  ✔ 22. exports new thread functions (0.061667ms)
+✔ coach.js thread support (0.729625ms)
+▶ account deletion includes coach_threads
+  ✔ 23. coach_threads in userDataTables (0.114292ms)
+  ✔ 24. coach_conversations still in userDataTables (0.077959ms)
+✔ account deletion includes coach_threads (0.247792ms)
+▶ index.html UI changes
+  ✔ 25. Train screen hides profile avatar (0.068209ms)
+  ✔ 26. Trends screen hides profile avatar (0.039625ms)
+  ✔ 27. Coach header top-right is Settings + New Chat (Chats icon removed; Chats stays inline in the side panel) (0.314917ms)
+  ✔ 28. Profile row removed from Coach side panel, but legacy profile screen/function is left intact (0.260125ms)
+  ✔ 29. scroll-to-bottom is positioned absolutely (out of normal flow) (0.107625ms)
+  ✔ 30. no large opaque wrapper — jump button is direct child of composer (0.089083ms)
+  ✔ 31. jump button has hidden attribute for visibility control (0.024709ms)
+  ✔ 32. suggested replies use full-width column layout (0.056625ms)
+  ✔ 33. suggested reply chips use width:100% (0.053083ms)
+  ✔ 34. suggested reply chips have consistent min-height (0.058ms)
+  ✔ 35. destructive new-chat warning removed (0.317166ms)
+  ✔ 36. New Chat from header calls startNewCoachConversation directly (0.115417ms)
+  ✔ 37. New Chat from side panel calls same canonical function (0.274875ms)
+✔ index.html UI changes (1.866958ms)
+▶ renderCoachResponse suggested replies
+  ✔ 38. allows up to 2 suggested replies (matches starter-suggestion followup limit) (0.025917ms)
+  ✔ 39. click behavior submits the expected prompt (0.024083ms)
+✔ renderCoachResponse suggested replies (0.072125ms)
+▶ regression guards
+  ✔ 40. Coach default home screen unchanged (empty state) (0.121875ms)
+  ✔ 41. 3-tab navigation unchanged (0.261958ms)
+  ✔ 42. Coach Mode file unchanged (not part of this diff) (0.033292ms)
+  ✔ 43. auth boot unchanged (0.161375ms)
+✔ regression guards (0.610042ms)
+▶ skeleton loader (documented, not changed)
+  ✔ 44. skeleton markup exists in index.html (0.073291ms)
+  ✔ 45. skeleton CSS exists in index.html (0.061375ms)
+✔ skeleton loader (documented, not changed) (0.152042ms)
+ℹ tests 45
+ℹ suites 7
+ℹ pass 45
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12.245792

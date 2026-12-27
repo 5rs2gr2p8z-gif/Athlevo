@@ -1,0 +1,21 @@
+
+──── Authoritative Today revalidation ────
+PASS — confirmed no-plan response renders only the dedicated no-plan state
+PASS — the first render reads the authoritative get-week endpoint once
+PASS — revalidation hides the stale Build plan CTA while loading
+PASS — a successful plan change replaces stale no-plan state with Open workout
+PASS — plan change performs a new authoritative fetch
+PASS — server plan context replaces the local no-plan context
+PASS — an explicit rest day renders View plan and a rest-day summary
+PASS — an API failure retains the last confirmed valid plan state
+PASS — an API failure without a valid state shows the error state, never no-plan
+
+──── Persistence and lifecycle wiring ────
+PASS — returning from Train to Today revalidates before restoring the CTA
+PASS — programmatic Today entry revalidates too
+PASS — app resume and page restore revalidate only while Today is active
+PASS — successful persistence explicitly clears planSetup state and refreshes Today
+PASS — Today refresh clears its memoized weekly-plan request
+PASS — active state keeps one workout CTA and one explicit insight CTA
+
+15 passed, 0 failed

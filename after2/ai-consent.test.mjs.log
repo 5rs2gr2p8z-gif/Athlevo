@@ -1,0 +1,42 @@
+
+──── getAiConsentStatus / requireAiConsent — pure unit tests ────
+PASS — no row => exists:false, not unavailable
+PASS — granted row parsed
+PASS — no consent => blocked with reason no_consent
+PASS — denied => blocked with reason denied
+PASS — withdrawn => blocked with reason withdrawn
+PASS — granted => allowed
+PASS — Supabase unreachable => fails closed (blocked, reason unavailable)
+PASS — anonymousAiConsentGranted true only for ai_consent === true
+PASS — sendAiConsentRequired returns stable machine-readable code
+PASS — sendAiConsentRequired never leaks internal detail
+PASS — sendAiConsentRequired uses 503 for infra unavailability
+PASS — AI_CONSENT_VERSION is a simple stable string
+
+──── api/coach.js — authenticated AI consent gate ────
+PASS — authenticated Coach with no consent record is rejected before any other call
+PASS — authenticated Coach with denied consent is rejected
+PASS — authenticated Coach with withdrawn consent is rejected
+PASS — authenticated Coach with granted consent is NOT rejected by the consent gate
+
+──── lib/server/coachAnonymousEndpoint.js — anonymous consent gate ────
+PASS — anonymous Coach without ai_consent flag is rejected, no provider call attempted
+PASS — anonymous Coach with ai_consent:false is rejected
+{"event":"coach_anonymous_failed","category":"provider_unavailable","providerStatus":500,"correlationId":"a22016e3-d0e1-4e63-88b9-797f1c1ba8b6"}
+PASS — anonymous Coach with ai_consent:true is NOT rejected by the consent gate
+
+──── Client — analytics registry and aiConsent.js module shape ────
+PASS — analyticsRegistry defines ai_consent_prompt_shown
+PASS — analyticsRegistry defines ai_consent_granted
+PASS — analyticsRegistry defines ai_consent_declined
+PASS — analyticsRegistry defines ai_consent_withdrawn
+PASS — analyticsRegistry defines ai_consent_reenabled
+PASS — analyticsRegistry defines ai_request_blocked_no_consent
+PASS — consent events carry only categorical props (no message/health/workout text)
+PASS — client module exposes window.AthlevoAiConsent.ensure
+PASS — anonymous ack uses the session-scoped storage key from the spec
+PASS — client never trusts a stored 'declined' state as durable — only sessionStorage on grant
+PASS — server analytics allowlist includes ai_request_blocked_no_consent
+PASS — askCoach() gates on AthlevoAiConsent before clearing the composer or sending
+
+31 passed, 0 failed

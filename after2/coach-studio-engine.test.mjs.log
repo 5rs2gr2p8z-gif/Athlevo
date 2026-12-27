@@ -1,0 +1,40 @@
+Coach Studio engine
+  ✓ dates are Manila calendar dates
+  ✓ pain in a readiness check-in is red, urgent, never auto-cleared, and worded without diagnosis
+  ✓ never heard from: flagged once planned sessions have passed, not in the first week
+  ✓ no upcoming training: only for active coaching, after the first days, never on a break or on a failed read
+  ✓ gone quiet: only with planned sessions, never on a break or before opens were recorded
+  ✓ sessions inside a planned break are not missing or skipped
+  ✓ mild pain is amber/high, not red
+  ✓ a concerning training report (pain after a session) creates one keyed action per report
+  ✓ pain is surfaced even when the subscription has ended
+  ✓ missing reports: only planned, published, non-rest sessions past the grace period count
+  ✓ missing reports alert clears its key once the athlete reports (new key)
+  ✓ no planned sessions → no missing-report alert (missing data is not poor performance)
+  ✓ no data at all → gray 'Insufficient data', not green
+  ✓ repeated skipped sessions → amber with the athlete's reasons
+  ✓ fatigue: very hard RPE on an easy run
+  ✓ unanswered athlete message after the threshold; answered → no alert
+  ✓ unreviewed report older than 48h; a review after the last edit clears it; an edit after review re-opens it
+  ✓ renewal buckets follow the 14 / 7 / 3 / today / expired timeline
+  ✓ athlete approaching renewal gets one action per timeline step
+  ✓ quarterly subscription: period end is the real quarter end and MRR is a third
+  ✓ a plan of another length is worth its price per 4-week month
+  ✓ check-in cadence follows the tier commitment
+  ✓ paused athletes: no training or check-in alerts, gray 'Paused'
+  ✓ new athlete onboarding: auto milestones from data, welcome needs the coach
+  ✓ upcoming race is informational; post-race and race results are positive
+  ✓ serious concern recorded in a check-in is red until resolved
+  ✓ settings: admin overrides are bounded; invalid values are ignored
+Enrollments and metrics
+  ✓ a paid checkout is read as an inferred enrollment; refunds are ignored
+  ✓ recorded enrollments win over payments; a referenced payment is not duplicated
+  ✓ renewal cohort uses actual periods; pending decisions are excluded
+  ✓ metrics: no history → unavailable, never a made-up number; MRR is admin-only
+  ✓ metrics: MRR normalises quarterly; cash collected is separate
+Access
+  ✓ roles come from the profile (or the founder allowlist), never the request
+  ✓ coach sees only ACTIVE assignments; writes need read_write
+
+34 passed, 0 failed
+  ✓ athletes billed automatically by Whop raise no renewal action unless a payment is missing

@@ -1,0 +1,16 @@
+PASS a strength programme validates and gets stable exercise ids and keys
+PASS a programme needs at least one exercise, and sets/reps/load are checked
+PASS the coach input accepts strength and mirrors it into the plain fields
+PASS a workout cannot be both a run structure and a strength programme
+PASS the next free slot fills gaps and stops at the daily maximum
+PASS a coach week lists a day's workouts in slot order
+PASS copying a week keeps weekday, order and both workouts of a day
+PASS copies landing in the past are skipped and counted, never created
+PASS a duplicated strength workout goes back through the same validation
+PASS strength workouts can be saved to the library and read back
+PASS a run and a strength workout on one day each get their own activity
+PASS one activity is never counted for two workouts
+PASS the database update is idempotent, reversible and keeps existing data
+PASS the AI planner writes slot 0 and falls back to one-per-day before the update
+
+14 passed

@@ -1,0 +1,22 @@
+✓ A. headline, supporting line and trust line are in the signup markup
+✓ A. applying signup mode reveals the copy; resetting hides it again
+✓ A. no unverified or risky claims on the signup screen
+✓ B. Email CTA: legacy login handler by default, signup handler in signup mode
+✓ B. openSignup(true) records email_signup_clicked exactly once and opens the existing form
+✓ C. Google CTA is untouched: same handler, not disabled, still present in every mode
+✓ D. Facebook and Instagram in-app browsers: Email first, Google second with a short note
+✓ E. regular Chrome/Safari keep the default order and show no Google note
+✓ E. leaving signup mode restores the default order in a Meta browser
+✓ F. the Capacitor app is never classified as a Meta in-app browser
+✓ F. the Meta helper only adjusts signup presentation — it never touches routing or auth
+✓ G. native Google callback is still athlevo://auth/callback
+✓ H. web Google auth still redirects to the web origin (never the custom scheme)
+✓ I. Terms and Privacy links are on the signup screen and open the existing legal sheets
+✓ J. short-screen rules keep the signup copy + buttons on screen (no clipping)
+✓ K. signup events carry categorical surface / browser / source context
+✓ K. view events fire once per load; click events fire once per call
+✓ K. only closed-vocabulary values and no PII reach analytics
+✓ K. the registry allows the three context keys on the four signup events
+✓ K. campaign parameters are still persisted for the whole session
+
+20 tests passed

@@ -1,0 +1,113 @@
+
+──── Flag ────
+PASS — js/appMode.js turns the mode on and marks <html>
+PASS — appMode.js loads right after runtimeEnvironment.js and before every other app script
+PASS — server mirror: on in Vercel, off locally, overridable
+
+──── Client entitlement (js/features.js) ────
+PASS — coach-led: a free athlete resolves to paid_active Pro
+PASS — coach-led: every registered feature is usable
+PASS — flag off: the old free tier is unchanged
+PASS — the raw resolver stays untouched (server parity)
+PASS — coach-led never downgrades a paid Pro+ athlete
+
+──── Acquisition gates (js/diagnosticAcquisition.js) ────
+PASS — gateUnpaidAthlete lets everyone in under the flag
+PASS — resolveAfterAuth skips the payment-first funnel under the flag
+PASS — showPaywall (as exported) does nothing under the flag
+PASS — a stored 'exited the paywall' marker is ignored
+PASS — openPaywall and the upgrade sheet are no-ops
+PASS — the trial countdown is removed
+
+──── Server access (lib/server/freemium.js) ────
+PASS — coach-led: a user with no subscription row gets paid Pro access
+PASS — flag off: the same user is free
+
+──── AI Coach chat is retired ────
+PASS — api/coach.js answers 410 under the flag
+PASS — lib/server/coachAnonymousEndpoint.js answers 410 under the flag
+PASS — lib/server/diagnosticChatEndpoint.js answers 410 under the flag
+PASS — the anonymous coach endpoint really returns 410 AI_COACH_RETIRED
+PASS — askCoach() does nothing under the flag
+PASS — Coach tab with no coach shows a plain 'Your coach' note (free app, no upgrade offer), not the AI chat
+PASS — logged-out /ai and root land on the welcome screen, not an AI preview
+PASS — AI chat history and 'New chat' are hidden from the side panel
+PASS — the pre-signup diagnostic does not start under the flag
+PASS — the /pricing page is not shown under the flag
+
+──── Welcome / sign-up screen ────
+PASS — /signup shows the same welcome screen: tagline visible, AI sign-up headline and value lines hidden
+PASS — the rail toggle is hidden below tablet width (it showed as a grey strip on phones)
+
+──── Upgrade and plan UI ────
+PASS — the Home Pro card, trial indicator and Analyze-with-Coach buttons are hidden
+PASS — Settings shows no Plan card at all: no plan name, no price, no upgrade button
+PASS — coached athletes also get no plan card or upgrade button in Settings
+PASS — the plan card's hidden attribute really hides it (the class used to override it)
+PASS — Home has no separate Coach row; Fuel is marked Beta and You has no Fuel card
+PASS — Coach tab names the coach with a photo: Coach Dean until real coach profiles exist
+PASS — Coach tab is a chat: name and photo header, boxed bubbles for both sides with times inside, day pills, pill composer with arrow send
+PASS — screen, root and both controls exist
+PASS — the screen script is loaded; the store catalog is lazy-loaded on first open (the app shell never ships the storefront)
+PASS — routeAfterAuth shows Programs once, before onboarding
+PASS — welcome mode shows the screen and the post-signup heading
+PASS — the one public offer renders with its three prices (js/offerCatalog.js)
+PASS — the retired and discontinued offers are gone: no Elite, VIP, Hybrid Programming, legacy ₱2,997 or ₱7,998, nothing 'not available yet'
+PASS — athlete feedback, the three coaches and the FAQs are on the screen
+PASS — no internal coach-support terms leak onto the screen
+PASS — one billing choice with monthly selected, no Sign Up checkout, no code box
+PASS — Continue is offered in welcome mode
+PASS — Continue records 'seen' for that user and re-runs routing
+PASS — it is offered once: not again after being seen, not to coaches, not after onboarding
+PASS — browse mode (from the Coach tab or Settings) has no Continue button and Back returns to the caller
+PASS — the screen uses textContent only (no innerHTML) for catalog data
+
+──── The app is free: Programs offer is off ────
+PASS — appMode.js turns the offer off
+PASS — with the offer off, nothing is shown after sign-up: routing just continues
+PASS — with the offer off, Programs cannot be opened from anywhere
+PASS — no-coach Coach tab never upsells coaching
+PASS — the legacy freemium Settings upsell still exists behind the flag
+
+──── No daily check-in pop-up ────
+PASS — appMode.js turns the morning prompt off
+PASS — with the prompt off, evaluate() never opens the readiness form
+PASS — Home's status card leads with Training status (from Intervals.icu), not the daily readiness check-in
+
+──── Home and favicon ────
+PASS — the brand mark on Home is sized for the wide AE logo, not clipped, and hidden where the rail shows it
+PASS — a real favicon.ico (AE mark) ships at the site root and is linked first
+
+──── Coached athlete's Home ────
+PASS — Home's first card: with no workouts it says so and its button goes to the coach (not the AI plan builder)
+PASS — an athlete with no coach sees 'Connect with your coach' instead; everyone else 'Message coach'
+PASS — the AI plan-builder note is hidden on Home; Calendar's builder button is hidden for coached athletes
+PASS — the desktop Home greeting clears the rail toggle
+
+──── Sending a message to the coach ────
+PASS — the server reads {message:{body}}; a bare string is not a message
+PASS — the client sends the shape the server validates ({ message: { body } })
+PASS — the athlete POST accepts either the object or a bare string
+PASS — sending is optimistic: the bubble appears at once as pending, and is removed with the text restored if the send fails
+PASS — only newly arrived bubbles animate (seen-id tracking), so re-renders and polling never replay the animation
+PASS — the send animation: sender bubble springs in, coach bubble fades in, send button pops, all off under reduced motion
+PASS — incoming coach replies appear without reopening the tab (quiet polling, only while the Coach tab is open)
+
+──── Scripts are cache-busted ────
+FAIL — service-worker cache and script versions were raised together (stale JS can no longer pair with new HTML)
+
+──── Coach Home and navigation ────
+PASS — a coach's tabs are Home, Messages, Analytics, You; no Calendar or Train
+PASS — the desktop sidebar is rewritten for coaches (same four, plus Settings) and restored for athletes
+PASS — coach Home is the My Athletes table; a row opens that athlete's training calendar
+
+──── Fuel is locked for now ────
+PASS — a single switch in appMode.js locks Fuel (set it to false to open Fuel again)
+PASS — with the lock on, opening Fuel shows the notice and never opens the screen
+PASS — the Home entry stays visible and shows a lock instead of the arrow
+PASS — the notice sheet sits above the tab bar
+
+──── Packaged for Android ────
+PASS — native asset check pins the Programs screen and the coach-led flag
+
+78 passed, 1 failed

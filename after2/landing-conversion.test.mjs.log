@@ -1,0 +1,59 @@
+
+──── 1. Legal links are valid JS (no smart quotes) ────
+PASS — no curly/smart quotes remain in any landing-page inline on* handler
+PASS — openLegal handlers use straight-quoted string arguments only
+PASS — toast handlers that shared the bug are also straight-quoted
+
+──── 2. Human-tier CTAs enquire on Facebook; the free app enters /ai ────
+PASS — no offer in landing content routes to the dead #coaching anchor
+PASS — Athlevo Coaching is the one paid card, and its button opens Messenger as 'Start Your Free Trial' (temporary, 2026-12-20)
+PASS — the free app card still enters through /ai, not Facebook or checkout
+
+──── 3-4. Hero clarity + single dominant priced CTA ────
+PASS — hero names the running, strength and nutrition coaching
+PASS — approved H1 is preserved
+PASS — subheadline leads with coaching, then the free app
+PASS — hero carries the supported proof line (300\+ runners)
+PASS — no public landing CTA still says Install Athlevo — Free
+PASS — primary hero CTA is Start Training to /ai
+PASS — hero does not emphasize price (free, low-friction app entry)
+PASS — secondary hero CTA is a human-coaching Facebook enquiry, not a second /ai entry
+
+──── 5. Thin editorial proof strip below the hero ────
+PASS — a restrained proof strip follows the hero (no logo wall / SaaS gloss)
+PASS — proof strip styling reuses existing brand tokens only
+
+──── 6. Reassurance + support-level contrast copy ────
+PASS — offer reassurance no longer points beginners past the true entry tier
+PASS — each tier states its support level as a concise contrast line
+PASS — the support-level line is rendered under the offer name
+
+──── 7. Section order: pricing before the long founder read ────
+PASS — Ways to Train appears before the Founder/Method section
+PASS — Athlete Stories still precede Ways to Train
+PASS — all key section anchors still resolve
+
+──── 8. Testimonial order leads with specific proof ────
+PASS — Rodel (Sub-19 5K) and Miguel lead the athlete stories
+PASS — all six approved stories remain, verbatim and complete
+
+──── 9-10. FAQ risk reversal (accurate to product/terms) ────
+PASS — FAQ explains what happens after signup
+PASS — FAQ cancellation answer matches Terms §10 (no overpromise)
+
+──── 11. Final CTA no longer loops to pricing ────
+PASS — final primary CTA enters the free app through /ai
+PASS — final secondary CTA reaches the human-coaching Facebook profile
+PASS — enrollment continuation state is preserved
+
+──── 15. SEO: accurate FAQPage, no fabricated ratings ────
+PASS — FAQPage JSON-LD is present and valid JSON
+PASS — the landing copy and search data carry no Athlevo AI branding, and the FAQ data matches the page
+PASS — no fabricated rating/review schema was introduced
+PASS — Organization offer schema: the app is free and only coaching is paid
+
+──── 16. Accessibility / heading structure ────
+PASS — landing keeps a single H1
+PASS — new CTAs are semantic buttons/links (native activation, no div-buttons)
+
+35 passed, 0 failed

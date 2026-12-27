@@ -1,0 +1,45 @@
+PASS — signed-in user, client only a script-scope const — window.supabaseClient is undefined (as in production)
+PASS — signed-in user, client only a script-scope const — the bare identifier IS the client
+PASS — signed-in user, client only a script-scope const — meals load and render
+PASS — signed-in user, client only a script-scope const — never shows 'Sign in to use Fuel.'
+PASS — signed-in user, client only a script-scope const — queried only the signed-in user's rows
+PASS — session hydrating → Fuel opened → auth available → Fuel loads — shows the calm loading state while the session restores
+PASS — session hydrating → Fuel opened → auth available → Fuel loads — does NOT claim the user is signed out
+PASS — session hydrating → Fuel opened → auth available → Fuel loads — no data query is sent before a session exists
+PASS — session hydrating → Fuel opened → auth available → Fuel loads — loads the athlete's meals once auth is available
+PASS — session hydrating → Fuel opened → auth available → Fuel loads — no permanent false sign-in state
+PASS — truly logged-out user — gets the sign-in state
+PASS — truly logged-out user — offers Try again
+PASS — truly logged-out user — never queries meals without a session
+PASS — truly logged-out user — shows no meals
+PASS — Fuel API calls carry the signed-in user's access token — test seam present
+PASS — Fuel API calls carry the signed-in user's access token — Authorization: Bearer <user-A token>
+PASS — Fuel API calls carry the signed-in user's access token — a different session sends its own token (nothing cached)
+PASS — Fuel API calls carry the signed-in user's access token — no session → AUTH_REQUIRED without sending a request
+PASS — Try again re-fetches once the session exists — starts at the sign-in state
+PASS — Try again re-fetches once the session exists — Try again loads the meals
+PASS — Try again re-fetches once the session exists — sign-in message is gone
+PASS — logout clears Fuel state — detail sheet shows the meal before logout
+PASS — logout clears Fuel state — clearOnLogout is exposed
+PASS — logout clears Fuel state — Fuel screen no longer contains the meal
+PASS — logout clears Fuel state — detail sheet cleared and hidden
+PASS — logout clears Fuel state — in-memory state emptied
+PASS — logout while a load is in flight: late results are discarded — nothing from the old session is rendered
+PASS — account switch does not leak meals — user B sees only B's meals
+PASS — account switch does not leak meals — user A's meal is gone
+PASS — account switch does not leak meals — user A's meals return from the server
+PASS — a slow response for user A cannot overwrite user B — B's meals render
+PASS — a slow response for user A cannot overwrite user B — stale A response is ignored
+PASS — sign-out hook then a different user — only B's meals appear
+PASS — sign-out hook then a different user — only B's rows were requested
+PASS — AI consent persists through the script-scope client — window.supabaseClient is undefined
+PASS — AI consent persists through the script-scope client — consent granted
+PASS — AI consent persists through the script-scope client — durably written as granted for the current consent version
+PASS — AI consent already granted is read via the script-scope client — no prompt needed
+PASS — AI consent withdrawal in Settings is persisted — withdrawal written
+PASS — index.html wiring — Fuel is cleared on logout, delete-account and every account-switch path
+PASS — index.html wiring — doLogout clears Fuel
+PASS — index.html wiring — fuel.js / aiConsent.js are cache-busted past v1 so the service worker cannot serve the buggy copy
+PASS — index.html wiring — fuel.js loads after authSupport.js (canonical session helper)
+
+43 passed, 0 failed

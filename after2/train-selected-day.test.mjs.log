@@ -1,0 +1,43 @@
+
+──── Source: selected day replaces the week feed ────
+PASS — the detail renderer no longer loops seven dates
+PASS — the calendar strip still walks seven days for markers
+PASS — selecting a date re-renders in place instead of appending
+PASS — Train opens on today
+PASS — Today button resets selected date to today and re-renders
+PASS — Review / View plan still open the existing activity-detail modal
+
+──── Activity-detail safe area and return control ────
+PASS — activity-detail sheet reuses the shared safe-area top token
+PASS — activity-detail X is positioned below the top safe area
+PASS — Back and X controls retain at least 44 by 44 CSS-pixel targets
+PASS — 390x844, 393x852, and 430x932 keep both controls inside the usable viewport
+PASS — activity-detail Back and X still use the existing Train close path
+
+──── Open today / rest / future plan ────
+PASS — Train today with a plan and no activity shows the planned workout
+PASS — a rest day with no activity is a clean rest state
+PASS — no plan and no activity is an empty selected-day state
+PASS — a future planned day shows the plan and no missed state
+
+──── Completed, matched, unmatched, missed ────
+PASS — planned + matched completed does not also show the plan card
+PASS — a completed day with one unmatched activity is treated as matched
+PASS — planned + unmatched same-day activities keep both
+PASS — multiple same-day activities all stay on the selected day
+PASS — a past planned workout with no activity is missed, not dropped
+PASS — a completed past day shows the imported activity without inventing a plan
+
+──── Date isolation and timezone ────
+PASS — Aug 24 model does not include Aug 25's session
+PASS — Aug 25 model does not include Aug 24's activity
+PASS — early Manila morning stays on the local civil day, not the UTC day
+PASS — the old UTC slice would have moved that activity to the previous day
+PASS — a same-day afternoon UTC timestamp stays on Aug 29 in Manila
+
+──── Markup contracts ────
+PASS — the selected-day wrapper is the only day block written into the panel
+PASS — calendar marker status still comes from the full week map
+PASS — week data is still loaded for the strip, not deleted
+
+29 passed, 0 failed

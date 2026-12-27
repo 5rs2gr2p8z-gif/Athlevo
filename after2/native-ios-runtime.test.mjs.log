@@ -1,0 +1,24 @@
+✓ detects native iOS from Capacitor, not the user agent
+✓ does not mistake an iOS user agent for the native app
+✓ detects Android as a native app without changing iOS detection
+✓ disables Facebook/Instagram handoff classification inside native iOS
+✓ disables browser install UI and service workers inside native iOS
+✓ keeps trusted Athlevo navigation internal
+✓ opens allowlisted external destinations through the Capacitor browser
+✓ opens only the exact PayMongo hosted-checkout host
+✓ requires HTTPS even for otherwise trusted external hosts
+✓ blocks unknown domains, unsupported schemes, and generic custom links
+✓ rewrites only native API calls to the production backend
+✓ accepts only the exact native auth callback with a bounded PKCE code
+✓ rejects ambiguous, duplicate, unknown, fragmented, and malformed auth callbacks
+✓ never accepts access or refresh tokens as a native auth callback
+✓ validates provider callback state and opaque completion shape
+✓ rejects duplicate, conflicting, unknown, and fragmented provider callbacks
+✓ keeps native provider callback values out of the visible app URL
+✓ uses persisted PKCE sessions and rechecks them on native resume
+✓ contains no service-role key or private credential in native client files
+✓ uses bundled web assets with no remote server URL
+✓ registers only the exact Athlevo custom URL scheme
+✓ provider return targets are signed and never trusted from callback query data
+
+22 native iOS runtime tests passed.

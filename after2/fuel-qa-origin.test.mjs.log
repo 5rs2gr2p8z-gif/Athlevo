@@ -1,0 +1,7 @@
+✓ defaults to production with no QA config
+✓ honours a vercel.app QA origin on native only
+✓ rejects non-preview / malformed QA origins
+✓ source never hard-codes a preview URL and build script gates QA behind --qa
+✓ qa build without a valid origin fails; qa build injects it; default build does not
+✓ smoke script refuses production and passes against a mocked preview
+fuel-qa-origin: 6 passed

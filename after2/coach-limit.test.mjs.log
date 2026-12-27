@@ -1,0 +1,58 @@
+
+──── Authoritative lifetime allowance ────
+PASS — free messages 1–2 succeed
+FAIL — free message 3 is blocked with the categorical 402 contract
+FAIL — blocked message 3 does not invoke the model
+FAIL — a blocked attempt does not inflate the successful-use count
+
+──── Failure release, paid bypass, and concurrency ────
+{"event":"coach_request_failed","endpoint":"coach","category":"provider_unavailable","providerStatus":503,"correlationId":"c575cc8d-c1e1-49aa-a184-2a5cc44d971c"}
+PASS — provider failure is explicit and not disguised as HTTP 200
+PASS — failed model request does not consume free allowance
+PASS — retry after a failed model request remains allowed
+PASS — paid_active user bypasses the weekly free counter
+FAIL — concurrent requests cannot exceed two successful free responses
+
+──── Authentication, input, context, and abuse-rate errors ────
+{"event":"ai_auth_failed","endpoint":"coach","correlationId":"aeeaea36-8c4a-4c0d-9f6f-c38039c6a66c"}
+{"event":"ai_auth_unavailable","endpoint":"coach","correlationId":"6af757b9-2146-493d-a97e-f9bf02710e10"}
+{"event":"ai_rate_limited","endpoint":"coach","correlationId":"783cba04-e9b6-45a4-bc6b-6673ca5cc58f","retryAfterSeconds":407}
+PASS — authentication failure is an explicit 401 and never calls the model
+PASS — temporary Supabase Auth failure remains distinct from invalid auth
+PASS — invalid input is rejected before free usage
+PASS — missing athlete context is explicit and does not consume usage
+PASS — abuse rate limiting is distinct from the free weekly limit
+
+──── Lifetime limit does not reset across weeks ────
+FAIL — the third use is blocked before the Manila Monday boundary
+FAIL — lifetime limit remains blocked after Monday 00:00 Asia/Manila
+
+──── Client mapping, draft preservation, and duplicate taps ────
+PASS — only weekly/premium errors map to an upgrade
+PASS — timeout, authentication, and server failures have specific copy
+PASS — weekly-limit handling restores one draft and removes transient bubbles
+PASS — coach-limit response opens the reusable paywall with coach-limit context
+PASS — typed question remains after the sheet is dismissed
+PASS — Coach delegates upgrade-sheet analytics to the visible sheet
+PASS — duplicate taps claim only one in-flight Coach request
+
+──── Entitlement loading and analytics privacy ────
+PASS — unresolved entitlement remains unknown instead of becoming free
+PASS — all categorical Coach events are registered
+PASS — Coach analytics discard message content and health data
+
+──── dist/js sync — root cause verification ────
+node:fs:441
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: ENOENT: no such file or directory, open './dist/js/coach.js'
+    at readFileSync (node:fs:441:20)
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/coach-limit.test.mjs:554:21 {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: './dist/js/coach.js'
+}
+
+Node.js v24.18.0

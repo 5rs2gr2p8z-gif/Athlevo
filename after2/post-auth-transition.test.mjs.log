@@ -1,0 +1,50 @@
+
+──── Surface ────
+PASS — dedicated non-privileged setup screen exists
+PASS — setup screen is not active in static markup
+PASS — transition grants no athlete home, paywall, or paid_active
+
+──── Unresolved session ────
+PASS — unknown auth uses the neutral setup shell without locking auth as confirmed
+PASS — boot fail-open cannot paint signup while session restoration is unresolved
+PASS — the auth timeout keeps awaiting the original Supabase session request
+
+──── Email signup / login ────
+PASS — A. doSignup shows transition after confirmed user, before routeAfterAuth
+PASS — A. doSignup no longer reveals welcome via closeAuth-before-route
+PASS — C. doLogin shows transition after confirmed user, before routeAfterAuth
+PASS — K. doLogin does not re-enable Log In after success
+PASS — J. locked auth entry blocks openSignup/openLogin
+PASS — G. registration_completed still fires from doSignup before the transition
+PASS — A. beginAuthenticatedRouting itself does not call routeAfterAuth
+
+──── Google OAuth ────
+PASS — E. pending OAuth does not openAiSignup
+PASS — D. session restore paints transition before routeAfterAuth
+PASS — F. cancelled/failed OAuth still returns to auth controls
+PASS — F. hydration miss has a bounded fail-open, not an infinite spinner
+
+──── Duplicate routing ────
+PASS — L. claimPostAuthRoute is single-flight per user id
+PASS — L. transition is painted only after a route claim succeeds
+PASS — L. SIGNED_IN reuses beginAuthenticatedRouting instead of a second generation
+PASS — L. SIGNED_IN no-ops when routing is already claimed
+PASS — L. duplicate SIGNED_IN does not repaint the setup transition
+PASS — L. already-claimed restore does not repaint the setup transition
+
+──── Analytics / Meta ────
+PASS — G. registration_completed remains milestone-gated once
+PASS — H. payment_screen_viewed still lives on showPaywall, not transition
+PASS — I. Purchase/checkout events are not fired from transition helpers
+PASS — Meta mappings unchanged for registration and payment
+
+──── Acquisition / fail-open / IAB ────
+PASS — fromAiSignup snapshot still happens inside routeAfterAuth
+PASS — M. /ai fail-open still runs before restoreSession
+PASS — N. IAB continuation allowlist is still signup/login only
+PASS — transition does not call AccessGuard or invent paid_active
+PASS — K. continueWithGoogle is a no-op while entry controls are locked
+PASS — startDiagnostic still refuses an authenticated session
+PASS — resolveAfterAuth still checks verified paid access before paywall
+
+34 passed, 0 failed

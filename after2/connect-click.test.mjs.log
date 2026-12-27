@@ -1,0 +1,99 @@
+
+──── The PRIMARY button emits exactly one action=connect ────
+PASS — the screen is titled 'Create your free Sync account'
+PASS — the account step does NOT name the provider in a heading or button
+PASS — the handoff step rendered a button
+PASS — the primary button continues to the sync partner
+PASS — ...and is bound to authorize()
+PASS — EXACTLY ONE action=connect request was emitted
+PASS — ...as a POST
+PASS — ...to the provider gateway
+PASS — NO diagnose request was emitted by the click
+PASS — connect came FIRST — nothing preceded it
+PASS — the browser then navigated to the provider
+
+──── The stage trail records every hop on the click path ────
+PASS — stage connect_button_clicked is emitted
+PASS — stage authorize_entered is emitted
+PASS — stage datasource_resolved is emitted
+PASS — stage connectIntervals_entered is emitted
+PASS — stage providerRequest_connect_entered is emitted
+PASS — stage connect_fetch_sent is emitted
+PASS — stage connect_fetch_response is emitted
+PASS — the hops are recorded in order
+PASS — the trail carries NO credential
+
+──── A signed-out click is reported, not silently swallowed ────
+PASS — the click still reaches providerRequest
+PASS — the missing session is recorded
+PASS — no fetch was sent
+PASS — NO connect request reached the network
+PASS — the reason is captured rather than swallowed
+
+──── A server rejection surfaces its reason ────
+PASS — the request WAS sent
+PASS — the response status is recorded
+PASS — the browser did not navigate
+PASS — the failure names itself
+
+──── The stale-flag loop that caused the production incident is closed ────
+PASS — isActive() is still true from sessionStorage alone
+PASS — but the flag NO LONGER implies a connection — detection is refused
+PASS — no connect request was made (none is expected here)
+PASS — no diagnose loop is started
+PASS — the flag is cleared, so the loop cannot re-form on reload
+
+──── Build markers execute at load, independent of any behaviour ────
+PASS — onboardingConnect.js marker is set
+PASS — brain.js marker is set
+PASS — activation.js marker is set
+PASS — markers do not depend on a click, a session or a network call
+
+──── 1. guided_setup=1 + provider DISCONNECTED ────
+PASS — NO diagnose request was made
+PASS — the stale guided-setup flag is CLEARED
+PASS — the detection screen is NOT shown
+PASS — the athlete is returned to the connect step
+PASS — ...with their chosen wearable preserved in state
+PASS — the server was actually consulted
+
+──── 2. guided_setup=1 + provider CONNECTED ────
+PASS — detection DOES start for a real connection
+PASS — ...and diagnose polling runs
+PASS — the guided-setup flag is retained while setup is live
+
+──── 3. providerStatus() FAILS ────
+PASS — an unreachable server is NOT treated as connected
+PASS — no detection polling started
+PASS — the athlete lands somewhere recoverable
+PASS — the stale flag is cleared so a reload cannot loop
+
+──── 4/6. Reloads while disconnected cannot recreate the loop ────
+PASS — three reloads NEVER reach the detection screen
+PASS — ...and never emit a single diagnose
+PASS — the flag stays cleared across reloads
+
+──── 5. Reload after a GENUINE connection still resumes ────
+PASS — a real connection resumes detection after a reload
+PASS — ...and reaches the import pipeline
+
+──── No automatic path infers connectivity from sessionStorage alone ────
+PASS — resumeAfterConnect asks the SERVER before detecting
+PASS — ...and that check precedes beginDetection()
+PASS — a non-true connected value never proceeds
+PASS — a thrown status is treated as NOT connected
+PASS — the guard lives in resumeAfterConnect, covering every caller
+
+──── A misrouted provider redirect is detectable, and never silent ────
+PASS — actionCallback has multiple exits
+PASS — EVERY exit redirects through backToApp — none returns silently
+PASS — backToApp always sets the intervals parameter
+PASS — a raw code+state with no intervals param is flagged
+PASS — ...recording presence, not the code
+PASS — ...and where the browser landed
+PASS — no OAuth return snapshot is fabricated
+PASS — a REAL callback return is still detected normally
+PASS — ...and is NOT flagged as misrouted
+PASS — an ordinary page load records nothing
+
+71 passed, 0 failed

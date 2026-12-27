@@ -1,0 +1,112 @@
+
+── 1. Validation
+PASS — a complete registration is accepted and cleaned
+PASS — email and question are optional
+PASS — an empty form names the four required fields, and not the optional ones
+PASS — a name under two characters is refused
+PASS — mobile "0917 123 4567" is accepted
+PASS — mobile "+63 917 123 4567" is accepted
+PASS — mobile "(0917) 123-4567" is accepted
+PASS — mobile "0917.123.4567" is accepted
+PASS — mobile "+639171234567" is accepted
+PASS — mobile "1234567" is accepted
+PASS — mobile "" is refused
+PASS — mobile "abc" is refused
+PASS — mobile "12345" is refused
+PASS — mobile "0917-ABC-4567" is refused
+PASS — mobile "+" is refused
+PASS — mobile "12345678901234567" is refused
+PASS — mobile "0917 123 4567 ext 2" is refused
+PASS — mobile "63+9171234567" is refused
+PASS — a malformed email is refused
+PASS — only the listed distances are accepted
+PASS — only the listed training answers are accepted
+PASS — objects and arrays never pass as text
+PASS — a non-object body is refused, not thrown on
+PASS — long values are capped
+PASS — control characters are removed and line breaks in the question are kept
+PASS — the saved row has exactly the table's columns
+
+── 2. js/webinar.js matches the server
+PASS — the form script exposes validate()
+PASS — browser and server agree on 4200 combinations
+PASS — the distance options on the page are exactly the ones the server accepts
+PASS — the training options on the page are exactly the ones the server accepts
+
+── 3. Alert email
+PASS — the alert shows every answer in plain words
+PASS — anything the runner typed is escaped in the HTML
+PASS — the time is shown in Manila
+PASS — a missing email and question say so
+PASS — with nobody to send to there is no message
+PASS — a runner cannot inject headers through the name
+
+── 4. Endpoint
+PASS — only POST is allowed
+PASS — a good registration answers ok
+PASS — the answer carries nothing but ok
+PASS — the response is never cached
+PASS — the registration is saved with the event, answers and no honeypot field
+PASS — the database call uses the service key and asks for no data back
+PASS — an alert goes to the owner
+PASS — WEBINAR_ALERT_EMAIL, when set, decides who is alerted
+PASS — each registration gets its own idempotency key, so two runners are never merged
+PASS — a registration without an email is saved with a null email
+PASS — a JSON body sent as text is read
+PASS — an invalid form is refused with the fields named
+PASS — an invalid form is neither saved nor emailed
+PASS — a body that is not a form is a 400, not a crash
+
+── 5. Spam trap
+PASS — a filled honeypot looks like success to the bot
+PASS — a filled honeypot stores nothing, emails nothing and does not even use the rate limiter
+PASS — a honeypot holding only spaces is treated as empty
+PASS — a honeypot filled with anything non-empty trips the trap
+PASS — a bot posting the plain form is sent on to the thank-you page without storing anything
+
+── 6. Rate limit
+PASS — webinar registration has its own rate limit setting
+PASS — one visitor cannot flood the form
+PASS — the blocked request is not saved
+PASS — another visitor is not affected
+PASS — a blocked visitor posting the plain form is sent back to the form
+
+── 7. Save and alert: either one is enough
+PASS — database down, email sent: the runner is registered
+PASS — a database failure never logs the key or the runner's details
+PASS — table missing (migration not run), email sent: the runner is registered
+PASS — the log tells you to run the migration
+PASS — database unreachable, email sent: the runner is registered
+PASS — email rejected, row saved: the runner is registered
+PASS — email unreachable, row saved: the runner is registered
+PASS — no email key, row saved: the runner is registered
+PASS — no alert address, row saved: the runner is registered
+PASS — no database settings, email sent: the runner is registered
+PASS — both fail: the runner is told, with a generic 503
+PASS — both fail: the log says it was lost, without personal details
+PASS — nothing configured at all: an error, never a silent success
+
+── 8. Plain form post (JavaScript off)
+PASS — a good plain post is redirected to the thank-you page
+PASS — an invalid plain post goes back to the form
+PASS — a plain post that could not be kept goes back to the form, not to thank-you
+
+── 9. Wiring and safety
+PASS — the handler never writes to the log with console.log
+PASS — no log line includes the runner's details
+PASS — the honeypot field name matches the page
+PASS — the migration creates the table once, safely, with row-level security and no public policy
+PASS — the migration does not lock the form's choices into the database
+PASS — the migration has the "event" column
+PASS — the migration has the "name" column
+PASS — the migration has the "mobile" column
+PASS — the migration has the "email" column
+PASS — the migration has the "distance" column
+PASS — the migration has the "training" column
+PASS — the migration has the "question" column
+PASS — the API gateway imports the handler and answers the webinar_register action
+PASS — /api/webinar/register is routed to the gateway
+PASS — no new function was added under api/ (the plan is at its function limit)
+PASS — the page posts to the same address the server answers on
+
+92 passed, 0 failed

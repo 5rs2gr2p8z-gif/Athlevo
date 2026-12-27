@@ -1,0 +1,24 @@
+
+──── The switch ────
+PASS — appMode.js turns athlete-only ON
+PASS — appMode.js loads before coachMode.js
+
+──── One gate closes every coach surface ────
+PASS — canAccessCoachWorkspace() returns false first when athlete-only
+PASS — the explicit workspace activation checks that gate
+PASS — the 'You' screen switcher checks that gate
+PASS — the public API reports no coach workspace through that gate
+
+──── Start-up ────
+PASS — start-up skips the server role lookup when athlete-only
+PASS — start-up forces the athlete workspace
+
+──── Onboarding ────
+PASS — no athlete/coach question
+PASS — coach sign-up stays switched off
+
+──── Kept for the future studio (nothing deleted) ────
+PASS — coach workspace code is still present
+PASS — server coach endpoints are still present
+
+12 passed, 0 failed

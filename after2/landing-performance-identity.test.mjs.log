@@ -1,0 +1,77 @@
+
+──── Institutional brand structure ────
+PASS — brand navigation names both coaching paths and the method
+PASS — global brand CTA is Train With Athlevo linking to /ai
+FAIL — hero is editorial photography-first rather than an app mockup
+PASS — the athlete-first philosophy follows the hero
+PASS — homepage proof and offer sections follow the approved sequence
+PASS — the athlete-first philosophy uses the approved concise training context
+FAIL — AI and human coaching are presented as four support levels
+PASS — founder story uses its approved editorial portrait
+PASS — founder profile presents the supplied experience and institution story
+FAIL — founder pull quote is integrated as editorial text rather than a card
+PASS — founder layout places the image between introduction and story on mobile
+PASS — image slots are semantic hooks with no visible placeholder labels
+PASS — athlete philosophy is text-only with no leftover media slot
+PASS — athlete philosophy skeleton mirrors the text-only layout
+PASS — text-only philosophy keeps section-level skeleton and reveal behavior
+PASS — athlete story, offer, method, and FAQ collection roots exist
+PASS — all six approved athlete stories and images are restored
+PASS — athlete feedback remains verbatim and contains no invented story fields
+PASS — Athlete Stories uses the approved proof-section introduction
+FAIL — Ways to Train presents all four services and exact prices
+FAIL — Athlevo Plan copy consistently describes a coach-built independent plan
+FAIL — offer CTAs route the free app to /ai and human coaching to Facebook
+FAIL — coaching routes resolve to WAYS TO TRAIN without a duplicate pricing section
+PASS — only one primary homepage offer comparison remains
+FAIL — structured offer data matches the retained four-card architecture
+FAIL — offer categories and headlines lead with athlete outcomes
+FAIL — offer best-for lines explain the four ascending levels of support
+FAIL — Coaching promises weekly involvement without taking Elite’s founder-led position
+FAIL — Elite distinguishes founder-led attention and deeper decision-making
+FAIL — Ways to Train includes the subtle Plan-first reassurance
+FAIL — Ways to Train uses a native horizontal snap rail
+PASS — mobile offer copy retains the full non-shrinking panel width
+PASS — 375, 390, and 430px rails show one 80vw offer plus a clear next-offer peek
+PASS — mobile rails show subtle swipe instructions above their content
+FAIL — all offers begin with product information and contain no media markup
+FAIL — offers use restrained boxed product-card treatment
+FAIL — mobile offer identity follows the compact product-card rhythm
+FAIL — each offer CTA appears before its organized feature list and secondary note
+PASS — best-for copy is restrained text rather than a badge
+PASS — offer CTAs are prominent full-width card actions
+FAIL — mobile offer details retain all content at compact density
+FAIL — desktop cards remain comparison-width and size to their content
+PASS — offers, method principles, and FAQs are editable data collections
+FAIL — all approved offer prices, five method principles, and ten FAQs are present
+PASS — content renderer writes text safely rather than injecting HTML
+
+──── Funnel and analytics wiring remain intact ────
+FAIL — only the dedicated AI CTA enters the signup funnel
+FAIL — brand CTAs route separately from the AI signup funnel
+PASS — landing CTA analytics still use the existing entry point
+
+──── Distinct visual hierarchy ────
+PASS — hero no longer uses a decorative startup gradient
+PASS — landing CTAs use compact card geometry rather than pill geometry
+FAIL — product labels use the existing sans-serif hierarchy
+PASS — editorial statements retain the existing serif family
+PASS — offer cards and method retain their structured editorial treatment
+PASS — landing design adds no gradients or glass card treatment
+PASS — editorial media is borderless and real images use cover cropping
+PASS — hero crop removes source bars while preserving the athlete group
+PASS — athlete philosophy uses compact text-only section spacing
+PASS — athlete stories use a compact three-column desktop grid
+PASS — athlete stories become a compact mobile snap rail with a visible next card
+PASS — mobile testimonial photography stays between 180 and 220px tall
+PASS — final race media fills the CTA section behind a contrast layer
+
+──── Narrow viewport and accessibility safeguards ────
+PASS — the landing screen clips accidental horizontal overflow
+PASS — mobile CTAs remain full-width and visible
+PASS — offer and story layouts become touch rails on narrow screens
+PASS — mobile hero composes copy and actions over one full-width image canvas
+PASS — mobile hero uses a restrained contrast overlay and keeps both CTAs tappable
+FAIL — landing reveal honors reduced-motion preferences
+
+42 passed, 25 failed

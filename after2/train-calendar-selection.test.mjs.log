@@ -1,0 +1,50 @@
+
+──── Click changes selected date and panel ────
+PASS — initial selected date is Sunday Aug 30
+PASS — Sunday panel is the only day rendered
+PASS — click Aug 24 selects Aug 24
+PASS — detail renders Aug 24 only
+PASS — click Aug 25 selects Aug 25
+PASS — Aug 24 content disappears
+PASS — click Aug 29 updates selected styling
+PASS — click same day twice does not duplicate cards
+
+──── Today, navigation, cards ────
+PASS — Today button selects today
+PASS — after week navigation a newly rendered day is still clickable
+PASS — day buttons have pointer-events enabled and a real touch target
+PASS — selected-day activity cards still open the activity modal
+PASS — the workout graph lives on the activity card, not the date row
+PASS — exactly one selected date exists
+
+──── Week slide navigation ────
+PASS — calendar dates live in an overflow-hidden viewport + track
+PASS — arrow handlers slide instead of instantly destroying the current week
+PASS — next slides the current week left; previous slides it right
+PASS — week slide uses a short native ease and GPU transforms
+PASS — rapid arrow clicks are locked for the duration of one slide
+PASS — reduced motion skips the horizontal week slide
+PASS — next week advances the selected weekday by 7 days
+PASS — previous week returns to the original selected date
+PASS — after several transitions the date row is still a single week
+
+──── Listener strategy ────
+PASS — day buttons carry a data-date attribute
+PASS — clicks are delegated on the stable calendar container
+PASS — swipe does not capture the pointer until a horizontal drag
+PASS — week swipe still exists and still ignores the Today/arrow nav cluster
+
+──── Scrolling ────
+PASS — #screen-train is the declared scroll container
+PASS — tab-bar clearance is an in-flow spacer, not scroller padding
+PASS — nothing inside Train opens a competing scroll container
+PASS — switching dates lands on the selected-day content instead of trapping scroll
+PASS — a stale sheet scroll lock cannot outlive the activity detail
+
+──── Sport icons ────
+PASS — sport glyphs come from one filled icon set, not hand-drawn strokes
+PASS — every sport in the family uses the shared glyph builder
+PASS — the run glyph is a closed silhouette with a head, torso and both legs
+PASS — run icon sits in the 18-20px card band and keeps the sport accent colour
+
+36 passed, 0 failed

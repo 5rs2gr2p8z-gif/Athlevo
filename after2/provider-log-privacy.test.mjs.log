@@ -1,0 +1,16 @@
+✓ Intervals log allowlist excludes raw user, athlete, and owner identifiers
+✓ Strava callback diagnostics use an explicit categorical allowlist
+✓ Strava connect does not log raw error objects
+✓ successful Strava callback retains categorical correlation diagnostics
+✓ raw Supabase UUID is absent from provider logs
+✓ raw provider athlete ID is absent from provider logs
+✓ access token is absent from provider logs
+✓ refresh token is absent from provider logs
+✓ authorization code is absent from provider logs
+✓ signed state is absent from provider logs
+✓ email is absent from provider logs
+✓ provider payload name is absent from provider logs
+✓ service-role key is absent from provider logs
+✓ client secret is absent from provider logs
+
+14 provider log privacy tests passed.

@@ -1,0 +1,9 @@
+PASS — plain /ai with UTM/fbclid resolves to first10k and preserves attribution
+PASS — explicit ?intent=first10k continues working
+PASS — explicit ?intent=general overrides campaign default
+PASS — first-10K opening copy available for plain /ai
+PASS — reply cards use full available chat content width
+PASS — first-card animated perimeter still works
+PASS — all four reply cards remain vertically stacked
+PASS — composer positioning is unchanged
+PASS — diagnostic acquisition intent (first10k opening, mapping, analytics, chips)

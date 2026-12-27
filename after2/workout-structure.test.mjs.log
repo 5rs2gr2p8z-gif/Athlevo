@@ -1,0 +1,149 @@
+
+──── A single easy run renders one green block, not an empty state ────
+PASS — one block
+PASS — it is green
+PASS — not the empty state
+PASS — renders a segment, not 'No workout structure'
+
+──── A long run renders one proportional green block ────
+PASS — one block
+PASS — duration text is mm:ss
+PASS — grow is proportional to duration
+
+──── A threshold session becomes proportional blocks with short labels ────
+PASS — nine blocks
+PASS — four work blocks
+PASS — work blocks are red
+PASS — warm-up is 'warm' toned
+PASS — recoveries are blue
+PASS — cooldown is gray
+PASS — warm-up grows far more than a recovery
+PASS — work reps are numbered (detail title)
+PASS — warm-up short label
+PASS — work short labels are T1..Tn
+PASS — recovery short label is 'Rec'
+PASS — cooldown short label is 'Cool'
+PASS — short labels appear in the graph
+PASS — pace is NOT drawn on the graph at all
+
+──── A VO2 session keeps work blocks red ────
+PASS — work blocks red
+PASS — VO2 reps numbered (detail title)
+PASS — VO2 short label is V1
+
+──── Many repetitions scroll horizontally and stay readable ────
+PASS — 14 work reps kept as distinct blocks
+PASS — track lives in a horizontal scroller
+PASS — CSS enforces a 40–44px minimum interactive width
+PASS — CSS makes the scroller scroll horizontally
+
+──── Segments form ONE connected track, not floating cards ────
+PASS — the track has one shared background
+PASS — the track is rounded and clips its children
+PASS — only a very small divider between segments (gap<=2px)
+PASS — internal segments have NO rounded corners of their own
+PASS — internal segments have NO individual border
+PASS — internal segments cast NO individual shadow at rest
+
+──── No structure shows the empty message, not a placeholder ────
+PASS — empty array → empty state
+PASS — segments with no duration → empty state
+PASS — renders the exact copy
+PASS — draws no segments
+
+──── Responsive by construction (flex + scroll, no page overflow) ────
+PASS — segments flex to fill available width on desktop
+PASS — track is a flex row
+PASS — scroller is capped to its box (no horizontal page overflow)
+PASS — reduced-motion users get no animation
+
+──── Tapping a segment expands one detail card at a time ────
+PASS — clicking an idle block opens it
+PASS — clicking the open block closes it
+PASS — clicking a different block moves selection
+PASS — first tap opens exactly one card
+PASS — exactly one block is active
+PASS — second tap replaces — still exactly one card
+PASS — tapping the open block closes it (zero active)
+
+──── Selected detail shows duration, pace, HR first; secondary hidden ────
+PASS — primary is exactly duration, pace, HR — in order
+PASS — HR is formatted with bpm
+PASS — secondary holds distance/cadence/elevation/power
+PASS — primary rows render up top
+PASS — a 'Show more' control is offered
+PASS — secondary metrics start hidden
+PASS — secondary metrics are inside the hidden block
+PASS — bare segment: primary is just Duration + pace
+PASS — bare segment: no HR row invented
+PASS — bare segment: no secondary metrics
+PASS — bare segment: no 'Show more' when nothing to reveal
+PASS — bare segment: no empty rows rendered
+PASS — Show more reveals the secondary block
+PASS — aria-expanded flips to true
+PASS — button text becomes 'Show less'
+PASS — toggling again re-hides
+
+──── Each segment is an accessible, keyboard-operable button ────
+PASS — each block is a real <button>
+PASS — blocks carry a spoken aria-label
+PASS — aria-label spells warm-up duration in words
+PASS — selected sets aria-pressed=true and others false
+PASS — blocks have a visible focus state
+PASS — focus outline sits inside the clipped track (offset negative)
+PASS — active state uses no transform (no layout shift)
+PASS — active transition uses the base motion token (≈200ms)
+PASS — selecting sets aria-pressed=true on exactly one block
+PASS — ...and it is the tapped block
+
+──── Production render: a real horizontal graph, not concatenated text ────
+PASS — every emitted wsv class is defined in the CSS
+PASS — the track is display:flex in CSS
+PASS — the track is explicitly flex-direction:row (Safari)
+PASS — all nine segments are direct children of ONE track
+PASS — no nested block wrappers stacking segments vertically
+PASS — label and duration are separate spans
+PASS — no jammed 'label+duration' text node
+PASS — the track contains no pace text
+PASS — segments carry colour modifier classes
+PASS — colour warm sets a solid background
+PASS — colour blue sets a solid background
+PASS — colour red sets a solid background
+PASS — colour orange sets a solid background
+PASS — colour green sets a solid background
+PASS — colour gray sets a solid background
+PASS — detail panel comes after the scroller
+PASS — no data-wsv-version debug attribute
+PASS — no visible build marker
+
+──── Safari-safe CSS resets are explicit ────
+PASS — appearance reset (webkit + std)
+PASS — box-sizing:border-box on segments
+PASS — segment font inherits
+PASS — white-space:nowrap on segment
+PASS — min-width on segment buttons
+PASS — track sets flex-direction:row + nowrap
+PASS — scroller sets overflow-x:auto
+PASS — -webkit-overflow-scrolling for momentum
+PASS — box-sizing applied to all wsv children
+
+──── The modal shows a clean fallback, never an unstyled text dump ────
+PASS — mounts via the component when present
+PASS — guarded by a try/catch
+FAIL — clean fallback copy on failure
+PASS — the old twm-seg text list is gone
+
+──── Deploys can't serve stale JS against fresh CSS ────
+PASS — service worker cache version is v54+
+PASS — the component script is version-busted
+PASS — the train modal script is version-busted
+PASS — all js includes are versioned (none bare)
+
+──── The component knows nothing about Intervals/Strava/Supabase/recognition ────
+PASS — no network calls (fetch)
+PASS — no Supabase/Intervals/Strava API usage
+PASS — no recognition-engine coupling (raw_data / .recognition)
+PASS — no coupling to AthlevoCoach or recognition globals
+PASS — input is only normalized segments (documented)
+
+114 passed, 1 failed

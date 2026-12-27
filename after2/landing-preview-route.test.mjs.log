@@ -1,0 +1,117 @@
+
+──── 1. Preview route wiring ────
+PASS — vercel.json rewrites /landing-preview to landing-preview.html
+PASS — visitors to the retired preview are sent to the current landing page
+PASS — landing-preview.html exists on disk and has real content
+PASS — preview declares itself unpublished/noindex
+
+──── 2-3. Live / and /ai routing untouched ────
+PASS — "/" is not switched to the landing: vercel has no root rewrite/redirect on athlevo.org
+PASS — index.html still routes /ai (and root) to the anonymous Coach entry
+PASS — landing-preview.html is never referenced from the live app shell
+PASS — no js/*.js file references landing-preview (no coupling to live app logic)
+
+──── 4. Section order ────
+PASS — A. Navigation present
+PASS — B. Hero present
+PASS — C. Training creates questions present
+PASS — D. Product demonstration present
+PASS — E. How it works present
+PASS — F. What runners can use it for present
+PASS — G. Athlevo Method present
+PASS — H. FAQ present
+PASS — I. Closing CTA/status present
+PASS — K. Internal review notes present
+PASS — J. Footer present
+PASS — sections appear in the required order (review-notes precedes footer, matching the approved preview file's actual layout)
+
+──── 5. Navigation anchors ────
+PASS — nav has "How it works" anchor to #how
+PASS — nav has "Inside the app" anchor to #inside
+PASS — nav has "FAQ" anchor to #faq
+PASS — html{scroll-behavior:smooth} is set for anchor scrolling
+PASS — #how, #inside, #faq target elements actually exist in the page
+
+──── 6. No signup/login activation ────
+PASS — no <form> elements anywhere on the page
+PASS — no <input> elements anywhere on the page
+PASS — no signup/login/create-account call-to-action text
+PASS — no references to live app auth functions (openSignup/openLogin/landingStartFree/etc.)
+PASS — no href pointing at live acquisition routes (/ai, /signup, /ai-signup, /pricing) outside the iPhone web-app link
+PASS — the only /ai link is the iPhone-only "Use Athlevo on the web" link
+
+──── 7. No payment activation ────
+PASS — no payment-provider references (Whop, PayMongo, checkout, StoreKit)
+PASS — no price-tagged call-to-action button (e.g. "$X/mo" as a clickable CTA)
+PASS — pricing is discussed only as descriptive FAQ text, not a buyable CTA
+
+──── 8. No app-store badges ────
+PASS — no App Store / Google Play / Play Store badge references
+PASS — no app-store badge image assets referenced
+
+──── 9. No wearable connection activated ────
+PASS — no OAuth/connect action wired for Garmin/Strava/Intervals
+PASS — no "Connect" button element (Garmin is only mentioned as descriptive text)
+
+──── 10. Hero CTA is the stable Android download link ────
+PASS — hero CTA exists
+PASS — hero CTA href is the stable "/download/android" route (no auth/signup destination)
+PASS — hero CTA has no onclick handler
+PASS — hero CTA label reads "Download for Android"
+PASS — "See how it works" remains as a secondary in-page anchor to #inside
+
+──── 11. iPhone coming-soon status is noninteractive ────
+PASS — iPhone coming-soon status pill exists
+PASS — status pill is a <span>, not a <button> or <a>
+PASS — status pill carries role="status" (no href/onclick)
+PASS — closing download card also states iPhone version coming soon (role=status)
+
+──── 12. Real screenshots present ────
+PASS — preview contains at least 4 screenshot <img> tags
+PASS — image "assets/landing-preview/hero-coach.jpg" exists on disk
+PASS — image "assets/landing-preview/hero-coach.jpg" has a descriptive, non-empty alt attribute
+PASS — image "assets/landing-preview/demo-coach.jpg" exists on disk
+PASS — image "assets/landing-preview/demo-coach.jpg" has a descriptive, non-empty alt attribute
+PASS — image "assets/landing-preview/calendar.jpg" exists on disk
+PASS — image "assets/landing-preview/calendar.jpg" has a descriptive, non-empty alt attribute
+PASS — image "assets/landing-preview/training-status.jpg" exists on disk
+PASS — image "assets/landing-preview/training-status.jpg" has a descriptive, non-empty alt attribute
+PASS — image "assets/landing-preview/settings.jpg" exists on disk
+PASS — image "assets/landing-preview/settings.jpg" has a descriptive, non-empty alt attribute
+
+──── 13. Product-demo placeholder is explicit, not fabricated ────
+PASS — "Runner question" field is an explicit [REVIEW PLACEHOLDER]
+PASS — "Available context" field is an explicit [REVIEW PLACEHOLDER]
+PASS — "Follow-up, if needed" field is an explicit [REVIEW PLACEHOLDER]
+PASS — demo section explicitly states no conversation/outcome is fabricated
+
+──── 14. Legal footer links use real existing routes ────
+PASS — footer links to the real existing "/privacy" route
+PASS — footer links to the real existing "/support" route
+PASS — footer links to the real existing "/terms" route
+PASS — /privacy is a real rewrite in vercel.json
+PASS — /support is a real rewrite in vercel.json
+PASS — /terms is a real rewrite in vercel.json
+PASS — no leftover inactive Terms placeholder in the footer
+
+──── 15. No fabricated social proof ────
+PASS — no testimonial/review markup or star ratings
+PASS — no fabricated user-count / athletes-trained claims
+PASS — no race-time-improvement or outcome claims
+PASS — no partner/press logos section
+
+──── 16. Responsive / no horizontal overflow risk ────
+PASS — body sets overflow-x:hidden
+PASS — .wrap uses a fluid min()/calc width, not a fixed px width
+PASS — a mobile breakpoint (max-width:820px) narrows .wrap for small screens
+PASS — no standalone fixed pixel width declarations wider than a 375px viewport
+PASS — hero/section headings use clamp() for fluid type scaling (no giant desktop-only fixed sizes)
+PASS — grids collapse to a single column under the mobile breakpoint
+
+──── 17. Accessibility basics ────
+PASS — prefers-reduced-motion is respected
+PASS — headings use real semantic elements (h1/h2/h3), not styled divs
+PASS — focus-visible outline is defined for keyboard users
+PASS — landmark <nav>, <main>, <footer> elements are present
+
+83 passed, 0 failed

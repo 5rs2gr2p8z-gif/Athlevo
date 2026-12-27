@@ -1,0 +1,58 @@
+
+──── 1. The 70-total fixture stores and displays 70, not 117 ────
+PASS — the total directive is recognised, not summed as a segment
+PASS — sectionMinutes SKIPS a total directive
+PASS — canonical duration is 70
+PASS — SERVER validate stores 70
+PASS — CLIENT repair displays 70
+PASS — server and client AGREE
+
+──── 2. A model that WRONGLY says 117 is corrected to 70 ────
+PASS — server corrects 117 → 70
+PASS — client corrects 117 → 70
+PASS — the correction is recorded as a contradiction
+
+──── 3. Distance and pace never inflate duration ────
+PASS — a 50-min run with 10 km stays 50 min
+PASS — canonical ignores distance entirely
+
+──── 3b. Seconds are never counted as minutes ────
+PASS — '4 x 20 sec strides' contributes 0 minutes
+PASS — '20 sec' near a number does not become 20 min
+
+──── 4. A too-high model duration is reconciled to the structure ────
+PASS — 129 is replaced by the structural sum (59)
+PASS — the absurd 10-min/km implied pace is gone
+
+──── 5. An imported activity never mutates planned duration ────
+PASS — the planned card reads s.duration_minutes
+PASS — the completed side reads the ACTIVITY's moving_time_seconds separately
+PASS — planned duration is NOT computed from moving_time
+PASS — planned stays 70 regardless of a 75-min completion
+PASS — completed 75 min is a separate value
+
+──── 6. The generate-plan safety pass clears impossible values ────
+PASS — a safety validator exists
+PASS — ...and runs inside saveTrainingSessions before storage
+PASS — it logs machine-readable findings, not athlete data
+PASS — checks DURATION_NORMALIZED
+PASS — checks DISTANCE_INVALID_CLEARED
+PASS — checks DURATION_IMPLAUSIBLE_CLEARED
+PASS — checks IMPLIED_PACE_IMPLAUSIBLE
+PASS — checks REST_DURATION_CLEARED
+PASS — a rest day carries a null duration
+
+──── 7/8. Contradictory output is normalized, never stored as-is ────
+PASS — only ONE duration is stored
+PASS — ...and it is the intended 70, not the contradictory 117
+PASS — the raw 117 is not retained anywhere on the row
+
+──── 9. First successful generation shows a clear milestone ────
+PASS — title 'Your coaching plan is ready.'
+PASS — copy names profile + recent training analysis
+PASS — CTA is 'Open My Coach'
+PASS — the first-plan state does NOT auto-dismiss
+PASS — first vs repeat is driven by alreadyExists
+PASS — no 'Build My Coach' anywhere
+
+38 passed, 0 failed

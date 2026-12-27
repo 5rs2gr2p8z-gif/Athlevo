@@ -1,0 +1,72 @@
+
+──── 1. Orphaned owner (OLD gone from auth.users) is reclaimed by NEW ────
+PASS — callback does NOT report already_linked
+PASS — callback parks a pending handoff for NEW
+PASS — the orphan's abandoned pending row was purged
+PASS — a completion token is issued
+PASS — intervals_callback_ownership is emitted
+PASS — …carries the correlationId
+PASS — …does not expose claimant, athlete, or owner identifiers
+PASS — …records that the owner is GONE from auth.users
+PASS — …records decision=reclaim
+PASS — …records the ownership lookup succeeded
+PASS — intervals_callback_outcome reports the pending row was created
+PASS — …reports the final redirect state
+PASS — …reports a null error code on success
+PASS — finalize SUCCEEDS (reclaim)
+PASS — the orphaned OLD row was released
+PASS — the athlete is now owned by NEW
+PASS — NEW's real token was stored
+PASS — one Intervals identity is never owned twice
+PASS — intervals_finalize_pending reports the pending row was consumed
+PASS — intervals_finalize_ownership is emitted
+PASS — …does not expose authenticated, athlete, or owner identifiers
+PASS — …records ownerExistsInAuth=false
+PASS — …records decision=reclaim
+PASS — …records pendingRow=consumed
+PASS — intervals_finalize_success carries the decision trail
+
+──── 2. An ACTIVE owner still blocks — two active users can't share one identity ────
+PASS — callback is blocked with already_linked
+PASS — nothing is parked
+PASS — the active owner still owns it
+PASS — intervals_callback_ownership records decision=blocked
+PASS — …records ownerExistsInAuth=true
+PASS — …does not expose the claimant, athlete, or blocking owner
+PASS — the ALREADY_LINKED failure carries the ownership context
+PASS — no pending row was created on the blocked path
+
+──── 3. Finalize refuses when an ACTIVE owner appears after the callback ────
+PASS — finalize is rejected with ALREADY_LINKED
+PASS — ownership was NOT transferred
+PASS — intervals_finalize_ownership records decision=blocked
+PASS — …records ownerExistsInAuth=true
+PASS — …does not expose the owner that appeared mid-flow
+PASS — the ALREADY_LINKED finalize failure carries the ownership context
+
+──── 4. Reconnect by the same live account still succeeds ────
+PASS — callback parks pending (not blocked)
+PASS — intervals_callback_ownership records decision=self
+PASS — …does not expose the reconnecting account or athlete
+PASS — …records ownerExistsInAuth=not_checked on the self path
+PASS — finalize succeeds
+PASS — token was refreshed in place
+PASS — still exactly one row for the athlete
+PASS — intervals_finalize_ownership records decision=self
+
+──── 5. The new ownership diagnostics leak no secrets ────
+PASS — logs were actually captured (the scan is not vacuous)
+PASS — every captured line is valid structured JSON
+PASS — no Intervals access_token appears
+PASS — no access_token / refresh_token KEY appears
+PASS — no authorization code appears
+PASS — no client secret appears
+PASS — no OAuth state secret appears
+PASS — no completion token appears
+PASS — no token_hash appears (key or value)
+PASS — no Authorization header material appears
+PASS — no raw Athlevo user identifier appears
+PASS — no raw Intervals athlete identifier appears
+PASS — the new ownership events emit only allowlisted keys
+
+60 passed, 0 failed

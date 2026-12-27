@@ -1,0 +1,9 @@
+✓ panel is a fixed-height column that does not itself scroll
+✓ panel bottom padding respects the safe-area inset
+✓ header and account footer never shrink; footer is pinned to the bottom
+✓ the middle region is the only flexible area and scrolls instead of spilling
+✓ chat list scrolls independently and keeps a readable floor once it has chats
+✓ fix is viewport-driven: no device-specific heights or margins on the drawer
+✓ markup: Sign out lives in the footer, outside the scrolling nav
+
+7 tests passed

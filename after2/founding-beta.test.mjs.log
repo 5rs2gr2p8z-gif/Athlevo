@@ -1,0 +1,13 @@
+PASS — legacy founding-beta row resolves to free
+PASS — legacy row keeps free Today access
+PASS — legacy row keeps limited free Coach access
+PASS — legacy row cannot use adaptive AI
+PASS — legacy row cannot modify plans
+PASS — legacy row cannot use Daily Brief
+PASS — verified Whop row remains paid_active
+PASS — verified Whop row unlocks Performance features
+PASS — client uses PAID_PROVIDERS allowlist
+PASS — timed founding access banner is removed
+PASS — historical migration remains unchanged and present
+
+11 passed, 0 failed

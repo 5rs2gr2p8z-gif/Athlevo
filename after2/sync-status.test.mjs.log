@@ -1,0 +1,68 @@
+
+──── Every sync state is derived unambiguously ────
+PASS — loading → skeleton state
+PASS — no wearable connected → none
+PASS — connected + workouts → connected (healthy)
+PASS — connected + zero workouts → waiting for first workout
+PASS — reconnect_required → connection lost
+PASS — explicit syncing flag → sync in progress
+PASS — a status error → sync failed
+PASS — provider unavailable → coming soon
+
+──── Connected & healthy card shows the reassuring detail ────
+PASS — names the connected provider
+PASS — shows a healthy green dot
+PASS — shows last sync as relative time
+PASS — shows the imported count
+PASS — shows the latest workout one-liner
+PASS — confirms with the real imported count
+PASS — offers Check now + Disconnect
+
+──── Each state explains exactly what to do next ────
+PASS — no wearable → Connect
+PASS — waiting → Open Sync Partner + guidance
+PASS — connection lost → Reconnect, red dot
+PASS — sync failed → Reconnect + reassurance data is safe
+PASS — syncing → pulsing dot, checking copy
+
+──── Loading shows a skeleton, never a blank card ────
+PASS — renders a skeleton with shimmer blocks
+PASS — marks itself busy for assistive tech
+PASS — the shared shimmer animation is defined and reused
+PASS — reduced-motion disables the shimmer
+
+──── A new workout shows a subtle success banner, not a popup ────
+PASS — confirms the import by name
+PASS — says Athlevo analyzed it
+PASS — offers 'View analysis →'
+PASS — is dismissable, not intrusive
+PASS — no modal/popup wrapper
+
+──── New-import detection fires once per new activity ────
+PASS — detects the newest unseen activity
+PASS — does not re-fire for an already-seen newest
+PASS — empty history → nothing to announce
+
+──── Connection management offers the right controls per state ────
+PASS — healthy → can check now and disconnect
+PASS — lost → can reconnect and open partner
+PASS — none → can connect (watch or Strava directly)
+PASS — actions delegate to existing frozen handlers only
+PASS — the component never fetches or mutates data itself (read-only)
+
+──── Personas ────
+PASS — first sync: shows the count and healthy status
+PASS — repeat sync: relative last-sync + latest workout
+PASS — failed sync: clear failure + retry path
+PASS — no workouts yet: waiting state, not an error
+PASS — multiple providers: each is listed with a status dot
+PASS — returning user with a lost connection is told to reconnect
+
+──── Relative time reads naturally ────
+PASS — <45s → Just now
+PASS — minutes
+PASS — one hour singular
+PASS — days
+PASS — null timestamp → null
+
+48 passed, 0 failed

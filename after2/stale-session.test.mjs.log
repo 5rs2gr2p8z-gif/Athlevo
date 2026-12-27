@@ -1,0 +1,40 @@
+
+──── Valid user remains signed in ────
+PASS — valid user → routed to Train
+PASS — valid user → athlevoSessionUserId set
+PASS — valid user → NOT signed out
+PASS — valid user → stale flag NOT set
+PASS — valid user → no toast shown
+PASS — valid user → boot gate lifted
+
+──── Deleted / nonexistent user is signed out ────
+PASS — deleted user → NOT routed to Train
+PASS — deleted user → shown welcome (sign-in) screen
+PASS — deleted user → signOut() called
+PASS — deleted user → athlevoSessionUserId is null
+PASS — deleted user → stale flag set
+PASS — deleted user → toast tells user to sign in again
+PASS — deleted user → OAuth return snapshot cleared
+PASS — deleted user → guided setup flags cleared
+PASS — deleted user → tab bar hidden
+PASS — deleted user → boot gate lifted (never stranded)
+PASS — deleted user → restoreSession returns false
+
+──── Network error during user validation — graceful fallthrough ────
+PASS — network error → user proceeds to Train (not locked out)
+PASS — network error → NOT signed out
+
+──── Stale user cannot begin or finalize provider connection ────
+PASS — stale user connect → throws STALE_SESSION
+PASS — stale user connect → no fetch issued
+PASS — stale user finalize → throws STALE_SESSION
+PASS — stale user finalize → no fetch issued
+PASS — stale user disconnect → throws STALE_SESSION
+PASS — stale user disconnect → no fetch issued
+
+──── Valid user can begin provider connection ────
+PASS — valid user connect → succeeds (no error)
+PASS — valid user connect → fetch was called
+
+══════════════════════════════════════════════════
+27 passed, 0 failed

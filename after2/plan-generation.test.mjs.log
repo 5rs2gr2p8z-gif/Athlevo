@@ -1,0 +1,132 @@
+
+──── 1. New athlete, completed profile, NO activities ────
+PASS — returns success
+PASS — a plan row was written
+PASS — seven sessions were written
+PASS — plan is owned by the authenticated athlete
+PASS — no activity history did not block generation
+PASS — the first plan does not consume a pre-AI lifetime counter
+PASS — the separate hourly AI limiter increments once
+
+──── 2. Athlete WITH connected history ────
+PASS — returns success with history present
+PASS — plan and sessions written
+
+──── 3. Existing plan is loaded, not duplicated ────
+PASS — first call generates
+PASS — second call succeeds without regenerating
+PASS — the model was called exactly once
+PASS — exactly one plan row exists
+PASS — existing plan was NOT silently overwritten
+PASS — a duplicate request consumes no lifetime counter
+
+──── 4. Double click produces one plan ────
+PASS — one request succeeds and the concurrent request cannot generate again
+PASS — only ONE plan row survives (upsert on user_id,week_start)
+PASS — only seven session rows survive (upsert on user_id,session_date)
+PASS — concurrent duplicate requests consume no lifetime counter
+PASS — client also guards re-entry
+
+──── 4b. Additional plans require verified payment ────
+PASS — free user's explicit second generation is blocked
+PASS — blocked generation does not call the model again
+PASS — verified paid user can regenerate
+PASS — paid regeneration bypasses the free counter
+
+──── 4c. A usable saved free plan requires an upgrade ────
+PASS — active current plan with a saved session is treated as usable
+PASS — the blocked response carries the exact athlete-facing title
+PASS — the blocked response offers upgrade and current-plan actions
+PASS — existing-plan block happens before AI
+
+──── 4d. Only a valid usable current plan consumes the free plan ────
+PASS — case 1 — no plan row allows first generation
+PASS — case 2 — empty current plan row with no sessions is repaired
+PASS — case 3 — failed placeholder row does not block generation
+PASS — case 4 — valid current plan with a saved session blocks another free plan
+PASS — case 5 — paid user remains allowed
+PASS — case 6 — a valid existing plan is never deleted or replaced when blocked
+PASS — case 7 — another user's valid plan cannot consume this user's allowance
+PASS — case 7 — both eligibility lookups are scoped to the JWT user
+
+──── 4e. Invalid or stale rows do not create false positives ────
+PASS — an out-of-range plan with a session is not a usable current plan
+PASS — a malformed plan range does not block a repair
+
+──── 5. Unauthenticated request ────
+PASS — rejected with 401
+PASS — message is athlete-facing
+PASS — carries a routable action
+PASS — no internal terminology
+
+──── 6. Missing profile → useful action ────
+PASS — rejected with 404
+PASS — tells them what is needed
+PASS — action routes to profile completion
+
+──── 7. AI provider failure ────
+PASS — returns 503, not a raw 500
+PASS — plain language
+PASS — stable code for the client
+PASS — no provider name leaked
+
+──── 7b. Failed first AI attempt remains retryable ────
+PASS — first AI failure writes no plan
+PASS — retry succeeds and saves the first plan
+PASS — failure and retry never touch a lifetime counter
+
+──── 8. Malformed model output is not saved ────
+PASS — rejected
+PASS — NOTHING was written to the database
+PASS — no JSON parser text leaked
+PASS — an incomplete week is rejected
+PASS — ...and nothing was saved
+
+──── 9. Database write failure ────
+PASS — reported safely
+PASS — plain language
+PASS — no database internals leaked
+PASS — no orphan sessions were written
+PASS — retry after a failed plan write remains allowed
+PASS — failed database attempt consumes no lifetime counter
+
+──── 9b. Partial persistence repairs the current first plan ────
+PASS — session write failure is reported
+PASS — the plan row is retained without deleting real user data
+PASS — retry repairs the sole incomplete current plan
+PASS — partial persistence never consumes a lifetime counter
+
+──── 10. Plan persists and reloads ────
+PASS — sessions carry the plan id
+PASS — sessions carry the athlete id
+PASS — sessions carry a real date
+PASS — dates are the seven planning-week days
+
+──── 11. Calendar-facing fields are present ────
+PASS — session has user_id
+PASS — session has training_plan_id
+PASS — session has session_date
+PASS — session has title
+PASS — session has sport
+PASS — session has session_type
+PASS — session has duration_minutes
+PASS — session has distance_km
+PASS — no undefined leaked into any stored field
+PASS — week numbering / dates ascend
+
+──── 12. One athlete cannot reach another's plan ────
+PASS — every written row is scoped to the caller
+node:fs:441
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: ENOENT: no such file or directory, open '../Athlevo ai/api/training/generate-plan.js'
+    at readFileSync (node:fs:441:20)
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/plan-generation.test.mjs:544:15 {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: '../Athlevo ai/api/training/generate-plan.js'
+}
+
+Node.js v24.18.0

@@ -1,0 +1,113 @@
+
+──── CLASSIFICATION ────
+PASS — Strava Run maps to run
+PASS — Strava Ride maps to ride
+PASS — Strava VirtualRide maps to ride + indoor
+PASS — VirtualRide gets indoor_ride subtype
+PASS — Strava VirtualRun maps to run + indoor
+PASS — Intervals run (lowercase) maps to run
+PASS — Intervals cycling maps to ride
+PASS — WeightTraining maps to strength
+PASS — Workout maps to strength
+PASS — Hike maps to hike (not walk)
+PASS — Yoga maps to mobility
+PASS — Rowing maps to cross_training
+PASS — unknown type maps safely to other
+PASS — unknown type flagged mappingStatus=unmapped
+PASS — unknown raw provider type is preserved
+PASS — provider type outranks heuristic title guesses
+PASS — all canonical sports are covered by the constant
+PASS — Strava Swim maps to swim
+PASS — Strava Walk maps to walk
+PASS — mobility/Yoga maps to mobility
+PASS — Intervals VirtualRide maps to ride + indoor
+PASS — heuristic fallback: unmapped 'Peloton Ride' still resolves to ride
+PASS — outdoor ride reports indoor=false (outdoor preserved)
+PASS — canonicalSportOf reads raw Strava Ride column as ride
+PASS — isRunRow true for run, false for ride/strength
+PASS — isRideRow true only for rides
+PASS — isStrengthRow true only for strength
+
+──── RUNNING METRICS ────
+PASS — rides excluded from weekly run distance (10km run only)
+PASS — strength excluded from run mileage
+PASS — ride distance kept separately (40km)
+PASS — total distance still available (50km)
+PASS — weeklyAnalysis.isRunActivity excludes rides
+PASS — a ride titled with run words is not counted as a run
+PASS — longest run ignores rides (run wins even if ride is longer)
+PASS — weeklyAnalysis.isRideActivity identifies rides only
+PASS — rides excluded from average run pace (comparable-run pace)
+PASS — running Trends ignores cycling speed (ride never enters pace pairs)
+
+──── CYCLING DATA ────
+PASS — ride duration preserved
+PASS — ride distance preserved
+PASS — ride power preserved when present
+PASS — ride normalized power preserved
+PASS — ride cadence preserved when present
+PASS — ride elevation preserved
+PASS — classification stored on row (ride)
+PASS — data quality: power_available true
+PASS — data quality: cadence_available true
+PASS — missing power remains null (never fabricated)
+PASS — data quality: power_available false when absent
+PASS — indoor status preserved (VirtualRide → indoor true)
+
+──── LOAD ────
+PASS — total load includes all sports
+PASS — run load includes only runs (>0)
+PASS — ride load includes only rides (>0)
+PASS — strength load includes only strength (>0)
+PASS — no cross-labeling: run load < total (ride/strength separated)
+PASS — sport buckets sum to total systemic load
+PASS — loadBucketForSport maps correctly
+
+──── TODAY / ADHERENCE (cross-sport safety) ────
+PASS — a same-day ride does NOT auto-complete a planned run
+PASS — cross-sport activity is flagged for the recommendation engine
+PASS — planned sport is resolved (run)
+PASS — a same-day run DOES complete a planned run (no regression)
+
+──── COACH CONTEXT ────
+PASS — coach context exposes explicit canonical sport per activity
+PASS — coach context suppresses running pace for non-runs
+PASS — coach context exposes ride speed + power
+PASS — coach context surfaces athlete sport profile
+PASS — running mileage in summary is run-only
+PASS — coach prompt tells the model a ride is not a run
+PASS — coach prompt preserves the cycling capability limitation
+PASS — coach prompt: strength is not aerobic mileage
+
+──── UI / HISTORY LABELS ────
+PASS — history uses canonical sport label
+PASS — ride shows speed (km/h), not running pace
+PASS — ride shows power when available
+PASS — run shows pace
+FAIL — strength shows duration + category (not distance/pace)
+PASS — mobile sport labels do not clip (<= 12 chars)
+
+──── CLIENT/SERVER PARITY ────
+PASS — client SportClassification global exists
+PASS — client and server classify identically (parity)
+PASS — client canonicalSportOf matches server on raw Strava ride row
+
+──── ANALYTICS PRIVACY ────
+PASS — activity_classified event registered
+PASS — activity_type_unmapped event registered
+PASS — sport_filter_viewed event registered
+PASS — new events declare only allowed categorical props
+PASS — allowed props are the documented categorical set
+PASS — import analytics logs categorical sport counts only
+PASS — import analytics never logs distance/power/hr/title
+
+──── REGRESSION ────
+PASS — existing running users retain run detection
+PASS — Strava mapper still produces a normalized workout
+PASS — Intervals mapper still produces a normalized workout
+PASS — Terra mapper still produces a normalized workout
+PASS — toActivityRow still writes the expected core columns
+PASS — metricStyleForSport: run=pace, ride=speed, strength=duration
+
+════════════════════════════════════════
+89 passed, 1 failed

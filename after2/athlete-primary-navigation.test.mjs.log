@@ -1,0 +1,73 @@
+
+──── Athlete navigation DOM ────
+PASS — athlete navigation has exactly four tabs
+PASS — athlete tab order is Home / Calendar / Coach / You
+PASS — athlete tab targets use the existing screen IDs
+PASS — Home alone is selected by default
+PASS — Calendar tab carries a descriptive aria-label
+PASS — You tab carries a descriptive aria-label
+PASS — You tab uses a person/profile icon rather than the old trend-chart icon
+PASS — Today and You screens remain in the DOM
+PASS — tabbar has tabbar--capsule class in markup
+PASS — all four athlete tabs retain their go() click handler
+
+──── Floating capsule CSS ────
+PASS — athlete capsule geometry has a single generic CSS owner
+PASS — capsule is centered and detached from edges
+PASS — capsule uses the responsive 352px width sized for four tabs
+PASS — capsule height is enlarged while retaining responsive side margins
+PASS — 390px, 430px, and narrow shells keep visible symmetric capsule margins
+PASS — capsule respects the bottom safe area
+PASS — capsule uses backdrop-filter blur material
+PASS — capsule has rounded corners (concentric outer radius token)
+PASS — capsule does not use gradients or glow
+
+──── Active tab styling ────
+PASS — active tab gets inner background pill
+PASS — larger tab controls preserve a comfortable tap target
+PASS — larger labels strengthen the selected state
+PASS — legacy sliding indicator is hidden for capsule nav
+PASS — athlete reserve grows with the capsule while Coach Workspace stays at 64px
+
+──── Profile avatar button ────
+PASS — profile avatar button exists in markup
+PASS — profile avatar opens screen-you via openProfileScreen
+PASS — profile avatar has accessible label
+PASS — profile avatar CSS positions at top-right with safe area
+PASS — profile avatar is circular with 34px size
+
+──── Profile and back behavior ────
+PASS — openProfileScreen shows screen-you
+PASS — closeProfileScreen returns to active tab's screen, defaulting to screen-today (Home)
+PASS — closeSettings returns to screen-you by default (no source recorded)
+PASS — Settings is now also reachable from the Coach header, so closeSettings returns to whichever screen it was opened from
+PASS — hardware back handles both Settings and Profile back navigation
+
+──── Athlete home routing ────
+PASS — completed authenticated users enter Home
+PASS — Home-first routing reveals the athlete capsule before Coach workspace resolution
+PASS — Home-first routing reveals the athlete capsule before entering Home
+PASS — authenticated landing no longer pre-enters Coach (Coach initialises when opened)
+PASS — onboarding completion for onboarded/returning athletes enters Home
+PASS — plan setup fallbacks return athletes to Home; viewing the generated plan still opens Calendar
+PASS — connection fallback and Coach Dashboard exits enter Home
+PASS — Train still opens with today selected
+
+──── Coach Mode isolation ────
+PASS — Coach Mode leads with a Home tab (the athlete list) and has no Calendar/Train tab
+PASS — Coach Mode still activates screen-today for Coach Today
+PASS — leaving Coach Mode restores exactly Home / Calendar / Coach / You (screen-today / screen-train / screen-coachai / screen-trends)
+PASS — leaving Coach Mode shows Home (screen-today) and reloads today's plan
+PASS — Coach Workspace overrides the capsule with its full-width five-tab layout
+PASS — Coach Workspace restores its shared moving indicator
+
+──── Navigation behavior and preserved flows ────
+PASS — tab transition direction follows Home → Calendar → Coach → You
+PASS — Home, Calendar, Coach, and You clicks select and navigate to their own screen
+PASS — Train and Coach clicks retain their screen-specific initialization
+PASS — morning readiness accepts Train while retaining Today compatibility
+PASS — access guard leaves all three athlete primary tabs accessible
+PASS — activity analysis still targets the Coach tab with exact activity context
+PASS — analytics retain Train, Coach, Trends, Today, and You identities
+
+55 passed, 0 failed

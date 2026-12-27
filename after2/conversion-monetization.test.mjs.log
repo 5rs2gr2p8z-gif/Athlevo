@@ -1,0 +1,45 @@
+
+──── 1. Free first-plan generation reaches the server ────
+PASS — features.js still marks initial_plan as free (unchanged)
+PASS — build() no longer hard-blocks every non-paid athlete outright
+PASS — build() only paywalls a REGENERATION (athlete already has a usable plan)
+PASS — autoBuildFirstPlan() no longer gates a plan-less free athlete away from build()
+PASS — ...it falls through to await build() for a free athlete without a plan
+
+──── 2. VALUE → NEXT DESIRE → RELEVANT UPGRADE, not OPEN APP → PAYWALL ────
+PASS — the activation milestone (the plan itself) still renders first
+PASS — the upgrade surface is appended, never replacing the plan/checklist
+PASS — it is gated to free/paid_inactive only — never shown to a paid athlete
+PASS — CTA opens the contextual paywall rather than jumping straight to checkout
+PASS — a dedicated PAYWALL_CONTEXTS entry backs the CTA (single source of copy)
+PASS — the aha copy never invents urgency, discounts, or testimonials
+
+──── 3. Plan-limit upgrade stays contextual (no invented counter) ────
+PASS — a plan-limit PAYWALL_CONTEXTS entry exists
+PASS — the used-free-plan CTA routes into the canonical paywall, not straight to checkout
+PASS — no new regeneration counter was introduced
+
+──── 4. Analytics funnel ────
+PASS — free_plan_aha_seen is registered (only new event added)
+PASS — it fires exactly once, from the aha-render path, with a safe categorical prop only
+PASS — no coach message text or free-form athlete content is passed to it
+PASS — existing upgrade_clicked/upgrade_sheet_viewed/checkout_started remain the funnel backbone (reused, not duplicated)
+
+──── 5. One canonical Settings plan-status surface ────
+PASS — Settings has exactly one plan-status card
+PASS — You screen does NOT duplicate a second plan-status card
+PASS — the upgrade CTA routes into the canonical paywall, tagged with the settings trigger (see docs/acquisition-activation-analytics.md — revenue-funnel trigger breakdown)
+PASS — renderSettingsPlanStatus() reads the SAME entitlement source of truth as the paywall
+PASS — a paid athlete's card hides the Upgrade CTA (CSS) rather than showing a misleading one
+PASS — openSettings() actually calls the renderer
+
+──── 6. Pro+ remains non-purchasable ────
+PASS — choosePlusTier() never opens a real checkout
+PASS — choosePlusTier() gives an honest coming-soon message
+PASS — the Settings plan card never claims Pro+ is active without a real paid provider
+
+──── 7. Paid athletes see normal product behaviour ────
+PASS — the aha upgrade explicitly excludes paid_active
+PASS — coach-limit upgrade already branches Pro vs Pro+ by paid status (unchanged)
+
+29 passed, 0 failed

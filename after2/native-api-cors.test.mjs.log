@@ -1,0 +1,14 @@
+✓ the CORS policy contains only exact Athlevo web and Capacitor origins
+✓ OPTIONS accepts https://localhost with the native authenticated-request contract
+✓ OPTIONS accepts capacitor://localhost with the native authenticated-request contract
+✓ OPTIONS accepts https://athlevo.org with the native authenticated-request contract
+✓ www production origin is reflected exactly
+✓ disallowed and lookalike origins are never reflected or wildcarded
+✓ allowed CORS headers survive success, auth, validation, and server errors
+✓ requests without Origin keep existing server and same-origin behavior
+✓ Vary preserves existing cache keys and adds Origin only once
+✓ every public API entrypoint applies the shared helper
+✓ every real API handler short-circuits preflight before auth or work
+✓ real auth and validation failures retain allowed-origin headers
+
+12 native API CORS tests passed.

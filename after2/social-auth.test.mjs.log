@@ -1,0 +1,120 @@
+PASS — an existing logged-in user is not counted as Google signup intent
+
+──── Root cause: buttons must actually authenticate ────
+PASS — Google button no longer calls startOnboarding() directly
+PASS — Google button calls the OAuth handler
+PASS — Apple button no longer calls startOnboarding() either
+PASS — signInWithOAuth now exists in the codebase
+PASS — no provider button bypasses authentication
+
+──── Google sign-in start ────
+PASS — calls Supabase OAuth
+PASS — with provider google
+PASS — reports it is redirecting
+PASS — requests the account chooser (shared devices)
+PASS — tracks Google signup intent only for the logged-out visitor
+
+──── Redirect target ────
+PASS — production origin is used verbatim
+PASS — localhost works for development
+PASS — a Vercel preview uses its own origin
+PASS — a non-http origin falls back to canonical production
+PASS — OAuth started from /ai-signup returns to /ai-signup
+PASS — OAuth started from /signup returns to /signup
+PASS — OAuth started from /ai does not rewrite to /signup
+PASS — OAuth started from /pricing returns to /pricing
+PASS — OAuth with pricing handoff flag returns to /pricing even from /
+PASS — OAuth with signup handoff flag returns to /signup even from /
+
+──── Apple is disabled, not broken ────
+PASS — Apple is declared NOT enabled
+PASS — Apple sign-in refuses cleanly instead of failing
+PASS — ...with an honest message
+PASS — ...and never reaches Supabase
+PASS — Apple visibleWhenDisabled is false (no coming-soon dead end shown)
+PASS — Apple button is hidden until Sign in with Apple is really implemented
+PASS — Google button stays visible
+PASS — boot hides unconfigured providers
+
+──── OAuth return — cancellation ────
+PASS — cancellation is detected
+PASS — ...phrased as a choice, not a failure
+
+──── OAuth return — provider errors ────
+PASS — ?error=server_error → human message
+PASS — ?error=server_error → no raw code shown
+PASS — ?error=invalid_request&error_code=bad_oauth_state → human message
+PASS — ?error=invalid_request&error_code=bad_oauth_state → no raw code shown
+PASS — ?error=invalid_grant&error_description=otp_expired → human message
+PASS — ?error=invalid_grant&error_description=otp_expired → no raw code shown
+PASS — ?error=unknown_thing → human message
+PASS — ?error=unknown_thing → no raw code shown
+
+──── OAuth return — errors in the hash fragment ────
+PASS — hash-fragment errors are detected too
+
+──── OAuth return — success is left to Supabase ────
+PASS — a successful return produces no error
+PASS — web OAuth still lets Supabase detect the return URL
+PASS — native OAuth uses validated PKCE code exchange instead of URL token detection
+PASS — we never hand-roll the token exchange
+
+──── Auth parameters are stripped ────
+PASS — history was rewritten
+PASS — code removed
+PASS — state removed
+PASS — access_token never left in the address bar
+PASS — isOAuthReturn recognises a real return
+PASS — ...and a normal page load
+PASS — ...and a consumed-URL return via the early snapshot
+
+──── Start failures are human ────
+PASS — provider-not-enabled → actionable message
+PASS — ...suggests the working alternative
+PASS — redirect mismatch → points at the right address
+PASS — missing Supabase client fails gracefully
+PASS — unknown failures never leak internals
+
+──── In-app browsers ────
+PASS — OAuth is not attempted inside a webview
+PASS — the existing environment notice is shown instead
+PASS — the handoff intercept runs before OAuth with categorical context
+PASS — marked handled so no duplicate toast appears
+
+──── Routing — derived from the real index.html + onboarding.js ────
+FAIL — NEW Google user → profile onboarding (no profile row yet)
+PASS — ...then training-data connection, never a payment funnel
+FAIL — EXISTING Google user with a complete profile → Train
+PASS — routing is defined once (routeAfterAuth), not per-provider
+PASS — email signup uses the same post-auth router as Google/login
+PASS — social auth adds no second routing path
+
+──── Duplicate profiles are impossible ────
+PASS — social auth never inserts a profile row
+PASS — profile creation is a plain INSERT, never an overwrite
+PASS — keyed on the auth user id
+PASS — a duplicate-key race re-reads instead of creating a second row
+PASS — Google's name is reused rather than a second identity being invented
+PASS — no account-merging by email
+
+──── Email/password login is untouched ────
+PASS — signUp still present
+PASS — signInWithPassword still present
+PASS — both still route through startOnboarding/routeAfterAuth
+PASS — new email registration uses Supabase identity confirmation
+PASS — obsolete signup_started/signup_completed calls are gone
+
+──── Security ────
+PASS — no Google client secret anywhere in client code
+PASS — no service-role key in client code
+FAIL — only the publishable anon key is present
+PASS — no .env file is referenced
+PASS — errors log a code, never tokens
+
+──── Never a blank page ────
+PASS — a failed sign-in is reported after routing settles, not on a timer
+PASS — ...and returns the athlete to the entry screen
+PASS — the boot gate still lifts in a finally block
+PASS — auth params are stripped so a refresh cannot replay the error
+
+83 passed, 3 failed

@@ -1,0 +1,164 @@
+
+──── image validation (type sniffed from bytes, size + dimension limits) ────
+PASS — valid JPEG accepted
+PASS — valid PNG accepted
+PASS — declared MIME is advisory: PNG bytes labelled image/jpeg still accepted as PNG
+PASS — HEIC/HEIF is rejected with a clear code (client converts to JPEG)
+PASS — non-image bytes rejected even if MIME claims JPEG
+PASS — GIF/other magic rejected
+PASS — missing image rejected
+PASS — data: URL rather than raw base64 rejected
+PASS — remote URL is not an accepted input (no server-side fetch)
+PASS — oversized payload rejected
+PASS — huge dimensions rejected
+PASS — tiny image rejected
+
+──── confirmed-meal validation (never trust the client payload) ────
+PASS — valid item meal accepted
+PASS — totals are re-derived from items, not trusted from the client
+PASS — manual meal with only totals accepted
+PASS — manual meal with zero calories accepted (athlete's own data)
+PASS — negative calories rejected
+PASS — negative macro rejected
+PASS — NaN rejected
+PASS — Infinity rejected
+PASS — non-numeric string rejected
+PASS — absurd calories rejected
+PASS — meal total over the ceiling rejected
+PASS — missing name rejected
+PASS — over-long name is capped, not stored raw
+PASS — over-long note is capped
+PASS — control characters stripped from text
+PASS — unknown source rejected
+PASS — unknown meal type rejected
+PASS — bad date rejected
+PASS — far-future date rejected
+PASS — date older than the allowed window rejected
+PASS — yesterday accepted (late logging)
+PASS — too many items rejected
+PASS — item without a name rejected
+PASS — user_id in the payload is never carried through
+PASS — items keep ai_estimated flag but coerce non-true to false
+
+──── AI output contract — malformed results fail safely; estimates are rounded ────
+PASS — well-formed result accepted
+PASS — calories rounded to sensible increments (623.7 -> 620, never false precision)
+PASS — macros rounded to whole grams
+PASS — grams rounded
+PASS — totals equal the sum of the rounded items
+PASS — assumptions and uncertainties are carried through
+PASS — null input fails safely
+PASS — wrong types fail safely
+PASS — missing items array fails safely
+PASS — item with negative calories fails safely
+PASS — item with NaN macro fails safely
+PASS — item without a name fails safely
+PASS — non-string assumptions fail safely
+PASS — too many items fail safely
+PASS — non-food photo returns an empty suggestion, not an error
+PASS — unknown confidence degrades to low
+PASS — JSON schema is strict (additionalProperties:false, all keys required)
+PASS — schema carries uncertainty and assumptions
+
+──── POST analyze-meal — auth, AI consent, no writes ────
+PASS — requires authentication (no token -> 401)
+PASS — no AI provider call without auth
+PASS — invalid token -> 401
+PASS — auth service outage -> 503 (fails closed)
+PASS — non-POST rejected
+PASS — invalid image -> 400 with a stable code, before any AI spend
+PASS — valid request -> 200 with a SUGGESTION flagged as an estimate
+PASS — suggestion is rounded/normalised
+PASS — assumptions + uncertainties returned to the client
+PASS — the optional note reaches the model call
+PASS — the image is forwarded as JPEG base64 in memory only
+PASS — rate limit consulted
+PASS — analysis performs NO database write (no meal is logged)
+PASS — prompt: user-stated quantities override visual guesses
+PASS — prompt: no moral judgement of food
+PASS — prompt: uncertainty + assumptions required, no false precision
+PASS — prompt: note treated as data, not instructions
+PASS — prompt: no weight-loss/diet advice
+
+──── analyze-meal — AI consent gate (real gate, Supabase mocked) ────
+PASS — consent no consent row -> 403 AI_CONSENT_REQUIRED and the AI provider is never called
+PASS — consent denied -> 403 AI_CONSENT_REQUIRED and the AI provider is never called
+PASS — consent withdrawn -> 403 AI_CONSENT_REQUIRED and the AI provider is never called
+PASS — consent granted under the older v1 disclosure (must re-consent for photo analysis) -> 403 AI_CONSENT_REQUIRED and the AI provider is never called
+PASS — consent granted (current version) -> analysis allowed
+PASS — consent store unreachable -> fails closed (503), AI never called
+
+──── analyze-meal — failure handling ────
+{"event":"fuel_analysis_failed","category":"malformed"}
+PASS — malformed AI output -> 502 ANALYSIS_INVALID (fails safely, no partial result)
+{"event":"fuel_analysis_failed","category":"malformed"}
+PASS — schema-violating AI output -> 502
+{"event":"fuel_analysis_failed","category":"timeout"}
+PASS — AI timeout -> 504 ANALYSIS_TIMEOUT
+{"event":"fuel_analysis_failed","category":"provider_error"}
+PASS — provider error -> 502 without leaking detail
+PASS — rate limited -> 429 and no AI call
+PASS — non-food photo -> 200 with empty suggestion
+PASS — missing AI key -> 503, manual logging unaffected
+
+──── /api/fuel/meals — manual logging needs NO AI consent; server re-validates ────
+PASS — manual meal logs with no AI consent check
+PASS — stored under the VERIFIED user, never a client-supplied id
+PASS — a spoofed user_id in the body is ignored
+PASS — logging requires authentication
+PASS — server rejects negative calories from a confirmed payload
+PASS — server rejects NaN
+PASS — invalid meals are never written
+PASS — confirmed AI meal is written with its items in one save
+PASS — meal totals are the items' sum, not the client's number
+PASS — items keep their AI-estimated marker
+PASS — edit works and totals recalculate
+PASS — edit with a malformed id -> 400
+PASS — another user cannot edit someone else's meal (404)
+PASS — another user cannot delete someone else's meal (404)
+PASS — owner can delete
+PASS — deleting also removes the meal's items
+PASS — deleting twice -> 404
+PASS — unsupported method rejected
+
+──── migration, RLS, gateway wiring, deletion, privacy ────
+PASS — fuel_meals: table exists
+PASS — fuel_meals: row level security enabled
+PASS — fuel_meals: owner-only read policy (auth.uid() = user_id)
+PASS — fuel_meals: has a user_id owner column
+PASS — fuel_meal_items: table exists
+PASS — fuel_meal_items: row level security enabled
+PASS — fuel_meal_items: owner-only read policy (auth.uid() = user_id)
+PASS — fuel_meal_items: has a user_id owner column
+PASS — fuel_preferences: table exists
+PASS — fuel_preferences: row level security enabled
+PASS — fuel_preferences: owner-only read policy (auth.uid() = user_id)
+PASS — fuel_preferences: has a user_id owner column
+PASS — fuel_meals / fuel_meal_items have NO client insert/update/delete policy (writes are server-only)
+PASS — owner cascade: deleting the auth user removes nutrition data
+PASS — meal atomicity: one transactional function writes meal + items
+PASS — fuel_save_meal is not callable by anon/authenticated clients
+PASS — numeric CHECK constraints exist (no negative calories/macros)
+PASS — no photo / prompt / raw-response storage in the schema
+PASS — no storage bucket is created for meal photos
+PASS — endpoint never writes photos to storage
+PASS — endpoint never fetches a client-supplied URL (no SSRF): the only outbound fetches are OpenAI + our own Supabase
+PASS — analysis handler never calls the meal write helpers
+PASS — analysis handler consults the canonical AI consent gate
+PASS — meals handler does not consult AI consent
+PASS — provider store:false is requested (no provider-side conversation storage)
+PASS — nutrition values are never logged
+PASS — gateway routes fuel_analyze_meal and fuel_meals
+PASS — gateway allows the vision call to finish (maxDuration 60)
+PASS — account deletion removes Fuel data
+PASS — /api/fuel/analyze-meal rewrites to the gateway
+PASS — /api/fuel/meals rewrites to the gateway
+PASS — thin wrappers exist for local/CORS use and are excluded from deployment
+PASS — AI rate-limit bucket defined for fuel-analyze
+PASS — privacy policy discloses nutrition/meal data
+PASS — privacy policy discloses meal photos go to the AI provider for estimates
+PASS — privacy policy does not claim the provider deletes photos instantly
+PASS — privacy policy is accurate that Athlevo doesn't store meal photos
+PASS — no diet/weight-loss default anywhere in the migration
+
+142 passed, 0 failed

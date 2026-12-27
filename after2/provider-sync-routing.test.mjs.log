@@ -1,0 +1,113 @@
+
+──── Intervals user syncs via provider router, never calls Strava ────
+PASS — syncIntervals was called
+PASS — syncStravaActivities was NOT called
+PASS — Strava account check was NOT performed (no Strava check needed)
+PASS — imported count comes from provider result
+PASS — result is truthy
+
+──── Intervals sync failure does NOT fall back to Strava ────
+PASS — provider was detected as connected
+PASS — syncStravaActivities was NOT called after provider failure
+PASS — result is null (sync failed, not retried via Strava)
+PASS — failedProvider flag is set
+
+──── Strava-only user syncs via legacy path (real strava_accounts row) ────
+PASS — providerStatus confirmed not connected
+PASS — authoritative Strava account was checked
+PASS — syncStravaActivities was called
+PASS — syncIntervals was NOT called
+PASS — imported count comes from Strava result
+
+──── Stale strava_connected flag with NO real account does NOT sync ────
+PASS — providerStatus was checked
+PASS — authoritative Strava account was checked
+PASS — syncStravaActivities was NOT called (stale flag ignored)
+PASS — syncIntervals was NOT called
+PASS — result is null
+
+──── No-provider, no Strava account does nothing ────
+PASS — no sync attempted when neither provider is connected
+PASS — result is null
+
+──── providerStatus failure does NOT fall back to Strava (truthful null) ────
+PASS — no Intervals sync when providerStatus throws
+PASS — no Strava sync when providerStatus throws
+PASS — authoritative Strava check never reached (no guess)
+PASS — failedProvider flag is set (unknown state → truthful null)
+PASS — result is null
+
+──── syncAndRefresh source has exclusive routing (no unguarded Strava fallback) ────
+PASS — function body was extracted
+PASS — checks providerStatus first
+PASS — providerConnected gates the Intervals path
+PASS — Strava path is in an else branch (exclusive)
+PASS — Strava is guarded by the authoritative strava_accounts check, not the stale flag
+PASS — syncAndRefresh does NOT read profile.strava_connected to gate Strava
+PASS — providerStatus failure returns null (does not fall through to Strava)
+PASS — failed provider sync returns null, not Strava fallback
+PASS — no-connection path logs and returns null
+
+──── No Intervals flow calls /api/strava/sync ────
+PASS — syncIntervals uses providerRequest('sync')
+PASS — syncIntervals does NOT call /api/strava/sync
+PASS — INTERVALS_ENDPOINT points to /api/providers
+
+──── syncStravaActivities is the ONLY caller of /api/strava/sync (plus backfill) ────
+PASS — /api/strava/sync is fetched from exactly two places (syncStrava + backfill)
+PASS — syncStravaActivities calls /api/strava/sync
+PASS — backfillStravaLaps calls /api/strava/sync
+
+──── Sync status card uses provider_accounts, not strava_accounts ────
+PASS — loadInputs calls AthlevoDataSource.status()
+PASS — no reference to strava_accounts in syncStatus
+PASS — no reference to strava_connected in syncStatus
+
+──── Valid Intervals provider row renders connected, not 'No wearable' ────
+PASS — connected=true with activities → 'connected' state
+PASS — connected=true with 0 activities → 'waiting' state
+PASS — connected=false → 'none' state
+PASS — connected card does NOT say 'No wearable connected'
+PASS — connected card shows imported count
+
+──── Sync status card is refreshed after routeAfterAuth ────
+PASS — AthlevoSyncStatus.refresh() is called after refreshAthleteUI
+PASS — sync status refresh happens before daily brief load
+
+──── checkNow() in syncStatus.js calls syncIntervals, not /api/strava/sync ────
+PASS — checkNow calls AthlevoBrain.syncIntervals
+PASS — checkNow does NOT call syncStravaActivities
+PASS — checkNow does NOT reference /api/strava
+
+──── handleIntervalsResult('connected') triggers real provider sync ────
+PASS — connected state calls syncIntervals
+PASS — connected state does NOT call syncStravaActivities
+PASS — connected state refreshes sync status card
+
+──── Successful finalize removes pending_provider_connections row ────
+PASS — deletePendingConnection function exists
+PASS — deletePendingConnection is called in actionFinalize
+PASS — pending delete happens after upsert and after saved check
+PASS — failed persist returns 503 before reaching delete
+
+──── deletePendingConnection is safe and idempotent ────
+PASS — uses DELETE method
+PASS — filters by id=eq.
+PASS — is best-effort (catch swallows)
+PASS — checks rowId before calling fetch
+
+──── Retry does not create duplicate provider_accounts rows ────
+PASS — upsertProviderAccount uses on_conflict for idempotent upsert
+PASS — consumePendingConnection filters consumed_at=is.null (replay-safe)
+
+──── Legacy syncStravaActivities still exists for actual Strava users ────
+PASS — syncStravaActivities calls /api/strava/sync
+
+──── backfillStravaLaps is Strava-specific and unchanged ────
+PASS — backfillStravaLaps calls /api/strava/sync with mode backfill
+
+──── Strava provider config endpoints do not affect Intervals routing ────
+PASS — Strava provider endpoints are in the strava config only
+PASS — Intervals config does not reference /api/strava
+
+71 passed, 0 failed

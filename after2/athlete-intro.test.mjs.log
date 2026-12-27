@@ -1,0 +1,8 @@
+PASS only the athlete's published first seven days are used; rest days, drafts and later weeks are not
+PASS a past race date and an old assignment are not presented as new
+PASS without an assessment it says so, shows only what is known and never claims a coach's view
+PASS an athlete with no profile, plan or coach gets no invented content
+PASS a published assessment fills the coach's chapters, and unavailable facts stay out
+PASS everything the athlete or coach typed is escaped
+
+6 passed, 0 failed

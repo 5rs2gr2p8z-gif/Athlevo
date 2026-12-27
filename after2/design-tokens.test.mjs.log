@@ -1,0 +1,66 @@
+
+──── Token foundation is defined in :root ────
+PASS — spacing --s-1:4px
+PASS — spacing --s-2:8px
+PASS — spacing --s-3:12px
+PASS — spacing --s-4:16px
+PASS — spacing --s-5:20px
+PASS — spacing --s-6:24px
+PASS — spacing --s-7:32px
+PASS — spacing --s-8:40px
+PASS — --r-pill:999px
+PASS — elevation --elev-1
+PASS — elevation --elev-2
+PASS — elevation --elev-3
+PASS — motion --dur-fast
+PASS — motion --dur-base
+PASS — motion --dur-slow
+PASS — easing --ease-standard
+PASS — easing --ease-emphasized
+PASS — --focus-ring (light)
+
+──── No mismatched semantic colour fallbacks or duplicate literals remain ────
+PASS — no var(--good,#…) mismatched fallback
+PASS — no var(--good-soft,#…) fallback
+PASS — no var(--bad,#…) fallback
+PASS — no var(--warn,#…) fallback
+PASS — the stray #2f9e5f green literal is gone
+PASS — the stray rgba(47,158,95) green tint is gone
+PASS — no inline msg colour set to a raw red literal
+PASS — no inline msg colour set to the stray green literal
+PASS — validation colours use semantic tokens
+
+──── Genuine pills use --r-pill; cards/modals keep their own radius ────
+FAIL — no border-radius:100px literal remains
+FAIL — no border-radius:999px literal remains
+PASS — no border-radius:99px literal remains
+PASS — --r-pill is actually used for pills
+PASS — the desktop device frame keeps its 44px radius
+PASS — bottom-sheet modals share the sheet-radius token
+
+──── Focus-visible uses a single --focus-ring token ────
+PASS — focus-visible rules exist
+FAIL — every focus-visible ring uses --focus-ring  [:focus-visible{outline:none} | :focus-visible{outline:2px solid var(--text);outline-offset:3px} | :focus-visible{outline:2px solid color-mix(in srgb,var(--red) 40%,transparent);outline-offset:2px} | :focus-visible{outline:2px solid var(--text);outline-offset:2px} | :focus-visible{outline:2px solid var(--red);outline-offset:3px;border-radius:var(--r-sm)} | :focus-visible{outline:2px solid var(--red);outline-offset:2px}]
+PASS — a global interactive focus-visible rule is present
+FAIL — no focus-visible ring still hard-codes --red or --text
+
+──── The two dark blocks are token-for-token identical ────
+FAIL — both dark blocks parsed with tokens  [0 / 0]
+PASS — explicit-dark and system-dark palettes are identical
+FAIL — both define --good-soft (the previously-missing token)
+FAIL — both define --warn-soft
+FAIL — both define a dark --focus-ring
+FAIL — both define dark elevation
+
+──── Dark base is near-black, elevation steps up tonally, Coach carries a scoped red atmosphere ────
+FAIL — dark --bg is near-black (#050505-#0f0f10 range)
+FAIL — dark --paper (app canvas) sits close to --bg, not mid-grey
+FAIL — dark --card is a lighter step than --paper (tonal elevation)
+FAIL — dark primary text is soft off-white, not pure #fff
+FAIL — dark borders remain visible (non-zero --line)
+FAIL — Coach dark background carries the subtle red atmosphere
+PASS — the red atmosphere is scoped to Coach only, not applied to other screens
+PASS — system-theme dark palette stays identical to explicit dark (no divergence introduced)
+PASS — light-mode :root palette is untouched by the dark-mode pass
+
+37 passed, 15 failed

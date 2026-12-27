@@ -1,0 +1,201 @@
+
+──── 1 — anonymous /ai is the Coach preview, not auth or pricing ────
+PASS — logged-out /ai shows the anonymous Coach preview, not signup
+PASS — PERMANENT: anonymous /ai must never become auth/signup
+PASS — PERMANENT: plain /signup does not set the ai-signup handoff marker at boot (only /ai-signup does)
+PASS — PERMANENT: isAiSignupPath() no longer aliases isSignupPath() (would re-admit plain /signup into the paid-first fromAiSignup gate)
+
+──── 2 — completed diagnostic CTA routes to /ai-signup, not Whop ────
+PASS — result CTA calls openAiSignup
+PASS — result CTA no longer opens Whop checkout
+PASS — anonymous chat checkout also hands off to /ai-signup
+PASS — anonymous diagnosticAcquisition.checkout cannot start Whop
+
+──── 3 — /ai-signup reuses existing Athlevo auth ────
+PASS — Vercel rewrites /ai-signup to the SPA
+PASS — Vercel rewrites /signup to the SPA
+PASS — handoff reuses screen-welcome, not a second auth system
+PASS — copy asks to create an Athlevo account
+PASS — /ai-signup does not show “Your diagnostic is saved.”
+PASS — Google / Email / Apple buttons remain the existing handlers
+PASS — existing users can sign in from /ai-signup
+PASS — email from /ai-signup opens signup, not a paywall
+
+──── 4 — newly authenticated unpaid diagnostic user attaches then pays ────
+PASS — routeAfterAuth attaches diagnostic before entitlement
+PASS — unpaid acquisition lands on the paywall
+PASS — unpaid /ai-signup never falls through to existing/free app when gated
+PASS — routeAfterAuth snapshots /ai-signup before clearing the handoff
+PASS — authenticated checkout is required for new purchases
+
+──── 5 — authenticated paid user skips payment ────
+PASS — paid_active is checked before checkout UI
+PASS — paid users never see the acquisition paywall
+
+──── 6 — payment return with webhook already processed ────
+PASS — canonical entitlement uses paid_active, not URL params
+PASS — paid_active after poll continues to onboarding/app
+PASS — server entitlement still comes from subscriptions
+
+──── 7 — payment return before webhook shows activation, not a second CTA ────
+PASS — checkout_return shows activating state before paywall buttons
+PASS — unconfirmed return uses recheck, not immediate Start with Athlevo
+PASS — activating copy exists
+PASS — recheck and return-to-payment exist
+
+──── 8 — account created, payment abandoned → later login is payment ────
+PASS — loadAcquisition resumes awaiting_payment rows
+PASS — unpaid later login shows paywall, not diagnostic start
+PASS — routeAfterAuth never restarts AthlevoDiagnosticUI
+
+──── 9 — payment succeeded, browser closed → later login is paid_active ────
+PASS — webhook still writes subscriptions independently of the browser
+PASS — claim path remains for unmatched prior purchases
+PASS — later login resolves paid_active before paywall
+
+──── 10 — paid user opening /ai goes to the app ────
+PASS — authenticated /ai still uses routeAfterAuth, not a sales restart
+PASS — startDiagnostic still refuses an authenticated session
+
+──── 11 — imported diagnostic skips known onboarding fields ────
+PASS — diagnostic maps goal, experience, volume, days, train time, status
+PASS — handoff writes those profile columns
+PASS — onboarding prefill + first-incomplete-step skips filled screens
+PASS — acquisition users skip the long role-choice interview
+PASS — required leftover fields are personal/body/long-run/devices, not diagnostic answers
+
+──── 12 — old pending Whop entitlement can still be claimed ────
+PASS — pending helper is still shipped
+PASS — claim endpoint still exists
+PASS — routeAfterAuth still claims before diagnostic attach
+PASS — new funnel does not delete pending_whop_entitlements
+
+──── 13 — logged-out /ai-signup refresh remains auth handoff ────
+PASS — restoreSession treats /ai-signup as auth, not diagnostic
+PASS — AI continuation source_surface restores the existing /ai-signup handoff
+PASS — refresh keeps the canonical /signup URL
+
+──── 14 — OAuth return from /ai-signup stays in the acquisition flow ────
+PASS — OAuth redirectTarget preserves signup
+PASS — authenticated restore always continues via routeAfterAuth
+PASS — Google button on the reused welcome screen still starts OAuth
+
+──── 14b — IAB → external-browser AI signup continuation ────
+PASS — AI IAB continuation lands on /signup, not generic /
+PASS — generic landing/auth continuations are not rewritten to /signup
+PASS — continuation allowlist is still only signup and login
+PASS — AI continuation never copies user IDs, emails, tokens, or diagnostic answers
+PASS — unpaid AI signup still uses existing paid-first gating
+PASS — paid_active still skips checkout after AI continuation login
+
+──── Payment identity and PayMongo stay authenticated ────
+PASS — Whop checkout can prefill the Athlevo email
+PASS — the app's PayMongo checkout refuses everyone: the app is free
+PASS — anonymous PayMongo is still not implemented from /ai
+
+──── Acquisition gating vs legacy freemium ────
+PASS — new /ai-signup accounts without onboarding are gated
+PASS — completed-onboarding unpaid /ai-signup accounts are still gated
+PASS — paid_active still skips the paywall
+PASS — unpaid later login uses bound local awaiting_payment, not diagnostic UI
+
+──── Activation helpers are executable ────
+PASS — unpaid verifiedPaidAccess is not paid_active
+PASS — paid verifiedPaidAccess is paid_active
+PASS — checkout_return helper reads the query param without granting access
+PASS — activation shows the existing paywall screen
+
+──── Executable unpaid /ai-signup cannot enter the app ────
+PASS — new unpaid /ai-signup account is held on payment, not Today
+PASS — refresh/later login of unpaid acquisition still hits payment
+PASS — paid_active /ai-signup user skips payment and enters short onboarding
+PASS — paid_active + onboarding complete continues to the app
+PASS — unpaid completed-onboarding account is held on payment, not Today
+PASS — gateUnpaidAthlete blocks unpaid athletes from the app shell
+PASS — gateUnpaidAthlete allows paid_active athletes into the app
+PASS — gateUnpaidAthlete does not paywall server-granted coaches
+PASS — performance trial is not verified paid access
+PASS — performance trial does not unlock the app
+PASS — unknown entitlement fails closed to the offer, not the app
+PASS — payment cancel/return still unpaid stays on the offer page
+PASS — payment success with paid_active continues to the app
+
+──── Handoff failure must not block authenticated checkout ────
+PASS — fatal diagnostic-save copy is gone
+PASS — attach/load failure no longer routes to import_unavailable
+PASS — routeAfterAuth exceptions still keep checkout CTAs
+PASS — paywall HTML still has card and local payment CTAs
+PASS — CSS hides payment actions only for is-unavailable, not import failure
+PASS — forced attach failure still renders the payment page
+PASS — forced attach failure does not hide checkout with is-unavailable
+PASS — forced attach failure has no fatal diagnostic-save blocker
+PASS — pending diagnostic remains stored after attach failure
+PASS — card CTA still works after attach failure
+PASS — local payment CTA still works after attach failure
+PASS — loadAcquisition failure still keeps checkout available
+PASS — paid_active retries diagnostic attach before onboarding
+PASS — paid user proceeds to onboarding even if attach fails again
+PASS — pending diagnostic is still retained after paid attach failure
+PASS — successful post-payment attach still reaches the app
+PASS — successful diagnostic attach still shows normal checkout
+
+──── Authenticated payment screen is an Athlevo AI pricing offer ────
+PASS — limiter card no longer appears on payment page
+PASS — top branding is the logo mark only
+PASS — offer heading is Built to Evolve With You
+PASS — supporting coaching-system copy is visible
+PASS — pricing screen renders exactly the three Free / Pro / Pro+ tiers
+PASS — no annual toggle is shown on the new 3-tier pricing screen (annual stays disabled)
+PASS — Athlevo Pro is the visually emphasized/default tier with a restrained badge
+PASS — Start 3-Day Free Trial is the Pro tier CTA and wires the existing canonical checkout
+PASS — Pro card discloses the real post-trial price near the CTA
+PASS — Start Free does not invoke checkout
+PASS — Pro+ does not use a fake checkout (no real Pro+ checkout ID exists yet)
+PASS — payment methods are not the first offer choices
+PASS — Choose how you’d like to pay. appears after the plan CTA
+PASS — card payment option is white / non-danger visual treatment
+PASS — card CTA uses existing Whop handler
+PASS — local payment row uses existing PayMongo handler
+PASS — only QRPh/Maya/GrabPay are shown as the supported local methods
+PASS — card row keeps the card icon
+PASS — card row has no payment-brand logos
+PASS — local row is text-only QRPh · Maya · GrabPay
+PASS — payment-logo files remain unused and are not requested
+PASS — GCash is not shown as a self-serve method
+PASS — local row does not use colored pills, logos, or wallet icons
+PASS — monthly price ₱597 is visible
+PASS — annual price ₱5,498 is represented in offer state
+PASS — Cancel anytime is visible
+PASS — scannable per-tier feature lists are present
+PASS — old paywall feature labels are gone
+PASS — feature checks are light marks, not filled circular badges
+PASS — feature rows have no paragraph descriptions
+PASS — annual checkout stays disabled until a real plan is configured
+PASS — /pricing is a real SPA route
+PASS — inactive paywall screen is not forced visible over diagnostic
+PASS — public pricing paint requires the /pricing route
+PASS — anonymous diagnostic URLs are not rewritten to /pricing
+PASS — no unsupported GCash or bank transfer
+PASS — no diagnostic-handoff copy on the offer page
+PASS — the funnel's checkout goes through the access guard, which refuses (the app is free)
+PASS — unavailable state still hides checkout actions
+
+──── Anonymous /ai conversion never shows payment ────
+PASS — bare “yes” is a sales-CTA confirmation, not a global ready classifier
+PASS — follow-up “yes” is treated as checkout by decideSalesFollowup
+PASS — anonymous “let’s do it” is ready_to_start → show_checkout
+PASS — anonymous “I’m ready” is ready_to_start → show_checkout
+PASS — anonymous “yes”/ready_to_start copy is account-first, not a payment bridge
+PASS — anonymous conversion shows the signup CTA only
+PASS — no payment-provider labels appear in anonymous diagnostic conversion state
+PASS — anonymous offerPaymentBridge routes to signup, not payment chips
+PASS — signup CTA click uses beginCheckoutFromChat, which hands off to /ai-signup
+PASS — Build-my-training chip uses the same conversion handoff
+PASS — anonymous result CTA still goes to /ai-signup, not checkout
+PASS — authenticated unpaid user still sees payment options
+PASS — authenticated conversion copy is not rewritten to signup
+PASS — authenticated paid_active users never enter /ai chat payment
+PASS — authenticated paid_active still skips payment for onboarding/app
+PASS — /ai-signup does not contain “Your diagnostic is saved.”
+
+155 passed, 0 failed

@@ -1,0 +1,62 @@
+
+── Stability Blocks (AI plan wording)
+PASS — plain-language name
+PASS — subtitle names reps and recovery
+PASS — order: warm-up, reps, pace, recovery, cool-down, total
+PASS — warm-up is the coach's line
+PASS — reps keep the effort
+PASS — target pace is the prescribed pace
+PASS — recovery is the coach's words
+PASS — total from duration
+
+── Pressure Waves (Coach Studio builder wording)
+PASS — plain-language name
+PASS — warm-up prefix removed, pace kept
+PASS — reps without the pace repeated
+PASS — pace from the rep line
+PASS — recovery says between reps
+PASS — cool-down
+PASS — total with distance
+
+── never invents anything
+PASS — no steps → no rows (no default warm-up or pace)
+PASS — unparsed lines kept word for word
+PASS — no pace row when none prescribed
+PASS — several repeat lines stay whole
+PASS — no plain name for coach's own titles
+PASS — rows are escaped
+
+── every prescribed word is still shown
+PASS — shows 2 km easy
+PASS — shows 6 × 3 min hard
+PASS — shows 4:00–4:10 /km
+PASS — shows 2 min jog
+PASS — shows 1 km easy
+
+── wired into the athlete screens
+PASS — calendar card shows rows without opening
+PASS — workout detail uses the breakdown
+PASS — Home shows the summary, with Details beside it
+PASS — the detail view shows every prescribed row, open
+PASS — Home says when the coach left notes
+PASS — script loaded before calendar and Home
+
+── Xemenes, Dec 24 and 31: the whole session typed into the coach's Notes
+PASS — Dec 24 subtitle
+PASS — Dec 24 rows in order
+PASS — Dec 24 warm-up
+PASS — Dec 24 reps keep the coach's effort cue
+PASS — Dec 24 pace
+PASS — Dec 24 recovery
+PASS — Dec 24 cool-down
+PASS — Dec 24 remaining advice kept word for word
+PASS — Dec 31 subtitle
+PASS — Dec 31 pace and recovery
+PASS — notes that are not a workout are shown whole
+
+── workout type: the detail matches the calendar
+PASS — 'race pace' in the purpose is not a race
+PASS — a real race still reads as a race
+PASS — coach workouts are never relabelled in the detail
+
+46 passed, 0 failed

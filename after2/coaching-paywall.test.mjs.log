@@ -1,0 +1,64 @@
+
+──── op=offer ────
+PASS — signed out: the offer is public, with no trial eligibility
+PASS — only Athlevo Coaching, weekly, monthly and 3 months
+PASS — monthly is the default
+PASS — prices are ₱599, ₱1,999 and ₱4,599 before tax
+PASS — the private ₱999 and ₱4,998 options are never in it
+PASS — each option carries the full disclosure (total with tax, first charge date)
+PASS — signed in and eligible
+PASS — "legacy_account" accounts are not offered a trial
+PASS — "trial_used" accounts are not offered a trial
+PASS — "already_subscribed" accounts are not offered a trial
+PASS — coaches and admins are not offered a trial
+PASS — production with billing off: checkout is closed
+
+──── self-serve op=start ────
+PASS — no invitation starts Athlevo Coaching only, whatever tier is sent
+PASS — ...with the default coach
+PASS — ...and Whop's monthly Athlevo Coaching plan
+PASS — ...never the invitation function
+PASS — the terms must be confirmed
+PASS — "legacy_account" is refused with no checkout
+PASS — "trial_used" is refused with no checkout
+PASS — "already_subscribed" is refused with no checkout
+PASS — "invalid_tier" is refused with no checkout
+PASS — coach and admin accounts cannot start one
+PASS — with billing off nothing can start
+PASS — a malformed default coach id is ignored
+
+──── js/coachingPaywall.js ────
+PASS — the module loads
+PASS — disclosure: ₱0 today, total with tax, first charge date
+PASS — disclosure: tax shown on top of the base price
+PASS — disclosure: automatic renewal and how to cancel
+PASS — goal summary from the assessment
+PASS — the main button says Start My 7-Day Free Trial
+PASS — the free app is always one tap away
+PASS — monthly is labelled Recommended and the 3-month option shows its savings
+PASS — 3 months saves 23% against paying monthly
+PASS — the subtitle says Running coaching
+PASS — checkout goes to the same trial page and Whop checkout as invitations
+PASS — while billing is off it opens Messenger
+PASS — no private price appears in the paywall
+PASS — coaches and admins never see it
+
+──── wiring ────
+PASS — index.html has the paywall screen and loads the module
+PASS — the paywall shows after the assessment, then onboarding carries on
+PASS — it is switched on in js/appMode.js
+PASS — Home's "Connect with your coach" opens it for eligible athletes with no coach, else the Coach tab
+PASS — Settings > Upgrade to coaching opens it for eligible athletes
+PASS — the trial page accepts the paywall's link (no invitation)
+PASS — the trial page sends no invitation code for a paywall trial
+
+──── Coach Studio: trials started in the app ────
+PASS — admins see every trial started in the app, next to invitations
+PASS — ...with the athlete's name, offer, price and trial stage
+PASS — ...counted as activated
+PASS — an app trial has no invitation link
+PASS — one still at checkout shows as Account created, with no coach yet
+PASS — a coach sees the app trials assigned to them only
+PASS — Coach Studio labels them Signed up in the app
+
+52 passed, 0 failed

@@ -1,0 +1,10 @@
+✓ default launch state: Fuel is enabled and the You entry is shown
+✓ a PostHog flag that is undefined (not defined / not loaded yet) keeps the default
+✓ PostHog can turn Fuel off remotely, and on
+✓ the per-browser override still wins over PostHog and the default
+✓ disabled: entry hidden and Fuel cannot be opened
+✓ flags arriving late from PostHog re-sync the entry (no visible-but-dead button)
+✓ no Android-only bypass: Fuel does not branch on platform
+✓ the flag key and script order are unchanged
+
+8 tests passed

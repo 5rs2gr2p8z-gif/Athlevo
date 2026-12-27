@@ -1,0 +1,33 @@
+
+──── Assets ────
+PASS — wordmark and all five photos (3 files each) exist
+PASS — the wordmark is a real transparent PNG (RGBA), not a white-background image
+PASS — photo files are phone-sized (each under 150 KB)
+
+──── Markup ────
+PASS — the white Athlevo wordmark sits inside the copy block, directly above the tagline, with an accessible name
+PASS — the old top-left logo is gone
+PASS — the old icon + 'Athlevo.' text lockup is gone from the welcome screen
+PASS — five slides, each responsive (webp 720/1080 with jpg fallback), decorative, and lazy so signed-in users never download them
+PASS — a scrim sits between the photo and the copy
+PASS — every sign-in control and variant element is still there
+PASS — Email stays the premium red primary action
+PASS — copy is plain and names the method, no 'AI coach' marketing
+
+──── Layout and readability ────
+PASS — photos fill the screen with a per-slide focal point (object-fit cover)
+PASS — the photo is full-bleed on every screen size: no band above it, no pale fade
+PASS — the wordmark is centered, modest in size, and shrinks on short screens
+PASS — the copy block is centered like the TrainingPeaks sign-in
+PASS — copy and buttons sit on a dark scrim with white bold text (readability over brand colour)
+PASS — buttons respect the bottom safe area
+PASS — desktop: a larger wordmark and the sign-in column centered at 520px
+
+──── Slideshow ────
+PASS — 5 photos, 3 seconds each: one 15s loop, each slide delayed by 3s
+PASS — soft crossfade: fade in 0-5.6%, hold to 20% (3s), fade out to 25.6% while the next fades in
+PASS — reduced motion shows only the first photo (global rule stops animations; first slide is visible by default)
+PASS — compositor-friendly: the keyframes animate opacity only
+PASS — existing welcome rules other screens and tests rely on are untouched
+
+23 passed, 0 failed

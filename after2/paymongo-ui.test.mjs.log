@@ -1,0 +1,201 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Upgrade to Athlevo Performance/. Input:
+
+'id="performanceUpgradeModal" role="dialog"\n' +
+  '  aria-modal="true" aria-hidden="true" aria-labelledby="performanceUpgradeTitle"\n' +
+  '  onclick="if(event.target===this)AthlevoAccessGuard.closeUpgradeSheet()">\n' +
+  '  <div class="performance-upgrade-sheet">\n' +
+  '    <span class="performance-upgrade-eyebrow">Athlevo Pro</span>\n' +
+  '    <h2 id="performanceUpgradeTitle">Unlock Athlevo Pro</h2>\n' +
+  '    <p class="performance-upgrade-body" id="performanceUpgradeBody" hidden></p>\n' +
+  '    <ul class="performance-upgrade-benefits" id="performanceUpgradeBenefits">\n' +
+  '      <li>Recovery and Training Load insights</li>\n' +
+  '      <li>Fitness, Fatigue, Form, and Load trends</li>\n' +
+  '      <li>Adaptive plan changes</li>\n' +
+  '      <li>Deeper workout analysis</li>\n' +
+  '      <li>Full AI coaching access</li>\n' +
+  '    </ul>\n' +
+  '    <p class="performance-upgrade-price">₱597/month</p>\n' +
+  '    <p class="performance-payment-heading">Choose how to pay</p>\n' +
+  '    <div class="performance-payment-options">\n' +
+  '      <div class="performance-payment-option">\n' +
+  '        <div class="performance-payment-copy">\n' +
+  '          <span class="performance-payment-label">Card</span>\n' +
+  '          <b>Credit / Debit Card</b>\n' +
+  '          <small>Automatic monthly renewal</small>\n' +
+  '        </div>\n' +
+  '        <button class="performance-payment-continue" id="performanceUpgradePrimary" type="button"\n' +
+  '          onclick="AthlevoAccessGuard.checkoutFromUpgrade()">Continue</button>\n' +
+  '      </div>\n' +
+  '      <div class="performance-payment-option">\n' +
+  '        <div class="performance-payment-copy">\n' +
+  '          <span class="performance-payment-label">Local payment</span>\n' +
+  '          <b>QRPh · Maya · GrabPay</b>\n' +
+  '          <small>30 days access</small>\n' +
+  '        </div>\n' +
+  '        <button class="performance-payment-continue" id="performanceUpgradeLocal" type="button"\n' +
+  '          onclick="AthlevoAccessGuard.checkoutLocalFromUpgrade()">Continue</button>\n' +
+  '      </div>\n' +
+  '    </div>\n' +
+  '    <p class="performance-payment-status" id="performancePaymentStatus" role="status" aria-live="polite"></p>\n' +
+  '    <div class="performance-upgrade-actions">\n' +
+  '      <button class="performance-upgrade-secondary" id="performanceUpgradeSecondary" type="button"\n' +
+  '        onclick="AthlevoAccessGuard.closeUpgradeSheet()">Not now</button>\n' +
+  '    </div>\n' +
+  '  </div>\n' +
+  '</div>\n' +
+  '\n' +
+  '<!-- ══════════════ TRIAL INFO MODAL ══════════════ -->\n' +
+  '<div class="trial-info-back" id="trialInfoModal" role="dialog"\n' +
+  '  aria-modal="true" aria-hidden="true" aria-labelledby="trialInfoTitle"\n' +
+  '  onclick="if(event.target===this)AthlevoAccessGuard.closeTrialInfo()">\n' +
+  '  <div class="trial-info-sheet">\n' +
+  '    <button class="trial-info-close" type="button" aria-label="Close"\n' +
+  '      onclick="AthlevoAccessGuard.closeTrialInfo()">&times;</button>\n' +
+  '    <span class="trial-info-eyebrow">Athlevo Pro</span>\n' +
+  '    <h2 id="trialInfoTitle">Your Pro access</h2>\n' +
+  '    <p class="trial-info-sub">You have full access to Athlevo Pro for your first 24 hours.</p>\n' +
+  '    <div class="trial-info-countdown-row">\n' +
+  '      <span class="trial-info-countdown-dot"></span>\n' +
+  '      <span id="trialInfoCountdown"></span>\n' +
+  '    </div>\n' +
+  '\n' +
+  '    <div class="trial-info-section">\n' +
+  '      <p class="trial-info-section-title">During your access period</p>\n' +
+  '      <ul class="trial-info-list">\n' +
+  '        <li>Pro Trends are unlocked</li>\n' +
+  '        <li>Readiness, Training Load, and Recovery insights are unlocked</li>\n' +
+  '        <li>Pro graphs and analytics are unlocked</li>\n' +
+  '        <li>You can generate your personalized training plan once</li>\n' +
+  '      </ul>\n' +
+  '    </div>\n' +
+  '\n' +
+  '    <div class="trial-info-section">\n' +
+  '      <p class="trial-info-section-title">Your AI Coach</p>\n' +
+  '      <p class="trial-info-note">Coach usage is separate from Pro access and still follows the free usage limit.</p>\n' +
+  '    </div>\n' +
+  '\n' +
+  '    <hr class="trial-info-divider">\n' +
+  '\n' +
+  '    <div class="trial-info-section">\n' +
+  '      <p class="trial-info-section-title">After 24 hours</p>\n' +
+  '      <p class="trial-info-note">When your access period ends, Pro features will lock again. Your training plan, profile, workouts, and saved data will stay available.</p>\n' +
+  '    </div>\n' +
+  '\n' +
+  '    <div class="trial-info-section">\n' +
+  '      <p class="trial-info-section-title">Want to keep Pro?</p>\n' +
+  '      <p class="trial-info-note">Athlevo Pro will keep these features unlocked after your free access ends.</p>\n' +
+  '    </div>\n' +
+  '\n' +
+  '    <button class="trial-info-cta" type="button"\n' +
+  '      onclick="AthlevoAccessGuard.trialInfoUpgrade()">Unlock Athlevo Pro</button>\n' +
+  '  </div>\n' +
+  '</div>\n' +
+  '\n'
+
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/paymongo-ui.test.mjs:11:8
+    at ModuleJob.run (node:internal/modules/esm/module_job:439:25)
+    at async node:internal/modules/esm/loader:643:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 'id="performanceUpgradeModal" role="dialog"\n' +
+    '  aria-modal="true" aria-hidden="true" aria-labelledby="performanceUpgradeTitle"\n' +
+    '  onclick="if(event.target===this)AthlevoAccessGuard.closeUpgradeSheet()">\n' +
+    '  <div class="performance-upgrade-sheet">\n' +
+    '    <span class="performance-upgrade-eyebrow">Athlevo Pro</span>\n' +
+    '    <h2 id="performanceUpgradeTitle">Unlock Athlevo Pro</h2>\n' +
+    '    <p class="performance-upgrade-body" id="performanceUpgradeBody" hidden></p>\n' +
+    '    <ul class="performance-upgrade-benefits" id="performanceUpgradeBenefits">\n' +
+    '      <li>Recovery and Training Load insights</li>\n' +
+    '      <li>Fitness, Fatigue, Form, and Load trends</li>\n' +
+    '      <li>Adaptive plan changes</li>\n' +
+    '      <li>Deeper workout analysis</li>\n' +
+    '      <li>Full AI coaching access</li>\n' +
+    '    </ul>\n' +
+    '    <p class="performance-upgrade-price">₱597/month</p>\n' +
+    '    <p class="performance-payment-heading">Choose how to pay</p>\n' +
+    '    <div class="performance-payment-options">\n' +
+    '      <div class="performance-payment-option">\n' +
+    '        <div class="performance-payment-copy">\n' +
+    '          <span class="performance-payment-label">Card</span>\n' +
+    '          <b>Credit / Debit Card</b>\n' +
+    '          <small>Automatic monthly renewal</small>\n' +
+    '        </div>\n' +
+    '        <button class="performance-payment-continue" id="performanceUpgradePrimary" type="button"\n' +
+    '          onclick="AthlevoAccessGuard.checkoutFromUpgrade()">Continue</button>\n' +
+    '      </div>\n' +
+    '      <div class="performance-payment-option">\n' +
+    '        <div class="performance-payment-copy">\n' +
+    '          <span class="performance-payment-label">Local payment</span>\n' +
+    '          <b>QRPh · Maya · GrabPay</b>\n' +
+    '          <small>30 days access</small>\n' +
+    '        </div>\n' +
+    '        <button class="performance-payment-continue" id="performanceUpgradeLocal" type="button"\n' +
+    '          onclick="AthlevoAccessGuard.checkoutLocalFromUpgrade()">Continue</button>\n' +
+    '      </div>\n' +
+    '    </div>\n' +
+    '    <p class="performance-payment-status" id="performancePaymentStatus" role="status" aria-live="polite"></p>\n' +
+    '    <div class="performance-upgrade-actions">\n' +
+    '      <button class="performance-upgrade-secondary" id="performanceUpgradeSecondary" type="button"\n' +
+    '        onclick="AthlevoAccessGuard.closeUpgradeSheet()">Not now</button>\n' +
+    '    </div>\n' +
+    '  </div>\n' +
+    '</div>\n' +
+    '\n' +
+    '<!-- ══════════════ TRIAL INFO MODAL ══════════════ -->\n' +
+    '<div class="trial-info-back" id="trialInfoModal" role="dialog"\n' +
+    '  aria-modal="true" aria-hidden="true" aria-labelledby="trialInfoTitle"\n' +
+    '  onclick="if(event.target===this)AthlevoAccessGuard.closeTrialInfo()">\n' +
+    '  <div class="trial-info-sheet">\n' +
+    '    <button class="trial-info-close" type="button" aria-label="Close"\n' +
+    '      onclick="AthlevoAccessGuard.closeTrialInfo()">&times;</button>\n' +
+    '    <span class="trial-info-eyebrow">Athlevo Pro</span>\n' +
+    '    <h2 id="trialInfoTitle">Your Pro access</h2>\n' +
+    '    <p class="trial-info-sub">You have full access to Athlevo Pro for your first 24 hours.</p>\n' +
+    '    <div class="trial-info-countdown-row">\n' +
+    '      <span class="trial-info-countdown-dot"></span>\n' +
+    '      <span id="trialInfoCountdown"></span>\n' +
+    '    </div>\n' +
+    '\n' +
+    '    <div class="trial-info-section">\n' +
+    '      <p class="trial-info-section-title">During your access period</p>\n' +
+    '      <ul class="trial-info-list">\n' +
+    '        <li>Pro Trends are unlocked</li>\n' +
+    '        <li>Readiness, Training Load, and Recovery insights are unlocked</li>\n' +
+    '        <li>Pro graphs and analytics are unlocked</li>\n' +
+    '        <li>You can generate your personalized training plan once</li>\n' +
+    '      </ul>\n' +
+    '    </div>\n' +
+    '\n' +
+    '    <div class="trial-info-section">\n' +
+    '      <p class="trial-info-section-title">Your AI Coach</p>\n' +
+    '      <p class="trial-info-note">Coach usage is separate from Pro access and still follows the free usage limit.</p>\n' +
+    '    </div>\n' +
+    '\n' +
+    '    <hr class="trial-info-divider">\n' +
+    '\n' +
+    '    <div class="trial-info-section">\n' +
+    '      <p class="trial-info-section-title">After 24 hours</p>\n' +
+    '      <p class="trial-info-note">When your access period ends, Pro features will lock again. Your training plan, profile, workouts, and saved data will stay available.</p>\n' +
+    '    </div>\n' +
+    '\n' +
+    '    <div class="trial-info-section">\n' +
+    '      <p class="trial-info-section-title">Want to keep Pro?</p>\n' +
+    '      <p class="trial-info-note">Athlevo Pro will keep these features unlocked after your free access ends.</p>\n' +
+    '    </div>\n' +
+    '\n' +
+    '    <button class="trial-info-cta" type="button"\n' +
+    '      onclick="AthlevoAccessGuard.trialInfoUpgrade()">Unlock Athlevo Pro</button>\n' +
+    '  </div>\n' +
+    '</div>\n' +
+    '\n',
+  expected: /Upgrade to Athlevo Performance/,
+  operator: 'match',
+  diff: 'simple'
+}
+
+Node.js v24.18.0

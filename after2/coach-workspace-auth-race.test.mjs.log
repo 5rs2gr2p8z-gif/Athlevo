@@ -1,0 +1,16 @@
+✔ athlete with a stale coach preference gets Athlete Workspace and zero coach DOM (2.437291ms)
+✔ admin cold boot defaults to Athlete Workspace, then explicit entry opens Coach Workspace (1.219334ms)
+✔ late admin authorization cannot affect a later athlete account (0.472792ms)
+✔ admin logout followed by athlete login removes all coach state and DOM (0.441458ms)
+✔ route generations allow only the latest concurrent route to render (0.75625ms)
+✔ logout invalidates the active generation and clears coach authorization (0.417ms)
+✔ a passive #coach fragment is sanitized for athlete and admin boots (0.905708ms)
+✔ shipped router does not call the Coach Dashboard prepaint hook (0.3145ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9.336209

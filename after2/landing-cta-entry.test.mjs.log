@@ -1,0 +1,34 @@
+
+──── CTA markup and native interaction ────
+PASS — no public landing CTA still says Install Athlevo — Free
+PASS — hero Start Training is a same-tab /ai link
+PASS — showcase Start Training is a same-tab /ai link
+PASS — Train With Athlevo is the primary self-serve /ai CTA
+PASS — Train With Athlevo does not use a JS popup or Open App handler
+PASS — Start Free is the free app's offer copy and signup location
+PASS — Athlevo AI Start Training renders as a same-tab /ai anchor
+PASS — Athlevo AI Start Training still uses the shared analytics handler
+PASS — the coaching CTA opens Messenger in a new tab
+PASS — Explore Coaching is a human-coaching Facebook CTA
+PASS — Talk to a Coach is a human-coaching Facebook CTA
+PASS — AI CTAs do not go directly to checkout or signup
+PASS — native links provide Enter and Space activation without custom key handlers
+PASS — landing buttons retain visible keyboard focus
+PASS — normal landing CTAs are not pointer-blocked
+PASS — landing skeleton stops intercepting after reveal
+
+──── Shared /ai routing ────
+PASS — Start Training navigates to /ai instead of starting diagnostic in place
+PASS — public signed-out browser still resolves to landing
+PASS — logout still records app-entry intent and opens welcome
+PASS — CTA analytics remain attached to the shared entry handler
+PASS — Start Training is an approved analytics cta_text
+PASS — cache-busted landing script prevents the stale fragment-link renderer from surviving deployment
+
+──── Executable CTA routing ────
+PASS — anonymous Start Training fires signup_cta_clicked once with destination /ai
+PASS — href-less Start Training falls back to same-tab /ai navigation
+PASS — authenticated Start Training skips signup analytics and still enters through /ai
+PASS — Meta in-app browser visitors still reach /ai from Start Training (no premature handoff)
+
+26 passed, 0 failed

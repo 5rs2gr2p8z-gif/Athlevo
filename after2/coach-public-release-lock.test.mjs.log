@@ -1,0 +1,35 @@
+
+──── Onboarding public lock ────
+PASS — Onboarding is athlete-only: no role question, straight into athlete onboarding
+PASS — one explicit public availability constant is off for release
+PASS — the coach application function itself is guarded
+PASS — stale coach onboarding intent is cleared instead of resumed
+PASS — existing server-authorized coach/admin onboarding bypass remains
+
+──── Public Profile and workspace routing ────
+PASS — the public Profile has no Coach Workspace host, spacer, or top dashboard action
+PASS — the authorized switcher is created only after the central access guard
+PASS — direct workspace entry checks authorization before coach UI can paint
+PASS — unauthorized entry resolves cleanly to athlete Home
+PASS — fallback clears stale coach preference and hides coach-only screens
+PASS — failed or athlete role resolution applies the same pre-paint fallback
+PASS — the public switch API points only to the guarded activation function
+
+──── Logout, account switch, and deep links ────
+PASS — logout clears both current and legacy coach clients
+PASS — legacy dashboard consumes the same server-confirmed Coach Mode authority
+PASS — legacy 401/403 responses revoke access and silently redirect
+PASS — an athlete deep link is removed without mounting the dashboard
+
+──── Trusted backend authorization ────
+PASS — normal and malformed roles remain denied by the shared server role model
+PASS — only trusted coach/admin roles retain dashboard authorization
+PASS — Roster endpoint rechecks the server-loaded profile role
+PASS — Athlete endpoint rechecks the server-loaded profile role
+PASS — Notes endpoint rechecks the server-loaded profile role
+PASS — Messages endpoint rechecks the server-loaded profile role
+PASS — Review endpoint rechecks the server-loaded profile role
+PASS — Workout endpoint rechecks the server-loaded profile role
+PASS — athlete Coach/AI screen remains in athlete navigation
+
+25 public Coach Workspace release-lock tests passed.

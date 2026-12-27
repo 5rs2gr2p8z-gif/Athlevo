@@ -1,0 +1,33 @@
+
+──── P3. 'Tap for full workout' actually opens the workout ────
+PASS — the modal no longer has an inline display:none
+PASS — it is hidden by CSS instead
+PASS — ...and revealed by the .show class openModal adds
+PASS — openModal adds that exact class
+PASS — closeModal removes it
+PASS — no inline style can re-break it
+FAIL — the workout card is clickable
+PASS — ...and calls openModal
+PASS — the modal body element exists
+
+──── P3. The modal covers the required fields, degrading gracefully ────
+FAIL — shows Session type
+PASS — shows Duration
+PASS — shows Distance
+FAIL — shows Target pace
+PASS — planned view leads with intent and a hero metric
+PASS — shows RPE as a feel tile
+PASS — shows the effort ladder
+FAIL — shows warm-up, main set and cooldown
+PASS — shows coaching notes
+file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/ux-polish.test.mjs:74
+  const planRow = calendar.match(/function planRow[\s\S]*?\n  \}/)[0];
+                                                                  ^
+
+TypeError: Cannot read properties of null (reading '0')
+    at file:///private/tmp/claude-501/s/517357159279/scratchpad/athlevo/tests/ux-polish.test.mjs:74:67
+    at ModuleJob.run (node:internal/modules/esm/module_job:439:25)
+    at async node:internal/modules/esm/loader:643:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.18.0

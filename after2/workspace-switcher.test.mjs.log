@@ -1,0 +1,85 @@
+▶ Workspace Switcher — defaults
+  ✔ admin is authorized but defaults to Athlete Workspace (0.395875ms)
+  ✔ coach remains authorized for explicit Coach Workspace entry (0.134916ms)
+  ✔ resolveWorkspace removes the legacy device-wide preference (0.067125ms)
+  ✔ first-use coach/admin without a current-session action gets athlete_workspace (0.084625ms)
+✔ Workspace Switcher — defaults (1.246042ms)
+▶ Workspace Switcher — switching behavior
+  ✔ coach/admin can switch to Athlete Workspace (0.111584ms)
+  ✔ coach/admin can switch back to Coach Workspace (0.06525ms)
+  ✔ workspace switching does not change role (0.17625ms)
+  ✔ switching is idempotent — same-workspace switch is a no-op (0.069416ms)
+  ✔ workspace choice is session-only (0.088167ms)
+  ✔ cold restart cannot restore Coach Workspace from localStorage (0.227958ms)
+✔ Workspace Switcher — switching behavior (0.883459ms)
+▶ Workspace Switcher — security
+  ✔ athlete users cannot activate Coach Workspace (0.188417ms)
+  ✔ stale coach pref falls back to athlete_workspace if role changed (0.096125ms)
+  ✔ workspace switching does not alter profiles.role (0.122417ms)
+  ✔ workspace switching does not create/remove coach-athlete assignments (0.168208ms)
+  ✔ server authorization is not weakened — coaching_dashboard_ endpoints still used (0.019125ms)
+  ✔ logout clears workspace preference (0.190875ms)
+  ✔ coach logout uses the shared app logout flow without reloading (0.162459ms)
+  ✔ logout clears private coach, athlete-detail, and messaging state (0.100416ms)
+  ✔ role verification failure does not activate Coach Workspace (0.062375ms)
+  ✔ switcher only visible to confirmed coach/admin in athlete You (0.08825ms)
+✔ Workspace Switcher — security (1.332042ms)
+▶ Workspace Switcher — Athlete Workspace screens
+  ✔ Athlete Workspace shows athlete Today/Coach/Train/Trends/You (0.055ms)
+  ✔ Athlete Workspace restores athlete navigation (0.019375ms)
+  ✔ Athlete Workspace restores athlete Today content (0.021208ms)
+  ✔ Athlete Workspace triggers refreshAthleteUI when not yet loaded (0.020625ms)
+  ✔ Athlevo AI Coach is visible only in Athlete Workspace, not Coach Workspace (0.019416ms)
+✔ Workspace Switcher — Athlete Workspace screens (0.181042ms)
+▶ Workspace Switcher — Coach Workspace screens
+  ✔ Coach Workspace shows coach-specific screens (0.027959ms)
+  ✔ Coach Workspace hides athlete-only screens (0.022875ms)
+  ✔ Coach Workspace shows coach-only dynamic screens (0.019041ms)
+✔ Workspace Switcher — Coach Workspace screens (0.100083ms)
+▶ Workspace Switcher — data isolation
+  ✔ personal athlete data uses AthlevoBrain (own profile), not roster (0.141ms)
+  ✔ roster data only loads in Coach Workspace via coaching_dashboard_roster (0.549917ms)
+  ✔ athlete You switcher injection is idempotent (0.029708ms)
+✔ Workspace Switcher — data isolation (0.748125ms)
+▶ Workspace Switcher — layout integrity
+  ✔ repeated switching creates no duplicate screens (0.111167ms)
+  ✔ repeated switching creates no duplicate tab bars (0.085416ms)
+  ✔ only one screen is active after switching (0.102417ms)
+  ✔ mobile layout does not overflow — coach content constrained (0.024667ms)
+  ✔ switcher button in Coach You exists (0.033208ms)
+  ✔ switcher button in Athlete You exists (0.033417ms)
+  ✔ init always hands authorized users to athlete workspace (0.058458ms)
+  ✔ index.html uses isCoachWorkspace (not isCoachMode) to decide athlete init (0.172917ms)
+✔ Workspace Switcher — layout integrity (0.678542ms)
+▶ Workspace Switcher — analytics
+  ✔ analytics registry includes workspace_switcher_viewed (0.03075ms)
+  ✔ analytics registry includes workspace_switched (0.017041ms)
+  ✔ workspace_switched carries only from_workspace, to_workspace, source_surface (0.046459ms)
+  ✔ workspace analytics events use only categorical props (0.138375ms)
+  ✔ analytics SAFE_PROPS includes from_workspace and to_workspace (0.017791ms)
+  ✔ analytics APPROVED_HANDOFF_VALUES whitelists workspace values (0.021541ms)
+✔ Workspace Switcher — analytics (0.3185ms)
+▶ Workspace Switcher — public API
+  ✔ exposes isCoachWorkspace (0.09975ms)
+  ✔ exposes isAthleteWorkspace (0.075708ms)
+  ✔ exposes getWorkspace (0.096125ms)
+  ✔ exposes switchToCoachWorkspace (0.070417ms)
+  ✔ exposes switchToAthleteWorkspace (0.059792ms)
+  ✔ exposes clearWorkspaceOnLogout (0.099083ms)
+  ✔ exposes injectAthleteYouSwitcher (0.133083ms)
+  ✔ _state includes workspace (0.094584ms)
+  ✔ version is updated to coach-mode-v3 (0.078833ms)
+✔ Workspace Switcher — public API (0.904208ms)
+▶ Workspace Switcher — syntax validation
+  ✔ coachMode.js parses without syntax errors (1.858584ms)
+  ✔ analyticsRegistry.js parses without syntax errors (0.324125ms)
+  ✔ analytics.js parses without syntax errors (0.33175ms)
+✔ Workspace Switcher — syntax validation (2.551583ms)
+ℹ tests 57
+ℹ suites 10
+ℹ pass 57
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13.3035

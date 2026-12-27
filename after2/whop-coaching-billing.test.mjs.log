@@ -1,0 +1,161 @@
+
+──── Configuration ────
+PASS — staging uses the Whop sandbox API
+PASS — staging with everything set can open checkout
+PASS — staging pointed at live Whop is refused
+PASS — production with no coaching settings: checkout is off
+PASS — production fully configured but switch unset: checkout stays off
+PASS — production pointed at the sandbox is refused
+PASS — testers mode keeps checkout closed to everyone else
+PASS — testers mode opens checkout for a listed sign-in (email case and spaces ignored)
+PASS — testers mode never opens checkout when billing is not fully configured
+PASS — a tester list alone does not open checkout: the switch must say testers
+PASS — switched on for everyone: every sign-in may check out
+
+──── Environment guard ────
+PASS — staging may call the Whop sandbox
+PASS — staging can never call live Whop
+PASS — production can never call the Whop sandbox
+
+──── Disclosure before payment authorization ────
+PASS — Plan is ₱999/month
+PASS — Guided is ₱1,998/month
+PASS — tax and total match what Whop charged on staging
+PASS — terms state the total, the base price and the tax
+PASS — the three Athlevo Coaching options disclose their own price, tax, total and period
+PASS — the private 1-on-1 option is ₱4,998/month, ₱5,597.76 with tax
+PASS — a period that is not sold has no disclosure
+PASS — production ignores test-cycle overrides
+PASS — staging honours a 1-day test cycle
+PASS — test-cycle disclosure says 1 day and every day
+PASS — test-cycle first charge is 1 day out
+PASS — staging without overrides keeps 7/30
+PASS — first billing date is 7 days after today
+PASS — states the first billing date (Manila)
+PASS — states automatic monthly renewal
+PASS — states nothing is charged during the trial
+PASS — states how to cancel, and what cancelling does
+PASS — states that Whop, not Athlevo, holds the card
+PASS — reminder email names the charge, the date and how to cancel
+PASS — reminder email escapes names
+
+──── Invitation codes ────
+PASS — codes are unique and well-formed
+PASS — junk codes are rejected before any database read
+
+──── Payloads: no card data is kept ────
+PASS — card, address and IP fields are stripped
+PASS — amounts survive
+PASS — money parses to centavos
+
+──── Webhook routing ────
+PASS — a bad signature is rejected 401
+PASS — a coaching delivery goes to the coaching path
+PASS — the ledger key is Whop's webhook-id (retries dedupe)
+PASS — the checkout reference is passed through
+PASS — no card data reaches the database
+PASS — the legacy Pro tables are not touched
+[whop] {"event":"whop_pending_purchase_created","provider":"whop","occurred_at":"2026-12-27T12:53:22.576Z","reason":"no_matching_user","provider_event_id":"msg_legacy_1","provider_subscription_id":"mem_P1","checkout_email":"pro@example.com","webhook_action":"membership.activated"}
+PASS — a legacy Pro delivery skips the coaching path entirely
+PASS — ...and is handled by the original code as before
+PASS — ...with no Whop API call
+PASS — payment.failed for an existing Pro member changes nothing
+PASS — payment.pending for an existing Pro member changes nothing
+PASS — payment.created for an existing Pro member changes nothing
+PASS — membership.updated for an existing Pro member changes nothing
+PASS — membership.cancel_at_period_end_changed for an existing Pro member changes nothing
+PASS — refund.updated for an existing Pro member changes nothing
+PASS — dispute.updated for an existing Pro member changes nothing
+[whop-coaching] processing failed: rpc athlevo_apply_whop_coaching_event 500
+PASS — a processing failure returns 500 so Whop retries
+PASS — ...and the failure is recorded in the ledger
+
+──── Coaching event building ────
+PASS — a renewal payment is coaching and carries Whop's fresh membership state
+PASS — the payload's checkout reference is kept when the API read has no metadata
+PASS — a refund is matched through its payment
+PASS — a membership on another product is not coaching
+PASS — if Whop's API is down the signed payload is still used
+
+──── Webhook handler without a database ────
+PASS — a coaching event with no database configured is 500 (retried later)
+PASS — production with coaching unconfigured never claims a delivery
+
+──── Athlete endpoint: starting a trial ────
+PASS — with the switch off, no checkout can start (503)
+PASS — starting requires sign-in
+PASS — starting requires the terms to be confirmed
+PASS — a valid start creates one Whop checkout configuration
+PASS — ...for the chosen billing option's sandbox plan
+PASS — ...and the database is told the billing period
+PASS — ...tagged with the Athlevo checkout reference
+PASS — ...returning to /trial/complete
+PASS — the response carries the disclosure
+PASS — a double-click reuses the same checkout
+PASS — redeem state "legacy_account" is refused with 409 and no checkout
+PASS — redeem state "used" is refused with 409 and no checkout
+PASS — redeem state "expired" is refused with 410 and no checkout
+PASS — redeem state "revoked" is refused with 410 and no checkout
+PASS — redeem state "trial_used" is refused with 409 and no checkout
+PASS — redeem state "already_subscribed" is refused with 409 and no checkout
+
+──── Athlete endpoint: legacy athletes see nothing to pay ────
+PASS — status says the coaching is managed by the team
+PASS — legacy athletes cannot cancel or be sent to Whop
+
+──── Athlete endpoint: cancel, resume, manage ────
+PASS — cancel during the trial schedules cancellation at the trial end on Whop
+PASS — ...Whop's answer is applied at once through the same SQL function
+PASS — ...the athlete sees no next billing date
+PASS — resume undoes the cancellation
+PASS — manage returns Whop's billing page
+PASS — a manage link that is not on whop.com is never returned
+
+──── Subscription view: cancellation timing ────
+PASS — cancelled in trial: no billing date, access to trial end
+PASS — cancelled after paying: access kept to the period end
+PASS — active: next billing is the period end
+PASS — failed payment is shown with a reason
+
+──── Reminder cron ────
+PASS — the cron needs CRON_SECRET
+PASS — due reminders are emailed once with an idempotency key
+PASS — the daily run claims a 72-hour window (always ≥ 48 hours' notice)
+PASS — the sent time is recorded
+PASS — a failed send is not marked sent (retried next run)
+PASS — in production (not configured) the cron does nothing
+
+──── Coach Studio funnel ────
+PASS — stage invited → bucket invited
+PASS — stage opened → bucket invited
+PASS — stage expired → bucket expired
+PASS — stage trial_active → bucket activated
+PASS — stage converted → bucket converted
+PASS — stage cancelled → bucket cancelled
+PASS — stage cancelled → bucket cancelled
+PASS — stage expired → bucket expired
+PASS — a trial ending within 48 hours asks for a personal check-in
+PASS — a failed payment asks for follow-up
+PASS — trial-to-paid counts only decided trials
+
+──── Coach Studio page functions ────
+PASS — no two page functions share a name (a later one silently replaces the first)
+
+──── Billing state and renewals ────
+PASS — a roster entry alone is unpaid (free app)
+PASS — a running manual period is a manual subscription
+PASS — an ended manual period is expired
+PASS — a Whop trial is a free trial
+PASS — a paid Whop subscription is a Whop subscription
+PASS — an authorised renewal keeps the client on the manual state until it is paid
+PASS — a protected client with nothing recorded is shown as manual, not unpaid
+PASS — a prepaid period that starts later shows its start date
+PASS — a manual trial is shown as a free trial with its end date
+PASS — an ended manual trial is shown as trial ended, not as a paid client
+PASS — after a manual trial: no additional trial, nothing today, trial unchanged
+PASS — Coach Studio shows Whop dates on the Manila calendar
+PASS — renewal terms: agreed price plus 12% tax, no trial, first charge after the paid period
+PASS — renewal checkout: nothing due today, hidden plan at the agreed price, no trial, starting on the first charge date, linked by reference
+PASS — renewal checkout after the paid period ended: first period charged at checkout, no scheduled start
+
+125 passed, 0 failed

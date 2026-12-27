@@ -1,0 +1,154 @@
+
+──── 1 — IDENTITY FROM BEARER TOKEN ────
+PASS — delete_account calls requireUser for identity
+PASS — userId derived from user.id, not request body
+
+──── 2 — BODY-SUPPLIED user_id IGNORED ────
+PASS — does not read request.body.user_id
+PASS — does not read request.body.email
+PASS — does not read request.body.athlete_id
+PASS — does not read request.body.coach_id
+
+──── 3 — COACHES CANNOT DELETE ATHLETES ────
+PASS — no target-user parameter accepted — only self-deletion
+PASS — delete_account has no route parameter for target user
+
+──── 4 — ADMIN CANNOT DELETE ANOTHER ACCOUNT ────
+PASS — no admin bypass or role check in delete_account
+PASS — no alternate userId source for admins
+
+──── 5 — PROVIDER TOKEN REVOCATION ────
+PASS — Strava deauthorize endpoint called
+PASS — Strava access_token used for deauth
+PASS — Intervals.icu credentials cleared (access_token nulled)
+PASS — Intervals provider_athlete_id released
+PASS — provider revocation failures do not block deletion
+
+──── 6 — RELATIONSHIP COLUMNS ────
+PASS — coach_athlete_assignments.athlete_id deleted
+PASS — coach_athlete_assignments.coach_id deleted
+PASS — coach_athlete_assignments.created_by deleted
+PASS — coach_attention_reviews.athlete_id deleted
+PASS — coach_attention_reviews.coach_id deleted
+PASS — coaching_transitions.athlete_id deleted
+PASS — coaching_transitions.coach_id deleted
+PASS — managed_plan_change_requests.athlete_id deleted
+PASS — managed_plan_change_requests.coach_id deleted
+PASS — managed_plan_change_requests.created_by deleted
+PASS — managed_plan_change_requests.reviewed_by set null
+PASS — training_sessions.created_by deleted
+PASS — training_sessions.updated_by set null
+PASS — coach_applications.reviewed_by set null
+
+──── 7 — AUTH DELETED LAST ────
+PASS — profiles deleted before auth user
+PASS — user data tables deleted before profiles
+PASS — relationship rows (stage 2) before user data (stage 3)
+PASS — athlete_diagnostics rows deleted for this user (via the userDataTables loop)
+
+──── 8 — FAILED CLEANUP PRESERVES AUTH ────
+PASS — stage 2 errors return before auth deletion
+PASS — stage 3 errors return before auth deletion
+PASS — stage 4 (profile) errors return before auth deletion
+PASS — failure responses include stage identifier
+PASS — Whop cancellation has no retryable subscription_cancellation failure gate
+PASS — Whop cancellation happens before profiles deletion (order preserved)
+
+──── 9 — IDEMPOTENT / SAFE TO RETRY ────
+PASS — deleteFrom treats 404 as success
+PASS — setNullWhere treats 404 as success
+PASS — auth deletion treats 404 as already gone
+
+──── 10 — CLIENT LOGOUT & LOCAL CLEANUP ────
+PASS — client calls supabaseClient.auth.signOut after success
+PASS — client clears sessionStorage
+PASS — client clears localStorage (still calls localStorage.clear())
+PASS — client preserves athlevo_ff_* feature-flag overrides across localStorage.clear()
+PASS — client resets athlete UI
+PASS — client invalidates activity cache
+PASS — client nulls session user id
+PASS — client navigates to welcome screen
+PASS — client hides tab bar
+
+──── 11 — UI ACCESSIBILITY ────
+PASS — Delete Account row exists in the You screen
+PASS — Delete Account row links to openDeleteAccount
+PASS — Delete account modal exists
+PASS — Typed DELETE confirmation required
+PASS — Delete button is initially disabled
+PASS — DELETE input enables button only on exact match
+PASS — Warning explains permanent deletion
+PASS — Loading state exists
+PASS — Success state exists
+PASS — Cancel button available
+
+──── 12 — NO EXTRA VERCEL FUNCTION ────
+PASS — delete_account is routed via existing api/providers/index.js handler
+PASS — no delete-account or account-deletion file in api/
+
+──── 13 — DATA TABLE INVENTORY ────
+PASS — activation_events included in deletion
+PASS — activities included in deletion
+PASS — activity_data_overrides included in deletion
+PASS — activity_sync_logs included in deletion
+PASS — athlete_memory included in deletion
+PASS — athlevo_score_history included in deletion
+PASS — beta_feedback included in deletion
+PASS — coach_action_proposals included in deletion
+PASS — coach_applications included in deletion
+PASS — coach_conversations included in deletion
+PASS — daily_coach_briefings included in deletion
+PASS — daily_readiness included in deletion
+PASS — pending_provider_connections included in deletion
+PASS — provider_accounts included in deletion
+PASS — race_results included in deletion
+PASS — strava_accounts included in deletion
+PASS — subscription_events included in deletion
+PASS — subscriptions included in deletion
+PASS — training_plans included in deletion
+PASS — training_sessions included in deletion
+PASS — trial_usage included in deletion
+PASS — weekly_check_ins included in deletion
+PASS — weekly_progress_summaries included in deletion
+PASS — workout_execution_records included in deletion
+PASS — user_entitlement_status is NOT in the deletion list (view, not table)
+PASS — pending_whop_entitlements claimed rows are deleted by claimed_user_id
+
+──── 14 — MIGRATION ────
+PASS — migration file exists
+PASS — migration drops existing FK
+PASS — migration adds ON DELETE SET NULL FK
+PASS — migration references profiles(id)
+
+──── 15 — ROUTE METHOD ENFORCEMENT ────
+PASS — delete_account enforces POST method
+
+──── 16 — WHOP SUBSCRIPTION CANCELLATION ────
+PASS — imports makeWhopClient from whopClient
+PASS — reads subscriptions table to find active Whop membership
+PASS — only cancels whop provider subscriptions
+PASS — only cancels active or past_due subscriptions
+PASS — uses makeWhopClient (server-side API key, never exposed to browser)
+PASS — calls Whop cancel endpoint with DB membership ID
+PASS — membership ID comes from subscription row, not request body
+PASS — checks whop.isConfigured() before calling cancel
+PASS — Whop cancel call is wrapped in its own try/catch (best-effort)
+PASS — Whop cancellation failure does not return an error response
+PASS — Whop cancellation failure sets a billingWarning instead of blocking
+PASS — Whop cancellation failure handler contains no early return
+PASS — Whop cancellation occurs before subscriptions table deletion
+
+──── 17 — REGRESSION: BILLING FAILURE MUST NOT BLOCK DELETION ────
+PASS — subscription status regex is anchored correctly (active|past_due, not active|past_due$)
+PASS — success response can carry a billingWarning field
+PASS — billingWarning is declared with let (mutated across stage 1c)
+PASS — unconfigured Whop client sets a billingWarning rather than skipping silently
+
+──── 17b — REGRESSION: CLIENT SURFACES BILLING WARNING + BLOCKS DOUBLE SUBMIT ────
+PASS — client shows billingWarning text on the success screen
+PASS — client guards against duplicate delete submissions
+PASS — client tracks account_delete_started/completed/failed analytics
+
+════════════════════════════════════════════════════════════
+  114 passed, 0 failed, 114 total
+════════════════════════════════════════════════════════════
