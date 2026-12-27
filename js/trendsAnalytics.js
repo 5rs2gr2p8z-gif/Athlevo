@@ -300,7 +300,7 @@
 
   function renderFitnessChart(host, days) {
     if (!host) return;
-    const width = 360, height = 190, left = 34, right = 64, top = 12, bottom = 28;
+    const width = 360, height = 190, left = 34, right = 76, top = 12, bottom = 28;
     const values = days.flatMap(day => [day.fitness, day.fatigue]).filter(value => value !== null);
     if (!values.length) {
       host.innerHTML = '<p class="trend-chart-empty">Fitness and fatigue data are unavailable for this range.</p>';
@@ -641,7 +641,7 @@
     if (statusLead) statusLead.setAttribute("data-zone", zone ? zone.key : "");
 
     const statusTitle = document.getElementById("trendStatusTitle");
-    if (statusTitle) statusTitle.textContent = "Training Balance";
+    if (statusTitle) statusTitle.textContent = "Fitness and freshness";
     const statusFormValue = document.getElementById("trendStatusFormValue");
     if (statusFormValue) {
       statusFormValue.textContent = latestForm ? `Form ${fmt(latestForm.value, true)}` : "";
@@ -686,6 +686,9 @@
     if (preview) preview.hidden = true;
     if (ranges) ranges.hidden = false;
     content.hidden = true;
+    // Nothing is loading any more.
+    const summary = document.getElementById("trendsHeaderSummary");
+    if (summary) summary.hidden = true;
 
     const reconnect = code === "TRENDS_SCOPE_REQUIRED" || code === "RECONNECT_REQUIRED";
     const disconnected = code === "NOT_CONNECTED";
@@ -698,7 +701,7 @@
       ? "Connect your watch or training platform to see fitness, fatigue, form, and load trends."
       : reconnect
         ? "Reconnect your training data to securely enable fitness, fatigue, form, and load history."
-        : "Athlevo could not refresh your training trends. Your provider data was not replaced with zeroes.";
+        : "Athlevo could not refresh your training trends. Nothing was lost. Try again in a moment.";
     const label = disconnected
       ? "Connect training data"
       : reconnect
@@ -729,7 +732,7 @@
     if (ranges) ranges.hidden = true;
     if (summary) {
       summary.hidden = false;
-      summary.textContent = "Checking Athlevo Pro access…";
+      summary.textContent = "Loading your trends…";
     }
   }
 

@@ -80,7 +80,7 @@
   var RULE_LABEL = {
     pain_reported: "Pain report", serious_concern: "Serious concern", unanswered_message: "Unanswered message",
     skipped_sessions: "Skipped sessions", missing_reports: "Missing reports", fatigue: "Fatigue",
-    declining_participation: "Declining participation", gone_quiet: "Gone quiet", unreviewed_reports: "Unreviewed reports",
+    declining_participation: "Declining participation", gone_quiet: "Gone quiet", no_upcoming_training: "No upcoming training", unreviewed_reports: "Unreviewed reports",
     onboarding_incomplete: "Onboarding", renewal_upcoming: "Renewal", renewal_expired: "Expired",
     checkin_overdue: "Check-in due", followup_overdue: "Follow-up overdue", race_upcoming: "Upcoming race",
     post_race: "Post-race", milestone: "Milestone",
