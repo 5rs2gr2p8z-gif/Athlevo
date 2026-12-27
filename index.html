@@ -3402,7 +3402,13 @@ body.layout-tablet .today-brand-mark,body.layout-desktop .today-brand-mark{displ
    .today-status-card supplies the Athlete Status card's own spacing/colors
    (shared with Today) — only vertical rhythm around it is added here. ── */
 .you-score-section{display:flex;justify-content:center;padding:var(--s-5) 0 var(--s-2)}
-.you-score-mount{width:110px;height:110px}
+.you-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(18px + env(safe-area-inset-top,0px)) 22px 4px}
+.you-head h1{margin:0;font-family:var(--serif);font-size:var(--fs-h1);font-weight:500}
+.you-settings{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--surface2,#ecece7);color:var(--text);font:600 15px/1 var(--sans,inherit);cursor:pointer}
+.you-settings svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.you-settings:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.you-score-mount{width:min(320px,100%);height:auto;min-height:110px}
+.you-score-mount>.asc-radar-summary,.you-score-mount>button{display:block;width:100px;height:112px;margin:0 auto}
 .you-score-mount .asc-radar-graphic{width:100px;height:100px}
 .you-score-detail{max-width:280px;margin:var(--s-2) auto 0;padding:0 22px}
 .you-score-detail-line{margin:0 0 2px;text-align:center;font-size:var(--fs-small);color:var(--ink2)}
@@ -6598,6 +6604,15 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
     <div class="asl-card" data-skeleton-region="status"><div class="skel asl-line is-medium"></div><div class="skel asl-line is-wide"></div><div class="skel asl-line is-medium"></div></div>
   </div>
 
+  <!-- The way into Settings on phones: connections, support, log out, account. -->
+  <div class="you-head">
+    <h1>You</h1>
+    <button class="you-settings" type="button" onclick="openSettings()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      Settings
+    </button>
+  </div>
+
   <!-- ══ SECTION A — Athlevo Score (reuses #athlevoScoreCard's canonical
        renderer/data source; AthlevoScore now renders into every mount) ══ -->
   <div class="you-score-section" aria-label="Athlevo Score">
@@ -6690,7 +6705,7 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
 
     <article class="trend-graph trend-graph-status" data-trend-graph="training-status">
       <div class="trend-graph-head">
-        <h2 class="trend-graph-title" id="trendStatusTitle">Training Balance</h2>
+        <h2 class="trend-graph-title" id="trendStatusTitle">Fitness and freshness</h2>
         <span class="trend-graph-values" id="trendStatusFormValue"></span>
       </div>
       <div class="trend-chart" id="trendStatusChart"></div>
@@ -6698,7 +6713,7 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
         <summary>What does this mean?</summary>
         <dl>
           <dt>What it is</dt>
-          <dd>Training Balance shows the relationship between your longer-term fitness and recent fatigue.</dd>
+          <dd>Fitness and freshness shows the relationship between your longer-term fitness and recent fatigue.</dd>
           <dt>Why it matters</dt>
           <dd>It helps show whether you're fresh, carrying productive training stress, or accumulating too much fatigue.</dd>
           <dt>What Athlevo does with it</dt>
@@ -7740,6 +7755,51 @@ html.coach-led #profileAvatarBtn{display:none!important}
 .hs-dial .asc-mini-grid{stroke:#b9bab7;opacity:1;stroke-width:.5}.hs-dial .asc-mini-spoke{stroke:#d2d3cf;opacity:1;stroke-width:.45}.hs-dial .asc-mini-area{fill:var(--red);fill-opacity:.1;stroke:var(--red);stroke-opacity:1;stroke-width:1;stroke-linejoin:round;filter:none}
 .hs-num{position:absolute;left:0;right:0;top:39px;transform:translateY(-50%);font-size:26px;font-weight:700;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;-webkit-text-stroke:3px #fff;paint-order:stroke fill}
 .hs-trend{display:block;margin-top:2px;white-space:nowrap;font-size:13px;font-weight:500;line-height:1.25;color:var(--home-2)}.hs-trend.is-up{font-weight:600;color:var(--text)}
+/* ── You: the score and what it is made of, then paces, then trends ──
+   Same language as Home: type on white, hairlines, no boxes. */
+html.coach-led #screen-trends{--home-2:#5c5f65;--home-line:#dededb}
+html.coach-led #screen-trends :is(.you-head h1,.greet h1,.trend-section-title){font-family:var(--sans);font-size:22px;font-weight:650;line-height:1.2;letter-spacing:-.024em}
+html.coach-led #screen-trends .you-score-section{padding:12px 22px 0}
+html.coach-led #screen-trends .you-score-mount{display:grid;grid-template-columns:128px minmax(0,1fr);align-items:center;gap:20px;width:100%;max-width:460px;min-height:140px;margin:0 auto}
+html.coach-led #screen-trends .you-score-mount>.asc-radar-summary{width:128px;height:128px;margin:0}
+html.coach-led #screen-trends .asc-radar-graphic{width:128px;height:128px}
+html.coach-led #screen-trends .asc-mini-grid{stroke:#b9bab7;opacity:1;stroke-width:.5}html.coach-led #screen-trends .asc-mini-spoke{stroke:#d2d3cf;opacity:1;stroke-width:.45}
+html.coach-led #screen-trends .asc-radar-score{top:64px;transform:translateY(-50%);font-family:var(--sans);font-size:38px;font-weight:700;line-height:1;letter-spacing:-.04em;-webkit-text-stroke:4px #fff;paint-order:stroke fill}
+html.coach-led #screen-trends .asc-radar-trend{display:none}
+html.coach-led #screen-trends .you-score-detail{max-width:none;margin:0;padding:0}
+html.coach-led #screen-trends .you-score-detail-line{margin:0 0 6px;text-align:left;font-size:15px;font-weight:600;color:var(--text)}
+html.coach-led #screen-trends .you-score-dims{display:block;margin:0}
+html.coach-led #screen-trends .you-score-dim{align-items:baseline;padding:5px 0;border:0;font-size:14px}
+html.coach-led #screen-trends .you-score-dim span{color:var(--home-2)}html.coach-led #screen-trends .you-score-dim strong{font-weight:650}
+html.coach-led #screen-trends .you-score-dim strong.is-open{font-weight:500;color:var(--home-2)}
+html.coach-led #screen-trends .you-paces-section{padding:40px 0 0}
+html.coach-led #screen-trends .tpc{margin:0 22px;padding:0;border:0;border-radius:0;background:none}
+html.coach-led #screen-trends .tpc-eyebrow{font-size:22px;font-weight:650;line-height:1.2;letter-spacing:-.024em}
+html.coach-led #screen-trends .tpc-support{font-size:14px;line-height:1.4;color:var(--home-2)}
+html.coach-led #screen-trends .tpc-conf{display:none}
+html.coach-led #screen-trends .tpc-focus{margin:0 0 4px;font-size:14px;font-weight:600;color:var(--text)}
+html.coach-led #screen-trends .tpc-zone{padding:12px 0;border-color:var(--home-line)}
+html.coach-led #screen-trends .tpc-zone-label{font-weight:600}html.coach-led #screen-trends .tpc-zone-pace{font-weight:650}
+html.coach-led #screen-trends .tpc-zone-note{font-size:14px;line-height:1.4;color:var(--home-2)}
+html.coach-led #screen-trends .tpc-more{margin:0;border-color:var(--home-line)}html.coach-led #screen-trends .tpc-more summary{min-height:44px;box-sizing:border-box;align-items:center;padding:0;font-size:15px;font-weight:600;color:var(--text)}
+html.coach-led #screen-trends .greet{padding:40px 22px 0}
+html.coach-led #screen-trends .trends-current,html.coach-led #screen-trends .trend-status-copy{color:var(--home-2)}
+html.coach-led #screen-trends .trend-state-panel{margin:10px 22px 0;padding:0;border:0;border-radius:0;background:none}
+html.coach-led #screen-trends .trend-state-panel h2{font-family:var(--sans);font-size:17px;font-weight:600;letter-spacing:-.01em}
+html.coach-led #screen-trends .trend-state-panel p{color:var(--home-2)}
+html.coach-led #screen-trends .trend-state-panel button{min-height:44px;padding:0 20px;border-radius:999px;font-size:15px}
+html.coach-led #screen-trends .trend-metric{background:none;box-shadow:none;border:0;border-radius:0;padding:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+html.coach-led #screen-trends .trend-metric::before,html.coach-led #screen-trends .trend-metric::after{content:none!important}
+html.coach-led #screen-trends .trend-metric span:not(.trend-metric-arrow){font-size:13px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--home-2)}
+html.coach-led #screen-trends .trend-metric strong{font-size:22px;font-weight:650;letter-spacing:-.02em;color:var(--text)}
+html.coach-led #screen-trends .trend-metric .trend-metric-arrow{display:inline;font-size:15px;color:var(--home-2)}
+html.coach-led #screen-trends .trend-status-name{font-size:17px;font-weight:600;letter-spacing:-.01em;text-transform:none}
+html.coach-led #screen-trends .trend-status-copy{font-size:14px}
+html.coach-led #screen-trends .trend-chart{max-width:560px}
+html.coach-led body:is(.layout-tablet,.layout-desktop) #screen-trends .you-score-section{display:block}
+html.coach-led body:is(.layout-tablet,.layout-desktop) #screen-trends .you-score-mount{margin:0}
+html.coach-led #screen-trends .trends-shell{margin-left:22px;margin-right:22px}
+html.coach-led #screen-trends.athlevo-surface-loading>.you-head{visibility:visible}
 html.coach-led .scd-header .asc-eyebrow{font-size:22px;font-weight:650;letter-spacing:-.02em;text-transform:none;color:var(--text)}html.coach-led .scd-header .asc-sub-eyebrow{font-size:14px;color:var(--home-2,#5f6066)}
 
 html.coach-led .home-wk{display:block;margin:14px 22px 0}
@@ -13902,7 +13962,7 @@ setTimeout(function () {
 <script src="js/calendarWeeks.js?v=67"></script>
 <script src="js/workoutClassifier.js?v=67"></script>
 <script src="js/trends.js?v=67"></script>
-<script src="js/trendsAnalytics.js?v=84"></script>
+<script src="js/trendsAnalytics.js?v=85"></script>
 <script src="js/trainingState.js?v=1"></script>
 <script src="js/trainingStatus.js?v=3"></script>
 <script src="js/socialAuth.js?v=75"></script>
@@ -13916,7 +13976,7 @@ setTimeout(function () {
 <script src="js/onboardingConnect.js?v=72"></script>
 <script src="js/productionVerify.js?v=67"></script>
 <script src="js/sheet.js?v=3"></script>
-<script src="js/athlevoScore.js?v=83"></script>
+<script src="js/athlevoScore.js?v=84"></script>
 <!-- Coach Brain V1: pure reasoning engine + data/render layers. Reuses the
      existing engines; separates data collection, reasoning, and rendering. -->
 <script src="js/coachBrain.js?v=67"></script>
@@ -13942,7 +14002,7 @@ setTimeout(function () {
 <script src="js/workoutBreakdown.js?v=2"></script>
 <script src="js/trainCalendar.js?v=115"></script>
 <script src="js/homeWorkouts.js?v=8"></script>
-<script src="js/retention.js?v=6"></script>
+<script src="js/retention.js?v=7"></script>
 <script src="js/homeActivity.js?v=5"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>

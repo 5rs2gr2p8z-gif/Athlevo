@@ -80,6 +80,24 @@ assert.equal((await phase(coach, { id: phaseId, milestones: [{ date: "2027-02-01
 assert.equal((await phase(coach, { id: phaseId, high_minutes: 30, milestones: [{ date: "2026-12-20", title: "10 km test" }] }))[0], 200);
 assert.equal(home.roadmap.current.week, 2); assert.equal(home.roadmap.next.name, "Taper");
 
+{
+// A season from a template: saved together or not at all, and only by the athlete's own coach.
+const count = async () => Number((await db.query("select count(*) n from public.coaching_phases where athlete_id = $1", [ana])).rows[0].n);
+const ph = (kind, a, b, more) => ({ kind, name: kind, starts_on: a, ends_on: b, ...more });
+const plan = (who, phases) => call(studio, "POST", who, { op: "phase_plan", athlete_id: ana, phases });
+const season = [ph("base", "2027-02-01", "2027-02-28"), ph("taper", "2027-03-01", "2027-03-14", { milestones: [{ title: "Race", date: "2027-03-14" }] })];
+const had = await count();
+assert.equal((await plan(viewer, season))[0], 403); assert.equal((await plan(other, season))[0], 403); assert.equal((await plan(ana, season))[0], 403);
+assert.equal((await plan(coach, []))[0], 400);
+assert.equal((await plan(coach, [season[1], season[0]]))[0], 400, "phases in order");
+assert.equal((await plan(coach, [...season, ph("base", "2027-01-10", "2027-01-12")]))[0], 400);
+assert.equal((await plan(coach, [ph("base", "2027-01-15", "2027-02-10"), ph("build", "2027-02-11", "2027-02-20")]))[0], 409, "an existing phase is never overwritten");
+assert.equal(await count(), had, "nothing is saved when one phase cannot be");
+r = await plan(coach, season); assert.equal(r[0], 200); assert.equal(r[1].phases, 2); assert.equal(await count(), had + 2);
+assert.equal((await plan(coach, season))[0], 409, "saving twice does not double the plan");
+await db.query("delete from public.coaching_phases where athlete_id = $1 and starts_on >= '2027-02-01'", [ana]);
+}
+
 // ── cups ───────────────────────────────────────────────────────────
 const easy = await session(ana, "2026-12-14", "easy", { min: 50 });
 const thr = await session(ana, "2026-12-15", "Threshold", { min: 60, structure: { v: 1, sport: "run", steps: [{ type: "warmup", duration: { unit: "min", value: 15 }, target: { kind: "zone", zone: "easy" } }, { type: "repeat", reps: 4, steps: [{ type: "work", duration: { unit: "min", value: 6 }, target: { kind: "zone", zone: "threshold" } }, { type: "recovery", duration: { unit: "min", value: 2 }, target: { kind: "zone", zone: "recovery" } }] }, { type: "cooldown", duration: { unit: "min", value: 13 }, target: { kind: "zone", zone: "easy" } }] } });
@@ -132,6 +150,19 @@ await again(); assert.deepEqual(await eng.runDispatch(), { sent: 1 });
 assert.match(pushed.at(-1).body, /check-in/);
 await again(); assert.deepEqual(await eng.runDispatch(), { sent: 0 }, "one scheduled notification a day");
 await db.query("delete from engagement_notifications where kind <> 'review'");
+// Switched off again: nothing more is sent.
+[code, home] = await prefs({ motivation_on: false, checkin_on: false, weekly_on: false });
+assert.equal(code, 200); await again(); assert.deepEqual(await eng.runDispatch(), { sent: 0 }, "opting out stops reminders at once");
+await prefs({ motivation_on: true, checkin_on: true });
+// Two scheduled runs at the same moment: one reminder.
+await again(); { const both = await Promise.all([eng.runDispatch(), eng.runDispatch()]); assert.equal(both.reduce((n, x) => n + (x.sent || 0), 0), 1, "never twice"); }
+await db.query("delete from engagement_notifications where kind <> 'review'");
+// The same hour in another country: this athlete's own clock decides.
+await db.query("update engagement_preferences set timezone = 'Europe/London' where user_id = $1", [ben]);
+await again(); assert.deepEqual(await eng.runDispatch(), { sent: 0 }, "12:05 in Manila is 04:05 in London");
+await db.query("update engagement_preferences set timezone = 'Asia/Manila' where user_id = $1", [ben]);
+// The master switch: off means nobody hears anything, whatever they chose.
+pushEnabled = false; await again(); assert.deepEqual(await eng.runDispatch(), { skipped: "notifications_off" }); pushEnabled = true;
 await call(studio, "POST", coach, { op: "break_save", athlete_id: ben, kind: "injury", starts_on: "2026-12-16", ends_on: "2027-02-16" });
 await again(); assert.deepEqual(await eng.runDispatch(), { sent: 0 }, "silence during a break");
 // Quiet hours hold back a review until morning.

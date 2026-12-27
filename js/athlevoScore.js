@@ -728,7 +728,7 @@
         aria-controls="scoreDetailModal"
         aria-label="Open Athlevo Score details. ${valid ? `Score ${o.score}` : "Score building baseline"}, ${esc(delta.text)}."
         onclick="AthlevoScore.openDetails()">
-        <span class="asc-radar-graphic">${buildRadarPreview(components, valid)}</span>
+        <span class="asc-radar-graphic">${buildRadarPreview(components, valid && (window.ATHLEVO_COACH_LED !== true || RADAR_AXES.filter(a => radarState(components[a.key]) !== "missing").length >= 4))}</span>
         <strong class="asc-radar-score" id="ascRingNum">${valid ? o.score : "—"}</strong>
         <span class="asc-radar-trend">${arrow}${esc(compactTrend)}</span>
       </button>`;
@@ -747,7 +747,7 @@
           ${RADAR_AXES.map(axis => {
             const c = components[axis.key] || {};
             const val = c.status === "valid" && Number.isFinite(Number(c.score)) ? c.score : "—";
-            return `<div class="you-score-dim"><span>${esc(axis.label)}</span><strong>${val}</strong></div>`;
+            return `<div class="you-score-dim"><span>${esc(axis.label)}</span><strong${val === "—" ? ' class="is-open"' : ""}>${val === "—" && window.ATHLEVO_COACH_LED === true ? "No data yet" : val}</strong></div>`;
           }).join("")}
         </div>
       </div>`;

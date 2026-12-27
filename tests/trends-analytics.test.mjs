@@ -357,7 +357,7 @@ section("Graph-first UI and accessibility");
     ["+25", "+5", "−5", "−20"].every(value =>
       statusHost.innerHTML.includes(`>${value}</text>`)));
   test("Training Balance chart still plots the Form series",
-    /id="trendStatusTitle">Training Balance</.test(trendsMarkup) &&
+    /id="trendStatusTitle">Fitness and freshness</.test(trendsMarkup) &&
     /class="trend-series trend-form-series trend-form-series-/.test(statusHost.innerHTML));
   test("Form line is split into zone-colored segments, not one gray stroke",
     /trend-form-series-detraining/.test(statusHost.innerHTML) &&
@@ -391,7 +391,7 @@ section("Graph-first UI and accessibility");
     (trendsMarkup.match(/class="trend-explain"/g) || []).length === 3 &&
     (trendsMarkup.match(/What does this mean\?/g) || []).length === 3 &&
     !/class="trend-explain"[^>]*\sopen/.test(trendsMarkup) &&
-    trendsMarkup.includes("Training Balance shows the relationship") &&
+    trendsMarkup.includes("Fitness and freshness shows the relationship") &&
     trendsMarkup.includes("Fitness reflects longer-term training adaptation") &&
     trendsMarkup.includes("Training Load shows how much training stress"));
   test("latest Form value is labeled directly beside the latest point",
@@ -404,7 +404,7 @@ section("Graph-first UI and accessibility");
     !trendsMarkup.includes("About Training Status") &&
     !/id="trendStatusInterpretation"/.test(trendsMarkup));
   test("Training Balance keeps Form on the chart without repeating status",
-    /statusTitle\.textContent = "Training Balance"/.test(clientSource) &&
+    /statusTitle\.textContent = "Fitness and freshness"/.test(clientSource) &&
     /id="trendStatusFormValue"/.test(trendsMarkup) &&
     !/`Training Status: \$\{zone\.label\}`/.test(clientSource) &&
     !/data-trend-graph="form"/.test(trendsMarkup));
