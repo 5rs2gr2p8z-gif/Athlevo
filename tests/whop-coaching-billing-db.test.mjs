@@ -913,6 +913,162 @@ await test("a new athlete can still change the billing option, until a manual pa
   await sql(`delete from public.coaching_enrollments where athlete_id = $1`, [X.keep2]);
   await sql(`delete from public.coaching_subscriptions where athlete_id = $1`, [X.keep2]);
 });
+// ── Buying coaching directly, without a free trial (/join) ──────────────────
+const DIRECT = read("db/whop-billing/20261227000100_direct_checkout.sql");
+const DIRECT_BACK = read("db/whop-billing/20261227000100_direct_checkout.rollback.sql");
+const allSubs = async () => JSON.stringify((await sql(`select * from public.coaching_subscriptions order by id`)).rows);
+const buy = async (a, p = "monthly") => (await one(`select public.athlevo_start_direct_purchase($1, 'coaching', $2, now(), $3) as r`, [a, p, COACH])).r;
+const buyState = async a => (await one(`select public.athlevo_direct_purchase_state($1) as r`, [a])).r;
+const lead = async k => (X[k] = (await one(`insert into auth.users (email) values ($1) returning id`, [k + "@test"])).id);
+const PAID = { weekly: [67088, 7], monthly: [223888, 30], quarterly: [515088, 90] };
+function directMembership(ref, id, period, extra = {}) {
+  return Object.assign({ id, status: "active", cancel_at_period_end: false, checkout_ref: ref, checkout_kind: "direct", variant_id: "plan_inline_" + id,
+    current_period_start: iso(T0), current_period_end: iso(T0 + PAID[period][1] * DAY), updated_at: iso(T0) }, extra);
+}
+const directPayment = (ref, id, mid, period, extra = {}) => Object.assign({ id, status: "succeeded", total_cents: PAID[period][0], membership_id: mid, checkout_ref: ref, paid_at: iso(T0) }, extra);
+
+await test("direct checkout: the update changes no existing subscription and can run twice", async () => {
+  const before = await allSubs();
+  await db.exec(DIRECT); await db.exec(DIRECT);
+  assert.equal(await allSubs(), before);
+});
+for (const period of ["weekly", "monthly", "quarterly"]) {
+  await test(`direct checkout: ${period} is paid today, active at once, with no trial anywhere`, async () => {
+    const a = await lead("dir_" + period);
+    assert.equal(await buyState(a), "eligible");
+    const r = await buy(a, period);
+    assert.equal(r.state, "ok");
+    assert.equal((await sub(a)).kind, "direct");
+    const mid = "mem_D_" + period;
+    const m = directMembership(r.checkout_ref, mid, period);
+    await apply("membership.activated", { membership: m });
+    assert.equal((await enrollments(a)).length, 0, "nothing is recorded as paid before the payment");
+    const paid = { membership: m, payment: directPayment(r.checkout_ref, "pay_D_" + period, mid, period), id: "msg_D_" + period };
+    assert.equal((await apply("payment.succeeded", paid)).status, "active");
+    assert.equal((await apply("payment.succeeded", paid)).duplicate, true);
+    const s = await sub(a), e = await enrollments(a);
+    assert.equal(s.trial_started_at, null); assert.equal(s.trial_ends_at, null); assert.equal(s.billing_period, period);
+    assert.equal(e.length, 1); assert.equal(e[0].billing_period, period); assert.equal(e[0].source, "whop");
+    assert.equal(e[0].price_cents, { weekly: 59900, monthly: 199900, quarterly: 459900 }[period]);
+    assert.equal((await assignment(a)).coach_id, COACH); assert.equal((await assignment(a)).status, "active");
+    assert.deepEqual(await actions(a), ["subscription_started"]);
+    // Neither link works a second time.
+    assert.equal(await buyState(a), "already_subscribed");
+    assert.equal((await buy(a)).state, "already_subscribed"); assert.equal((await tryTrial(a)).state, "already_subscribed");
+  });
+}
+await test("direct checkout: the order of Whop's messages does not matter", async () => {
+  const a = await lead("dir_order"), r = await buy(a), m = directMembership(r.checkout_ref, "mem_D_o", "monthly");
+  await apply("payment.succeeded", { membership: m, payment: directPayment(r.checkout_ref, "pay_D_o", "mem_D_o", "monthly") });
+  await apply("membership.activated", { membership: m });
+  assert.equal((await sub(a)).status, "active"); assert.equal((await enrollments(a)).length, 1);
+  assert.deepEqual(await actions(a), ["subscription_started"]);
+});
+await test("direct checkout: renewal, cancellation, end, and a later restart without a trial", async () => {
+  const a = X.dir_monthly, mid = "mem_D_monthly", ref = (await sub(a)).checkout_ref, t1 = T0 + 30 * DAY;
+  const m2 = directMembership(ref, mid, "monthly", { current_period_start: iso(t1), current_period_end: iso(t1 + 30 * DAY), updated_at: iso(t1) });
+  await apply("payment.succeeded", { membership: m2, payment: directPayment(ref, "pay_D_m2", mid, "monthly", { paid_at: iso(t1) }), now: t1 });
+  assert.equal((await enrollments(a)).length, 2);
+  const c = await apply("membership.updated", { membership: { ...m2, cancel_at_period_end: true, updated_at: iso(t1 + DAY) }, now: t1 + DAY });
+  assert.equal(c.status, "canceling");
+  const s = await sub(a);
+  assert.equal(s.canceled_during_trial, false); assert.equal(Date.parse(s.access_ends_at), t1 + 30 * DAY);
+  assert.ok(!(await actions(a)).includes("trial_canceled"));
+  await apply("membership.deactivated", { membership: { ...m2, status: "canceled", cancel_at_period_end: true, updated_at: iso(t1 + 30 * DAY) }, now: t1 + 30 * DAY });
+  assert.equal((await sub(a)).status, "canceled");
+  assert.equal(await selfState(a), "past_member"); assert.equal((await tryTrial(a)).state, "past_member");
+  assert.equal(await buyState(a), "eligible");
+  assert.equal((await buy(a)).state, "ok");
+  assert.equal((await tryTrial(a)).state, "past_member", "an unfinished purchase never becomes a free trial");
+  assert.equal((await sub(a)).kind, "direct");
+});
+await test("direct checkout: one checkout for both links, and the finished one is what is recorded", async () => {
+  const a = await lead("dir_switch");
+  const t = await tryTrial(a, "monthly"), d = await buy(a, "weekly");
+  assert.equal(d.checkout_ref, t.checkout_ref); assert.equal((await sub(a)).kind, "direct");
+  // They go back and finish the older free-trial tab.
+  const res = await apply("membership.activated", { membership: trialMembership(t.checkout_ref, "mem_D_sw", { checkout_kind: "trial" }) });
+  assert.equal(res.status, "trialing");
+  assert.equal((await sub(a)).kind, "trial"); assert.ok((await actions(a)).includes("trial_started"));
+  assert.equal(await buyState(a), "already_subscribed");
+  // Then also pay in the other tab: reported to a person, never applied to the athlete.
+  const before = JSON.stringify(await sub(a));
+  assert.equal((await apply("membership.activated", { membership: directMembership(t.checkout_ref, "mem_D_sw2", "weekly") })).outcome, "duplicate_membership");
+  assert.equal(JSON.stringify(await sub(a)), before);
+  assert.ok((await actions(a)).includes("duplicate_subscription"));
+  // The other way round: chose the trial last, but paid in the older direct tab.
+  const b = await lead("dir_switch2"), d2 = await buy(b, "monthly"); await tryTrial(b, "monthly");
+  assert.equal((await sub(b)).kind, "trial");
+  const m = directMembership(d2.checkout_ref, "mem_D_sw3", "monthly");
+  await apply("payment.succeeded", { membership: m, payment: directPayment(d2.checkout_ref, "pay_D_sw3", "mem_D_sw3", "monthly") });
+  assert.equal((await sub(b)).kind, "direct"); assert.equal((await sub(b)).status, "active");
+  await rejects(`update public.coaching_subscriptions set kind = 'trial' where athlete_id = $1`, [b], /kind cannot change/);
+});
+await test("direct checkout: a declined card starts nothing and the next card works", async () => {
+  const a = await lead("dir_declined"), r = await buy(a);
+  await apply("payment.failed", { membership: directMembership(r.checkout_ref, "mem_D_f1", "monthly", { status: "past_due" }),
+    payment: { id: "pay_D_f1", status: "failed", total_cents: 223888, membership_id: "mem_D_f1", checkout_ref: r.checkout_ref, failure_message: "Card declined" } });
+  assert.equal((await sub(a)).status, "pending_checkout"); assert.equal((await enrollments(a)).length, 0);
+  const act = await one(`select reason, recommended_action from public.coach_studio_actions where athlete_id = $1`, [a]);
+  assert.match(act.reason, /while paying for coaching: Card declined/); assert.doesNotMatch(act.reason + act.recommended_action, /trial|invitation/);
+  assert.equal(await buyState(a), "eligible");
+  const m = directMembership(r.checkout_ref, "mem_D_f2", "monthly");
+  await apply("payment.succeeded", { membership: m, payment: directPayment(r.checkout_ref, "pay_D_f2", "mem_D_f2", "monthly") });
+  assert.equal((await sub(a)).status, "active"); assert.equal((await sub(a)).whop_membership_id, "mem_D_f2");
+});
+await test("direct checkout: someone who used their trial can buy, and never gets a second trial that way", async () => {
+  const a = await lead("dir_after"), t = await tryTrial(a), m = trialMembership(t.checkout_ref, "mem_D_af");
+  await apply("membership.activated", { membership: m });
+  assert.equal(await buyState(a), "already_subscribed", "a running trial is not paid for twice");
+  await apply("membership.deactivated", { membership: { ...m, status: "canceled", updated_at: iso(T0 + 7 * DAY) }, now: T0 + 7 * DAY });
+  assert.equal(await buyState(a), "eligible");
+  const r = await buy(a, "quarterly");
+  assert.equal(r.state, "ok");
+  assert.equal((await tryTrial(a)).state, "trial_used");
+  const code = await invite("coaching");
+  assert.equal((await redeem(code, a, "coaching")).state, "trial_used");
+});
+await test("direct checkout: clients who paid by hand, prepaid or have a renewal link cannot start it, and nothing of theirs changes", async () => {
+  await manualClient("dir_manual");
+  const snap = async a => (await manualSnapshot(a)) + JSON.stringify(await sub(a) || null);
+  const s0 = await snap(X.dir_manual);
+  for (const p of ["weekly", "monthly", "quarterly"]) assert.equal((await buy(X.dir_manual, p)).state, "legacy_account");
+  assert.equal(await snap(X.dir_manual), s0);
+  assert.equal((await createRenewal(X.dir_manual, { price: 199800 })).state, "ok");
+  const s1 = await snap(X.dir_manual);
+  assert.equal(await buyState(X.dir_manual), "legacy_account"); assert.equal((await buy(X.dir_manual)).state, "legacy_account");
+  assert.equal(await snap(X.dir_manual), s1);
+  assert.equal(await buyState(L1), "legacy_account"); assert.equal(await buyState(L2), "legacy_account");
+  // Opened the checkout first, then paid by hand: the checkout closes for them.
+  const a = await lead("dir_then_manual");
+  assert.equal((await buy(a)).state, "ok");
+  await sql(`insert into public.coaching_enrollments (athlete_id, tier, billing_period, price_cents, period_start, period_end)
+             values ($1, 'coaching', 'monthly', 199800, $2::date, $2::date + 27)`, [a, iso(T0)]);
+  assert.equal((await buy(a)).state, "legacy_account");
+  // And if they still pay in a tab left open, a person is told at once.
+  const ref = (await sub(a)).checkout_ref, m = directMembership(ref, "mem_D_ov", "monthly");
+  await apply("payment.succeeded", { membership: m, payment: directPayment(ref, "pay_D_ov", "mem_D_ov", "monthly") });
+  assert.deepEqual(await actions(a), ["duplicate_subscription", "subscription_started"]);
+});
+await test("direct checkout: a private offer stays private, and only the published prices can be bought", async () => {
+  const a = await lead("dir_private"), code = await invite("performance");
+  assert.equal((await redeem(code, a, "performance")).state, "ok");
+  assert.equal(await buyState(a), "private_offer"); assert.equal((await buy(a)).state, "private_offer");
+  assert.equal((await sub(a)).tier, "performance");
+  const b = await lead("dir_bad");
+  assert.equal((await buy(b, "yearly")).state, "invalid_tier");
+  assert.equal((await one(`select public.athlevo_start_direct_purchase($1, 'performance', 'monthly') as r`, [b])).r.state, "invalid_tier");
+});
+await test("direct checkout: browser roles cannot call it; the undo refuses while purchases exist, then restores everything", async () => {
+  for (const f of ["athlevo_start_direct_purchase(uuid, text, text, timestamptz, uuid)", "athlevo_direct_purchase_state(uuid)", "athlevo_apply_whop_event_trial_renewal(jsonb, timestamptz)", "athlevo_apply_whop_coaching_event(jsonb, timestamptz)"])
+    for (const role of ["anon", "authenticated"]) assert.equal((await one(`select has_function_privilege('${role}', 'public.${f}', 'execute') as x`)).x, false, f);
+  await rejectsExec(DIRECT_BACK, /keep this migration/);
+  await sql(`delete from public.coaching_subscriptions where kind = 'direct' and whop_membership_id is not null`);
+  await db.exec(DIRECT_BACK);
+  assert.equal((await one(`select count(*)::int as n from public.coaching_subscriptions where kind = 'direct'`)).n, 0);
+  assert.equal((await one(`select to_regproc('public.athlevo_start_direct_purchase') as f`)).f, null);
+  await db.exec(DIRECT); await db.exec(DIRECT_BACK);
+});
 await test("the renewal rollback refuses while renewals exist, and restores the handler once they are gone", async () => {
   await rejectsExec(RENEW_BACK, /keep this migration/);
   await sql(`delete from public.coaching_enrollments where athlete_id = any($1) and source = 'whop'`, [[X.r1]]);
