@@ -15,6 +15,7 @@ const base = {
     { session_date: "2026-12-30", session_type: "Rest" }, { session_date: "2026-12-31", title: "Secret draft", coach_draft: true },
     { session_date: "2027-01-02", title: "Lower body", session_type: "Strength", purpose: "[{\"x\":1}]" }, { session_date: "2027-01-20", title: "Too far", session_type: "Easy" }
   ],
+  enrollments: [{ period_start: "2026-12-26", status: "active" }],
   phases: [{ id: 1, name: "Base", kind: "base", focus: "Easy volume", starts_on: "2026-12-21", ends_on: "2027-01-17" }], reported: false, activities: false, messaged: true
 };
 const all = p => chapters(p).map(c => c.html).join("\n");
@@ -27,16 +28,20 @@ check("only the athlete's published first seven days are used; rest days, drafts
   assert.equal(i.phases[0].state, "current");
 });
 check("a past race date and an old assignment are not presented as new", () => {
-  const i = buildIntro({ ...base, profile: { ...base.profile, race_date: "2026-01-01" }, assignment: { assigned_at: "2026-06-01T00:00:00Z" } });
+  const i = buildIntro({ ...base, profile: { ...base.profile, race_date: "2026-01-01" }, assignment: { assigned_at: "2026-06-01T00:00:00Z" }, enrollments: [{ period_start: "2026-06-01", status: "active" }] });
   assert.equal(i.race_date, null); assert.equal(i.is_new, false);
 });
-check("existing athletes who were given a coach in bulk are not introduced to coaching they already have", () => {
-  const old = { ...base.profile, created_at: "2026-06-01T00:00:00Z" }, is = x => buildIntro({ ...base, profile: old, ...x }).is_new;
-  assert.equal(is({}), false, "an old account, assigned yesterday");
-  assert.equal(is({ enrollments: [{ period_start: "2026-08-01" }] }), false, "coached for months");
-  assert.equal(is({ enrollments: [{ period_start: "2026-12-20" }], reported: true }), false, "already training here");
-  assert.equal(is({ enrollments: [{ period_start: "2026-12-20" }] }), true, "an old free account that has just started coaching");
-  assert.equal(is({ enrollments: [{ period_start: "2026-12-20" }], assignment: null }), false);
+check("the introduction is for newly coached athletes, not for everyone with a coach assigned", () => {
+  const old = { ...base.profile, created_at: "2026-06-01T00:00:00Z" }, began = (d, status = "active") => [{ period_start: d, status }];
+  const is = x => { const i = buildIntro({ ...base, ...x }); return [i.is_coached, i.is_new]; };
+  assert.deepEqual(is({}), [true, true], "a new account on its first coaching period");
+  assert.deepEqual(is({ enrollments: [] }), [false, false], "a free sign-up with a coach assigned automatically");
+  assert.deepEqual(is({ profile: old, enrollments: [] }), [false, false], "an existing athlete assigned in bulk");
+  assert.deepEqual(is({ profile: old, enrollments: began("2026-08-01"), reported: true }), [true, false], "coached for months");
+  assert.deepEqual(is({ enrollments: [...began("2026-08-01", "ended"), ...began("2026-12-20")] }), [true, false], "a renewal is not a start");
+  assert.deepEqual(is({ profile: old, enrollments: began("2026-12-20"), reported: true }), [true, false], "already training here");
+  assert.deepEqual(is({ profile: old, enrollments: began("2026-12-20") }), [true, true], "an old free account that has just started coaching");
+  assert.deepEqual(is({ enrollments: began("2026-12-20", "ended") }), [true, false], "coaching has ended");
 });
 check("without an assessment it says so, shows only what is known and never claims a coach's view", () => {
   const list = chapters({ assessment: null, intro: buildIntro(base) });

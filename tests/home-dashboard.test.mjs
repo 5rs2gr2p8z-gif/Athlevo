@@ -61,11 +61,11 @@ const yesterday = api.homeDateKeyPlusDays(-1);
 const futureRace = api.homeDateKeyPlusDays(20);
 
 console.log("\n──── Home structure (first viewport = Today / context / Next) ────");
-const order = ["todayActivePlanState", "homeNextCard", "todayWeekSnapshot", "homeFuelEntry", "todayProUpgradeCard"]
+const order = ["todayActivePlanState", "homeNextCard", "todayWeekSnapshot", "homeFuelEntry"]
   .map(id => html.indexOf(`id="${id}"`));
 test("all Home sections exist", order.every(i => i > 0), order.join(","));
-test("order is Today → Next → Last 7 days → Fuel → Pro upgrade (upsell no longer above today's training)",
-  order.every((v, i) => i === 0 || v > order[i - 1]));
+test("order is Today → Next → Last 7 days → Fuel, with no Pro upgrade card",
+  !/todayProUpgradeCard/.test(html) && order.every((v, i) => i === 0 || v > order[i - 1]));
 test("Home keeps the existing greeting and training-context data sources",
   /id="todayGreeting"/.test(html) && /id="dailyBriefCard"/.test(html) && /id="todayWhyToday"/.test(html));
 test("Home has no hero banner element", !/class="[^"]*home-hero/.test(html));

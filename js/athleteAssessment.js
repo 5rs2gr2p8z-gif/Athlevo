@@ -60,12 +60,12 @@
   function wanted(r) {
     if (!r) return null;
     if (r.assessment && !wasSeen(r.assessment)) return "assessment";
-    return introOf(r).coach && introOf(r).is_new && mark("done") !== "1" ? "intro" : null;
+    return introOf(r).coach && introOf(r).is_coached && introOf(r).is_new && mark("done") !== "1" ? "intro" : null;
   }
 
   function renderCard(host) {
     var r = state.report, why = wanted(r), row = document.getElementById("youIntroRow");
-    if (row) row.hidden = !(r && (r.assessment || introOf(r).coach));
+    if (row) row.hidden = !(r && (r.assessment || (introOf(r).coach && introOf(r).is_coached)));
     if (!why) { host.hidden = true; host.innerHTML = ""; return; }
     var a = r.assessment, started = Number(mark("step")) > 0;
     host.hidden = false;
@@ -122,7 +122,7 @@
     state.busy = true;
     try {
       var res = await fetchReport(null, true);
-      state.report = res && (res.assessment || introOf(res).coach) ? res : null;
+      state.report = res && (res.assessment || (introOf(res).coach && introOf(res).is_coached)) ? res : null;
       state.history = (res && res.versions) || [];
       state.loaded = true;
       if (window.AthlevoAssessmentView) ensureStyle();

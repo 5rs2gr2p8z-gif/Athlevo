@@ -92,8 +92,8 @@
     "sha256": "cbb9caf512a5959c35e7c2423a84b16be44ce906f360a86dd9f05a956db0c005"
   },
   "js/trendsAnalytics.js": {
-    "v": 85,
-    "sha256": "4fed514b123023f53880a5762715cd444b76fa84534ff203437cb5533527545d"
+    "v": 86,
+    "sha256": "acfcccf8ee65567d1ee3fbe8e256da2401f3c49104ab8cd882da8236d831cec2"
   },
   "js/trainingState.js": {
     "v": 1,
@@ -148,8 +148,8 @@
     "sha256": "8f43c86ec5fc09fd01d4f2059e6aa574531c5bb7fec52f1aacd2db7bc1c85c61"
   },
   "js/athlevoScore.js": {
-    "v": 84,
-    "sha256": "ee78e359b0e0f55c8eeb1693bf268573976c71b87a9fcefbd95b180ed7b1b984"
+    "v": 85,
+    "sha256": "f6cc019199736e228eb182fc9d85e7ceab19f459d70dc34a58e64e39b9a58bf4"
   },
   "js/coachBrain.js": {
     "v": 67,
@@ -252,8 +252,8 @@
     "sha256": "9ae288038d57743b062560bc62d5e85f9400ef452c9d7d3e8dda12662f698acf"
   },
   "js/athleteAssessment.js": {
-    "v": 2,
-    "sha256": "070b12b5c8024d02b8e4ce41ddf08085341697331d29abf6ab9aeed9ae89fb60"
+    "v": 3,
+    "sha256": "c47dd4f82570dfd46527b1947d2ceb066cf106b61eaf5f3c0785baef1739dd22"
   },
   "js/coachInvites.js": {
     "v": 2,
@@ -312,8 +312,8 @@
     "sha256": "72f870455d98357e49ae60fcc80516e631ab4473efac598268147c6ed4a5556a"
   },
   "js/accessGuard.js": {
-    "v": 81,
-    "sha256": "032adbb17597d2102e750416d7b184b71d5ae9e21651ef29f25e35748a9ed446"
+    "v": 82,
+    "sha256": "98f1f0c2c00080fe8e028cc17febcf0c3609f4aff3d16ed9abf459cd52fd2821"
   },
   "js/programsScreen.js": {
     "v": 4,
