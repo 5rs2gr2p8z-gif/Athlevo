@@ -6,6 +6,7 @@
 import { read, loadPGlite } from "./business-db.mjs";
 export { loadPGlite };
 export const RETENTION = "db/retention/20261227000100_retention_engine";
+export const CONTROLS = "db/retention/20261227000200_notification_controls";
 
 export async function openRetentionDb(PGlite, { migrate = true } = {}) {
   const db = new PGlite();
@@ -38,7 +39,7 @@ export async function openRetentionDb(PGlite, { migrate = true } = {}) {
     create table if not exists public.activation_events (id uuid primary key default gen_random_uuid(), user_id uuid, event_name text, event_kind text, properties jsonb, metadata jsonb, created_at timestamptz default now());
     create table if not exists public.plan_signups (id uuid primary key default gen_random_uuid(), product_id text, amount_cents integer, currency text, entitlement_days integer, paid_at timestamptz, paid_through timestamptz, status text, customer_email text, livemode boolean, refunded_at timestamptz, metadata jsonb);
     alter table public.coaching_enrollments add column if not exists is_trial boolean not null default false;`);
-  if (migrate) await db.exec(read(RETENTION + ".sql"));
+  if (migrate) { await db.exec(read(RETENTION + ".sql")); await db.exec(read(CONTROLS + ".sql")); }
   return db;
 }
 

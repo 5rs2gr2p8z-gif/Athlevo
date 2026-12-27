@@ -20,6 +20,8 @@ const ROOT = resolve(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
 const PORT = Number(process.env.DEMO_PORT || 4390), ORIGIN = `http://localhost:${PORT}`, SERVICE_KEY = "local-demo-service-key";
 for (const k of Object.keys(process.env)) if (/^(RESEND|OPENAI|PAYMONGO|POSTHOG|META_|STRAVA|WHOP|VAPID|SUPABASE|INTERVALS)/.test(k)) delete process.env[k];
 Object.assign(process.env, { ATHLEVO_ENV: "staging", SUPABASE_URL: `${ORIGIN}/sb`, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, APP_URL: ORIGIN });
+// DEMO_PUSH=on shows the notification choices, with throwaway keys. The demo has no scheduler and only made-up people.
+if (process.env.DEMO_PUSH === "on") { const k = (await import("web-push")).default.generateVAPIDKeys(); Object.assign(process.env, { VAPID_PUBLIC_KEY: k.publicKey, VAPID_PRIVATE_KEY: k.privateKey, ATHLEVO_MESSAGE_PUSH: "on", ATHLEVO_ENGAGEMENT_PUSH: "on" }); }
 
 const db = await openRetentionDb(await loadPGlite()), rest = makeRest(db);
 // Tables the rest of the app looks at; empty here.

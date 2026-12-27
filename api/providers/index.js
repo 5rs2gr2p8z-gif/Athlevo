@@ -92,7 +92,8 @@ import {
   validateCoachNotePatch
 } from "../../lib/server/coachNotes.js";
 import { validateCoachMessage, makeMessageStore, makeMessageStorage } from "../../lib/server/coachMessaging.js";
-import { makePushService, messageNotification, PUSH_APPS } from "../../lib/server/pushNotifications.js";
+import { makePushService, PUSH_APPS } from "../../lib/server/pushNotifications.js";
+import { makeMessageNotify } from "../../lib/server/messageNotify.js";
 import {
   REPORT_EXECUTION_COLUMNS,
   REPORT_INBOX_DAYS,
@@ -2095,28 +2096,16 @@ function coachMessageStore() {
 function pushService() {
   return makePushService({ read: sbCoachRead, write: sbCoachWrite });
 }
-async function notifyNewMessage({ coachId, athleteId, senderRole }) {
-  try {
-    const push = pushService();
-    if (!push.config.enabled) return;
-    const senderId = senderRole === "coach" ? coachId : athleteId;
-    const rows = await sbSelect(`profiles?id=eq.${enc(senderId)}&select=full_name`);
-    let name = (rows[0] && rows[0].full_name) || "";
-    if (senderRole === "coach") {
-      name = name && !/^coach\b/i.test(name) ? `Coach ${name}` : name;
-      await push.notify(athleteId, "athlete", messageNotification({ toApp: "athlete", fromName: name }));
-    } else {
-      await push.notify(coachId, "studio", messageNotification({ toApp: "studio", fromName: name, athleteId }));
-    }
-  } catch {
-    // Notifications are best effort.
-  }
-}
+// Its own switch, separate from the scheduled reminders (ATHLEVO_ENGAGEMENT_PUSH).
+const messageNotify = makeMessageNotify({ read: sbCoachRead, write: sbCoachWrite, push: pushService, on: () => process.env.ATHLEVO_MESSAGE_PUSH === "on" });
+const notifyNewMessage = input => messageNotify.newMessage(input);
+const anyPushOn = () => process.env.ATHLEVO_MESSAGE_PUSH === "on" || process.env.ATHLEVO_ENGAGEMENT_PUSH === "on";
 
 async function actionPush(request, response, action) {
   const push = pushService();
   if (action === "push_config") {
-    return sendJson(response, 200, { enabled: push.config.enabled, public_key: push.config.enabled ? push.config.publicKey : null });
+    const enabled = push.config.enabled && anyPushOn();
+    return sendJson(response, 200, { enabled, public_key: enabled ? push.config.publicKey : null });
   }
   if (request.method !== "POST") { response.setHeader("Allow", "POST"); return sendJson(response, 405, { error: "Method not allowed." }); }
   const tok = bearer(request);
@@ -4359,6 +4348,7 @@ const engagement = makeEngagement({
   getUser: getStudioUser,
   rpc: (fn, args) => coachStudioDb.rpc(fn, args),
   push: pushService,
+  messages: messageNotify,
   // Optional notifications stay off until ATHLEVO_ENGAGEMENT_PUSH=on.
   notificationsOn: () => process.env.ATHLEVO_ENGAGEMENT_PUSH === "on",
   isTest: p => String(process.env.ATHLEVO_ENV || "").toLowerCase() !== "staging" && isTestAccount(p, String(process.env.ATHLEVO_TEST_ACCOUNTS || "").split(",").map(x => x.trim()).filter(Boolean))
