@@ -25,7 +25,7 @@
     // Retention engine (js/retention.js). Counts and switches only, never health or workout details.
     engagement_home_viewed:       { kind: "behavioural", props: ["streak", "coached", "on_break"] },
     engagement_push_opened:       { kind: "behavioural", props: ["kind"] },
-    engagement_setting_changed:   { kind: "behavioural", props: ["messages", "reviews", "workout", "checkin", "weekly"] },
+    engagement_setting_changed:   { kind: "behavioural", props: ["messages", "reviews", "workout", "checkin", "milestones", "weekly"] },
     training_balance_opened:      { kind: "behavioural", props: ["has_phase"] },
     streak_opened:                { kind: "behavioural", props: ["streak"] },
     roadmap_opened:               { kind: "behavioural", props: ["phases"] },
