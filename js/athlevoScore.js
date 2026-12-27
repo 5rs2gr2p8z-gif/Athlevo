@@ -77,6 +77,33 @@
     }, 0);
   }
 
+  // Names for one finished workout. A manual report later linked to its watch activity keeps a name in common.
+  function trainingNames(i) {
+    const names = [i.activityId && `activity:${i.activityId}`, i.sessionId && `session:${i.sessionId}`].filter(Boolean);
+    return names.length ? names : [`time:${Date.parse(i.timestamp)}`];
+  }
+
+  // Saved with each day's score: the workouts of the last days that it already counted.
+  const COUNTED = "training-counted";
+  function countedTraining(items, now) {
+    const days = items.filter(i => i.performed && daysAgo(i.timestamp, now) <= REST_HOLD_DAYS + 1);
+    return [COUNTED, ...new Set(days.flatMap(trainingNames))];
+  }
+
+  // Is there training the saved score did not count: done since, or done before but synced after?
+  function hasNewTraining(items, prior) {
+    const savedAt = Date.parse(prior.calculated_at);
+    if (!Number.isFinite(savedAt)) return true;
+    const ids = Array.isArray(prior.source_ids) ? prior.source_ids : [];
+    const counted = ids.includes(COUNTED) ? new Set(ids) : null; // scores saved before this list existed
+    return items.some(i => {
+      if (!i.performed || !i.timestamp) return false;
+      if (Date.parse(i.timestamp) > savedAt) return true;
+      return counted !== null && daysAgo(i.timestamp, savedAt) <= REST_HOLD_DAYS &&
+        !trainingNames(i).some(name => counted.has(name));
+    });
+  }
+
   function deriveStats(items, now) {
     const recent = (items || []).filter(
       i => i.timestamp && daysAgo(i.timestamp, now) <= HISTORY_DAYS
@@ -329,7 +356,7 @@
     const fitness = inputs.fitness || null;
     const profile = inputs.profile || {};
     const raceResults = inputs.raceResults || [];
-    const prior = inputs.priorScore || null; // { overall_score, calculated_at } or null
+    const prior = inputs.priorScore || null; // { overall_score, calculated_at, source_ids } or null
 
     const stats = deriveStats(items, now);
     const lastUpdated = stats.latestTs ? new Date(stats.latestTs).toISOString().slice(0, 10) : null;
@@ -385,8 +412,7 @@
         const alpha = majorEvent ? 0.6 : 0.3;
         let moved = Math.max(-maxStep, Math.min(maxStep, Math.round(step * alpha)));
         // No training since that score was saved: never up, and not down during a normal rest.
-        const savedAt = Date.parse(prior.calculated_at);
-        if (!majorEvent && Number.isFinite(savedAt) && stats.latestTrainingTs <= savedAt) {
+        if (!majorEvent && !hasNewTraining(items, prior)) {
           const resting = stats.latestTrainingTs > 0 && daysAgo(stats.latestTrainingTs, now) <= REST_HOLD_DAYS;
           moved = resting ? 0 : Math.min(0, moved);
         }
@@ -431,7 +457,7 @@
       strengths,
       limiter,
       dataNeeded,
-      sourceIds: (raceResults || []).map(r => r.id).filter(Boolean),
+      sourceIds: [...(raceResults || []).map(r => r.id).filter(Boolean), ...countedTraining(items, now)],
       majorEvent
     };
   }
@@ -946,7 +972,7 @@
     try {
       const { data } = await supabaseClient
         .from("athlevo_score_history")
-        .select("score_date,overall_score,calculated_at")
+        .select("score_date,overall_score,calculated_at,source_ids")
         .eq("user_id", userId)
         .eq("model_version", MODEL_VERSION)
         .order("score_date", { ascending: false })
