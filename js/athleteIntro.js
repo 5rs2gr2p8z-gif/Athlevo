@@ -19,7 +19,7 @@
   var STYLE_ID = "athlevo-athlete-intro-css";
   var CSS = [
     ".ai{position:fixed;inset:0;z-index:1300;display:flex;flex-direction:column;background:#fff;color:var(--ink,#141416);font-family:var(--sans,system-ui,sans-serif)}",
-    ".ai *{box-sizing:border-box}.ai :is(h2,h3,p,ul,ol,dl,dd){margin:0;padding:0}",
+    ":is(.ai,#aiPrint) *{box-sizing:border-box}:is(.ai,#aiPrint) :is(h2,h3,p,ul,ol,dl,dd){margin:0;padding:0}",
     ".ai-top{display:flex;align-items:center;gap:14px;width:100%;max-width:600px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 6px 22px}",
     ".ai-bar{flex:1;display:flex;gap:4px}.ai-bar i{flex:1;height:3px;border-radius:2px;background:#dcdce0}.ai-bar i.on{background:var(--ink,#141416)}.ai-bar i.now{background:var(--red,#C0272D)}",
     ".ai-x{width:44px;height:44px;border:0;background:none;color:inherit;font-size:26px;line-height:1;cursor:pointer}",
@@ -152,7 +152,10 @@
     var title = document.title, done = function () { document.title = title; document.body.classList.remove("ai-printing"); el.remove(); root.removeEventListener("afterprint", done); };
     document.title = "Athlevo coaching introduction";
     root.addEventListener("afterprint", done);
-    root.print();
+    // The coach's photo has to be there before the page is drawn, but it never holds the PDF back.
+    var img = el.querySelector("img"), go = function () { if (go) { go = null; root.print(); } };
+    if (!img || (img.complete && img.naturalWidth)) return go();
+    var run = go; img.onload = img.onerror = run; setTimeout(function () { if (go) run(); }, 1500);
   }
 
   function open(payload, opts) {
