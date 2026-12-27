@@ -97,7 +97,7 @@
     try {
       res = await client.from("training_sessions").select("*").eq("user_id", user.id).eq("session_date", day);
     } catch (e) { return []; }
-    var rows = ((res && res.data) || []).filter(function (s) { return !isRestRow(s) && !isNote(s); });
+    var rows = ((res && res.data) || []).filter(function (s) { return !isRestRow(s) && !isNote(s) && s.coach_draft !== true; });
     rows.sort(function (a, b) { return (Number(a.slot) || 0) - (Number(b.slot) || 0); });
     var around = res && !res.error ? loadAround(client, user, day) : Promise.resolve(null);
     var execBy = {};

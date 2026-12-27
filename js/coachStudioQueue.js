@@ -70,7 +70,7 @@
       else if (!x.is_mine && x.coach_id) acts.push(link("Open conversation", "#/messages/" + x.athlete_id + "/" + x.coach_id));
       if (x.can_write && x.review && (x.review.state === "due" || x.review.wanted)) acts.push(btn(x.review.state === "draft" ? "Finish progress review" : "Progress review", function () { review(x.athlete_id, reload); }, !acts.length));
       if (has("unreviewed_reports")) acts.push(link("Reports", "#/reports", !acts.length));
-      if (has("no_upcoming_training") && x.can_write) acts.push(link("Open training", "#/athlete/" + x.athlete_id + "/training", !acts.length));
+      if ((has("no_upcoming_training") || has("first_plan_due")) && x.can_write) acts.push(link("Open training", "#/athlete/" + x.athlete_id + "/training", !acts.length));
       if (x.can_write) {
         acts.push(btn("Record check-in", function () { ctx.checkin({ athlete_id: x.athlete_id, athlete_name: x.athlete_name, action_id: x.reasons[0].id, reason: ctx.suggestFromRule(x.reasons[0].rule_key) }, reload); }));
         acts.push(btn("Later", function () { later(x, reload); }));
@@ -103,7 +103,7 @@
           d.clear.length ? h("details", { class: "csq-fold" }, h("summary", null, "Nothing open (" + d.clear.length + ")"), h("p", { class: "cs-def" }, "Longest since your last contact first. A few words to someone who is doing well count too."), h("ul", null, d.clear.map(function (x) {
             return h("li", null, h("span", null, h("a", { class: "cs-name", href: "#/athlete/" + x.athlete_id }, x.athlete_name), h("span", { class: "cs-sub" }, "  " + x.situation.label)), h("span", { class: "cs-sub" }, x.last_contact_at ? F.ago(x.last_contact_at) : "No contact recorded"));
           }))) : null,
-          h("p", { class: "cs-def", style: "margin-top:16px" }, "Ordered by urgency, then by how long someone has waited. What an athlete pays never changes the order. A planned break is never counted as missed training.")]);
+          h("p", { class: "cs-def", style: "margin-top:16px" }, "Ordered by urgency, then by how long someone has waited. What an athlete pays never changes the order. A planned break is never counted as missed training." + (d.free_app ? " " + plural(d.free_app, "person").replace("persons", "people") + " on the free app, not coached yet, " + (d.free_app === 1 ? "is" : "are") + " left out unless they report pain or write to you." : ""))]);
       }
       draw();
       return host;

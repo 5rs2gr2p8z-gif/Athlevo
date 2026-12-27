@@ -29,7 +29,7 @@ assert.match(say(["onboarding_incomplete"]).d.text, /I'm Dean/);
 assert.match(suggestDraft({ situation: "quiet", rules: ["gone_quiet"], facts: {}, name: "Unnamed", race: null }).text, /^Hi, /);
 
 // No draft asks for more training, for missed training to be made up, or talks about money.
-const rules = ["pain_reported", "fatigue", "gone_quiet", "skipped_sessions", "declining_participation", "missing_reports", "onboarding_incomplete", "post_race", "milestone", "race_upcoming", "renewal_upcoming", "renewal_expired", "progress_review_due", "app_away", "checkin_overdue", "sync_problem"];
+const rules = ["pain_reported", "fatigue", "gone_quiet", "skipped_sessions", "declining_participation", "missing_reports", "onboarding_incomplete", "post_race", "milestone", "race_upcoming", "renewal_upcoming", "renewal_expired", "progress_review_due", "app_away", "checkin_overdue", "sync_problem", "training_gap", "feedback_gap", "first_plan_due", "trial_ending"];
 const all = rules.map(k => say([k], { sync: { problem: "empty" } }, { race: { name: "Manila Half", days: 5 } }).d).concat(say(["gone_quiet"], { break: { kind: "illness", to: "2026-12-20" } }).d, say(["gone_quiet"], { break: { kind: "travel", to: "2026-12-20" } }).d);
 for (const d of all) {
   assert.ok(d && d.text.length > 60, JSON.stringify(d)); assert.ok(d.text.length < 420);
@@ -54,6 +54,10 @@ assert.deepEqual(swapped.now.map(x => x.athlete_id), q.now.map(x => x.athlete_id
 q = buildQueue({ athletes: people, actions: [...acts, alert("wait", "pain_reported", "urgent", "2026-12-16T01:00:00Z")], today: "2026-12-16" });
 assert.ok(q.now.some(x => x.athlete_id === "wait" && x.reasons.length === 1)); assert.equal(q.later.length, 0);
 assert.equal(groupOf("payment_failed"), "other");
+// Free app users stay out, unless they are hurt or write.
+q = buildQueue({ athletes: [person("free", { facts: { coached: false } }), person("freehurt", { facts: { coached: false } }), person("client", { facts: { coached: true } })], actions: [alert("free", "checkin_overdue", "medium", today), alert("freehurt", "checkin_overdue", "medium", today), alert("freehurt", "pain_reported", "urgent", today), alert("client", "checkin_overdue", "medium", today)], today });
+assert.deepEqual(q.now.map(x => [x.athlete_id, x.reasons.length]), [["freehurt", 1], ["client", 1]]); assert.equal(q.free_app, 1);
+assert.equal(say(["first_plan_due", "onboarding_incomplete"]).s, "first_plan"); assert.equal(say(["training_gap", "missing_reports"]).s, "stopped"); assert.equal(say(["training_gap", "sync_problem"]).s, "sync"); assert.equal(say(["trial_ending"], { renewal: { period_end: "2026-12-18" } }).s, "trial");
 const qf = queueFacts({ sessions: [{ id: "1", session_date: "2026-12-14", session_type: "easy" }, { id: "2", session_date: "2026-12-15", session_type: "easy" }, { id: "3", session_date: "2026-12-16", session_type: "rest" }], executions: [{ training_session_id: "2" }], activities: [{ start_date: "2026-12-13T22:00:00Z" }], readiness: [{ readiness_date: "2026-12-15", pain_present: true, pain_location: "Left  Knee" }] }, today);
 assert.deepEqual(qf, { painPlace: "left knee", trained_unreported: 1, day_off: true });
 
