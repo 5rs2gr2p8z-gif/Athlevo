@@ -23,6 +23,11 @@ const marks = E.computeStreak({ days: [...Array(8)].map((_, i) => day(-20 + i)).
 assert.deepEqual([marks.current, marks.best, marks.milestones[0].on, marks.milestones[1].on], [2, 8, day(-14), null]);
 assert.deepEqual(marks.earlier, [{ days: 8, from: day(-20), to: day(-13) }]);
 
+/* older plans without a structure: the title and type still say what the session is */
+assert.deepEqual(E.sessionMinutes({ session_type: "Tempo", title: "Threshold 3 x 10 min", duration_minutes: 59 }), { low: 29, high: 30, anaerobic: 0, strength: 0, estimated: true });
+assert.equal(E.sessionLevel({ session_type: "Test", title: "3k benchmark" }), "high"); assert.equal(E.sessionLevel({ session_type: "Easy", title: "Shin test, then run-walk 36 min" }), "low");
+assert.equal(E.sessionMinutes({ session_type: "Strength", sport: "run", title: "Home Strength (20 min)", duration_minutes: 20 }).low, 0);
+
 /* clients: who counts, and as what */
 assert.ok(E.isTestAccount({ id: "1", email: "a@example.com" }) && E.isTestAccount({ id: "1", email: "me+test@gmail.com" }) && E.isTestAccount({ id: "1", role: "coach" }) && E.isTestAccount({ id: "9", email: "a@b.co" }, ["9"]));
 assert.ok(!E.isTestAccount({ id: "1", email: "protest@gmail.com", role: "athlete" }) && !E.isTestAccount({ id: "1", email: null }));

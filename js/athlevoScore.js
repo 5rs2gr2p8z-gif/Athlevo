@@ -738,7 +738,7 @@
     // used by the detail modal's "Best" badge — no new score maths, no new
     // data source, just labels for numbers the modal already shows.
     const peak = computePeakScore(result);
-    // Coach-led Home: the score has its own section, number and status only.
+    // Coach-led Home: the shape, the number and the status, beside the greeting.
     const homeHTML = window.ATHLEVO_COACH_LED === true ? homeScoreHTML(result, delta, deltaClass) : cardHTML;
     const youDetailHTML = `
       <div class="you-score-detail">
@@ -775,11 +775,11 @@
     const o = result.overall, valid = o.status === "valid";
     // The shape needs at least four of the five abilities with a score of their own; missing ones are never filled in.
     const known = RADAR_AXES.filter(axis => radarState((result.components || {})[axis.key]) !== "missing").length;
-    const shape = valid && known >= 4 ? `<span class="hs-radar" aria-hidden="true">${buildRadarPreview(result.components, true)}</span>` : "";
     return `
-      <button class="hs-card" type="button" aria-haspopup="dialog" aria-controls="scoreDetailModal" onclick="AthlevoScore.openDetails()">
-        <span><span class="hs-title">Athlevo Score<i aria-hidden="true"></i></span><span class="hs-trend is-${deltaClass}">${esc(delta.text)}</span></span>
-        ${shape}<strong class="hs-num" id="ascRingNum">${valid ? o.score : "—"}</strong>
+      <button class="hs-card" type="button" aria-haspopup="dialog" aria-controls="scoreDetailModal" onclick="AthlevoScore.openDetails()"
+        aria-label="Athlevo Score ${valid ? o.score : "not ready yet"}, ${esc(delta.text)}. Open details.">
+        <span class="hs-dial">${buildRadarPreview(result.components, valid && known >= 4)}<strong class="hs-num" id="ascRingNum">${valid ? o.score : "–"}</strong></span>
+        <span class="hs-trend is-${deltaClass}">${esc(delta.text)}</span>
       </button>`;
   }
 

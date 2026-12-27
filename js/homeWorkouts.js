@@ -133,7 +133,9 @@
       });
     } catch (e) {}
     if (top) return top;
-    return /tempo|marathon|steady|progression/.test(type) ? "moderate" : /threshold|interval|vo2|race|time trial/.test(type) ? "hard" : /repetition|speed|sprint/.test(type) ? "fast" : null;
+    // Older plans say only "Run" or "Test" as the type: then the title decides, and silence stays silence.
+    if (/^(run|running|workout|session)?$/.test(type)) { type = String(s.title || "").toLowerCase(); if (/^(easy|recovery|long|foundation)\b/.test(type)) return "easy"; }
+    return /tempo|marathon|steady|progression/.test(type) ? "moderate" : /threshold|interval|vo2|race|time trial|\btest\b|benchmark/.test(type) ? "hard" : /repetition|speed|sprint/.test(type) ? "fast" : null;
   }
   function effortTag(s) {
     var k = effortLevel(s); if (!k) return "";

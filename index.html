@@ -5808,9 +5808,6 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
 
   <!-- Streak, check-in, training balance, roadmap, week in review (js/retention.js). Hidden until available. -->
   <div class="eg-home" id="homeRetention" hidden></div>
-  <!-- Coach-led Home moves the score here from the header (below). -->
-  <section class="home-score" id="homeScore" aria-label="Athlevo Score"></section>
-  <script>if(window.ATHLEVO_COACH_LED===true){(function(){var a=document.getElementById("athlevoScoreCard"),b=document.getElementById("homeScore");if(a&&b)b.appendChild(a)})()}</script>
   <!-- Athlete Assessment card: appears only after a coach publishes it (js/athleteAssessment.js). -->
   <div class="home-assessment" id="homeAssessment" hidden style="padding:0 22px"></div>
 
@@ -7727,25 +7724,20 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
    Text is at least 4.5:1, never under 11px. js/retention.js draws the
    progress sections and carries their own rules. */
 html.coach-led :is(#screen-today,#trainHistory,#egSheet){--home-gap:40px;--home-2:#5c5f65;--home-line:#dededb;--home-glass:#ededea;--home-rim:#c9c9c5}
-html.coach-led #screen-today .today-header{display:block;padding:2px 22px 0}
 html.coach-led #screen-today .greet h1{font-family:var(--sans);font-size:22px;font-weight:650;line-height:1.2;letter-spacing:-.024em}
 html.coach-led #screen-today .greet p{margin:0}
-.home-score{display:none}
-html.coach-led .home-score{display:block;margin:var(--home-gap) 22px 0}
-html.coach-led .home-score:has(.today-score-skeleton){display:none}
-html.coach-led .home-score .today-score-mount{width:auto;height:auto}
-html.coach-led .home-score .asc-radar-summary--locked{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:12px;width:100%;height:auto;min-height:44px;text-align:left}
-html.coach-led .home-score .asc-radar-summary--locked .asc-radar-graphic{position:static;width:40px;height:40px;transform:none}
-html.coach-led .home-score .asc-radar-summary--locked .asc-radar-score{display:none}
-html.coach-led .home-score .asc-radar-summary--locked .asc-radar-trend{position:static;font-size:0;text-align:left}
-html.coach-led .home-score .asc-radar-summary--locked .asc-radar-trend::before{content:"Athlevo Score";font-size:15px;font-weight:500;line-height:1.4;color:var(--home-2)}
-.hs-card{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:56px;padding:0;border:0;background:none;color:var(--text);font-family:var(--sans);text-align:left;cursor:pointer}
-.hs-card:focus-visible{outline:2px solid var(--focus-ring);outline-offset:6px;border-radius:4px}
-.hs-title{display:flex;align-items:center;gap:9px;font-size:20px;font-weight:650;line-height:1.2;letter-spacing:-.02em}
-.hs-title i{width:7px;height:7px;border:solid currentColor;border-width:1.8px 1.8px 0 0;transform:rotate(45deg);opacity:.55}
-.hs-trend{display:block;margin-top:3px;font-size:15px;line-height:1.35;color:var(--home-2)}.hs-trend.is-up{font-weight:600;color:var(--text)}
-.hs-card>span:first-child{flex:1;min-width:0}.hs-radar{flex:none;width:66px;height:66px}.hs-radar svg{display:block;width:100%;height:100%;overflow:visible}.hs-radar .asc-mini-grid{stroke:#b9bab7;opacity:1;stroke-width:.5}.hs-radar .asc-mini-spoke{stroke:#d2d3cf;opacity:1;stroke-width:.45}.hs-radar .asc-mini-area{fill:var(--ink);fill-opacity:.14;stroke:var(--ink);stroke-width:1;stroke-linejoin:round}
-.hs-num{flex:none;font-size:52px;font-weight:700;line-height:1;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+/* The score sits beside the greeting: its shape, the number in the middle, where it is heading below. */
+html.coach-led #screen-today .today-header{display:grid;grid-template-columns:minmax(0,1fr) 116px;align-items:center;gap:12px;padding:0 22px}
+html.coach-led:not(:has(body.layout-tablet,body.layout-desktop)) #screen-today .today-header{margin-top:-30px}
+html.coach-led:not(:has(body.layout-tablet,body.layout-desktop)) #screen-today .today-header-copy{padding-top:22px}
+html.coach-led #screen-today .today-score-mount{width:116px;height:auto;min-height:102px;margin-right:-8px;align-self:center}
+html.coach-led #profileAvatarBtn{display:none!important}
+.hs-card{display:flex;flex-direction:column;align-items:center;width:116px;padding:0;border:0;background:none;color:var(--text);font-family:var(--sans);text-align:center;cursor:pointer}
+.hs-card:focus-visible{outline:2px solid var(--focus-ring);outline-offset:4px;border-radius:12px}
+.hs-dial{position:relative;display:block;width:84px;height:80px}.hs-dial svg{display:block;width:84px;height:84px;overflow:visible}
+.hs-dial .asc-mini-grid{stroke:#b9bab7;opacity:1;stroke-width:.5}.hs-dial .asc-mini-spoke{stroke:#d2d3cf;opacity:1;stroke-width:.45}.hs-dial .asc-mini-area{fill:var(--red);fill-opacity:.1;stroke:var(--red);stroke-opacity:1;stroke-width:1;stroke-linejoin:round;filter:none}
+.hs-num{position:absolute;left:0;right:0;top:39px;transform:translateY(-50%);font-size:26px;font-weight:700;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;-webkit-text-stroke:3px #fff;paint-order:stroke fill}
+.hs-trend{display:block;margin-top:2px;white-space:nowrap;font-size:13px;font-weight:500;line-height:1.25;color:var(--home-2)}.hs-trend.is-up{font-weight:600;color:var(--text)}
 html.coach-led .scd-header .asc-eyebrow{font-size:22px;font-weight:650;letter-spacing:-.02em;text-transform:none;color:var(--text)}html.coach-led .scd-header .asc-sub-eyebrow{font-size:14px;color:var(--home-2,#5f6066)}
 
 html.coach-led .home-wk{display:block;margin:14px 22px 0}
@@ -7886,8 +7878,8 @@ html.coach-led body:has(#athlevoEnvBanner) .today-brand-mark{padding-top:36px}
 html.coach-led body:has(#athlevoEnvBanner) #profileAvatarBtn{margin-top:18px}
 @media (max-width:350px){html.coach-led .hw-name{font-size:31px}html.coach-led #screen-today{--home-gap:36px}html.coach-led .hw-btn{min-width:0;padding:0 8px;white-space:nowrap}html.coach-led .today-week-value{font-size:19px}}
 @media (min-width:700px){
-  html.coach-led #screen-today :is(.today-header,.home-wk,.home-sync,.eg-home,.home-score,.home-assessment,.home-fuel,.home-next,.today-no-plan,.today-plan-error,.today-active-plan){width:min(100% - 24px,600px);margin-left:auto;margin-right:auto;box-sizing:border-box}
-  html.coach-led #screen-today :is(.home-wk,.home-sync,.home-score,.home-fuel,.home-next,.today-no-plan,.today-plan-error,.today-active-plan){width:min(100% - 68px,556px)}
+  html.coach-led #screen-today :is(.today-header,.home-wk,.home-sync,.eg-home,.home-assessment,.home-fuel,.home-next,.today-no-plan,.today-plan-error,.today-active-plan){width:min(100% - 24px,600px);margin-left:auto;margin-right:auto;box-sizing:border-box}
+  html.coach-led #screen-today :is(.home-wk,.home-sync,.home-fuel,.home-next,.today-no-plan,.today-plan-error,.today-active-plan){width:min(100% - 68px,556px)}
   html.coach-led .today-active-plan .today-training-card{margin-left:0;margin-right:0}
 }
 @media (prefers-reduced-motion:reduce){.hw-btn,.ha-more summary i{transition:none!important}.is-just-done *{animation:none!important}.hw-shape rect{animation:none!important}.hw-btn:active{transform:none!important}}
@@ -13912,7 +13904,7 @@ setTimeout(function () {
 <script src="js/trainingState.js?v=1"></script>
 <script src="js/trainingStatus.js?v=3"></script>
 <script src="js/socialAuth.js?v=75"></script>
-<script src="js/analyticsRegistry.js?v=81"></script>
+<script src="js/analyticsRegistry.js?v=82"></script>
 <script src="js/metaPixel.js?v=71"></script>
 <script src="js/analytics.js?v=78"></script>
 <script src="js/aiConsent.js?v=3"></script>
@@ -13922,7 +13914,7 @@ setTimeout(function () {
 <script src="js/onboardingConnect.js?v=72"></script>
 <script src="js/productionVerify.js?v=67"></script>
 <script src="js/sheet.js?v=3"></script>
-<script src="js/athlevoScore.js?v=82"></script>
+<script src="js/athlevoScore.js?v=83"></script>
 <!-- Coach Brain V1: pure reasoning engine + data/render layers. Reuses the
      existing engines; separates data collection, reasoning, and rendering. -->
 <script src="js/coachBrain.js?v=67"></script>
@@ -13947,8 +13939,8 @@ setTimeout(function () {
 <script src="js/activityStreams.js?v=5"></script>
 <script src="js/workoutBreakdown.js?v=2"></script>
 <script src="js/trainCalendar.js?v=115"></script>
-<script src="js/homeWorkouts.js?v=7"></script>
-<script src="js/retention.js?v=5"></script>
+<script src="js/homeWorkouts.js?v=8"></script>
+<script src="js/retention.js?v=6"></script>
 <script src="js/homeActivity.js?v=5"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteAssessment.js?v=1"></script>
@@ -13981,7 +13973,7 @@ setTimeout(function () {
 <script src="js/anonymousHandoff.js?v=1"></script>
 <script src="js/diagnosticHandoff.js?v=12"></script>
 <script src="js/featureFlags.js?v=1"></script>
-<script src="js/fuel.js?v=13"></script>
+<script src="js/fuel.js?v=14"></script>
 <script src="js/authenticatedOnboarding.js?v=1"></script>
 <script src="js/diagnosticAcquisition.js?v=12"></script>
 <script>
