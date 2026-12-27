@@ -491,6 +491,7 @@
     }
 
     var off = store.on(function (type, c) {
+      if (type === "draft") { var q = panels[c.key]; if (q && q.input) { q.input.value = c.draft; q.input.style.height = "auto"; q.grow(); } drawList(); return; }
       if (type === "inbox") { drawList(); if (current && !current.c.loaded) draw(current); return; }
       if (!current || current.c !== c) return; // another conversation: its own panel draws it when opened
       var p = current, l = p.list, end = atEnd(p), last = c.messages[c.messages.length - 1];
