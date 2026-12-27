@@ -40,7 +40,12 @@
       return [{ key: "month", label: "This month", from: first(0), to: t }, { key: "last", label: "Last month", from: first(-1), to: last(-1) }, { key: "quarter", label: "Last 3 months", from: first(-2), to: t },
         { key: "half", label: "Last 6 months", from: first(-5), to: t }, { key: "year", label: "This year", from: y + "-01-01", to: t }, { key: "twelve", label: "Last 12 months", from: first(-11), to: t }];
     }
-    function current() { if (!range) range = Object.assign({}, presets()[0]); return range; }
+    // A page left open overnight moves on with the day: only dates typed by hand stay as they are.
+    function current() {
+      var key = range ? range.key : "month", p = presets().filter(function (x) { return x.key === key; })[0];
+      if (p) range = Object.assign({}, p);
+      return range;
+    }
     function rangeBar(extra) {
       var r = current(), from = h("input", { type: "date", class: "cs-input", value: r.from, "aria-label": "From" }), to = h("input", { type: "date", class: "cs-input", value: r.to, "aria-label": "To" });
       var pick = select(presets().concat([{ key: "custom", label: "Custom dates" }]), r.key, { class: "cs-input", "aria-label": "Date range" });
@@ -188,11 +193,62 @@
       return h("div", null, h("h3", { class: "cs-section-title" }, title), h("div", { class: "cs-bars" }, keys.map(function (k) {
         return h("div", { class: "cs-bar-row bz-share" }, h("span", null, k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ")), h("div", { class: "cs-bar" }, h("i", { style: "width:" + Math.round(map[k] / (total || 1) * 100) + "%" })), h("span", { class: "cs-num" }, peso(map[k]))); })));
     }
+    /** Where every athlete stands today, whatever dates are chosen above. */
+    function today(s, renewals) {
+      var names = function (rows, say) { return rows.length ? h("ul", null, rows.slice(0, 12).map(function (y) { return h("li", null, h("span", null, y.name), h("span", null, say(y))); }), rows.length > 12 ? h("li", null, h("span", null, "And " + (rows.length - 12) + " more")) : null) : null; };
+      var tile = function (label, count, sub, about, list) {
+        var head = [h("div", { class: "bx-label" }, h("span", null, label), info(label, about)), h("div", { class: "bx-value" }, String(count)), h("div", { class: "bx-sub" }, sub)];
+        return h("div", { class: "bx-stat" }, head, list ? h("details", null, h("summary", null, "Show names"), list) : null);
+      };
+      var w = s.waiting, f = s.free, due = renewals.filter(function (y) { return y.days === 14; })[0], end = s.ending_today;
+      return h("section", { class: "bx-card bx-today", "aria-label": "Athletes today" }, h("header", null, h("h2", null, "Athletes today"), h("p", { class: "bx-q" }, "Where everyone stands right now, whichever dates are chosen above")), h("div", { class: "bx-stats" },
+        tile("On a paid plan", s.active, end.count ? many(end.count, "plan") + (end.count === 1 ? " ends" : " end") + " today, nothing recorded after" : "Counted in MRR", "Athletes inside a paid coaching period today." + (end.count ? " Ending today without a next period: " + end.names.join(", ") + "." : "")),
+        tile("Paid, not started", w.count, w.count ? peso(w.received_cents) + " received" + (w.tomorrow ? " \u00b7 " + w.tomorrow + (w.tomorrow === 1 ? " starts" : " start") + " tomorrow" : "") : "Nobody is waiting", "Their payment is already in Cash collected. They join Paying athletes and MRR on their first coaching day" + (w.monthly_cents ? ", adding " + peso(w.monthly_cents) + " a month once all have started" : "") + "." + (s.not_paid.count ? " " + many(s.not_paid.count, "more athlete") + " with a start date but no payment recorded: " + s.not_paid.clients.map(function (y) { return y.name; }).join(", ") + "." : ""), names(w.clients, function (y) { return peso(y.received_cents) + " \u00b7 starts " + fmtDate(y.starts); })),
+        tile("Free trial", s.trials, "Not revenue yet", "Whop and manual free trials running today. They count as paying only after a payment."),
+        tile("Registered, free", f.count, f.checkout ? many(f.checkout, "person", "people") + " opened checkout, not paid" : f.paid_before ? f.paid_before + " paid before" : "No plan and no trial", "Accounts without a paid plan, a trial or a payment waiting to start." + (f.unlinked.length ? " Left out because someone with the same name pays you and is not linked yet: " + f.unlinked.map(function (y) { return y.name; }).join(", ") + "." : ""), names(f.clients, function (y) { return y.checkout ? "checkout opened, not paid" : y.paid_before ? "paid before" : "joined " + fmtDate(y.joined); })),
+        tile("Renewals in 14 days", due ? due.count : 0, due && due.count ? peso(due.value_cents) + " at their last price" : "None due", "Paid plans ending within 14 days with no next period recorded.", due && names(due.clients, function (y) { return fmtDate(y.ends) + " \u00b7 " + (y.price_cents == null ? "no price" : peso(y.price_cents)); }))));
+    }
+    /** How current the figures are, and what last came in from each source. */
+    function freshness(f) {
+      var w = f.whop, bad = w.error || w.failed || (f.meta && (f.meta.error || f.meta.stale));
+      var said = ["Last payment recorded " + (f.last_payment_recorded_at ? ctx.fmt.ago(f.last_payment_recorded_at) : "never"),
+        w.error ? "Whop: " + w.error : w.failed ? "Whop: " + many(w.failed, "message") + " not processed" : "Whop last heard " + (w.last_message_at ? ctx.fmt.ago(w.last_message_at) : "never"),
+        f.meta ? "Meta ads " + (f.meta.last_ok_at ? ctx.fmt.ago(f.meta.last_ok_at) : "not read yet") : null].filter(Boolean);
+      return h("p", { class: "bx-fresh" + (bad ? " is-late" : ""), role: "status" }, h("span", { class: "bx-pulse" }), h("b", { class: "bx-asof" }, "Up to date at " + clockOf(f.calculated_at)), h("span", null, said.join(" \u00b7 ")),
+        info("How current this is", "Figures are worked out from the records each time and checked again every two minutes while this page is open. Whop payments are recorded when Whop reports them. A payment sent to you directly by GCash or bank counts once you enter it, because neither tells Athlevo."));
+    }
+    function clockOf(t) { return new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" }); }
+    // The page checks for new records by itself, and draws again only when something changed.
+    var EVERY = 120000, watch = null;
+    function facts(d) { return JSON.stringify(Object.assign({}, d, { freshness: Object.assign({}, d.freshness, { calculated_at: null }) })); }
+    function keepFresh(main, d) {
+      if (watch) watch.stop();
+      var had = facts(d), at = Date.now(), busy = false, here = global.location.hash, mark = main.querySelector(".bx-asof"), timer;
+      var stop = function () { clearInterval(timer); doc.removeEventListener("visibilitychange", look); if (watch && watch.stop === stop) watch = null; };
+      async function look() {
+        if (!mark || !mark.isConnected || global.location.hash !== here) return stop();
+        if (busy || doc.hidden || Date.now() - at < EVERY - 5000) return;
+        // Not while someone is reading a name list, an explanation or a form.
+        if (note || main.querySelector(".bx-stat details[open], .bx-todo[open]") || (doc.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(doc.activeElement.tagName))) return;
+        busy = true;
+        try {
+          var r = current(), next = await get("dashboard", { from: r.from, to: r.to });
+          at = Date.now();
+          if (!mark.isConnected) return stop();
+          if (facts(next) !== had) { stop(); ctx.router({ silent: true }); } else mark.textContent = "Up to date at " + clockOf(next.freshness.calculated_at);
+        } catch (e) {
+          at = Date.now(); mark.textContent = "Could not check for new records. Showing " + clockOf(d.freshness.calculated_at); mark.parentNode.classList.add("is-late");
+        }
+        busy = false;
+      }
+      timer = setInterval(look, 15000); doc.addEventListener("visibilitychange", look);
+      watch = { stop: stop };
+    }
     async function pageDashboard(main) {
       var r = current(), d = await get("dashboard", { from: r.from, to: r.to }), m = d.metrics, x = d.insights, a = x.actions, q = x.answers, n = function (v) { return String(v); }, pct = function (v) { return (v * 100).toFixed(v >= 0.1 || !v ? 0 : 1) + "%"; };
       var gap = x.recorded_only, guess = x.mrr_estimate, then = x.prior.comparable ? days(x.prior) : null, cash = m.cash_collected, growth = x.cash_growth;
       var live = d.range.to === d.range.today, on = live ? "" : " on " + fmtDate(d.range.to);
-      append(main, filters(x.prior));
+      append(main, [filters(x.prior), freshness(d.freshness)]);
 
       append(main, h("div", { class: "bx-kpis" },
         kpi("Recorded MRR", m.mrr.value == null ? null : peso(m.mrr.value), guess ? "About " + peso(guess.value) + " with estimates" : gap ? "Incomplete: " + many(gap.clients, "payer") + " missing" : x.mrr_change.value != null ? [delta(x.mrr_change.value), " from " + peso(x.mrr_change.prior)] : m.mrr.value == null ? "No coaching dates recorded" : "Monthly value of current plans" + on,
@@ -201,6 +257,8 @@
         kpi("Paying athletes", m.paying_users.value == null ? null : n(m.paying_users.value), guess ? "About " + guess.paying + " with estimates" : gap ? "With coaching dates recorded" : x.paying_change.value != null ? [delta(x.paying_change.value), " from " + x.paying_change.prior] : "On a current paid plan" + on, (m.paying_users.definition || m.paying_users.reason) + (gap ? " " + many(gap.clients, "more client") + " paid in the four weeks before, but without coaching dates recorded." : "")),
         kpi("Cash collection growth", growth.value == null ? null : h("span", { class: growth.value < -0.0005 ? "is-down" : null }, (growth.value > 0 ? "+" : growth.value < 0 ? "\u2212" : "") + Math.abs(growth.value * 100).toFixed(1) + "%"), growth.value == null ? "Nothing complete to compare" : "Compared with " + then,
           growth.value == null ? growth.reason : "Cash collected in these dates compared with " + then + ". MRR growth is not shown while coaching dates are missing, because it would mostly measure the records.")));
+
+      append(main, today(d.status, d.renewals));
 
       var pair = q.growing.last_months, mon = function (k) { return new Date(k + "-15T00:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" }); };
       append(main, h("section", { class: "bx-card bx-answers", "aria-label": "Four questions" },
@@ -241,7 +299,8 @@
           { label: "Collected in these dates", m: cash, fmt: peso, about: "Money that arrived. A three-month payment counts in full on the day it was paid." },
           { label: "Active coaching, per month", m: m.mrr, fmt: peso, about: "MRR: the monthly value of the plans clients are on. Not money received." },
           { label: "Of which renews automatically", m: x.recurring, fmt: peso, sub: many(x.recurring.clients, "client"), about: "The part of active coaching that Whop charges by itself and that is not set to stop. Everyone else renews only when they decide to pay again." },
-          { label: "Paid ahead, still to deliver", m: m.prepaid, fmt: peso, about: (m.prepaid.definition || "") + " It includes plans that are paid but have not started." }]),
+          { label: "Paid ahead, still to deliver", m: m.prepaid, fmt: peso, about: (m.prepaid.definition || "") + " It includes plans that are paid but have not started." },
+          { label: "Of which not started yet", m: { value: d.status.ahead.cents }, fmt: peso, sub: many(d.status.ahead.periods, "plan"), about: "Payments for coaching that starts after today, for new and current athletes. Already in the cash of the day they were paid, and not in MRR until the first coaching day." }]),
         group("Acquisition", "What does a new client cost and bring?", [
           { label: "New clients", m: x.new_clients, fmt: n, sub: sub(x.new_clients.prior), about: "First recorded payment in these dates. An estimate." }, { label: "Coaching ad spend", m: x.ad_spend, fmt: peso, add: "#/business/ads", about: "Campaigns marked as Athlevo coaching, with the 12% VAT on Meta ads.", sub: x.ad_spend.days < x.ad_spend.of ? x.ad_spend.days + " of " + x.ad_spend.of + " days" : null },
           { label: "Cost per new client (CAC)", m: x.cac, fmt: peso, sub: est, about: "Coaching ad spend \u00f7 new clients. Other sales costs are not included." }, { label: "Lifetime value (LTV)", m: x.ltv, fmt: peso, sub: x.ltv.days ? "first 6 months, " + est : est, about: x.ltv.days ? "Average cash a new client paid in their first " + x.ltv.days + " days, from " + many(x.ltv.clients, "client") + " who have had that long. Later payments are not projected, so the full value is higher." : "" }, { label: "LTV:CAC", m: x.ltv_cac, fmt: function (v) { return v.toFixed(1) + "\u00d7"; }, sub: est, about: "Lifetime value \u00f7 cost per new client in these dates." }, { label: "Ad-attributed ROAS", m: x.meta_roas || { value: null, reason: "" }, fmt: function (v) { return (x.meta_roas.at_least ? "\u2265 " : "") + v.toFixed(2) + "\u00d7"; }, sub: "from Meta", about: "Purchases Meta traced to your coaching ads \u00f7 spend before VAT, as in Ads Manager." + (x.meta_roas && x.meta_roas.at_least ? " Meta has no value for " + x.meta_roas.unpriced + " of " + many(x.meta_roas.purchases, "purchase") + ", so the real figure is higher." : "") }, { label: "Revenue \u00f7 ad spend", m: x.roas, fmt: function (v) { return v.toFixed(1) + "\u00d7"; }, sub: "all coaching cash, " + est, about: "Coaching cash collected \u00f7 coaching ad spend, with VAT. It includes returning clients and people who never saw an ad, so it is not ROAS." }, { label: "New client revenue \u00f7 ad spend", m: x.new_roas, fmt: function (v) { return v.toFixed(1) + "\u00d7"; }, sub: est, about: "Cash from clients who first paid in these dates \u00f7 coaching ad spend. Below 1\u00d7 the ads had not paid for themselves yet by the last day." }, { label: "Free trials running", m: m.active_trials, fmt: n, sub: "today" }]),
@@ -253,6 +312,7 @@
           { label: "Advertising", m: x.ad_spend, fmt: function (v) { return "\u2212" + peso(v); }, add: "#/business/ads" }, { label: "Operating expenses", m: x.expenses, fmt: function (v) { return "\u2212" + peso(v); }, add: "#/business/expenses", sub: x.expenses.months < x.expenses.of ? x.expenses.months + " of " + x.expenses.of + " months" : null, about: "Expenses you recorded, on the day they were paid." },
           { label: "Operating result", m: x.result, fmt: peso, total: true, sub: est, about: "Cash collected minus refunds, recorded fees, coaching ads and expenses. Shown only when costs cover the dates." }, { label: "Contribution margin", m: x.contribution, fmt: peso, sub: x.contribution.share != null ? pct(x.contribution.share) + " of coaching cash, " + est : est, about: "Coaching cash minus refunds, recorded payment fees and coaching ads. Coach pay and tools are not taken off here: they are in operating expenses." + (x.contribution.fees_unknown ? " Fees are not recorded for " + many(x.contribution.fees_unknown, "payment") + ", so this may be a little high." : "") }, { label: "Margin", m: x.margin, fmt: pct, sub: est, about: "Operating result \u00f7 cash collected after refunds." }])));
       append(main, h("p", { class: "bx-foot" }, "Figures marked est. are estimates. Tap i for how each is worked out. ", h("a", { href: "#/business/reports" }, "Detailed reports")));
+      keepFresh(main, d);
     }
 
     /* ── Reports: every figure and table behind the dashboard ── */

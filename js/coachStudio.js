@@ -1744,7 +1744,7 @@
   function mobileContext() {
     return {
       h: h, append: append, clear: clear, svgIcon: svgIcon, state: state, counts: counts, opts: opts,
-      api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function () { router(); },
+      api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function (opts) { router(opts); },
       hardRefresh: hardRefresh, setTitle: setTitle, banner: banner, schemaNote: schemaNote, renderNav: renderNav, inbox: loadInbox,
       toast: toast, replyToReport: replyToReport, retention: retentionUi, dirFilters: dirFilters, athleteMatches: athleteMatches,
       signOut: function () { $("cs-signout").click(); },
