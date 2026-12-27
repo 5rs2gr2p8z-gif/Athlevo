@@ -333,7 +333,7 @@
         if (/^\d{4}-\d{2}-\d{2}$/.test(route.extra || "") && state.trainingView.from !== route.extra) state.trainingView = { athleteId: a.id, from: route.extra, day: route.extra };
         global.AthlevoStudioTraining.mount(host, { athleteId: a.id, athleteName: a.name, gateway: ctx.gateway, toast: toast, phone: true, sheet: sheet, view: state.trainingView, weekCache: ctx.weekCache });
       } else append(host, empty(null, "The training editor could not be loaded. Refresh the page."));
-      return h("div", null, host,
+      return h("div", null, host, ctx.retention && ctx.retention() ? h("div", { class: "csp-section" }, ctx.retention().panel(a.id)) : null,
         section("Recent feedback", null, a.reports.length ? h("div", { class: "csp-stack" }, a.reports.slice(0, 10).map(function (r) {
           return reportBody(Object.assign({ athlete_id: a.id }, r), h("a", { class: "csp-link", href: "#/athlete/" + a.id + "/training/" + r.date }, "Show in calendar"));
         })) : empty(null, "No workout reports in the last 5 weeks.")));
@@ -391,14 +391,14 @@
         segmented([{ label: "To review", count: d.counts.unreviewed, on: filter === "unreviewed", onclick: pick("unreviewed") }, { label: "Reviewed", on: filter === "reviewed", onclick: pick("reviewed") }, { label: "All", on: filter === "all", onclick: pick("all") }], "Show"),
         d.reports.length ? h("div", { class: "csp-stack" }, d.reports.map(function (r) {
           var name = h("a", { class: "csp-who", href: "#/athlete/" + r.athlete_id }, avatar(r.athlete_name), h("b", null, r.athlete_name));
-          return reportBody(r, h("div", { class: "csp-buttons" },
+          return reportBody(r, h("div", null, ctx.retention && ctx.retention() ? ctx.retention().acks(r, reload) : null, h("div", { class: "csp-buttons" },
             r.can_write && r.is_my_athlete ? h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { replySheet(r); } }, "Reply") : null,
             r.can_write && !r.reviewed ? h("button", { type: "button", class: "cs-btn", onclick: async function (e) {
               var b = e.currentTarget; b.disabled = true;
               try { await post("report_review", { athlete_id: r.athlete_id, training_session_id: r.training_session_id }); toast("Marked reviewed"); reload(); }
               catch (x) { toast(x.message); b.disabled = false; }
             } }, "Reviewed") : null,
-            h("a", { class: "cs-btn", href: "#/athlete/" + r.athlete_id + "/training/" + r.date }, "Open")), name);
+            h("a", { class: "cs-btn", href: "#/athlete/" + r.athlete_id + "/training/" + r.date }, "Open"))), name);
         })) : empty(filter === "unreviewed" ? "All caught up" : "No reports", "Reports from the last 14 days appear here when athletes log a workout.")]);
     }
     async function pageCheckins(main) {
@@ -463,7 +463,7 @@
         return h("a", { class: "csp-item", href: "#/" + key }, h("span", { class: "csp-item-main" }, h("b", null, label), h("span", { class: "csp-sub" }, sub)), n ? h("span", { class: "cs-count" }, String(n)) : null, h("span", { class: "csp-chev", "aria-hidden": "true" }, "›"));
       }
       append(clear(main), [
-        section("Coaching", null, h("div", { class: "csp-card csp-list" }, row("actions", "Priority actions", "Everything that needs a decision", counts.actions), row("onboarding", "Onboarding", "Athletes in their first weeks"))),
+        section("Coaching", null, h("div", { class: "csp-card csp-list" }, row("actions", "Priority actions", "Everything that needs a decision", counts.actions), row("onboarding", "Onboarding", "Athletes in their first weeks"), row("engagement", "Engagement", "Who is using the app, and renewals"))),
         section("Business", null, h("div", { class: "csp-card csp-list" }, row("renewals", "Renewals", "Who is up next, and their decision"), row("trials", "Trials and billing", "Invitations, trials and payments"), row("analytics", "Analytics", "Retention, workload and results"), me.business ? row("business", "Company finances", "Revenue, sales, cash and imports") : null)),
         section("This phone", null, h("div", { class: "csp-card csp-list" }, notifyRow(), isStandalone() ? null :
           h("button", { type: "button", class: "csp-item", onclick: install }, h("span", { class: "csp-item-main" }, h("b", null, "Add to Home Screen"), h("span", { class: "csp-sub" }, "Open Coach Studio like an app")), h("span", { class: "csp-chev", "aria-hidden": "true" }, "›")))),

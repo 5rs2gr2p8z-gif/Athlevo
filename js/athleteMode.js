@@ -494,18 +494,19 @@
    * Athlevo coaches by first name); otherwise initials.
    */
   var COACH_PHOTOS = {
-    dean: "assets/store/founder-640.webp",
+    dean: "assets/store/coach-dean-chat.jpg",
     christian: "assets/store/christian-640.webp",
     louie: "assets/store/louie-640.webp"
   };
 
-  function coachIdentity() {
-    var raw = _coach && _coach.display_name ? String(_coach.display_name).trim() : "";
+  function coachIdentity() { return identityOf(_coach && _coach.display_name, _coach && _coach.photo_url); }
+  function identityOf(name, url) {
+    var raw = name ? String(name).trim() : "";
     if (!raw || /^your\s+coach$/i.test(raw)) raw = "Dean";
     raw = raw.replace(/^coach\s+/i, "");
     var first = raw.split(/\s+/)[0] || "Dean";
-    var photo = _coach && typeof _coach.photo_url === "string" && /^https:\/\//.test(_coach.photo_url)
-      ? _coach.photo_url
+    var photo = typeof url === "string" && /^https:\/\//.test(url)
+      ? url
       : COACH_PHOTOS[first.toLowerCase()] || null;
     return { label: "Coach " + first, first: first, photo: photo, initials: first.slice(0, 1).toUpperCase() };
   }
@@ -751,9 +752,6 @@
     var tab = document.querySelector('#tabbar .tab[data-screen="screen-coachai"]');
     if (!tab) return;
     tab.classList.toggle("has-unread", _unreadCount > 0);
-    // The number on the red badge (9+ keeps it small). Removed when there is nothing unread.
-    if (_unreadCount > 0) tab.setAttribute("data-unread", _unreadCount > 9 ? "9+" : String(_unreadCount));
-    else tab.removeAttribute("data-unread");
     tab.setAttribute("aria-label", _unreadCount > 0 ? "Coach, " + _unreadCount + " unread message" + (_unreadCount === 1 ? "" : "s") : "Coach");
   }
 
@@ -771,20 +769,10 @@
     } catch (e) { /* quiet */ }
   }
 
-  var UNREAD_POLL_MS = 30000;
-  var _unreadListenersAdded = false;
-
   function ensureUnreadPolling() {
     if (_unreadTimer !== null || typeof setInterval !== "function") return;
     peekUnread();
-    _unreadTimer = setInterval(peekUnread, UNREAD_POLL_MS);
-    // Check straight away when the athlete comes back to the app, instead of waiting for the next tick.
-    if (!_unreadListenersAdded && typeof document.addEventListener === "function") {
-      _unreadListenersAdded = true;
-      var recheck = function () { if (_unreadTimer !== null && !document.hidden) peekUnread(); };
-      document.addEventListener("visibilitychange", recheck);
-      if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("focus", recheck);
-    }
+    _unreadTimer = setInterval(peekUnread, 60000);
   }
 
   function stopUnreadPolling() {
@@ -1379,6 +1367,7 @@
     isAnonymous: isAnonymous,
     isConfirmed: isConfirmed,
     coach: coach,
+    identityOf: identityOf,
     transition: transition,
     lastError: lastError,
     reviewedAt: function (sessionId) {

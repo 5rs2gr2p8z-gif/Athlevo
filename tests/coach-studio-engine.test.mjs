@@ -48,6 +48,25 @@ test("pain in a readiness check-in is red, urgent, never auto-cleared, and worde
   assert.doesNotMatch(c.reason + c.recommended_action, /injur(y|ed) detected|diagnos(is|ed) as|treat with|ice it|take (ibuprofen|painkillers)/i);
 });
 
+test("gone quiet: only with planned sessions, never on a break or before opens were recorded", () => {
+  const planned = [1, 2, 3, 4, 5].map(n => ({ id: "q" + n, session_date: d(-n), title: "Easy" }));
+  const quiet = { sessions: planned, appDays: [d(-10)], appDaysSince: d(-40) };
+  const hit = ev(base(quiet)).candidates.find(c => c.rule_key === "gone_quiet");
+  assert.ok(hit); assert.match(hit.reason, /10 days/); assert.equal(hit.dedupe_key, ev(base(quiet)).candidates.find(c => c.rule_key === "gone_quiet").dedupe_key);
+  const silent = x => !keys(ev(base({ ...quiet, ...x }))).includes("gone_quiet");
+  assert.ok(silent({ appDays: [d(-2)] })); assert.ok(silent({ sessions: [] }), "a week with nothing planned");
+  assert.ok(silent({ breaks: [{ starts_on: d(-6), ends_on: d(2), kind: "illness" }] })); assert.ok(silent({ appDaysSince: d(-3) })); assert.ok(silent({ appDaysSince: null }));
+  assert.ok(silent({ readiness: [{ readiness_date: d(-1) }] })); assert.ok(silent({ messages: [{ sender_role: "athlete", created_at: d(-1) + "T03:00:00Z" }] }));
+});
+
+test("sessions inside a planned break are not missing or skipped", () => {
+  const sessions = [1, 2, 3, 4, 5].map(n => ({ id: "b" + n, session_date: d(-n), title: "Easy" }));
+  const rules = ["missing_reports", "skipped_sessions", "declining_participation"];
+  assert.ok(keys(ev(base({ sessions }))).some(k => rules.includes(k)));
+  const r = ev(base({ sessions, breaks: [{ starts_on: d(-7), ends_on: d(3), kind: "injury" }] }));
+  assert.ok(!keys(r).some(k => rules.includes(k))); assert.equal(r.facts.on_break, true);
+});
+
 test("mild pain is amber/high, not red", () => {
   const r = ev(base({ readiness: [{ readiness_date: d(0), pain_present: true, pain_severity: 2 }] }));
   assert.equal(r.attention.level, "amber");
