@@ -206,8 +206,8 @@ async function deliver(type, data) {
   console.log(`[whop-emulator] ${type} -> ${r.status} ${JSON.stringify(out)}`);
   return out;
 }
-// What Whop collects today: the plan price plus 12% tax.
-const dueToday = c => c.trial_days ? 0 : Math.round(Number(c.inline ? c.inline.initial_price : VARIANT_PRICE[c.plan_id]) * 112) / 100;
+// What Whop collects today, plus 12% tax: initial_price and renewal_price together (a scheduled start waits with renewal_price).
+const dueToday = c => c.trial_days ? 0 : Math.round(Number(c.inline ? c.inline.initial_price + (c.inline.metadata && c.inline.metadata.subscription_starts_at ? 0 : c.inline.renewal_price) : VARIANT_PRICE[c.plan_id]) * 112) / 100;
 function payment(mem, c, t, extra = {}) {
   const pay = Object.assign({ id: wid("pay"), status: "paid", substatus: "succeeded", membership_id: mem.id, membership: { id: mem.id }, plan: { id: mem.plan.id }, metadata: mem.metadata,
     total: { amount: dueToday(c).toFixed(2), currency: "php" }, currency: "php", paid_at: iso(t), created_at: iso(t), billing_reason: "subscription_create" }, extra);
