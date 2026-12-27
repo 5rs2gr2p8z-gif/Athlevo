@@ -3401,7 +3401,13 @@ body.layout-tablet .today-brand-mark,body.layout-desktop .today-brand-mark{displ
    .today-status-card supplies the Athlete Status card's own spacing/colors
    (shared with Today) — only vertical rhythm around it is added here. ── */
 .you-score-section{display:flex;justify-content:center;padding:var(--s-5) 0 var(--s-2)}
-.you-score-mount{width:110px;height:110px}
+.you-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(18px + env(safe-area-inset-top,0px)) 22px 4px}
+.you-head h1{margin:0;font-family:var(--serif);font-size:var(--fs-h1);font-weight:500}
+.you-settings{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--surface2,#ecece7);color:var(--text);font:600 15px/1 var(--sans,inherit);cursor:pointer}
+.you-settings svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.you-settings:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.you-score-mount{width:min(320px,100%);height:auto;min-height:110px}
+.you-score-mount>.asc-radar-summary,.you-score-mount>button{display:block;width:100px;height:112px;margin:0 auto}
 .you-score-mount .asc-radar-graphic{width:100px;height:100px}
 .you-score-detail{max-width:280px;margin:var(--s-2) auto 0;padding:0 22px}
 .you-score-detail-line{margin:0 0 2px;text-align:center;font-size:var(--fs-small);color:var(--ink2)}
@@ -6594,6 +6600,15 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
     <div class="asl-metrics"><div class="skel asl-metric"></div><div class="skel asl-metric"></div><div class="skel asl-metric"></div></div>
     <div class="skel asl-chart" data-skeleton-region="chart"></div>
     <div class="asl-card" data-skeleton-region="status"><div class="skel asl-line is-medium"></div><div class="skel asl-line is-wide"></div><div class="skel asl-line is-medium"></div></div>
+  </div>
+
+  <!-- The way into Settings on phones: connections, support, log out, account. -->
+  <div class="you-head">
+    <h1>You</h1>
+    <button class="you-settings" type="button" onclick="openSettings()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      Settings
+    </button>
   </div>
 
   <!-- ══ SECTION A — Athlevo Score (reuses #athlevoScoreCard's canonical
