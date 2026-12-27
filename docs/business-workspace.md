@@ -8,7 +8,7 @@ Company finances inside Coach Studio, for the founder only.
 - **MRR** comes only from subscription periods (weekly × 52 ÷ 12, quarterly ÷ 3, each client's agreed price). **Cash** comes only from payments. Trials are never revenue.
 - **Imports:** CSV or .xlsx, checked row by row before anything is recorded. Repeats are refused by the database. An import can be undone. Coach Studio's own periods always win over an import.
 - **Advertising:** spend is recorded only for campaigns the founder confirmed as Athlevo's.
-- **Whop payments:** off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment format matches the messages Whop sent to staging. The fee lines follow Whop's documentation and still need a check with a real key.
+- **Whop payments:** recorded from stored Whop messages (see below). Reading them from Whop itself is off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment format matches the messages Whop sent to staging. The fee lines follow Whop's documentation and still need a check with a real key.
 
 ## Turning it on
 1. Apply the migration. 2. Set `BUSINESS_OWNER_USER_IDS`. 3. Deploy. Before step 1 the page says the update is missing; before step 2 nobody can open it.
@@ -52,6 +52,22 @@ source `meta`, and the days a Meta run covered. Until it is applied the dashboar
 - **Meta**: see the next section.
 - **Trial to paid** counts recorded trials of all athletes; running trials are left out of the rate, and test accounts can be
   left out with "Not a client".
+- **First plan to second, second to third** (`journey.js`): only plans that ended at least 21 days before the day asked
+  about are judged. Plans still running, and early renewals of them, wait under "Too early to judge". One payment that
+  covered several periods is one plan. A rate needs 10 ended plans. Lengths noted "Assumed" are marked as estimates.
+- **Baseline** (`op=baseline&month=2026-12`): one month as it stood on its last day, beside the current month. It is
+  recomputed from the records, so a later correction to December is included. The conversion figures use plans that ended
+  in the 90 days up to 21 days before that day. No table is added.
+- **Service figures** (`service.js`): account and first workout after the first payment, workouts reported, app visits,
+  reply times. They cover only paying clients with an Athlevo account and always say how many that is. They sit beside
+  renewals and do not explain them.
+- **Four kinds of revenue** stay apart on the dashboard: cash collected, active coaching per month (MRR), the part of MRR
+  that Whop renews by itself (`recurringOn`), and coaching paid ahead.
+- **Contribution margin**: coaching cash minus refunds, recorded fees and coaching ads. Coach pay stays under expenses.
+- **Whop payments without a key**: until `WHOP_REPORTING_API_KEY` is set, payments and refunds are recorded from the
+  messages in `whop_webhook_events` when the founder opens a page that counts money. Whop's payment id prevents doubles,
+  also with a later sync. Look-alikes wait in Review, and a payment the founder removed stays removed. Fees are not in
+  those messages, so they stay unknown. A dispute is not taken off cash until Whop reports a refund.
 - **Retention**: a plan counts as renewed when another starts within 21 days after it ends, and has no result before that.
   Lengths of plans without recorded dates come from `estimates.js` and are labelled Estimated.
 - **Targets** hold from their month until a later month has its own. Recorded values are compared first, estimates separately.
