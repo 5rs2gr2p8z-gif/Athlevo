@@ -95,7 +95,7 @@
           h("div", { class: "cs-grid cs-two" },
             h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Prescribed work done this week"),
               h("div", { class: "csr-levels" }, d.balance.cups.map(function (c) { return h("div", { class: "csr-level is-" + c.key }, h("span", null, LEVEL[c.key]), h("div", { class: "csr-bar" }, h("i", { style: "width:" + Math.round(c.share * 100) + "%" })), h("span", null, c.in_plan ? c.filled + " / " + c.capacity + " min" : "Not in plan")); })),
-              h("p", { class: "cs-def" }, "Only completed prescribed minutes count. This is plan completion, not physiological load." + (d.balance.estimated ? " Some sessions have no step-by-step structure, so their split is estimated." : ""))),
+              h("p", { class: "cs-def" }, "Only completed prescribed minutes count, from a report or a run the watch recorded that day. This is plan completion, not physiological load." + (d.balance.estimated ? " Some sessions have no step-by-step structure, so their split is estimated." : ""))),
             h("div", { class: "cs-card cs-card-pad" }, h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px" }, h("h3", { class: "cs-section-title", style: "margin:0" }, "Streak and breaks"), d.can_write ? h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { breakModal(d, id, load); } }, "Set a break") : null),
               h("p", null, h("b", null, days(d.streak.current)), " in a row in touch, longest " + d.streak.best + "."),
               d.breaks.length ? h("ul", { class: "csr-phases" }, d.breaks.map(function (b) {
