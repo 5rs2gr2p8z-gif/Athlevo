@@ -41,6 +41,8 @@ test("a client who paid without coaching dates makes MRR incomplete, and no MRR 
   assert.equal(run({ periods, events: [...events, E("b", 300000, "2026-10-31")] }).churn.value, null);
   const whole = run({ periods: [...periods, P("c", 100000, "2026-10-05", "2026-11-04")], events: events.slice(0, 1) });
   assert.equal(whole.recorded_only, null); assert.equal(whole.mrr_change.value, 0); assert.equal(whole.churn.value, 0.5); assert.equal(whole.answers.retaining.state, "known");
+  assert.equal(whole.churn.basis, "actual");
+  const rule = run({ periods: periods.map(p => ({ ...p, note: "Assumed 1 month." })), events: events.filter(e => e.client_key !== "b") }); assert.equal(rule.churn.basis, "estimated"); assert.ok(rule.churn.assumed > 0);
 });
 test("a month with no coaching dates is empty, not zero", () => {
   const h = run({ events: [E("a", 1, "2026-09-01")] }).history;
