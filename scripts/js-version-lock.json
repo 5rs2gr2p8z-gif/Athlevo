@@ -108,8 +108,8 @@
     "sha256": "42c3f7156d322a807ac711ddcf6909a0e17622cd8ff3663443fa2aee868e80c0"
   },
   "js/analyticsRegistry.js": {
-    "v": 83,
-    "sha256": "7823e80cbe44380635402ea2eeb506a2ca539dc2a762d34bd35dc2dcfc005a1a"
+    "v": 84,
+    "sha256": "88e9a7cf74c124b104d9047a233759c055b8e63ddaaeaf71fb5231a3b226fb94"
   },
   "js/metaPixel.js": {
     "v": 71,
@@ -247,9 +247,13 @@
     "v": 1,
     "sha256": "c5a50f2bde783151d3764f483647d6e439cba6b494c0a85f499e7514e9e1b4a5"
   },
-  "js/athleteAssessment.js": {
+  "js/athleteIntro.js": {
     "v": 1,
-    "sha256": "20538f412ae0afaceda789b80c8ed4cb11da75dbdcab412f54caee980b22ee31"
+    "sha256": "ff23b57c485508f84e8fad57cfb9ef984e81230c4c3e7385399446a26477624a"
+  },
+  "js/athleteAssessment.js": {
+    "v": 2,
+    "sha256": "070b12b5c8024d02b8e4ce41ddf08085341697331d29abf6ab9aeed9ae89fb60"
   },
   "js/coachInvites.js": {
     "v": 2,
