@@ -429,12 +429,15 @@
 
     async function pageActions(main) {
       ctx.setTitle("Priority actions", iconBtn("refresh", "Refresh", ctx.hardRefresh));
-      var filter = ctx.actionFilter(), d = await api("actions", { status: filter });
+      var filter = ctx.actionFilter(), people = filter === "athletes" && ctx.queue();
+      if (filter === "athletes" && !people) filter = "open";
+      var d = people ? await api("queue") : await api("actions", { status: filter });
       ctx.schemaNote(d);
+      if (people) { counts.actions = d.open_actions; ctx.renderNav(); }
       if (filter === "open") { counts.actions = d.actions.length; ctx.renderNav(); }
       function pick(k) { return function () { ctx.actionFilter(k); reload(); }; }
-      append(clear(main), [segmented([{ label: "Open", count: filter === "open" ? d.actions.length : 0, on: filter === "open", onclick: pick("open") }, { label: "Resolved", on: filter === "resolved", onclick: pick("resolved") }], "Show"),
-        d.actions.length ? h("div", { class: "csp-stack" }, d.actions.map(function (a) { return actionCard(a, reload); })) : empty(filter === "open" ? "No open actions" : "Nothing resolved in the last 30 days", "")]);
+      append(clear(main), [segmented([{ label: "Athletes", count: people ? d.now.length : 0, on: Boolean(people), onclick: pick("athletes") }, { label: "Alerts", count: filter === "open" ? d.actions.length : 0, on: filter === "open", onclick: pick("open") }, { label: "Resolved", on: filter === "resolved", onclick: pick("resolved") }], "Show"),
+        people ? people.queue(d, reload) : d.actions.length ? h("div", { class: "csp-stack" }, d.actions.map(function (a) { return actionCard(a, reload); })) : empty(filter === "open" ? "No open actions" : "Nothing resolved in the last 30 days", "")]);
     }
 
     async function pageOnboarding(main) {
