@@ -10,33 +10,22 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Athlevo Coaching">
   <meta property="og:title" content="Start Athlevo Coaching">
-  <meta property="og:description" content="Personalized coaching from a real coach. Built around your goals and your schedule.">
+  <meta property="og:description" content="Personalized coaching from a real coach. Pay weekly, monthly or every 3 months. Cancel any time.">
   <meta property="og:image" content="https://athlevo.org/assets/social/athlevo-coaching-share-202612b.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" href="/assets/athlevo-ae-icon.png">
   <link rel="stylesheet" href="/coaching-billing.css?v=3">
+  <script src="/js/appEnvironment.js?v=f22ae5e6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body data-page="join">
   <div class="cb-wrap">
     <div class="cb-brand"><img class="cb-mark" src="/assets/athlevo-ae-mark.png" alt="" width="40" height="40"><span>Athlevo</span></div>
-    <!-- Holding page while online card payment is being prepared. No checkout and no billing code here. -->
-    <main id="cb-main">
-      <h1>Start your Athlevo coaching</h1>
-      <p class="cb-sub">Personalized coaching from a real coach. Two steps and you're in.</p>
-      <div class="cb-card">
-        <h2>1. Create your account</h2>
-        <p>It's free, and it's where your training plan and your coach live.</p>
-        <a class="cb-btn" href="/signup">Create my account</a>
-      </div>
-      <div class="cb-card">
-        <h2>2. Message your coach</h2>
-        <p>Go back to your Messenger chat with Athlevo and tell your coach you've signed up. They'll send the payment details and activate your coaching.</p>
-        <p class="cb-note">Paying now? You don't need the free trial, so you can skip it if you see it.</p>
-      </div>
-      <p class="cb-note">Card payment on this page opens soon.</p>
-    </main>
+    <div class="cb-steps" id="cb-steps" aria-hidden="true"></div>
+    <main id="cb-main" aria-live="polite"><p class="cb-note">Loading…</p></main>
   </div>
+  <script src="/js/coachingBilling.js?v=9"></script>
 </body>
 </html>

@@ -84,7 +84,7 @@
     onboarding_incomplete: "Onboarding", renewal_upcoming: "Renewal", renewal_expired: "Expired",
     checkin_overdue: "Check-in due", followup_overdue: "Follow-up overdue", race_upcoming: "Upcoming race",
     post_race: "Post-race", milestone: "Milestone",
-    trial_started: "New trial", trial_canceled: "Trial cancelled", trial_converted: "Now paying",
+    trial_started: "New trial", trial_canceled: "Trial cancelled", trial_converted: "Now paying", subscription_started: "New paying athlete",
     payment_failed: "Payment failed", payment_refunded: "Refund", duplicate_subscription: "Billed twice?"
   };
   var STATUS_LABEL = { open: "Open", in_progress: "In progress", snoozed: "Follow-up scheduled", resolved: "Resolved" };
@@ -1527,6 +1527,7 @@
       kpi("Invited", String(c.invited), "links not yet used", { def: "Active invitation links that have not been redeemed." }),
       kpi("Activated", String(c.activated), "in a free trial now", { def: "Athletes who authorised payment and are inside the 7-day trial." }),
       kpi("Converted", String(c.converted), "paying through Whop", { def: "Trials that reached their first successful payment." }),
+      kpi("Paid, no trial", String(d.paid_direct || 0), "paying through Whop", { def: "Athletes who bought coaching from the checkout without a free trial and are still subscribed. Not counted in the trial numbers." }),
       kpi("Cancelled", String(c.cancelled), "", { def: "Cancelled during the trial (never charged) or scheduled to end after a paid period." }),
       kpi("Expired", String(c.expired), "", { def: "Invites that expired unused, or subscriptions that have ended." }),
       kpi("Trial-to-paid", s.conversion_rate == null ? "—" : s.conversion_rate + "%", s.decided ? s.converted + " of " + s.decided + " decided trials" : "no trials decided yet", { def: "Converted ÷ trials whose outcome is known (paid, or cancelled/expired). Trials still running are excluded. Of all trials started, including those still running: " + (s.conversion_rate_all == null ? "—" : s.conversion_rate_all + "%") + "." }),
@@ -1549,7 +1550,7 @@
             sub.access_ends_at ? "Ended " + fmtDate(sub.access_ends_at) : "—";
           var active = !i.redeemed_at && i.stage !== "revoked" && i.stage !== "expired";
           return h("tr", null,
-            h("td", { "data-label": "Invitee" }, h("div", null, h("div", { class: "cs-name" }, i.athlete_name || i.invitee_name || "Unnamed invite"), h("div", { class: "cs-sub" }, i.source === "app" ? "Signed up in the app · " + fmtDate(i.created_at) : (i.invitee_contact || ("Created " + fmtDate(i.created_at)))))),
+            h("td", { "data-label": "Invitee" }, h("div", null, h("div", { class: "cs-name" }, i.athlete_name || i.invitee_name || "Unnamed invite"), h("div", { class: "cs-sub" }, i.source === "app" ? "Signed up in the app · " + fmtDate(i.created_at) : i.source === "direct" ? "Coaching checkout, no trial · " + fmtDate(i.created_at) : (i.invitee_contact || ("Created " + fmtDate(i.created_at)))))),
             h("td", { "data-label": "Offer" }, i.offer_name, sub && sub.price ? h("div", { class: "cs-sub" }, sub.price) : null),
             h("td", { "data-label": "Stage" }, h("span", { class: "cs-pill lvl-" + (STAGE_LVL[i.stage] || "gray"), title: sub && sub.last_failure_message ? sub.last_failure_message : "" }, STAGE_LABEL[i.stage] || i.stage)),
             h("td", { "data-label": "Dates" }, dates),

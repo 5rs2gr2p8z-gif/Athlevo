@@ -389,6 +389,7 @@
     { "source": "/trial/complete", "destination": "/trial.html" },
     { "source": "/join", "destination": "/join.html" },
     { "source": "/join/", "destination": "/join.html" },
+    { "source": "/join/complete", "destination": "/join.html" },
     { "source": "/subscription", "destination": "/subscription.html" },
     { "source": "/subscription/", "destination": "/subscription.html" },
     { "source": "/.well-known/apple-developer-merchantid-domain-association", "destination": "https://whop.com/.well-known/apple-platform-integrator/apple-developer-merchantid-domain-association" },
