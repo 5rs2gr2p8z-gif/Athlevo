@@ -106,8 +106,8 @@ test("the rail toggle is hidden below tablet width (it showed as a grey strip on
   /\.coach-rail-toggle\{display:none\}\n@media\(min-width:768px\)\{\s*:root\{--athlevo-rail-w:248px\}/.test(html));
 
 section("Upgrade and plan UI");
-test("the Home Pro card, trial indicator and Analyze-with-Coach buttons are hidden",
-  /html\.coach-led \.af-card-analyze,\s*html\.coach-led #todayProUpgradeCard,\s*html\.coach-led #athlevoTrialIndicator\{display:none!important\}/.test(html));
+test("there is no Home Pro card, and the trial indicator and Analyze-with-Coach buttons are hidden",
+  !/todayProUpgradeCard/.test(html) && /html\.coach-led \.af-card-analyze,\s*html\.coach-led #athlevoTrialIndicator\{display:none!important\}/.test(html));
 test("Settings shows no Plan card at all: no plan name, no price, no upgrade button",
   /<div class="pad" hidden><div class="section-title">Plan<\/div><\/div>\s*<div class="settings-plan-card" id="settingsPlanCard" hidden>/.test(html) &&
   !/Athlevo is free/.test(html) &&
