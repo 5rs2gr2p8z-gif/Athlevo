@@ -112,7 +112,7 @@ test("Meta spend can be recorded with its 12% VAT", () => {
 });
 test("the page opens on this month and keeps the long tables in Reports", () => {
   const src = readFileSync(new URL("../js/coachStudioBusiness.js", import.meta.url), "utf8");
-  assert.match(src, /presets\(\)\[0\]/); const page = src.slice(src.indexOf("async function pageDashboard"), src.indexOf("async function pageReports"));
+  assert.match(src, /range \? range\.key : "month"/); const page = src.slice(src.indexOf("async function pageDashboard"), src.indexOf("async function pageReports"));
   assert.ok(!page.includes("tableOf(")); assert.ok(page.includes("Recorded MRR") && page.includes("Cash collected"));
 });
 test("a bar shows its exact value on a click, a tap or the keyboard", () => {

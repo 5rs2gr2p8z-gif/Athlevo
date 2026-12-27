@@ -8,7 +8,7 @@ Company finances inside Coach Studio, for the founder only.
 - **MRR** comes only from subscription periods (weekly × 52 ÷ 12, quarterly ÷ 3, each client's agreed price). **Cash** comes only from payments. Trials are never revenue.
 - **Imports:** CSV or .xlsx, checked row by row before anything is recorded. Repeats are refused by the database. An import can be undone. Coach Studio's own periods always win over an import.
 - **Advertising:** spend is recorded only for campaigns the founder confirmed as Athlevo's.
-- **Whop payments:** recorded from stored Whop messages (see below). Reading them from Whop itself is off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment format matches the messages Whop sent to staging. The fee lines follow Whop's documentation and still need a check with a real key.
+- **Whop payments:** recorded from stored Whop messages (see below). Reading them from Whop itself, for fees and missed messages, is off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment format matches the messages Whop sent to staging. The fee lines follow Whop's documentation and still need a check with a real key.
 
 ## Turning it on
 1. Apply the migration. 2. Set `BUSINESS_OWNER_USER_IDS`. 3. Deploy. Before step 1 the page says the update is missing; before step 2 nobody can open it.
@@ -64,8 +64,9 @@ source `meta`, and the days a Meta run covered. Until it is applied the dashboar
 - **Four kinds of revenue** stay apart on the dashboard: cash collected, active coaching per month (MRR), the part of MRR
   that Whop renews by itself (`recurringOn`), and coaching paid ahead.
 - **Contribution margin**: coaching cash minus refunds, recorded fees and coaching ads. Coach pay stays under expenses.
-- **Whop payments without a key**: until `WHOP_REPORTING_API_KEY` is set, payments and refunds are recorded from the
-  messages in `whop_webhook_events` when the founder opens a page that counts money. Whop's payment id prevents doubles,
+- **Whop payments as they happen**: payments and refunds are recorded from the messages in `whop_webhook_events` when the
+  webhook receives them (`live.js`), when the founder opens a page that counts money, and once a day with the Meta schedule.
+  This also runs with `WHOP_REPORTING_API_KEY` set. Whop's payment id prevents doubles,
   also with a later sync. Look-alikes wait in Review, and a payment the founder removed stays removed. Fees are not in
   those messages, so they stay unknown. A dispute is not taken off cash until Whop reports a refund.
 - **Retention**: a plan counts as renewed when another starts within 21 days after it ends, and has no result before that.
@@ -73,6 +74,18 @@ source `meta`, and the days a Meta run covered. Until it is applied the dashboar
 - **Targets** hold from their month until a later month has its own. Recorded values are compared first, estimates separately.
 
 Tests: `PGLITE_DIR=... node tests/business-operations.test.mjs`.
+
+### Athletes today and freshness (`status.js`)
+
+- Always about today in Manila, whichever dates are chosen. Each person is in one group: on a paid plan; paid, not started;
+  start date without a payment; free trial; registered, free. An account whose name belongs to an unlinked payer is left out
+  of "free" and named in the explanation.
+- Money for coaching that has not started counts in cash on the day it was paid, joins MRR and paying athletes on the first
+  coaching day, and is shown apart as "Of which not started yet".
+- The open page checks for new records every two minutes and redraws only if something changed. It moves on at midnight.
+- Payments sent directly by GCash or bank are not reported to Athlevo by anyone: they count once entered.
+
+Tests: `PGLITE_DIR=... node tests/business-live.test.mjs`.
 
 ## Advertising from Meta
 
