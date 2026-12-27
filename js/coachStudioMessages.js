@@ -305,7 +305,7 @@
       if (p.footSig !== sig) {
         p.footSig = sig;
         clear(p.foot); p.input = null;
-        if (sig === "write") p.foot.appendChild(composer(p, data));
+        if (sig === "write") { p.foot.appendChild(composer(p, data)); if (p.root.isConnected) p.grow(); } // a waiting draft shows in full
         else if (sig) p.foot.appendChild(h("div", { class: "csm-readonly" }, data.coach.is_me ? "This assignment is view-only, so you cannot send messages." : "Only " + data.coach.name + " can reply in this conversation."));
       }
       if (p.sayPhotos) p.sayPhotos(data);
