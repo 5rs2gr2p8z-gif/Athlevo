@@ -29,6 +29,7 @@
     training_balance_opened:      { kind: "behavioural", props: ["has_phase"] },
     streak_opened:                { kind: "behavioural", props: ["streak"] },
     roadmap_opened:               { kind: "behavioural", props: ["phases"] },
+    progress_review_opened:       { kind: "behavioural", props: [] },
     weekly_summary_opened:        { kind: "behavioural", props: ["planned", "completed"] },
     training_break_started:       { kind: "behavioural", props: ["days"] },
     training_break_ended:         { kind: "behavioural", props: [] },

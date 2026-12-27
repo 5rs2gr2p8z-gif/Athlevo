@@ -108,8 +108,8 @@
     "sha256": "42c3f7156d322a807ac711ddcf6909a0e17622cd8ff3663443fa2aee868e80c0"
   },
   "js/analyticsRegistry.js": {
-    "v": 84,
-    "sha256": "6e3a5e653f3a93f15aee9e4189e7dff41527fc8a246c1b3c8e9066118c394906"
+    "v": 85,
+    "sha256": "2e747dff0ca78bcdf45caad50e6d63e21e61133c68c8cb9046aad89b9e2d9261"
   },
   "js/metaPixel.js": {
     "v": 71,
@@ -236,8 +236,8 @@
     "sha256": "cfbf1bcdff9ba99abf9ec5c9731b387a3445e711b629532c0a21f7fc52f96b9d"
   },
   "js/retention.js": {
-    "v": 9,
-    "sha256": "6b86983df8f007ccebba74aff8612792fbaccd89c12362796d7c04698104ae3e"
+    "v": 11,
+    "sha256": "5a1f2c62e1e1a2c645c1418516963856880c6207c6c736031f681b85caadb4ee"
   },
   "js/homeActivity.js": {
     "v": 5,

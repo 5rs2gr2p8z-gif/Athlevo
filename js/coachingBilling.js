@@ -16,6 +16,7 @@
   var DEPLOY = global.AthlevoDeploy;
   var API = "/api/providers?action=coaching_billing";
   var WHOP_ELEMENTS = "https://cdn.whop.com/elements/amber/elements.js";
+  var LOAD_WAIT_MS = 20000;
   var client = null;
 
   function $(id) { return document.getElementById(id); }
@@ -376,7 +377,10 @@
       if (global.WhopElements) return resolve();
       var s = document.createElement("script");
       s.src = src; s.async = true; s.setAttribute("data-whop-elements", "");
-      s.onload = function () { resolve(); }; s.onerror = function () { reject(new Error("The payment form could not load.")); };
+      // A connection that hangs gives neither answer, so the wait has an end.
+      var timer = setTimeout(function () { s.onerror(); }, LOAD_WAIT_MS);
+      s.onload = function () { clearTimeout(timer); resolve(); };
+      s.onerror = function () { clearTimeout(timer); s.remove(); reject(new Error("The payment form could not load. Nothing was charged. Check your connection, then refresh to try again.")); };
       document.head.appendChild(s);
     });
   }
