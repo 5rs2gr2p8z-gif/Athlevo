@@ -1399,12 +1399,12 @@ input,textarea,select{color:var(--text)}
    restyles the same elements. */
 #screen-welcome{position:relative;isolation:isolate;color:#fff;justify-content:flex-end;background:#141416}
 #screen-welcome .w-photo{position:absolute;inset:0;z-index:-2;display:block;overflow:hidden}
-/* Slideshow: four photos, 3 seconds each, soft crossfade. Pure CSS, runs only while the screen is shown,
+/* Slideshow: five photos, 3 seconds each, soft crossfade. Pure CSS, runs only while the screen is shown,
    and prefers-reduced-motion (global rule) leaves just the first photo. */
-#screen-welcome .w-slide{position:absolute;inset:0;display:block;opacity:0;animation:wSlide 12s linear infinite both;animation-delay:calc(var(--i) * 3s);will-change:opacity}
+#screen-welcome .w-slide{position:absolute;inset:0;display:block;opacity:0;animation:wSlide 15s linear infinite both;animation-delay:calc(var(--i) * 3s);will-change:opacity}
 #screen-welcome .w-slide:first-child{opacity:1}
 #screen-welcome .w-slide img{width:100%;height:100%;object-fit:cover;object-position:var(--pos,50% 10%);display:block}
-@keyframes wSlide{0%{opacity:0}7%{opacity:1}25%{opacity:1}32%{opacity:0}100%{opacity:0}}
+@keyframes wSlide{0%{opacity:0}5.6%{opacity:1}20%{opacity:1}25.6%{opacity:0}100%{opacity:0}}
 #screen-welcome .w-scrim{position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(180deg,rgba(20,20,22,0) 0%,rgba(20,20,22,0) 36%,rgba(20,20,22,.6) 64%,rgba(14,14,16,.93) 100%)}
 #screen-welcome .w-wordmark{display:block;width:min(224px,60%);height:auto;margin:0 auto 16px}
@@ -1419,10 +1419,11 @@ input,textarea,select{color:var(--text)}
 #screen-welcome .w-btns{padding:0 26px calc(30px + var(--athlevo-safe-bottom,env(safe-area-inset-bottom,0px)))}
 #screen-welcome .w-btn.google{border-color:transparent}
 @media(min-width:900px){
-  #screen-welcome .w-slide:nth-child(1){--pos:50% 6%}
-  #screen-welcome .w-slide:nth-child(2){--pos:50% 38%}
-  #screen-welcome .w-slide:nth-child(3){--pos:50% 8%}
-  #screen-welcome .w-slide:nth-child(4){--pos:50% 12%}
+  #screen-welcome .w-slide:nth-child(1){--pos:50% 3%}
+  #screen-welcome .w-slide:nth-child(2){--pos:50% 6%}
+  #screen-welcome .w-slide:nth-child(3){--pos:50% 38%}
+  #screen-welcome .w-slide:nth-child(4){--pos:50% 8%}
+  #screen-welcome .w-slide:nth-child(5){--pos:50% 12%}
   #screen-welcome .w-scrim{background:linear-gradient(180deg,rgba(20,20,22,.16) 0%,rgba(20,20,22,.3) 30%,rgba(20,20,22,.74) 62%,rgba(14,14,16,.95) 100%)}
   #screen-welcome .w-wordmark{width:240px;margin-bottom:20px}
   #screen-welcome .w-top,#screen-welcome.is-ai-signup .w-top,#screen-welcome .w-btns{width:min(100%,520px);margin-inline:auto;box-sizing:border-box}
@@ -4925,10 +4926,11 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
 <!-- ══════════════ WELCOME ══════════════ -->
 <section class="screen welcome" id="screen-welcome">
   <div class="w-photo" aria-hidden="true">
-    <picture class="w-slide" style="--i:0"><source type="image/webp" srcset="assets/welcome/hero-1-720.webp 720w, assets/welcome/hero-1-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-1-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
-    <picture class="w-slide" style="--i:1"><source type="image/webp" srcset="assets/welcome/hero-2-720.webp 720w, assets/welcome/hero-2-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-2-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
-    <picture class="w-slide" style="--i:2"><source type="image/webp" srcset="assets/welcome/hero-3-720.webp 720w, assets/welcome/hero-3-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-3-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
-    <picture class="w-slide" style="--i:3"><source type="image/webp" srcset="assets/welcome/hero-4-720.webp?v=2 720w, assets/welcome/hero-4-1080.webp?v=2 1080w" sizes="100vw"><img src="assets/welcome/hero-4-720.jpg?v=2" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:0"><source type="image/webp" srcset="assets/welcome/hero-5-720.webp 720w, assets/welcome/hero-5-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-5-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:1"><source type="image/webp" srcset="assets/welcome/hero-1-720.webp 720w, assets/welcome/hero-1-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-1-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:2"><source type="image/webp" srcset="assets/welcome/hero-2-720.webp 720w, assets/welcome/hero-2-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-2-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:3"><source type="image/webp" srcset="assets/welcome/hero-3-720.webp 720w, assets/welcome/hero-3-1080.webp 1080w" sizes="100vw"><img src="assets/welcome/hero-3-720.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
+    <picture class="w-slide" style="--i:4"><source type="image/webp" srcset="assets/welcome/hero-4-720.webp?v=2 720w, assets/welcome/hero-4-1080.webp?v=2 1080w" sizes="100vw"><img src="assets/welcome/hero-4-720.jpg?v=2" alt="" width="720" height="1280" loading="lazy" decoding="async"></picture>
   </div>
   <div class="w-scrim" aria-hidden="true"></div>
   <div class="w-top">
