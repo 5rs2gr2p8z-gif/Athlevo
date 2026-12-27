@@ -90,11 +90,11 @@ assert.deepEqual([ad.planned, ad.completed, ad.unreported, ad.upcoming, ad.pct],
 /* reminders: one a day, quiet hours, silence on a break */
 assert.equal(E.pushLifetime(12 * 60, { quiet_from: "21:00", quiet_to: "07:00" }, 3), 3 * 3600); assert.equal(E.pushLifetime(20 * 60 + 30, { quiet_from: "21:00", quiet_to: "07:00" }, 3), 1800, "never delivered into quiet hours"); assert.equal(E.pushLifetime(23 * 60, { quiet_from: "01:00", quiet_to: "06:00" }, 3), 7200);
 assert.equal(E.inQuietHours(23 * 60, "21:00", "07:00"), true); assert.equal(E.inQuietHours(7 * 60, "21:00", "07:00"), false);
-const prefs = { workout_on: true, checkin_on: true, weekly_on: true, remind_at: "07:00", quiet_from: "21:00", quiet_to: "07:00" };
+const prefs = { workout_on: true, checkin_on: true, milestones_on: true, weekly_on: true, remind_at: "07:00", quiet_from: "21:00", quiet_to: "07:00" };
 const due = (over, clock = { day: today, minute: 425 }) => E.dueNotification({ prefs, clock, checkedIn: false, workout: true, onBreak: false, lastOpenDay: day(-1), ...over });
 assert.equal(due().kind, "checkin"); assert.equal(due({ checkedIn: true }).kind, "workout"); assert.match(due().body, /workout planned today\. Check in/, "both due: one notification, not two");
 assert.equal(due({ checkedIn: true, workout: false }), null, "nothing on a rest day"); assert.match(due({ workout: false }).body, /How are you feeling/);
-assert.equal(due({ milestone: 25 }).kind, "milestone"); assert.equal(due({ milestone: 25, prefs: { ...prefs, weekly_on: false } }).kind, "checkin");
+assert.equal(due({ milestone: 25 }).kind, "milestone"); assert.equal(due({ milestone: 25, prefs: { ...prefs, milestones_on: false } }).kind, "checkin"); assert.equal(due({ milestone: 25, prefs: { ...prefs, weekly_on: false } }).kind, "milestone", "milestones do not need the weekly summary");
 assert.equal(E.reachedMilestone({ total: 25, recent: 1 }), 25); assert.equal(E.reachedMilestone({ total: 26, recent: 1 }), null); assert.equal(E.reachedMilestone({ total: 9, recent: 9 }), null);
 { const s = (session_type, id = "w") => ({ id, session_date: today, session_type }), w = (sessions, executions = []) => E.workoutWaiting({ sessions, executions, day: today });
   assert.equal(w([s("easy")]), true); assert.equal(w([s("rest")]), false); assert.equal(w([s("recovery")]), false); assert.equal(w([s("easy")], [{ training_session_id: "w", status: "completed", updated_at: today }]), false); assert.equal(w([]), false); }
