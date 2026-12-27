@@ -19,4 +19,5 @@ for (const f of ["subscription.html", "trial.html", "coach-studio.html"]) {
   t(`${f} has a branded link preview`, /og:title/.test(h) && /og:image" content="https:\/\/athlevo\.org\/assets\/social\//.test(h) && /twitter:card" content="summary_large_image"/.test(h));
 }
 t("private invite and renewal links keep their code when shared (no fixed og:url)", !/property="og:url"/.test(read("trial.html")));
+t("a shared /signup link is not turned into the home page (no fixed og:url in index.html)", !/property="og:url"/.test(read("index.html")));
 process.exit(fail ? 1 : 0);
