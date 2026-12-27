@@ -22,9 +22,20 @@ Athlevo Coaching replaces Plan and Guided for new athletes (prices in `docs/offe
 | Free app only | `athlevo.org` | Normal registration. No payment page. |
 | Paid by hand (GCash, bank) | Coach Studio, athlete, Subscription, Record enrollment | No Whop checkout. Both links above answer "managed personally". |
 
-`/join` uses `coaching_subscriptions.kind = 'direct'` and `db/whop-billing/20261227000100_direct_checkout.sql`. At checkout the
-server creates a hidden, no-trial Whop plan under the Athlevo Coaching product (`WHOP_COACHING_PRODUCT_ID`), like renewals do, so
-no new Whop plan or setting is needed and the three trial plans are untouched. It obeys the same switch as the trial
+`/join` uses `coaching_subscriptions.kind = 'direct'` and `db/whop-billing/20261227000100_direct_checkout.sql`. It opens a **fixed,
+hidden, no-trial Whop plan**, one per billing option, made by hand under Athlevo Coaching Membership on 2026-12-27: weekly
+`plan_4BUucrYMEk3sV` (₱599), monthly `plan_3pGWMhZQ4tgao` (₱1,999), 3 months `plan_GVaCzhEaR6wbL` (₱4,599). They are the production
+defaults in `coachingBillingConfig`; `WHOP_COACHING_VARIANT_DIRECT_WEEKLY`, `_MONTHLY`, `_QUARTERLY` override them, and staging needs
+its own sandbox plans there. If one is missing or is a trial plan, `/join` closes and shows the GCash option.
+
+**Why fixed plans:** until 2026-12-27 `/join` sent Whop inline plan terms, which needs the `plan:create` permission. The live key does not
+have it (the sandbox key does), so Whop answered 403 to every paid checkout. **Renewal links still send inline terms**, because each
+client's price differs, so they need "Create plans" on the live key before anyone opens one. Never press "Save product" on that
+product in Whop's editor: it shows the monthly trial plan without its trial.
+
+When card payment cannot open, `/join` says nothing was charged and offers GCash by Messenger with the same account.
+
+It obeys the same switch as the trial
 (`WHOP_COACHING_BILLING_ENABLED`). Both links share the athlete's one pending checkout reference: a second live membership from it
 is reported in Coach Studio, never applied. Apply the database update **before** deploying the code. To undo: deploy the previous
 version first, then run the `.rollback.sql` (it refuses once someone has bought directly).
