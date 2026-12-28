@@ -14727,14 +14727,55 @@ setTimeout(function () {
     window.addEventListener('load', function(){
       var hadController = !!navigator.serviceWorker.controller;
       var reloadingForWorker = false;
-      navigator.serviceWorker.addEventListener('controllerchange', function(){
-        if (!hadController || reloadingForWorker) return;
+      function reloadForUpdate(){
         reloadingForWorker = true;
         window.location.reload();
+      }
+      function onScreen(el){ return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'; }
+      // Typing, an unsent text, or an open sheet (workout report, check-in, builder).
+      function athleteIsBusy(){
+        var a = document.activeElement;
+        if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return true;
+        var fields = document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=number],input[type=email],input[type=search],input[type=tel],input[type=password]');
+        for (var i = 0; i < fields.length; i++) {
+          if (fields[i].value !== fields[i].defaultValue && onScreen(fields[i])) return true;
+        }
+        // Closed sheets stay in the page, faded out or parked off screen, so ask what is really on top.
+        return Array.prototype.some.call(document.querySelectorAll('[role="dialog"],[aria-modal="true"],dialog[open]'), function(el){
+          if (!onScreen(el)) return false;
+          var r = el.getBoundingClientRect();
+          var top = document.elementFromPoint((Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2, (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2);
+          return Boolean(top && el.contains(top));
+        });
+      }
+      function showUpdateBar(){
+        if (document.getElementById('athlevoUpdateBar')) return;
+        var bar = document.createElement('div');
+        bar.id = 'athlevoUpdateBar';
+        bar.setAttribute('role', 'status');
+        bar.style.cssText = 'position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));z-index:9999;max-width:420px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 16px;border-radius:14px;background:#141416;color:#fff;font-size:15px;box-shadow:0 8px 24px rgba(20,20,22,.25)';
+        bar.innerHTML = '<span>A new version is ready.</span><button type="button" style="min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#fff;color:#141416;font:inherit;font-weight:600">Update</button>';
+        bar.querySelector('button').addEventListener('click', reloadForUpdate);
+        document.body.appendChild(bar);
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', function(){
+        if (!hadController || reloadingForWorker) return;
+        // Found while the athlete is filling something in: offer the update instead of reloading over it.
+        if (athleteIsBusy()) { showUpdateBar(); return; }
+        reloadForUpdate();
       });
       navigator.serviceWorker.register('/service-worker.js', {
         updateViaCache: 'none'
       }).then(function(registration){
+        // An installed app can stay open for days without a page load, so also look for a
+        // new version each time it comes back to the front (at most every 10 minutes).
+        var lastCheck = Date.now();
+        document.addEventListener('visibilitychange', function(){
+          if (document.visibilityState !== 'visible') return;
+          if (Date.now() - lastCheck < 10 * 60 * 1000) return;
+          lastCheck = Date.now();
+          registration.update().catch(function(){}); // offline: the next return tries again
+        });
         return registration.update();
       }).catch(function(e){
         console.warn('Service worker registration failed:', e);

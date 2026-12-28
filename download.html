@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Get the Athlevo app</title>
+  <meta name="description" content="Install Athlevo on your iPhone, Android phone or computer straight from your browser. It opens like any other app and keeps itself up to date.">
+  <link rel="canonical" href="https://athlevo.org/download">
+  <meta name="theme-color" content="#eeeeec">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Athlevo Coaching">
+  <meta property="og:url" content="https://athlevo.org/download">
+  <meta property="og:title" content="Get the Athlevo app">
+  <meta property="og:description" content="Install Athlevo on your iPhone, Android phone or computer straight from your browser.">
+  <meta property="og:image" content="https://athlevo.org/assets/social/athlevo-coaching-share-202612b.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Athlevo. Train smarter. Perform better.">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <!-- The app's own manifest and icons: what gets installed from here is the app itself, opening at "/". -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Athlevo Coaching">
+  <meta name="application-name" content="Athlevo Coaching">
+  <link rel="icon" href="/favicon.ico?v=ae1" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/pwa/favicon-32.png?v=ae1">
+  <link rel="apple-touch-icon" href="/assets/pwa/apple-touch-180.png?v=ae1">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/download.css?v=1">
+  <!-- In the head on purpose: Chrome can offer installation before the page has finished loading. -->
+  <script src="/js/downloadPage.js?v=1"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/"><img src="/assets/athlevo-ae-mark.png" alt="" width="40" height="40">Athlevo</a>
+    <a class="open" href="/">Open Athlevo</a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="lead">
+        <img class="icon" src="/assets/pwa/icon-192.png" alt="The Athlevo app icon" width="76" height="76">
+        <h1>Get the Athlevo app</h1>
+        <p class="sub">Install it straight from your browser. It opens like any other app and keeps itself up to date.</p>
+
+        <div class="panel notice" id="installed" hidden>
+          <h2 id="installedTitle">Athlevo is installed</h2>
+          <p id="installedText">Open it from your Home Screen and sign in with your usual account.</p>
+          <a class="btn" id="installedOpen" href="/" hidden>Go to my training</a>
+        </div>
+
+        <!-- Messenger, Instagram and similar: their built-in browser cannot install anything. -->
+        <div class="panel notice" id="inapp" hidden>
+          <h2 id="inappTitle">First, open this page in your browser</h2>
+          <p>You’re inside <span id="inappName">another app</span>, which can’t install Athlevo.</p>
+          <a class="btn" id="escape" href="/download">Open in browser</a>
+          <button class="btn ghost" type="button" data-copy>Copy the link</button>
+          <p class="fine" id="inappHelp">Nothing happened? Tap the menu (<b>•••</b> or <b>⋮</b>) in the corner of this screen and choose to open the page in your browser.</p>
+        </div>
+
+        <div class="panel" id="install">
+          <div class="tabs" role="group" aria-label="Your device" id="tabs" hidden>
+            <button type="button" data-tab="ios">iPhone</button>
+            <button type="button" data-tab="android">Android</button>
+            <button type="button" data-tab="desktop">Computer</button>
+          </div>
+
+          <section data-pane="ios">
+            <h2>iPhone and iPad</h2>
+            <div class="hint" id="notSafari" hidden>
+              <p>These steps are for Safari. Copy the link, then paste it there.</p>
+              <button class="btn ghost" type="button" data-copy>Copy the link</button>
+            </div>
+            <ol>
+              <li data-open><span>Open <b>athlevo.org/download</b> in <b>Safari</b>.</span></li>
+              <li><span>Tap <b>Share</b> <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>. If you don’t see it, tap <b>•••</b> first.</span></li>
+              <li><span>Scroll down and tap <b>Add to Home Screen</b> <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>.</span></li>
+              <li><span>Leave <b>Open as Web App</b> on if you see it, then tap <b>Add</b>.</span></li>
+              <li><span>Open Athlevo from your Home Screen and sign in once.</span></li>
+            </ol>
+          </section>
+
+          <section data-pane="android">
+            <h2>Android</h2>
+            <button class="btn" type="button" data-install hidden>Install Athlevo</button>
+            <p class="fine" data-install-note hidden>Or do it from the browser menu:</p>
+            <ol>
+              <li data-open><span>Open <b>athlevo.org/download</b> in <b>Chrome</b>.</span></li>
+              <li><span>Tap the menu <b>⋮</b> at the top right.</span></li>
+              <li><span>Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.</span></li>
+              <li><span>Open Athlevo from your Home screen and sign in.</span></li>
+            </ol>
+            <p class="fine">Prefer the store? <a href="https://play.google.com/store/apps/details?id=org.athlevo.app">Get Athlevo on Google Play</a>. You only need one of the two.</p>
+          </section>
+
+          <section data-pane="desktop">
+            <h2>Computer</h2>
+            <button class="btn" type="button" data-install hidden>Install on this computer</button>
+            <div class="qr">
+              <img src="/assets/download/qr.svg" alt="QR code for athlevo.org/download" width="116" height="116">
+              <p><b>Want it on your phone?</b><br>Point your phone’s camera here and open the link.</p>
+            </div>
+            <ul>
+              <li><b>Chrome or Edge:</b> click the install icon at the right end of the address bar.</li>
+              <li><b>Safari on a Mac:</b> choose File, then Add to Dock.</li>
+              <li><b>Firefox:</b> open this page in Chrome or Edge to install it.</li>
+            </ul>
+          </section>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="phone"><img src="/assets/download/screen-home.png" alt="The Athlevo Home screen, showing today’s workout and the last 7 days of training" width="725" height="1568"></div>
+    </section>
+
+    <section class="facts">
+      <div><h2>Already an athlete?</h2><p>Sign in with the same account you use today. Your training, messages and connected watch are saved to your account, not to your phone, so everything is there.</p></div>
+      <div><h2>Always the latest version</h2><p>Athlevo checks for a new version when you open it. There is nothing to download again.</p></div>
+      <div><h2>Moving from another copy?</h2><p>Install this one and sign in first. Once you see your training, you can remove the old icon.</p></div>
+    </section>
+  </main>
+
+  <footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Help</a></footer>
+</body>
+</html>
