@@ -104,7 +104,7 @@ for (const [name, env, email, open] of [
   const err = console.error; console.error = () => {};
   const r = await s.run("POST", { op: "start", kind: "direct", accepted_terms: true }); console.error = err;
   t("Whop refusing says nothing was charged", r.code === 502 && r.body.state === "payment_unavailable" && /Nothing was charged/.test(r.body.error) && !s.log.some(l => l[0] === "write"));
-  const js = readFileSync("js/coachingBilling.js", "utf8"), card = js.slice(js.indexOf("async function gcashCard"), js.indexOf("async function chooseOffer"));
+  const js = readFileSync("js/coachingBilling.js", "utf8"), card = js.slice(js.indexOf("function gcashCard"), js.indexOf("async function chooseOffer"));
   t("...and the page offers GCash with the same account, once", /don't need to register again/.test(card) && /pay only once/.test(card) && /Message us to pay by GCash/.test(card) && /m\.me\/61574957235305/.test(js));
 }
 { // webhook: price and option from the checkout metadata

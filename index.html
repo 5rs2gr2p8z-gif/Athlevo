@@ -669,6 +669,15 @@ body{
   box-shadow:var(--elev-3);
 }
 @media(min-width:480px){.device{margin:28px auto;height:calc(100dvh - 56px);border-radius:44px}}
+/* Installed on Android: after a reload Chrome can report 100dvh taller than the screen, which cuts off
+   the bottom menu. The installed app has no browser bars, so its real window height is enough.
+   iPhone keeps 100dvh: there, 100% can leave a gap under the menu. */
+@supports not (-webkit-touch-callout:none){
+  @media(display-mode:standalone) and (max-width:479px){
+    html,body{height:100%}
+    .device{height:100%}
+  }
+}
 
 /* ============================================================
    RESPONSIVE APP SHELL (desktop >=1100px, tablet 768-1099px).
