@@ -138,6 +138,9 @@ Code: `lib/server/checkoutWatch.js`, `js/coachingBilling.js`. No database change
   opened, the form did not appear, Whop sent the customer back unpaid) shows a "Pay by GCash" card that opens
   Messenger. The same choice, and "I already paid by GCash or bank transfer", sit under a working card form. Choosing
   either removes the card form first. The page never confirms a GCash payment: a coach does, by recording it.
+- **GCash only after a check.** For someone signed in, `op=charge_state` asks Whop for their card payments first (by
+  checkout, payment page or email). GCash is offered only when Whop answered and shows no successful or pending charge.
+  Otherwise the page says not to pay again, and the owner is alerted. It needs Whop's "Read payments" permission.
 - **No second charge.** Besides `athlevo_direct_purchase_state`, a card checkout is refused (`paid_directly`) when the
   company records hold a current imported paid period, or direct coaching money from the last 14 days, for the account
   id or its sign-in email. A name alone never blocks anyone. Recording an enrollment in Coach Studio closes that

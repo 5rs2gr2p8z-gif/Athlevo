@@ -88,7 +88,7 @@
     training_gap: "Not training", feedback_gap: "No recent feedback", first_plan_due: "Needs first program", trial_ending: "Trial ending", app_away: "Not using the app", sync_problem: "Sync problem", progress_review_due: "Progress review",
     payment_failed: "Payment failed", payment_refunded: "Refund", duplicate_subscription: "Billed twice?",
     checkout_start_failed: "Checkout failed", checkout_offer_failed: "Checkout failed", checkout_form_failed: "Checkout failed", checkout_not_activated: "Paid, not started",
-    checkout_gcash_requested: "Wants GCash", checkout_gcash_claimed: "Paid by GCash?"
+    checkout_charge_unclear: "Check card charge", checkout_gcash_requested: "Wants GCash", checkout_gcash_claimed: "Paid by GCash?"
   };
   var STATUS_LABEL = { open: "Open", in_progress: "In progress", snoozed: "Follow-up scheduled", resolved: "Resolved" };
   function levelPill(att) {
