@@ -103,7 +103,7 @@ const run = (root, command, env = {}) => {
 };
 function packaged(env) {
   const root = mkdtempSync(join(tmpdir(), "live-shell-"));
-  for (const f of ["capacitor.config.json", "native-shell/offline.html", "assets/athlevo-ae-icon.png"]) cpSync(f, join(root, f));
+  for (const f of ["capacitor.config.json", "native-shell/offline.html"]) cpSync(f, join(root, f));
   const assets = join(root, "android/app/src/main/assets");
   mkdirSync(assets, { recursive: true });
   assert.equal(run(root, "build").code, 0);
@@ -131,6 +131,27 @@ await test("release gate refuses a staging build, a skipped config step and an o
   writeFileSync(join(old.assets, "public/js/a.js"), "");
   assert.match(run(old.root, "check").out, /unexpected packaged file: js/);
   for (const p of [staging, other, old]) rmSync(p.root, { recursive: true });
+});
+await test("the offline page needs nothing from the network", () => {
+  const page = readFileSync("native-shell/offline.html", "utf8");
+  for (const [, url] of page.matchAll(/(?:src|href)="([^"]*)"/g)) assert.match(url, /^data:/, url.slice(0, 60));
+});
+await test("closing Google sign-in or a failed return brings the Google button back", async () => {
+  const html = readFileSync("index.html", "utf8");
+  const start = html.indexOf("async function continueWithGoogle()");
+  const source = html.slice(start, html.indexOf("async function continueWithApple()", start));
+  for (const event of ["athlevo:native-oauth-cancelled", "athlevo:native-link-failed"]) {
+    const btn = { disabled: false, innerHTML: "<b>G</b> Continue with Google", set textContent(v) { this.innerHTML = v; } };
+    const on = {};
+    const ctx = { document: { getElementById: () => btn }, AthlevoSocialAuth: { signInWithGoogle: async () => ({ ok: true }) } };
+    ctx.window = { addEventListener: (n, fn) => { on[n] = fn; } };
+    vm.createContext(ctx);
+    await vm.runInContext(`${source}\ncontinueWithGoogle()`, ctx);
+    assert.equal(btn.disabled, true);
+    on[event]();
+    assert.equal(btn.disabled, false);
+    assert.equal(btn.innerHTML, "<b>G</b> Continue with Google");
+  }
 });
 await test("the Play bundle command always runs the gate, and iOS config is untouched", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));

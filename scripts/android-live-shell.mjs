@@ -24,8 +24,7 @@ import { fileURLToPath } from "node:url";
 
 const LIVE_ORIGIN = "https://athlevo.org";
 const TEST_ORIGIN = /^https:\/\/athlevo-staging(?:-[a-z0-9-]+)?\.vercel\.app$/;
-const ICON = "assets/athlevo-ae-icon.png";
-const SHELL_FILES = ["athlevo-icon.png", "index.html", "offline.html"];
+const SHELL_FILES = ["index.html", "offline.html"];
 const CAPACITOR_FILES = new Set(["cordova.js", "cordova_plugins.js"]);
 
 const args = process.argv.slice(2);
@@ -56,7 +55,6 @@ async function build() {
   await mkdir(dist, { recursive: true });
   await copyFile(offlinePage, join(dist, "offline.html"));
   await copyFile(offlinePage, join(dist, "index.html")); // Capacitor requires an index.html
-  await copyFile(join(root, ICON), join(dist, "athlevo-icon.png"));
   console.log("Android live shell written to dist/.");
 }
 

@@ -1,11 +1,11 @@
 {
   "js/appEnvironment.js": {
-    "v": 1,
-    "sha256": "fa3e091366db14964abaf82bf2d57cd27b5bd74f65e2159ec9aecb05261c817c"
+    "v": 2,
+    "sha256": "6e1eeed48424852982f2cbbae97a2d24a0f3bad1868e2613944694d6e430fa31"
   },
   "js/runtimeEnvironment.js": {
-    "v": 78,
-    "sha256": "4a9dd76acba5b930e1bc217e5e3e2334edeb91d879b83ff14db3be11a0b6025e"
+    "v": 79,
+    "sha256": "1daea3395f9d80131b42c68cc17f28f0cd1253f211a693de5a80e3f738fefab3"
   },
   "js/appMode.js": {
     "v": 6,
@@ -320,8 +320,8 @@
     "sha256": "687dffc6dab1a98df20960dc15252e68adcc1f77e4185b4cbcf7e44b5c3f7518"
   },
   "js/coachingPaywall.js": {
-    "v": 3,
-    "sha256": "3a706df3f94fa6d295827a25b4ce6a87d70f0e742c060daeb2f5c9965c5bda7d"
+    "v": 4,
+    "sha256": "c4ac44a3c7850050fe7590c73a38c30cf5772769d1355b7dad879a83780cf6a7"
   },
   "js/planSetup.js": {
     "v": 70,
