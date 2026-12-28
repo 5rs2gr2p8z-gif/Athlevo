@@ -100,6 +100,11 @@ Rules shared by every page:
 
 ## Advertising from Meta
 
+- **New campaigns are sorted by their own ads** (`adSort.js`) at each reading: the same ad as a campaign the founder decided gets
+  the same answer; an ad from a page used only by other businesses is left out; an ad from Athlevo's page that offers coaching,
+  names no app and leads only to a chat or a coaching page is coaching. All ads of the campaign must agree. Anything else waits in
+  Review. A decision is never changed by the rule, automatic answers teach it nothing, and each is in the audit log with its reason.
+
 Migration `db/business/20261225000200_business_ads_daily.sql` (after operations) adds `biz_ad_accounts` and `biz_ad_daily`.
 
 - **Key.** Off until `META_ADS_ACCOUNT_IDS` (numbers, comma separated) and `META_ADS_READ_TOKEN` are set. An account that needs
