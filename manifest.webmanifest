@@ -20,9 +20,9 @@
     { "src": "/assets/pwa/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "screenshots": [
-    { "src": "/assets/download/screen-home.png", "sizes": "725x1568", "type": "image/png", "form_factor": "narrow", "label": "Today's training and your last 7 days" },
-    { "src": "/assets/download/screen-calendar.png", "sizes": "725x1568", "type": "image/png", "form_factor": "narrow", "label": "Your training calendar" },
-    { "src": "/assets/download/screen-coach.png", "sizes": "725x1568", "type": "image/png", "form_factor": "narrow", "label": "Messages with your coach" }
+    { "src": "/assets/download/screen-home.png", "sizes": "724x1568", "type": "image/png", "form_factor": "narrow", "label": "Today's training" },
+    { "src": "/assets/download/screen-calendar.png", "sizes": "724x1568", "type": "image/png", "form_factor": "narrow", "label": "Your training calendar" },
+    { "src": "/assets/download/screen-coach.png", "sizes": "724x1568", "type": "image/png", "form_factor": "narrow", "label": "Messages with your coach" }
   ],
   "shortcuts": [
     {

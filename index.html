@@ -14727,6 +14727,10 @@ setTimeout(function () {
     window.addEventListener('load', function(){
       var hadController = !!navigator.serviceWorker.controller;
       var reloadingForWorker = false;
+      var openedAt = Date.now();
+      document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') openedAt = Date.now(); });
+      var typedIn = new Set(); // fields the athlete typed in, also on tabs they have since left
+      document.addEventListener('input', function(e){ if (e.target && 'value' in e.target) typedIn.add(e.target); }, true);
       function reloadForUpdate(){
         reloadingForWorker = true;
         window.location.reload();
@@ -14736,10 +14740,12 @@ setTimeout(function () {
       function athleteIsBusy(){
         var a = document.activeElement;
         if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return true;
-        var fields = document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=number],input[type=email],input[type=search],input[type=tel],input[type=password]');
-        for (var i = 0; i < fields.length; i++) {
-          if (fields[i].value !== fields[i].defaultValue && onScreen(fields[i])) return true;
-        }
+        var unsent = Array.from(typedIn).some(function(el){
+          if (!el.isConnected || !el.value) { typedIn.delete(el); return false; }
+          // The sign-in form keeps its text after sign-in; hidden, it is finished with.
+          return onScreen(el) || !/^(email|password)$/.test(el.type);
+        });
+        if (unsent) return true;
         // Closed sheets stay in the page, faded out or parked off screen, so ask what is really on top.
         return Array.prototype.some.call(document.querySelectorAll('[role="dialog"],[aria-modal="true"],dialog[open]'), function(el){
           if (!onScreen(el)) return false;
@@ -14760,8 +14766,9 @@ setTimeout(function () {
       }
       navigator.serviceWorker.addEventListener('controllerchange', function(){
         if (!hadController || reloadingForWorker) return;
-        // Found while the athlete is filling something in: offer the update instead of reloading over it.
-        if (athleteIsBusy()) { showUpdateBar(); return; }
+        // Reload only right after opening or returning, and never over something unfinished. Otherwise offer it:
+        // choices made with buttons are not form fields, so mid-use there is no telling what a reload would lose.
+        if (Date.now() - openedAt > 20000 || athleteIsBusy()) { showUpdateBar(); return; }
         reloadForUpdate();
       });
       navigator.serviceWorker.register('/service-worker.js', {
