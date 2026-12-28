@@ -89,6 +89,8 @@
       }
       return convs[k];
     }
+    // Words from elsewhere in the studio, put in the composer for the coach to read and send. Never sent from here.
+    function setDraft(athleteId, text) { var c = conv(athleteId); c.draft = String(text || ""); emit("draft", c); return c; }
     function trim() {
       var idle = Object.keys(convs).map(function (k) { return convs[k]; }).filter(function (c) {
         return !c.active && !c.draft && !c.photos.length && !c.messages.some(function (m) { return m.local; });
@@ -368,7 +370,7 @@
     function stale() { Object.keys(convs).forEach(function (k) { convs[k].at = 0; }); }
 
     return {
-      me: me, conv: conv, info: info, row: function (c) { return row(c.key); }, find: find,
+      me: me, conv: conv, setDraft: setDraft, info: info, row: function (c) { return row(c.key); }, find: find,
       threads: function () { return threads; }, isLoaded: function () { return loaded; }, unread: function () { return Math.max(0, unread); },
       loadInbox: loadInbox, open: open, close: close, refresh: refresh, older: older, behind: behind, prefetch: prefetch, warm: warm,
       send: send, retry: retry, discard: discard, react: react, changed: changed, stale: stale,

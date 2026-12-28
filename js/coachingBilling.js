@@ -16,6 +16,8 @@
   var DEPLOY = global.AthlevoDeploy;
   var API = "/api/providers?action=coaching_billing";
   var WHOP_ELEMENTS = "https://cdn.whop.com/elements/amber/elements.js";
+  var LOAD_WAIT_MS = 20000;
+  var RECHECK_MS = 30000;
   var client = null;
 
   function $(id) { return document.getElementById(id); }
@@ -66,6 +68,18 @@
     if (!r.ok) { var err = new Error((data && data.error) || "Something went wrong. Please try again."); err.status = r.status; err.body = data; throw err; }
     return data || {};
   }
+  // Tells Athlevo about a problem only this screen can see. Never waits, never shows anything, once per problem.
+  var reported = {};
+  function report(kind, state, code) {
+    if (reported[kind]) return;
+    reported[kind] = true;
+    session().then(function (s) {
+      var headers = { "Content-Type": "application/json" };
+      if (s) headers.Authorization = "Bearer " + s.access_token;
+      return fetch(API, { method: "POST", keepalive: true, headers: headers,
+        body: JSON.stringify({ op: "report", kind: kind, period: (state && state.period) || null, code: code ? String(code).replace(/[^a-z0-9 _.:-]/gi, " ").slice(0, 80) : "" }) });
+    }).catch(function () { reported[kind] = false; });
+  }
   function envBanner() {
     if (DEPLOY && !DEPLOY.isProduction) {
       document.body.insertBefore(h("div", { class: "cb-env" }, "STAGING · Whop sandbox · test cards only, no real money"), document.body.firstChild);
@@ -82,6 +96,7 @@
   var IN_APP = /FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|TikTok|;\s?wv\)/i.test((global.navigator && global.navigator.userAgent) || "");
   // Where the confirmation email or Google brings someone back: this page, with the option they chose.
   var pickedPeriod = null;
+  var MESSENGER = "https://m.me/61574957235305";
   function returnHere() {
     var u = new URL(global.location.href);
     u.hash = "";
@@ -194,6 +209,7 @@
     if (s && offer.trial_state !== "eligible") {
       var why = { already_subscribed: "You already have an Athlevo subscription.", trial_used: "You have already used your free trial. You can restart coaching any time.",
         past_member: "The free trial is for new athletes. You can restart coaching any time.",
+        paid_directly: "We already have a payment from you, so please don't pay again. Your coach is setting up your coaching.",
         legacy_account: "Your coaching is managed personally by the Athlevo team, so there is nothing to pay here.", staff: "Coach and admin accounts cannot start a trial." }[offer.trial_state];
       if (offer.trial_state === "trial_used" || offer.trial_state === "past_member") {
         clear(main).appendChild(h("div", { class: "cb-card" }, [h("h1", null, "Athlevo Coaching"), h("p", null, why), h("a", { class: "cb-btn", href: "/join" }, "See coaching options")]));
@@ -213,10 +229,19 @@
     var offer;
     try { offer = await call("offer", "GET", null, { kind: "direct" }); }
     catch (e) {
-      clear(main).appendChild(h("div", { class: "cb-card" }, [h("h1", null, "Something went wrong"), h("p", null, e.message)]));
+      report("offer_failed", null, e.status || "no answer");
+      clear(main).appendChild(h("h1", null, "Start Athlevo Coaching"));
+      main.appendChild(gcashCard({ period: null, invite: { offers: [] } }, true));
+      main.appendChild(h("button", { class: "cb-btn cb-btn-ghost", type: "button", onclick: function () { global.location.reload(); } }, "Try again"));
       return;
     }
     var s = await session();
+    if (s && offer.purchase_state === "unavailable") {
+      // The account could not be checked. Opening a payment page now could charge someone twice, so offer a person instead.
+      clear(main).appendChild(h("h1", null, "Start Athlevo Coaching"));
+      main.appendChild(gcashCard({ period: null, invite: offer }, true));
+      return;
+    }
     if (s && !offer.eligible) return directBlocked(main, offer.purchase_state);
     var periods = offer.offers.map(function (o) { return o.period; });
     var period = periods.indexOf(params.get("period")) >= 0 ? params.get("period") : (offer.default_period || "monthly");
@@ -229,13 +254,87 @@
     var msg = { already_subscribed: "You already have an Athlevo subscription, so there is nothing more to pay here.",
       legacy_account: "Your coaching is managed personally by the Athlevo team, so there is nothing to pay here. Message your coach if you want to change it.",
       private_offer: "Your coach made you a personal offer. Open the link they sent you to continue.",
+      paid_directly: "We already have a payment from you, so please don't pay again. Your coach is setting up your coaching.",
       staff: "Coach and admin accounts cannot buy coaching." }[why];
     var sub = why === "already_subscribed";
     clear(main).appendChild(h("div", { class: "cb-card" }, [h("h1", null, "Athlevo Coaching"), h("p", null, msg || "Coaching cannot be started from this account right now. Message your coach."),
-      h("a", { class: "cb-btn", href: sub ? "/subscription" : "/" }, sub ? "Open Subscription" : "Back to the app")]));
+      h("a", { class: "cb-btn", href: sub ? "/subscription" : "/" }, sub ? "Open Subscription" : "Back to the app"),
+      sub || why === "staff" ? null : h("a", { class: "cb-btn cb-btn-ghost", style: "margin-top:10px", href: MESSENGER, target: "_blank", rel: "noopener" }, "Message us")]));
   }
 
-  function chooseOffer(main, state) {
+  // Paying by GCash instead. The account someone already has is the one the coach activates, so nobody registers twice.
+  // For someone signed in, Whop is asked first whether a card charge exists: GCash is offered only when there is none.
+  function gcashCard(state, failed, chosen) {
+    var card = h("div", { class: "cb-card", "aria-live": "polite" });
+    // Paying by card again waits for the same answer as GCash.
+    function cardAgain(open) { document.querySelectorAll(".cb-retry").forEach(function (b) { b.style.display = open ? "" : "none"; }); }
+    async function fill() {
+      setTimeout(function () { if (found !== "clear") cardAgain(false); });   // the button may be added just after this card
+      clear(card).appendChild(h("p", { class: "cb-note" }, "Checking that your card was not charged. Please don't pay again yet…"));
+      var found = null, s = await session();
+      if (!s) found = "clear";
+      if (s) { try { found = (await call("charge_state", "GET")).state; } catch (e) { found = "unknown"; } }
+      if (s && found === "clear" && state.wantsGcash) report("gcash_requested", state);
+      cardAgain(found === "clear");
+      clear(card);
+      (found === "clear" ? gcashOffer(state, failed, chosen, s) : chargeNotice(found, fill)).forEach(function (el) { if (el) card.appendChild(el); });
+    }
+    fill();
+    return card;
+  }
+  function gcashOffer(state, failed, chosen, s) {
+    var email = s && s.user && s.user.email;
+    var d = state.invite.offers.filter(function (o) { return o.period === state.period; })[0];
+    return [
+      h("h2", null, failed ? "Card payment could not open" : "Pay by GCash to start today"),
+      s ? h("p", null, [h("b", null, "Your card was not charged."), failed ? " You can try again, or pay by GCash instead." : " You can pay by GCash instead."])
+        : failed ? h("p", null, "You can try again, or pay by GCash instead. If you already paid, don't pay again: message us.")
+        : chosen ? null : h("p", null, "Card payment on this page is not available right now."),
+      h("p", null, "Message us on Messenger" + ((failed || chosen) && d ? " and say you want the " + d.periodLabel.toLowerCase() + " option" : "") + ". We'll send the GCash details and activate your coaching once your payment is confirmed."),
+      h("p", { class: "cb-note" }, email ? ["Your account is ready: ", h("b", null, email), ". Mention this email so we activate the right one. You don't need to register again."]
+        : "Already have an Athlevo account? Mention its email. You don't need to register again."),
+      h("a", { class: "cb-btn", href: MESSENGER, target: "_blank", rel: "noopener", onclick: function () { if (s) report("gcash_requested", state); } }, "Message us to pay by GCash"),
+      s ? null : h("a", { class: "cb-btn cb-btn-ghost", style: "margin-top:10px", href: "/signup" }, "Create my free Athlevo account"),
+      h("p", { class: "cb-note" }, "Please pay only once. If you pay by GCash, don't pay by card as well.")
+    ];
+  }
+  // A charge exists or cannot be ruled out: nobody is asked for a second payment.
+  function chargeNotice(found, again) {
+    var paid = found === "paid" || found === "subscribed";
+    var text = {
+      subscribed: "Your coaching is already set up, so there is nothing more to pay.",
+      paid: "Your card payment went through. We're activating your coaching now, and your coach has been told.",
+      pending: "Your card payment is still being processed, or your bank is waiting for you to confirm it. This can take up to 15 minutes. Check again before paying another way."
+    }[found] || "We couldn't confirm whether your card was charged. Message us and we'll check before you pay another way.";
+    return [
+      h("h2", null, "Please don't pay again" + (paid ? "" : " yet")),
+      h("p", null, text),
+      found === "subscribed" ? h("a", { class: "cb-btn", href: "/subscription" }, "Open Subscription") : null,
+      paid ? null : h("button", { class: "cb-btn", type: "button", onclick: again }, "Check again"),
+      found === "subscribed" ? null : h("a", { class: "cb-btn cb-btn-ghost", style: "margin-top:10px", href: MESSENGER, target: "_blank", rel: "noopener" }, "Message us")
+    ];
+  }
+
+  // Under the card form: a way out for a card that keeps failing, and a stop for someone who already paid.
+  function otherWays(state, onLeave) {
+    var box = h("div", { class: "cb-card" });
+    box.appendChild(h("h2", null, "Card not working?"));
+    box.appendChild(h("p", { class: "cb-note" }, "Try another card above, or pay by GCash instead. Please pay only once."));
+    box.appendChild(h("button", { class: "cb-btn cb-btn-ghost", type: "button", onclick: function () {
+      state.wantsGcash = true;
+      // The card form goes away first, so the same person cannot pay both ways.
+      onLeave("Pay by GCash", function () { return [gcashCard(state, false, true)]; });
+    } }, "Pay by GCash instead"));
+    box.appendChild(h("p", { style: "text-align:center;margin:12px 0 0" }, h("button", { class: "cb-link", type: "button", onclick: function () {
+      report("gcash_claimed", state);
+      onLeave("Thank you, please don't pay again", function () { return [h("div", { class: "cb-card" }, [
+        h("p", null, "We'll check your payment and activate your coaching. Send us a photo of the receipt on Messenger so we can find it quickly."),
+        h("a", { class: "cb-btn", href: MESSENGER, target: "_blank", rel: "noopener" }, "Send the receipt")])]; });
+    } }, "I already paid by GCash or bank transfer")));
+    return box;
+  }
+
+  async function chooseOffer(main, state) {
     steps(1);
     var inv = state.invite;
     clear(main);
@@ -270,11 +369,8 @@
     main.appendChild(list);
     if (several) main.appendChild(h("p", { class: "cb-note", style: "margin:0 0 14px" }, "The coaching is the same whichever you choose."));
     if (state.direct && !inv.checkout_enabled) {
-      // Card payment is still closed: say how to start today, never lead someone to a payment page that cannot open.
-      main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, "How to start today"),
-        h("p", null, "Online card payment on this page opens soon. To start now, reply to your Athlevo coach on Messenger. They will send you the payment details and activate your coaching."),
-        h("a", { class: "cb-btn", href: "/signup" }, "Create my Athlevo account"),
-        h("p", { class: "cb-note" }, "Creating an account is free. Your coach uses it to set up your training.")]));
+      // Card payment is closed: say how to start today, never lead someone to a payment page that cannot open.
+      main.appendChild(gcashCard(state, false));
       return;
     }
     main.appendChild(h("button", { class: "cb-btn", type: "button", onclick: async function () {
@@ -341,9 +437,18 @@
           : { code: state.code, tier: state.tier, period: state.period, accepted_terms: true });
         checkout(main, state, r);
       } catch (e) {
-        err.textContent = e.message;
         if (e.status === 401) { account(main, state); return; }
-        if (state.direct && e.body && ["already_subscribed", "legacy_account", "private_offer", "staff"].indexOf(e.body.state) >= 0) return directBlocked(main, e.body.state);
+        if (e.status === undefined) report("start_failed", state, "no answer from athlevo.org");
+        if (state.direct && (e.status === undefined || e.status >= 500)) {
+          var old = $("cb-gcash"); if (old) old.remove();
+          var card = gcashCard(state, true); card.id = "cb-gcash";
+          go.parentNode.insertBefore(card, go);
+          go.textContent = "Try card payment again"; go.classList.add("cb-retry");
+          go.disabled = !agree.checked;
+          return;
+        }
+        err.textContent = e.message;
+        if (state.direct && e.body && ["already_subscribed", "legacy_account", "private_offer", "paid_directly", "staff"].indexOf(e.body.state) >= 0) return directBlocked(main, e.body.state);
         go.disabled = !agree.checked;
       }
     });
@@ -354,7 +459,10 @@
       if (global.WhopElements) return resolve();
       var s = document.createElement("script");
       s.src = src; s.async = true; s.setAttribute("data-whop-elements", "");
-      s.onload = function () { resolve(); }; s.onerror = function () { reject(new Error("The payment form could not load.")); };
+      // A connection that hangs gives neither answer, so the wait has an end.
+      var timer = setTimeout(function () { s.onerror(); }, LOAD_WAIT_MS);
+      s.onload = function () { clearTimeout(timer); resolve(); };
+      s.onerror = function () { clearTimeout(timer); s.remove(); reject(new Error("The payment form could not load. Nothing was charged. Check your connection, then refresh to try again.")); };
       document.head.appendChild(s);
     });
   }
@@ -370,17 +478,60 @@
     main.appendChild(box);
     var err = h("p", { class: "cb-error", role: "alert" });
     main.appendChild(err);
+    var handle = null, over = false, timer = null, watch = null;
+    function stop() {
+      if (over) return false;
+      over = true;
+      clearTimeout(timer); clearInterval(watch);
+      document.removeEventListener("visibilitychange", onVisible);
+      return true;
+    }
+    function leave(title, content) {
+      if (!stop()) return;
+      try { if (handle) handle.destroy(); } catch (e) { /* the page below replaces the form anyway */ }
+      clear(main).appendChild(h("h1", null, title));
+      content().forEach(function (c) { main.appendChild(c); });   // only now: the form is gone, so no new charge can start
+      main.appendChild(h("button", { class: "cb-link cb-retry", type: "button", onclick: function () { review(main, state); } }, "Back to card payment"));
+    }
+    function formFailed(code) {
+      report("form_failed", state, code);
+      if (!state.direct || over) return;
+      leave("Pay for your coaching", function () { return [gcashCard(state, true)]; });
+    }
+    // Someone who pays another way while this form is open (GCash, or a second tab) must not pay here too.
+    async function recheck() {
+      if (over) return;
+      var o;
+      try { o = await call("offer", "GET", null, { kind: "direct" }); } catch (e) { return; }
+      if (over) return;
+      if (o.purchase_state === "already_subscribed") { stop(); global.location.href = start.return_url; }
+      else if (o.purchase_state === "legacy_account" || o.purchase_state === "paid_directly") {
+        stop();
+        try { if (handle) handle.destroy(); } catch (e) { /* replaced below */ }
+        directBlocked(main, "paid_directly");
+      }
+    }
+    function onVisible() { if (!document.hidden) recheck(); }
     try {
       await loadScript(WHOP_ELEMENTS);
       clear(box);
       var whop = global.WhopElements(start.payments_environment === "sandbox" ? { environment: "sandbox" } : {});
-      var handle = whop.checkout.create({
+      handle = whop.checkout.create({
         checkoutConfiguration: start.checkout_configuration_id,
         returnUrl: start.return_url,
-        onComplete: function () { global.location.href = start.return_url; }
+        onComplete: function () { stop(); global.location.href = start.return_url; }
       });
-      handle.create("checkout").mount("#cb-checkout");
+      handle.create("checkout", { onError: function (e) { formFailed((e && (e.code || e.message)) || "form error"); } }).mount("#cb-checkout");
+      // Whop says nothing when its frame never arrives (a blocker, a dead connection).
+      timer = setTimeout(function () { if (!over && !box.querySelector("iframe")) formFailed("no form after " + LOAD_WAIT_MS / 1000 + " s"); }, LOAD_WAIT_MS);
+      if (state.direct) {
+        main.appendChild(otherWays(state, leave));
+        watch = setInterval(function () { if (!document.hidden) recheck(); }, RECHECK_MS);
+        document.addEventListener("visibilitychange", onVisible);
+      }
     } catch (e) {
+      if (state.direct) return formFailed((e && e.message) || "script");
+      report("form_failed", state, (e && e.message) || "script");
       err.textContent = (e && e.message) || "The payment form could not load. Refresh to try again.";
     }
   }
@@ -417,6 +568,7 @@
       } catch (e) { /* keep waiting */ }
       await new Promise(function (r) { setTimeout(r, 1500); });
     }
+    report("not_activated", null, "free trial");
     clear(card).appendChild(h("p", null, "Your trial is being confirmed. You'll see it in the app within a few minutes. If it does not appear, message your coach."));
   }
 
@@ -425,7 +577,9 @@
     var status = params.get("status");
     clear(main);
     if (status === "failed" || status === "canceled") {
-      main.appendChild(h("div", { class: "cb-card" }, [h("h1", null, "Your payment did not go through"), h("p", null, "Your coaching has not started. You can try again with the same or another card, or message your coach."), h("a", { class: "cb-btn", href: "/join" }, "Try again")]));
+      if (status === "failed") report("payment_failed", null, "returned from the bank page as failed");
+      main.appendChild(h("div", { class: "cb-card" }, [h("h1", null, "Your payment did not go through"), h("p", null, "Your coaching has not started. You can try again with the same or another card, or pay by GCash below."), h("a", { class: "cb-btn cb-retry", href: "/join" }, "Try a card again")]));
+      main.appendChild(gcashCard({ period: null, invite: { offers: [] } }, false, true));
       return;
     }
     var card = h("div", { class: "cb-card" }, [h("h1", null, "Confirming your payment…"), h("p", { class: "cb-note" }, "This takes a few seconds. Please don't pay again.")]);
@@ -452,6 +606,7 @@
       } catch (e) { /* keep waiting */ }
       await new Promise(function (r) { setTimeout(r, 1500); });
     }
+    report("not_activated", null, "direct purchase");
     clear(card).appendChild(h("p", null, "Your payment is being confirmed. You'll see your coaching in the app within a few minutes. Please don't pay again: if it does not appear, message your coach."));
   }
 

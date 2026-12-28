@@ -102,8 +102,13 @@
     loading:     {},
     connected:   { dot: "good", title: "Connected", statusOk: true },
     syncing:     { dot: "sync", title: "Syncing…", status: "Checking for new workouts" },
-    waiting:     { dot: "good", title: "Connected", status: "No training activities found yet",
-                   hint: "Athlevo can only import workouts that already appear inside the Sync Partner." },
+    // The account is linked but the watch is not (or a different account was linked): not a healthy state.
+    waiting:     { dot: "bad", title: "Connected, but no workouts are arriving", status: "No training activities found yet",
+                   hint: "Athlevo can only import workouts that already appear inside the Sync Partner.",
+                   steps: ["Open the Sync Partner and check that you are signed in to the account you connected here.",
+                           "In its settings, connect your watch brand (for example Garmin) and allow it to download activities.",
+                           "Wait until a recent workout shows there, then come back and check again."],
+                   after: "Until then, open the workout in your calendar and tap Mark done, so your coach still sees it." },
     empty:       { dot: "bad", title: "Connected, but no workout data", status: "Your activities arrived empty, with no distance or time",
                    hint: "This usually means your watch sends workouts to Strava first, and Strava does not let the Sync Partner pass them on. Connect Strava directly, or connect your watch brand to the Sync Partner." },
     lost:        { dot: "bad", title: "Connection lost", status: "Reconnect to keep your workouts syncing" },
@@ -151,7 +156,7 @@
     if (!model || model.key === "loading") return skeletonHTML();
     var c = COPY[model.key] || COPY.none;
     var provider = (model.providers && model.providers[0] && model.providers[0].name) || "Garmin";
-    var title = (model.key === "connected" || model.key === "waiting") ? provider + " connected" : c.title;
+    var title = model.key === "connected" ? provider + " connected" : c.title;
 
     // Connection line + status dot.
     var html = '<div class="ss-card" data-state="' + esc(model.key) + '">' +
@@ -191,6 +196,8 @@
     html += '<div class="ss-status' + statusCls + '">' +
       (c.statusOk && (model.count || 0) > 0 ? '<span class="ss-check">✓</span> ' : "") + esc(statusText) + '</div>';
     if (c.hint) html += '<p class="ss-hint">' + esc(c.hint) + '</p>';
+    if (c.steps) html += '<ol class="ss-hint">' + c.steps.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join("") + '</ol>';
+    if (c.after) html += '<p class="ss-hint">' + esc(c.after) + '</p>';
 
     // After "Check now", show exactly one truthful result line.
     if (state.lastCheckResult && (model.key === "connected" || model.key === "waiting" || model.key === "empty")) {
