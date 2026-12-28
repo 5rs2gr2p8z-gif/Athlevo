@@ -130,6 +130,8 @@ const tab = async id => { await page.evaluate(async id => { await Promise.race([
 
 check("app opens the live site as the native app", await page.evaluate(() => AthlevoRuntime.isLiveShell() && AthlevoDeploy.name === "production"));
 check("signed out: welcome screen", await active() === "screen-welcome", await active());
+const statusBar = () => page.evaluate(() => (window.__calls || []).filter(c => c.name === "StatusBar.setStyle").at(-1)?.arg.style);
+if (ADB) await shot("welcome"); else check("white status icons over the welcome photos", await statusBar() === "DARK", await statusBar());
 
 // Google sign-in: a real PKCE start (verifier stored on the device), then the app's own callback link.
 await page.evaluate(async () => { const o = AthlevoRuntime.openOAuth; AthlevoRuntime.openOAuth = async url => { window.__oauthUrl = url; return { ok: true }; }; await AthlevoSocialAuth.signInWithGoogle(); AthlevoRuntime.openOAuth = o; });
@@ -138,6 +140,7 @@ check("Google sign-in returns to the app", oauth.searchParams.get("redirect_to")
 await deepLink("athlevo://auth/callback?code=TEST-CODE");
 check("callback signs the athlete in", seen.tokenGrant === "pkce" && await active() === "screen-today", { grant: seen.tokenGrant, screen: await active() });
 await shot("home");
+if (!ADB) check("dark status icons inside the light app", await statusBar() === "LIGHT", await statusBar());
 check("Home shows the published workout, not the draft", /PUBLISHED RUN/.test(await text()) && !/SECRET/.test(await text()));
 
 await page.reload({ waitUntil: "domcontentloaded" }); await wait(5000);

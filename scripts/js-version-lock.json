@@ -4,8 +4,8 @@
     "sha256": "6e1eeed48424852982f2cbbae97a2d24a0f3bad1868e2613944694d6e430fa31"
   },
   "js/runtimeEnvironment.js": {
-    "v": 80,
-    "sha256": "89a5e9b2a990fe434a0301afee1cbd1d6a6df6310351040d54a2a21515b5970e"
+    "v": 81,
+    "sha256": "09e124546c1ea2d357ca87444bdae1026e2455d42164f81b38ba966f6473ca97"
   },
   "js/appMode.js": {
     "v": 6,

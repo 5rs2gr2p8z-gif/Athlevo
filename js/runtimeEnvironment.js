@@ -700,7 +700,23 @@
         StatusBar.setOverlaysWebView({ overlay: true });
       }
       if (typeof StatusBar.setStyle === "function") {
-        StatusBar.setStyle({ style: "LIGHT" }); // Capacitor's LIGHT means dark icons, for the light app
+        // Capacitor names the background, not the icons: LIGHT means dark icons,
+        // for the light app. Only the welcome screen's photos need white ones.
+        let current = null;
+        const apply = welcome => {
+          const style = welcome && welcome.classList.contains("active") ? "DARK" : "LIGHT";
+          if (style !== current) StatusBar.setStyle({ style });
+          current = style;
+        };
+        const watch = () => {
+          const welcome = root.document.getElementById("screen-welcome");
+          apply(welcome);
+          if (welcome && root.MutationObserver) {
+            new root.MutationObserver(() => apply(welcome)).observe(welcome, { attributes: true });
+          }
+        };
+        if (root.document.getElementById("screen-welcome") || root.document.readyState !== "loading") watch();
+        else { apply(null); root.document.addEventListener("DOMContentLoaded", watch, { once: true }); }
       }
     } catch {
       // Status-bar styling must never stop app startup.

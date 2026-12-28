@@ -215,7 +215,7 @@
   }
 })();
 </script>
-<script src="js/runtimeEnvironment.js?v=80"></script>
+<script src="js/runtimeEnvironment.js?v=81"></script>
 <script src="js/appMode.js?v=6"></script>
 <script>
 (function(){
@@ -1408,6 +1408,9 @@ input,textarea,select{color:var(--text)}
 @keyframes wSlide{0%{opacity:0}5.6%{opacity:1}20%{opacity:1}25.6%{opacity:0}100%{opacity:0}}
 #screen-welcome .w-scrim{position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(180deg,rgba(20,20,22,0) 0%,rgba(20,20,22,0) 36%,rgba(20,20,22,.6) 64%,rgba(14,14,16,.93) 100%)}
+/* Store apps: the clock and signal icons are white on this screen, so shade the photo behind them. */
+html.athlevo-native #screen-welcome::before{content:"";position:absolute;inset:0 0 auto;z-index:-1;pointer-events:none;
+  height:calc(var(--athlevo-safe-top,env(safe-area-inset-top,0px)) + 72px);background:linear-gradient(180deg,rgba(14,14,16,.62) 0%,rgba(14,14,16,.46) 35%,rgba(14,14,16,0) 100%)}
 #screen-welcome .w-wordmark{display:block;width:min(224px,60%);height:auto;margin:0 auto 16px}
 @media(max-height:640px){#screen-welcome .w-wordmark{width:min(172px,50%);margin-bottom:10px}}
 #screen-welcome .w-top,#screen-welcome.is-ai-signup .w-top{padding:0 26px 22px;text-align:center}
