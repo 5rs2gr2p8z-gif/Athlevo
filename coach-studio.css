@@ -835,6 +835,21 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 .bx-i:hover, .bx-i[aria-expanded="true"] { border-color: currentColor; color: var(--ink); }
 .bx-note { position: fixed; z-index: 60; width: min(300px, calc(100vw - 24px)); padding: 12px 14px; background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 10px 34px rgba(20,20,22,.18); font-size: 13px; line-height: 1.45; }
 .bx-note p { margin: 4px 0 0; color: var(--ink2); }
+.bx-fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 12.5px; color: var(--ink2); }
+.bx-fresh b { color: var(--ink); font-weight: 600; }
+.bx-pulse { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #2f7d4f; }
+.bx-fresh.is-late .bx-pulse { background: var(--red); }
+.bx-today { padding: 16px 0 14px; }
+.bx-today header { padding: 0 16px; }
+.bx-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.bx-stat { padding: 0 16px; border-left: 1px solid var(--line); min-width: 0; }
+.bx-stat:first-child { border-left: 0; }
+.bx-stat .bx-value { font-size: 26px; margin: 3px 0 2px; }
+.bx-stat summary { margin-top: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.bx-stat ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.bx-stat li { padding: 5px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+.bx-stat li span { display: block; overflow-wrap: anywhere; }
+.bx-stat li span:last-child:not(:first-child) { color: var(--ink2); }
 .bx-answers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 14px 0; }
 .bx-answer { padding: 0 16px; border-left: 1px solid var(--line); }
 .bx-answer:first-child { border-left: 0; }
@@ -916,6 +931,7 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 .bx-group .is-total dt { color: var(--ink); font-weight: 650; }
 .bx-foot { margin: 0; font-size: 12.5px; color: var(--ink2); }
 @media (max-width: 1080px) {
+  .bx-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 0; } .bx-stat:nth-child(4) { border-left: 0; }
   .bx-kpis, .bx-answers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bx-answers { gap: 14px 0; } .bx-answer:nth-child(3) { border-left: 0; }
   .bx-wide, .bx-actions { grid-column: span 6; }
@@ -930,6 +946,8 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
   .bx-own { flex-wrap: wrap; } .bx-own .cs-input { flex: 1 1 130px; min-width: 0; }
   .bx-kpi { padding: 12px 13px 11px; border-radius: 16px; } .bx-card { border-radius: 16px; }
   .bx-value { font-size: 26px; margin: 3px 0 2px; }
+  .bx-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bx-stat, .bx-stat:nth-child(4) { padding: 0 13px; border-left: 1px solid var(--line); } .bx-stat:nth-child(odd) { border-left: 0; }
+  .bx-stat summary { min-height: 32px; }
   .bx-sub { font-size: 12px; line-height: 1.35; }
   .bx-answers { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 13px; }
   .bx-answer, .bx-answer:nth-child(3) { padding: 0; border-left: 0; border-top: 1px solid var(--line); }
@@ -964,3 +982,12 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 .bz-target small { color: var(--ink2); }
 .bz-bad { color: var(--red); }
 .bz-fold > summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 14px; }
+
+/* Business: the records behind a figure */
+.bx-behind { background: none; border: 0; padding: 6px 0 0; font: inherit; font-size: 12.5px; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 28px; }
+.bx-group dd .bx-behind { display: block; margin-left: auto; padding-top: 2px; color: var(--ink2); }
+.bx-records .bx-total { display: grid; gap: 4px; margin: 0 0 14px; } .bx-records .bx-total b { font-size: 24px; } .bx-records .bx-total span { color: var(--ink2); font-size: 13px; }
+.bx-records h3 { display: flex; justify-content: space-between; gap: 12px; margin: 14px 0 4px; font-size: 14px; } .bx-records h3 span { font-weight: 400; color: var(--ink2); font-size: 13px; }
+.bx-records ul { list-style: none; margin: 0; padding: 0; } .bx-records li { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.bx-records li small { display: block; color: var(--ink2); font-size: 12.5px; } .bx-records li b { white-space: nowrap; font-weight: 600; }
+@media (max-width: 760px) { .bx-behind { min-height: 36px; } }
