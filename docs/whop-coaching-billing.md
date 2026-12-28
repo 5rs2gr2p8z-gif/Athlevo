@@ -152,6 +152,11 @@ Code: `lib/server/checkoutWatch.js`, `js/coachingBilling.js`. No database change
 - **Daily self-test.** Runs with the reminders cron, or on demand with
   `GET /api/providers?action=coaching_billing&op=health` and `Authorization: Bearer $CRON_SECRET`. It compares the three plans with the
   code, opens one unused payment page per plan and deletes it. It cannot charge anyone.
+- **Following a payment.** `watchPayments()` checks each card payment of the last 20 hours: charge, one coaching period, a
+  coach, one row in the Business records. The owner gets one email when all is right, or one when something is missing
+  after 10 minutes. It runs on `payment.succeeded`, with the daily cron, and on `GET ?action=coaching_billing&op=watch`,
+  which anyone may call: it returns `{ ok, checkout_open, activity }`, where `activity` is a code that changes when a
+  payment, checkout or Whop message does. Call it hourly from outside, so nothing depends on a computer being awake.
 - **Whop permission.** Closing a page needs `checkout_configuration:delete` on the API key. Without it nothing breaks,
   but unpaid pages stay open in Whop, and the self-test opens one page a day instead of three. On 2026-12-28 the
   production key did not have it.

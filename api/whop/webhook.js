@@ -41,7 +41,8 @@ import paymongoWebhookHandler from "../../lib/server/paymongoWebhookEndpoint.js"
 import { handleCors } from "../../lib/server/cors.js";
 import { handleCoachingWebhook, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
 import { sendEmail } from "../../lib/server/signupNotifications.js";
-import { alertCheckout } from "../../lib/server/checkoutWatch.js";
+import { alertCheckout, watchPayments } from "../../lib/server/checkoutWatch.js";
+import { coachingBillingConfig, makeWhopV1Client } from "../../lib/server/whopCoachingBilling.js";
 import { isMoneyEvent, recordWhopPaymentsNow } from "../../lib/server/business/live.js";
 
 // Disable Vercel's body parser so we receive the exact bytes Whop signed.
@@ -50,6 +51,16 @@ export const config = { api: { bodyParser: false } };
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const WHOP_WEBHOOK_SECRET = process.env.WHOP_WEBHOOK_SECRET;
+
+/** The owner hears at once when a card payment went all the way through. What is late is caught by the hourly look. */
+async function confirmPayment(event, db) {
+  const id = event.data && event.data.id, cfg = coachingBillingConfig(process.env);
+  if (String(event.type || event.action || event.event || "").toLowerCase() !== "payment.succeeded" || !id || !cfg.apiKey) return;
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(resolve, 5000); });
+  await Promise.race([watchPayments({ cfg, whop: makeWhopV1Client(cfg), db, sendEmail, only: String(id) }), late]);
+  clearTimeout(timer);
+}
 
 let PLAN_MAP = {};
 try { PLAN_MAP = JSON.parse(process.env.WHOP_PLAN_MAP || "{}"); } catch (e) { PLAN_MAP = {}; }
@@ -204,6 +215,7 @@ export default async function handler(req, res) {
     if (coaching) {
       // The company's cash follows at once. A problem there never changes the answer to Whop.
       if (coaching[0] === 200 && isMoneyEvent(event.type || event.action || event.event)) await recordWhopPaymentsNow(db);
+      if (coaching[0] === 200 && !coaching[1].duplicate) await confirmPayment(event, db);
       return send(res, coaching[0], coaching[1]);
     }
   } catch (err) {
