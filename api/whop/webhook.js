@@ -40,6 +40,8 @@ import {
 import paymongoWebhookHandler from "../../lib/server/paymongoWebhookEndpoint.js";
 import { handleCors } from "../../lib/server/cors.js";
 import { handleCoachingWebhook, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
+import { sendEmail } from "../../lib/server/signupNotifications.js";
+import { alertCheckout } from "../../lib/server/checkoutWatch.js";
 import { isMoneyEvent, recordWhopPaymentsNow } from "../../lib/server/business/live.js";
 
 // Disable Vercel's body parser so we receive the exact bytes Whop signed.
@@ -181,6 +183,8 @@ export default async function handler(req, res) {
   // 2. Verify the signature (Standard Webhooks spec).
   //    Headers: webhook-id, webhook-timestamp, webhook-signature.
   if (!verifyWhopSignature(raw, req.headers, WHOP_WEBHOOK_SECRET)) {
+    // Shaped like Whop's own message: a changed secret would silently stop every activation, so say it (once a day).
+    if (req.headers["webhook-id"] && req.headers["webhook-signature"]) await alertCheckout({ kind: "webhook_rejected", sendEmail });
     return send(res, 401, { error: "Invalid signature." });
   }
 
@@ -195,7 +199,7 @@ export default async function handler(req, res) {
     const coaching = await handleCoachingWebhook({
       event,
       webhookId: String(req.headers["webhook-id"] || event.id || ""),
-      db
+      db, sendEmail
     });
     if (coaching) {
       // The company's cash follows at once. A problem there never changes the answer to Whop.
