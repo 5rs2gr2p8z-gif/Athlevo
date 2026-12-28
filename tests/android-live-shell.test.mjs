@@ -136,6 +136,10 @@ await test("the offline page needs nothing from the network", () => {
   const page = readFileSync("native-shell/offline.html", "utf8");
   for (const [, url] of page.matchAll(/(?:src|href)="([^"]*)"/g)) assert.match(url, /^data:/, url.slice(0, 60));
 });
+await test("only a server failure shows the offline page, not the host's browser check (403)", () => {
+  const activity = readFileSync("android/app/src/main/java/org/athlevo/app/MainActivity.java", "utf8");
+  assert.match(activity, /isForMainFrame\(\) && response\.getStatusCode\(\) < 500\) return;\s+super\.onReceivedHttpError/);
+});
 await test("closing Google sign-in or a failed return brings the Google button back", async () => {
   const html = readFileSync("index.html", "utf8");
   const start = html.indexOf("async function continueWithGoogle()");
