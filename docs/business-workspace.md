@@ -87,6 +87,16 @@ Tests: `PGLITE_DIR=... node tests/business-operations.test.mjs`.
 
 Tests: `PGLITE_DIR=... node tests/business-live.test.mjs`.
 
+### Records behind each figure (`breakdown.js`, `op=behind`)
+"See records" opens the rows a figure is made of, by the same rules as the figure. `tests/business-behind.test.mjs` holds each total to the dashboard's.
+
+Rules shared by every page:
+- **Left** means no new plan within three weeks (`LATE_DAYS`) of the last paid day, or a recorded decision to stop. Until then an athlete is **between plans**: not in MRR or paying athletes, and not lost. Churn is shown for the latest month whose three weeks are over.
+- A plan with a price and no payment stays in MRR and is listed under "On a plan, no payment recorded".
+- An imported full name that exactly one account has, and nobody else in the records, is read as that account (`sameNames`). Nothing stored changes. A `different_people` answer keeps them apart.
+- Campaigns nobody has reviewed do not hide cost figures while they are under 5% of the coaching spend; their amount is shown. Above that the figures wait for the decision.
+- Coach Studio's Overview and Analytics cover athletes with an account only. Company totals are in Business.
+
 ## Advertising from Meta
 
 Migration `db/business/20261225000200_business_ads_daily.sql` (after operations) adds `biz_ad_accounts` and `biz_ad_daily`.

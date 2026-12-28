@@ -76,8 +76,8 @@ test("second payment is counted within 100 days, for a large enough group", () =
   assert.equal(run({ events: events.slice(0, 9) }).second_payment.value, null);
 });
 test("the action list: starting later, paid without an account", () => {
-  const x = run({ periods: [P("jan", 1, "2027-01-04", "2027-02-03"), P("now", 1, "2026-12-01", "2026-12-31"), P("now", 1, "2027-01-01", "2027-01-31"), P("trial", 0, "2027-01-04", "2027-01-10", { is_trial: true })], leads: [{ id: "1", full_name: "L", paid_cents: 5, settled_at: null }, { id: "2", full_name: "M", paid_cents: null, settled_at: null }] });
-  assert.deepEqual(x.actions.starting.map(p => p.name), ["jan"]); assert.deepEqual(x.actions.unlinked.map(l => l.name), ["L"]);
+  const x = run({ periods: [P("jan", 1, "2027-01-04", "2027-02-03"), P("dates only", 1, "2027-01-04", "2027-02-03"), P("now", 1, "2026-12-01", "2026-12-31"), P("now", 1, "2027-01-01", "2027-01-31"), P("trial", 0, "2027-01-04", "2027-01-10", { is_trial: true })], events: [E("jan", 1, "2026-12-20")], leads: [{ id: "1", full_name: "L", paid_cents: 5, settled_at: null }, { id: "2", full_name: "M", paid_cents: null, settled_at: null }] });
+  assert.deepEqual(x.actions.starting.map(p => p.name), ["jan"]); assert.deepEqual(x.actions.starting_unpaid.map(p => p.name), ["dates only"]); assert.deepEqual(x.actions.unlinked.map(l => l.name), ["L"]);
 });
 test("an amount maps to the plan length it usually bought", () => {
   assert.deepEqual([150000, 199800, 400000, 499800, 500000, 600000, 800000, 300000, 450000, 1000000].map(c => planMonths(c).months), [1, 1, 1, 1, 1, 1, 1, 3, 3, 3]);
