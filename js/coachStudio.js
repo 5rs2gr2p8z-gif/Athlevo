@@ -86,7 +86,9 @@
     post_race: "Post-race", milestone: "Milestone",
     trial_started: "New trial", trial_canceled: "Trial cancelled", trial_converted: "Now paying", subscription_started: "New paying athlete",
     training_gap: "Not training", feedback_gap: "No recent feedback", first_plan_due: "Needs first program", trial_ending: "Trial ending", app_away: "Not using the app", sync_problem: "Sync problem", progress_review_due: "Progress review",
-    payment_failed: "Payment failed", payment_refunded: "Refund", duplicate_subscription: "Billed twice?"
+    payment_failed: "Payment failed", payment_refunded: "Refund", duplicate_subscription: "Billed twice?",
+    checkout_start_failed: "Checkout failed", checkout_offer_failed: "Checkout failed", checkout_form_failed: "Checkout failed", checkout_not_activated: "Paid, not started",
+    checkout_charge_unclear: "Check card charge", checkout_gcash_requested: "Wants GCash", checkout_gcash_claimed: "Paid by GCash?"
   };
   var STATUS_LABEL = { open: "Open", in_progress: "In progress", snoozed: "Follow-up scheduled", resolved: "Resolved" };
   function levelPill(att) {
@@ -733,13 +735,13 @@
     counts.actions = d.open_actions; renderNav();
     var m = d.metrics, admin = state.boot.me.role === "admin";
     var k = h("div", { class: "cs-grid cs-kpis" },
-      kpi("Active athletes", m.active_athletes.value, (m.new_athletes.value || 0) + " new in 30 days", { def: m.active_athletes.definition }),
+      kpi("Active in the app", m.active_athletes.value, (m.new_athletes.value || 0) + " new in 30 days", { def: m.active_athletes.definition }),
       kpi("Need attention", m.needs_attention.value, (m.urgent.value || 0) + " urgent", { alert: m.urgent.value > 0, def: m.needs_attention.definition }),
       kpi("Unreviewed reports", m.unreviewed_reports.value, "last 14 days", { def: m.unreviewed_reports.definition }),
       kpi("Outstanding check-ins", m.outstanding_checkins.value, "past tier commitment", { def: m.outstanding_checkins.definition }),
       kpi("Upcoming expirations", m.upcoming_expirations.value, "no decision yet", { def: m.upcoming_expirations.definition }),
       kpi("Renewal rate", pct(m.renewal_rate.value), m.renewal_rate.period + (m.renewal_rate.cohort && m.renewal_rate.cohort.pending ? " · " + m.renewal_rate.cohort.pending + " pending" : ""), { def: m.renewal_rate.definition, unavailable: m.renewal_rate.unavailable }),
-      m.mrr ? kpi("Monthly recurring revenue", peso(m.mrr.value_cents), m.mrr.inferred_count ? m.mrr.inferred_count + " from payment records" : "recorded enrollments", { def: m.mrr.definition }) : null);
+      m.mrr ? kpi("MRR, app accounts only", peso(m.mrr.value_cents), h("a", { href: "#/business" }, "Company total in Business"), { def: m.mrr.definition }) : null);
     var queue = h("div", { class: "cs-card" },
       h("div", { class: "cs-card-head" }, h("h2", null, "Priority action queue"), h("a", { class: "cs-btn cs-btn-sm", href: "#/actions" }, "All " + d.open_actions + " open")),
       d.queue.length ? h("div", { class: "cs-queue" }, d.queue.map(function (a) { return actionItem(a, router); }))
@@ -1475,8 +1477,8 @@
       metric("Average subscription duration", m.average_duration, function (v) { return v.toFixed(1) + " mo"; }),
       metric("Onboarding completion", m.onboarding_completion, pct), metric("Check-in completion", m.checkin_completion, pct),
       kpi("Unresolved concerns", m.unresolved_concerns.value, "", { def: m.unresolved_concerns.definition, alert: m.unresolved_concerns.value > 0 }),
-      d.financial ? kpi("Monthly recurring revenue", peso(m.mrr.value_cents), m.mrr.unknown_price_count ? m.mrr.unknown_price_count + " without a price" : "", { def: m.mrr.definition }) : null,
-      d.financial ? kpi("Cash collected", peso(m.cash_collected.value_cents), m.cash_collected.period + " · " + m.cash_collected.count + " payments", { def: m.cash_collected.definition }) : null,
+      d.financial ? kpi("MRR, app accounts only", peso(m.mrr.value_cents), h("a", { href: "#/business" }, "Company total in Business"), { def: m.mrr.definition }) : null,
+      d.financial ? kpi("Website and app payments", peso(m.cash_collected.value_cents), m.cash_collected.period + " · " + m.cash_collected.count + " payments", { def: m.cash_collected.definition }) : null,
       kpi("Lifetime value", "—", "", { unavailable: m.lifetime_value.unavailable }));
     var revenue = d.financial ? h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Recurring revenue by tier"),
       Object.keys(m.revenue_by_tier.value_cents).length ? h("div", { class: "cs-bars" }, Object.keys(m.revenue_by_tier.value_cents).map(function (k) {
@@ -1768,7 +1770,7 @@
   function mobileContext() {
     return {
       h: h, append: append, clear: clear, svgIcon: svgIcon, state: state, counts: counts, opts: opts,
-      api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function () { router(); },
+      api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function (opts) { router(opts); },
       hardRefresh: hardRefresh, setTitle: setTitle, banner: banner, schemaNote: schemaNote, renderNav: renderNav, inbox: loadInbox,
       toast: toast, replyToReport: replyToReport, retention: retentionUi, queue: queueUi, dirFilters: dirFilters, athleteMatches: athleteMatches,
       signOut: function () { $("cs-signout").click(); },
@@ -1777,7 +1779,7 @@
       reportFilter: function (v) { if (v) reportFilter = v; return reportFilter; },
       actionFilter: function (v) { if (v) actionFilter = v; return actionFilter; },
       fmt: { fmtDate: fmtDate, fmtDateTime: fmtDateTime, ago: ago, initials: initials, todayKey: todayKey, levelPill: levelPill, priPill: priPill, TIER_LABEL: TIER_LABEL, RULE_LABEL: RULE_LABEL },
-      modals: { form: formModal, checkin: checkinModal, resolve: resolveModal, followUp: followUpModal, actionNote: actionNoteModal, assign: assignModal, invite: inviteModal, findAthlete: findAthleteModal,
+      modals: { show: openModal, form: formModal, checkin: checkinModal, resolve: resolveModal, followUp: followUpModal, actionNote: actionNoteModal, assign: assignModal, invite: inviteModal, findAthlete: findAthleteModal,
         note: noteModal, commitment: commitmentModal, profile: profileModal, coachAssign: coachAssignModal, completeScheduled: completeScheduled },
       parts: { select: select, field: field, dl: dl, updateAction: updateAction, suggestFromRule: suggestFromRule, relationship: profileRelationship, progress: profileProgress, subscription: profileSubscription }
     };
