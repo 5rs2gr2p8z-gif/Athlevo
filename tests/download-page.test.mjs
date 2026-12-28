@@ -61,7 +61,7 @@ t("the offline copy is saved only from addresses that serve the app", JSON.strin
 
 const index = read("index.html");
 t("an app left open looks for a new version when it comes back", /visibilitychange[\s\S]{0,400}registration\.update\(\)/.test(index));
-t("an update never reloads over something the athlete is filling in", /if \(athleteIsBusy\(\)\) \{ showUpdateBar\(\); return; \}/.test(index));
+t("an update never reloads over something the athlete is filling in", /if \(Date\.now\(\) - openedAt > 20000 \|\| athleteIsBusy\(\)\) \{ showUpdateBar\(\); return; \}/.test(index));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
