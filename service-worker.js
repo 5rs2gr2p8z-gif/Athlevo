@@ -18,7 +18,7 @@
  */
 
 const ATHLEVO_CACHE_PREFIX = "athlevo-";
-const CACHE_VERSION = "athlevo-shell-v138";
+const CACHE_VERSION = "athlevo-shell-v140";
 const SHELL = [
   "/",
   "/index.html",
@@ -28,6 +28,12 @@ const SHELL = [
   "/assets/pwa/icon-192.png",
   "/assets/pwa/icon-512.png",
   "/assets/pwa/apple-touch-180.png"
+];
+
+// Every address that serves index.html. tests/download-page.test.mjs keeps this in step with vercel.json.
+const APP_SHELL_PATHS = [
+  "/", "/index.html", "/ai", "/landing", "/ai-signup", "/signup", "/pricing", "/privacy",
+  "/support", "/terms", "/delete-account", "/reset-password"
 ];
 
 // Hosts/paths that must NEVER be served from cache (dynamic or private).
@@ -90,8 +96,9 @@ self.addEventListener("fetch", event => {
     const navPath = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
     // Coach Studio is a separate staff page; caching it as the app shell would replace the app offline.
     const isStaffPage = /^\/(athlevo-coach-studio(\/|$)|coach-studio\.html$)/.test(navPath);
-    const isAppShellNav = !isStaffPage && (navPath === "/" || navPath === "/index.html" ||
-      !/^\/(programs|store|landing-preview|virtual-run|lessons)(\/|$)/.test(navPath));
+    // Only addresses that serve index.html (see vercel.json). Any other page, such as /download, /trial
+    // or /join, saved as the app shell would open in place of the app offline.
+    const isAppShellNav = APP_SHELL_PATHS.includes(navPath);
     event.respondWith(
       fetch(request, { cache: "no-store" }).then(response => {
         if (response && response.ok && isAppShellNav) {
