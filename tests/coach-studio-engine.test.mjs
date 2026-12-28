@@ -56,10 +56,54 @@ test("never heard from: flagged once planned sessions have passed, not in the fi
 
 test("no upcoming training: only for active coaching, after the first days, never on a break or on a failed read", () => {
   const find = x => ev(base(x)).candidates.find(c => c.rule_key === "no_upcoming_training"), s = (n, more) => ({ id: "s" + n, session_date: d(n), title: "Easy", ...more });
-  assert.match(find({}).reason, /No training in the app yet/); assert.match(find({ sessions: [s(-3)] }).reason, /No training after/);
-  assert.match(find({ sessions: [s(2, { coach_draft: true })] }).reason, /draft is waiting/);
+  assert.match(find({ sessions: [s(-3)] }).reason, /No training after/);
+  assert.match(find({ sessions: [s(-3), s(2, { coach_draft: true })] }).reason, /draft is waiting/);
   for (const x of [{ sessions: [s(0)] }, { sessions: [s(9)] }, { enrollment: null }, { sessionsLoaded: false }, { breaks: [{ starts_on: d(-1), ends_on: d(4), kind: "travel" }] },
     { assignment: { coach_id: "c1", assigned_at: d(-1) + "T03:00:00Z" } }, { enrollment: { ...base().enrollment, period_end: d(1) } }, { enrollment: { ...base().enrollment, status: "paused" } }, { enrollment: { ...base().enrollment, period_start: d(-60), period_end: d(-20) } }]) assert.equal(find(x), undefined, JSON.stringify(x));
+});
+
+test("a new athlete without a first program is listed from the first day, once, and not as 'no upcoming training'", () => {
+  const E = base().enrollment, go = x => ev(base(x)).candidates.filter(c => ["first_plan_due", "no_upcoming_training"].includes(c.rule_key)).map(c => c.rule_key + ":" + c.priority);
+  assert.deepEqual(go({ enrollment: { ...E, period_start: d(0) } }), ["first_plan_due:high"]);
+  assert.deepEqual(go({ enrollment: { ...E, period_start: d(2) } }), ["first_plan_due:high"], "paid, starting soon");
+  assert.match(ev(base({ enrollment: { ...E, period_start: d(-4) }, sessions: [{ id: "s", session_date: d(1), title: "Easy", coach_draft: true }] })).candidates.find(c => c.rule_key === "first_plan_due").reason, /4 days ago.*draft/);
+  assert.deepEqual(go({ enrollment: { ...E, period_start: d(0) }, sessions: [{ id: "s", session_date: d(1), title: "Easy" }] }), []);
+  assert.deepEqual(go({ firstEnrollmentStart: "2026-06-01" }), ["no_upcoming_training:high"], "coached for months: not new");
+  assert.deepEqual(go({ enrollment: null }), []);
+});
+
+test("not training lately: planned and nothing done, whether or not they are in touch", () => {
+  const planned = [1, 3, 5].map(n => ({ id: "q" + n, session_date: d(-n), title: "Easy" })), old = { id: "o", session_date: d(-12), title: "Easy" };
+  const go = x => ev(base({ sessions: [old, ...planned], executions: [{ training_session_id: "o", status: "completed", completed_at: d(-12) + "T03:00:00Z" }], appDays: [d(-1)], appDaysSince: d(-40), ...x })).candidates.find(c => c.rule_key === "training_gap");
+  assert.match(go({}).reason, /No training recorded for 12 days, with 3 sessions planned/);
+  assert.equal(go({ activities: [{ start_date: d(-3) + "T03:00:00Z" }] }), undefined, "a synced run is training");
+  assert.equal(go({ sessions: [old] }), undefined, "nothing was planned"); assert.equal(go({ breaks: [{ starts_on: d(-5), ends_on: d(1), kind: "illness" }] }), undefined);
+  assert.equal(go({ sessionsLoaded: false }), undefined); assert.equal(go({ appDays: [d(-12)] }), undefined, "gone quiet already says it");
+});
+
+test("no recent feedback: a message or check-in counts, a review mark does not, and only when there is something to answer", () => {
+  const X = [{ training_session_id: "s", status: "completed", completed_at: d(-2) + "T03:00:00Z", updated_at: d(-2) + "T03:00:00Z" }], S = [{ id: "s", session_date: d(-2), title: "Easy" }];
+  const go = x => ev(base({ sessions: S, executions: X, checkins: [], ...x })).candidates.find(c => c.rule_key === "feedback_gap"), msg = (n, who = "coach") => [{ id: "m", sender_role: who, created_at: d(n) + "T03:00:00Z" }];
+  assert.ok(go({ reviews: [{ alert_key: "workout:s", reviewed_at: d(-1) + "T03:00:00Z" }] })); assert.match(go({ messages: msg(-14) }).reason, /for 14 days/);
+  assert.equal(go({ messages: msg(-3) }), undefined); assert.ok(go({ messages: msg(-3, "athlete") })); assert.equal(go({ executions: [] }), undefined);
+  assert.equal(go({ enrollment: { ...base().enrollment, period_start: d(-5) } }), undefined, "too early");
+});
+
+test("an ending trial has its own alert, says what happens next, and is not a second renewal alert", () => {
+  const E = { ...base().enrollment, period_start: d(-5), period_end: d(2), source: "whop", source_ref: "x:trial" };
+  const go = e => ev(base({ enrollment: { ...E, ...e } })).candidates.filter(c => /trial|renewal/.test(c.rule_key));
+  assert.deepEqual(go({}).map(c => c.rule_key), ["trial_ending"]); assert.match(go({})[0].reason, /in 2 days.*starts on its own/);
+  assert.match(go({ renewal_status: "not_renewing" })[0].reason, /chose not to continue/);
+  assert.deepEqual(go({ source: "manual", source_ref: null, is_trial: true }).map(c => c.rule_key), ["trial_ending"]); assert.doesNotMatch(go({ source: "manual", source_ref: null, is_trial: true })[0].reason, /on its own/);
+  assert.deepEqual(go({ period_end: d(6) }), []); assert.deepEqual(go({ source_ref: null }).map(c => c.rule_key), [], "a paid period that renews itself");
+});
+
+test("someone on the free app with a coach assigned automatically is not measured against coaching", () => {
+  const planned = [1, 2, 3, 4, 5].map(n => ({ id: "q" + n, session_date: d(-n), title: "Easy", source: "ai" }));
+  const free = { enrollment: null, checkins: [], assignment: { coach_id: "c1", assigned_at: d(-30) + "T03:00:00Z" }, sessions: planned, appDays: [], appDaysSince: d(-40) };
+  assert.deepEqual(keys(ev(base(free))), []); assert.equal(ev(base(free)).facts.coached, false);
+  assert.deepEqual(keys(ev(base({ ...free, readiness: [{ readiness_date: d(0), pain_present: true, pain_severity: 7 }], messages: [{ id: "m", sender_role: "athlete", created_at: d(-3) + "T03:00:00Z" }] }))).sort(), ["pain_reported", "unanswered_message"]);
+  assert.equal(ev(base({ ...free, sessions: planned.map(s => ({ ...s, source: "coach" })) })).facts.coached, true, "a coach writes their training, recorded period or not");
 });
 
 test("gone quiet: only with planned sessions, never on a break or before opens were recorded", () => {

@@ -67,7 +67,7 @@
     return own ? own + "\u00a0min" : t ? "about " + Math.round(t.seconds / 60) + "\u00a0min" : "";
   }
 
-  var state = { items: [], rest: null, next: null, busy: false }, drawn = {}, justDone = null;
+  var state = { items: [], late: [], rest: null, next: null, busy: false }, drawn = {}, justDone = null;
 
   /*
    * What surrounds today in the plan. A day without a workout is a rest day only when the coach has
@@ -97,7 +97,7 @@
     try {
       res = await client.from("training_sessions").select("*").eq("user_id", user.id).eq("session_date", day);
     } catch (e) { return []; }
-    var rows = ((res && res.data) || []).filter(function (s) { return !isRestRow(s) && !isNote(s); });
+    var rows = ((res && res.data) || []).filter(function (s) { return !isRestRow(s) && !isNote(s) && s.coach_draft !== true; });
     rows.sort(function (a, b) { return (Number(a.slot) || 0) - (Number(b.slot) || 0); });
     var around = res && !res.error ? loadAround(client, user, day) : Promise.resolve(null);
     var execBy = {};
@@ -227,10 +227,36 @@
   function renderRest(host, next) {
     host.innerHTML = '<div class="hw-panel hw-panel--rest">' + heroTop("Today") +
       '<h3 class="hw-name">Rest day</h3>' + (next ? "" : '<p class="hw-what">Recovery is part of the plan.</p>') + WEATHER +
-      nextRow(next) +
+      nextRow(next) + lateRow() +
       "</div>" + COACH;
   }
   var COACH = '<button type="button" class="hw-coach" data-hw-act="coach">Message your coach <i aria-hidden="true"></i></button>';
+
+  /*
+   * Workouts of the last three days nobody reported: one line, the most recent first. Read apart from
+   * today, and only when the reports could be read, so nothing already sent is ever asked for again.
+   */
+  async function loadLate() {
+    try {
+      var client = supabaseClient, user = (await client.auth.getUser()).data.user, day = todayKey();
+      if (!user) return [];
+      var key = function (n) { return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); };
+      var res = await client.from("training_sessions").select("*").eq("user_id", user.id).gte("session_date", key(-3)).lte("session_date", key(-1));
+      var rows = ((res && !res.error && res.data) || []).filter(function (s) { return !isRestRow(s) && !isNote(s) && s.coach_draft !== true; });
+      if (!rows.length) return [];
+      var ex = await client.from("workout_execution_records").select("training_session_id").eq("user_id", user.id).in("training_session_id", rows.map(function (s) { return s.id; }));
+      if (!ex || ex.error) return [];
+      var sent = {}; (ex.data || []).forEach(function (e) { sent[String(e.training_session_id)] = true; });
+      return rows.filter(function (s) { return !sent[String(s.id)]; })
+        .sort(function (a, b) { return String(b.session_date).localeCompare(String(a.session_date)); })
+        .map(function (s) { return { session: s, execution: null }; });
+    } catch (e) { return []; }
+  }
+  function lateRow() {
+    var it = state.late[0]; if (!it) return "";
+    var more = state.late.length - 1;
+    return '<button type="button" class="hw-next hw-late" data-hw="' + esc(it.session.id) + '" data-hw-act="open" aria-haspopup="dialog"><span><small>' + esc(dayLabel(it.session.session_date, { weekday: "long" })) + ", not reported yet" + (more ? " (" + more + " more)" : "") + "</small><b>" + esc(titleOf(it.session)) + '</b></span><em>Report</em><i aria-hidden="true"></i></button>';
+  }
 
   function render(host) {
     var items = state.items;
@@ -259,7 +285,7 @@
         '<button type="button" class="hw-btn" data-hw-act="open" aria-haspopup="dialog">Details</button></div></article>';
     });
     // What comes next matters once today is reported; before that it waits in the detail view.
-    host.innerHTML = html + WEATHER + (items.every(function (it) { return isReported(it.execution); }) ? nextRow(state.next) : "") + "</div>" + COACH;
+    host.innerHTML = html + WEATHER + (items.every(function (it) { return isReported(it.execution); }) ? nextRow(state.next) : "") + lateRow() + "</div>" + COACH;
     paintWeather();
   }
   function isReported(e) { return Boolean(e && (e.status === "completed" || e.status === "modified" || e.status === "skipped")); }
@@ -307,7 +333,7 @@
     if (act === "calendar") { if (inSheet) window.AthlevoRetention.closeSheet(function () { goTo("screen-train"); }); else goTo("screen-train"); return; }
     var card = btn.closest("[data-hw]");
     var id = card && card.getAttribute("data-hw");
-    var item = state.items.filter(function (it) { return String(it.session.id) === String(id); })[0];
+    var item = state.items.concat(state.late).filter(function (it) { return String(it.session.id) === String(id); })[0];
     if (!item) return;
     if (act === "open") { openDetail(item); return; }
     if (typeof window.openFeedbackSheet !== "function") return;
@@ -326,14 +352,15 @@
     state.busy = true;
     try {
       var before = {}; state.items.forEach(function (it) { before[String(it.session.id)] = isReported(it.execution); });
-      state.items = await load();
+      var both = await Promise.all([load(), loadLate()]);
+      state.items = both[0]; state.late = both[1];
       // The tick is drawn once, for a workout that was open a moment ago and is done now.
       justDone = null;
       state.items.forEach(function (it) { if (before[String(it.session.id)] === false && isDone(it.execution)) justDone = String(it.session.id); });
       render(host);
       if (justDone) setTimeout(function () { justDone = null; }, 1600);
     } catch (e) {
-      state.items = []; state.rest = null;
+      state.items = []; state.late = []; state.rest = null;
       render(host);
     } finally {
       state.busy = false;

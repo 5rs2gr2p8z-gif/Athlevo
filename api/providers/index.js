@@ -155,7 +155,7 @@ import { makeEngagement } from "../../lib/server/engagement/endpoint.js";
 import { isTestAccount } from "../../lib/server/engagement/engine.js";
 import { makeCoachStudioHandler } from "../../lib/server/coachStudio/endpoint.js";
 import { requireAiConsent as requireAssessmentAiConsent } from "../../lib/server/aiConsent.js";
-import { sanitizeLibraryItem, shapeLibraryRow } from "../../lib/server/coachWorkoutLibrary.js";
+import { sanitizeLibraryItem, shapeLibraryRow, workoutInputFromTemplate } from "../../lib/server/coachWorkoutLibrary.js";
 import { mapIntervals, normalizeIntervalLaps, toActivityRow, buildRecognitionFromRow, RECOGNITION_VERSION, isCurrentRecognitionVersion } from "../../lib/server/wearable/normalizer.js";
 import { resolveDuplicates, mapProviderError, isIntervalsEnabled } from "../../lib/server/wearable/providers.js";
 import {
@@ -4050,7 +4050,8 @@ async function multiWorkoutSchemaReady() {
 
 /*
  * Duplicate a workout, or copy a whole week, onto other dates and/or other athletes. Copies are
- * always DRAFTS (the coach reviews, then publishes). Run structures are re-resolved against the
+ * always DRAFTS (the coach reviews, then publishes). mode "template" assigns a saved library workout
+ * instead of an existing one, and only it may publish at once (publish: true). Run structures are re-resolved against the
  * TARGET athlete's own paces. Workouts that would land in the past are skipped and counted.
  */
 async function actionCoachingDashboardCopy(request, response) {
@@ -4061,12 +4062,16 @@ async function actionCoachingDashboardCopy(request, response) {
     return sendJson(response, 403, { error: "Coach access is required.", role: resolveRole(profile) });
   }
   const body = stripClientAuthorityFields(request.body || {});
+  const fromTemplate = body.mode === "template";
   const sourceAthleteId = body.athlete_id;
-  if (!sourceAthleteId) return sendJson(response, 400, { error: "athlete_id is required." });
+  if (fromTemplate && !(Array.isArray(body.target_athlete_ids) && body.target_athlete_ids.length)) {
+    return sendJson(response, 400, { error: "Choose at least one athlete." });
+  }
+  if (!sourceAthleteId && !fromTemplate) return sendJson(response, 400, { error: "athlete_id is required." });
   if (request.method !== "POST") return sendJson(response, 405, { error: "Method not allowed." });
 
   const assignments = await loadActiveAssignments(user.id);
-  if (!canCoachAccessAthlete(assignments, user.id, sourceAthleteId)) {
+  if (!fromTemplate && !canCoachAccessAthlete(assignments, user.id, sourceAthleteId)) {
     return sendJson(response, 403, { error: "You are not assigned to this athlete." });
   }
   const targetIds = Array.from(new Set((Array.isArray(body.target_athlete_ids) && body.target_athlete_ids.length
@@ -4080,6 +4085,7 @@ async function actionCoachingDashboardCopy(request, response) {
   const todayKey = nowIso.slice(0, 10);
   const ownership = stampOwnership({ mode: "human_coached", actorRole: resolveRole(profile), actorId: user.id });
   const multi = await multiWorkoutSchemaReady();
+  const publishNow = fromTemplate && body.publish === true;
 
   try {
     // 1. Work out what to create: [{ date, input }]
@@ -4097,6 +4103,18 @@ async function actionCoachingDashboardCopy(request, response) {
         items.push({ date, input: workoutInputFromRow(found.rows[0], date) });
       });
       plan = { items, skipped_past: skippedPast };
+    } else if (fromTemplate) {
+      const dates = Array.from(new Set((Array.isArray(body.target_dates) ? body.target_dates : []).map(dateKey).filter(Boolean))).slice(0, 14);
+      if (!body.library_id || !dates.length) return sendJson(response, 400, { error: "Choose a template and at least one date." });
+      const found = await sbCoachRead(`coach_workout_library?coach_id=eq.${enc(user.id)}&id=eq.${enc(body.library_id)}&select=*&limit=1`);
+      if (!found.ok) return sendJson(response, 503, { error: "The template could not be read. Please try again." });
+      const template = shapeLibraryRow(found.rows[0]);
+      if (!template) return sendJson(response, 404, { error: "Template not found." });
+      const future = dates.filter(date => date >= todayKey);
+      plan = {
+        items: future.map(date => ({ date, input: workoutInputFromTemplate(template, date) })),
+        skipped_past: dates.length - future.length
+      };
     } else if (body.mode === "week") {
       const sourceWeek = weekStartFor(body.source_week_start);
       const targetWeeks = Array.from(new Set((Array.isArray(body.target_week_starts) ? body.target_week_starts : []).map(weekStartFor).filter(Boolean))).slice(0, 12);
@@ -4116,7 +4134,7 @@ async function actionCoachingDashboardCopy(request, response) {
       if (!found.rows.length) return sendJson(response, 409, { error: "That week has no workouts to copy." });
       plan = { items, skipped_past: skippedPast };
     } else {
-      return sendJson(response, 400, { error: "mode must be workout or week." });
+      return sendJson(response, 400, { error: "mode must be workout, week or template." });
     }
     if (plan.items.length * targetIds.length > 300) {
       return sendJson(response, 400, { error: "That would create more than 300 workouts at once. Copy fewer weeks or athletes." });
@@ -4179,8 +4197,8 @@ async function actionCoachingDashboardCopy(request, response) {
           ...validated.value,
           user_id: id,
           training_plan_id: planForWeek.id,
-          coach_draft: true,
-          published_at: null,
+          coach_draft: !publishNow,
+          published_at: publishNow ? nowIso : null,
           ...ownership,
           created_by: user.id,
           updated_at: nowIso
@@ -4196,7 +4214,7 @@ async function actionCoachingDashboardCopy(request, response) {
         byAthlete[id] += 1;
       }
     }
-    return sendJson(response, 200, { created, skipped_past: plan.skipped_past, skipped_full: skippedFull, failed, by_athlete: byAthlete });
+    return sendJson(response, 200, { created, skipped_past: plan.skipped_past, skipped_full: skippedFull, failed, published: publishNow, by_athlete: byAthlete });
   } catch {
     return sendJson(response, 500, { error: "The copy could not be completed." });
   }
