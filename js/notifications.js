@@ -315,12 +315,13 @@
     try {
       const { data, error } = await supabaseClientRef
         .from(SESSIONS_TABLE)
-        .select("session_date,session_type")
+        .select("session_date,session_type,coach_draft")
         .eq("user_id", currentUserId)
         .gte("session_date", start)
         .lte("session_date", end);
       if (error) throw error;
-      return data || [];
+      // No reminder for a workout the coach hasn't published yet.
+      return (data || []).filter(s => s.coach_draft !== true);
     } catch (e) {
       safeWarn("fetchUpcomingSessions failed", e);
       return [];

@@ -124,8 +124,8 @@
     "sha256": "fe7eb581fe16d48721577ffe0a98db14b9bc77623470d3db2c49576f4ce5e633"
   },
   "js/notifications.js": {
-    "v": 1,
-    "sha256": "7bc956635906042cf6832de00f057d88dd61eb4d27ac8c7d19f695ebd3744ef7"
+    "v": 2,
+    "sha256": "79ea6c12819db22e5c7cc9bf866f183d58d899d4bf63dfb9ff29bf8ab59457b0"
   },
   "js/betaDashboard.js": {
     "v": 67,
