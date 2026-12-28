@@ -2780,14 +2780,6 @@
           onLoadLibraryItem: function (item) {
             var title = overlay.querySelector("#cmWorkoutTitle");
             if (title && (!title.value || title.value === "Strength")) title.value = item.name;
-          },
-          onTitle: function (name) {
-            var title = overlay.querySelector("#cmWorkoutTitle");
-            if (title && (!title.value || title.value === "Strength" || title.value === title._pasted)) title.value = title._pasted = name.slice(0, 160);
-          },
-          suggestName: function () {
-            var title = overlay.querySelector("#cmWorkoutTitle");
-            return title && title.value !== "Strength" ? title.value : "";
           }
         });
       } else {

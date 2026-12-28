@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { makeCoachingBillingHandler, handleCoachingWebhook } from "../lib/server/whopCoachingEndpoint.js";
-import { directDisclosure, directCheckoutBody, coachingBillingConfig, normalizeMembership, directOfferOf } from "../lib/server/whopCoachingBilling.js";
+import { directDisclosure, directCheckoutBody, coachingBillingConfig, billingTerms, normalizeMembership, directOfferOf } from "../lib/server/whopCoachingBilling.js";
 import { makeTrialOps, conversionStats } from "../lib/server/coachStudio/trials.js";
 
 let p = 0, f = 0;
@@ -16,11 +16,9 @@ const PROD = {
   ATHLEVO_ENV: "production", SUPABASE_URL: "x", SUPABASE_SERVICE_ROLE_KEY: "x", WHOP_COACHING_API_KEY: "k", WHOP_COACHING_PRODUCT_ID: "prod_live",
   WHOP_COACHING_VARIANT_WEEKLY: "plan_TW", WHOP_COACHING_VARIANT_MONTHLY: "plan_TM", WHOP_COACHING_VARIANT_QUARTERLY: "plan_TQ", WHOP_COACHING_BILLING_ENABLED: "true"
 };
-// The fixed no-trial plans in the live Whop account, and the price each one charges.
-const LIVE = { weekly: "plan_4BUucrYMEk3sV", monthly: "plan_3pGWMhZQ4tgao", quarterly: "plan_GVaCzhEaR6wbL" };
 const EXPECT = { weekly: [599, 7, "₱670.88", "₱599/week"], monthly: [1999, 30, "₱2,238.88", "₱1,999/month"], quarterly: [4599, 90, "₱5,150.88", "₱4,599/3 months"] };
 
-function setup({ env = PROD, state = "eligible", role = "athlete", start, email = "new@test", whopError } = {}) {
+function setup({ env = PROD, state = "eligible", role = "athlete", start, email = "new@test" } = {}) {
   const log = [], whop = [];
   const db = {
     configured: true,
@@ -36,7 +34,7 @@ function setup({ env = PROD, state = "eligible", role = "athlete", start, email 
     async read(path) { return { ok: true, rows: path.startsWith("profiles") ? [{ role }] : [] }; },
     async write(...a) { log.push(["write", ...a]); return { ok: true, rows: [] }; }
   };
-  const h = makeCoachingBillingHandler({ env, db, now: () => NOW, whopFor: () => ({ createCheckoutConfiguration: async b => { whop.push(b); if (whopError) throw whopError; return { id: "ch_1", plan: { id: "plan_new" } }; } }) });
+  const h = makeCoachingBillingHandler({ env, db, now: () => NOW, whopFor: () => ({ createCheckoutConfiguration: async b => { whop.push(b); return { id: "ch_1", plan: { id: "plan_new" } }; } }) });
   return { log, whop, run: async (method, data, signedIn = true) => {
     const r = {}; r.status = c => (r.code = c, r); r.json = b => (r.body = b, r); r.setHeader = () => {};
     await h({ method, headers: signedIn ? { authorization: "Bearer tok" } : {}, query: method === "GET" ? data : {}, body: method === "POST" ? data : undefined }, r);
@@ -53,10 +51,9 @@ for (const [period, [price, days, total, label]] of Object.entries(EXPECT)) {
   const s = setup();
   const r = await s.run("POST", { op: "start", kind: "direct", period, accepted_terms: true });
   const b = s.whop[0];
-  t(`${period}: opens the fixed no-trial plan and never asks Whop to create one (the live key may not)`,
-    r.code === 200 && b.variant_id === LIVE[period] && !b.variant && b.mode === "payment", JSON.stringify(b));
-  t(`${period}: the page says what that plan charges`, r.body.disclosure.price_display === label && r.body.disclosure.due_today_display === total);
-  t(`${period}: the plan is recorded with the checkout`, s.log.some(l => l[0] === "write" && l[3] && l[3].whop_plan_id === LIVE[period] && l[3].whop_checkout_config_id === "ch_1"), JSON.stringify(s.log));
+  t(`${period}: Whop charges the published price today and every ${days} days, with no trial`, r.code === 200 && b.variant.initial_price === 0 && b.variant.renewal_price === price
+    && b.variant.billing_period === days && b.variant.trial_period_days === 0 && b.variant.billing_type === "renewal" && b.variant.currency === "php", JSON.stringify(b));
+  t(`${period}: under the Athlevo Coaching product, hidden, and never the trial plan`, b.variant.product_id === "prod_live" && b.variant.visibility === "hidden" && !b.variant_id);
   t(`${period}: tagged so the payment finds the athlete`, b.metadata.athlevo_checkout_ref === REF && b.metadata.athlevo_kind === "direct" && b.metadata.athlevo_period === period && b.redirect_url === `https://athlevo.org/join/complete?ref=${REF}`);
   const m = normalizeMembership({ id: "mem", status: "active", plan: { id: "plan_new" }, metadata: b.metadata });
   t(`${period}: what Whop sends back is read as the same option and price`, m.checkout_kind === "direct" && directOfferOf(m).period === period && directOfferOf(m).priceCents === price * 100);
@@ -89,27 +86,14 @@ for (const [name, env, email, open] of [
   ["checkout off: closed", { ...PROD, WHOP_COACHING_BILLING_ENABLED: "" }, "new@test", false],
   ["testers only: closed to others", { ...PROD, WHOP_COACHING_BILLING_ENABLED: "testers", WHOP_COACHING_BILLING_TESTERS: "me@test" }, "new@test", false],
   ["testers only: open to a tester", { ...PROD, WHOP_COACHING_BILLING_ENABLED: "testers", WHOP_COACHING_BILLING_TESTERS: "me@test" }, "me@test", true],
-  ["a trial plan set as a paid plan: closed, never a surprise trial", { ...PROD, WHOP_COACHING_VARIANT_DIRECT_MONTHLY: "plan_TM" }, "new@test", false],
-  ["the same plan set twice: closed", { ...PROD, WHOP_COACHING_VARIANT_DIRECT_MONTHLY: LIVE.weekly }, "new@test", false]
+  ["no product id: closed", { ...PROD, WHOP_COACHING_PRODUCT_ID: "" }, "new@test", false]
 ]) {
   const s = setup({ env, email }), r = await s.run("POST", { op: "start", kind: "direct", accepted_terms: true }), o = await s.run("GET", { op: "offer", kind: "direct" });
   t(name, r.code === (open ? 200 : 503) && s.whop.length === (open ? 1 : 0) && o.body.checkout_enabled === open);
 }
-{ // the live plan ids never leak into staging, which has its own Whop
-  const c = coachingBillingConfig({ ...PROD, ATHLEVO_ENV: "staging", WHOP_ENVIRONMENT: "sandbox" });
-  t("staging never uses the live plans", !c.directReady && Object.values(c.directPlanIds).every(v => v === null));
-}
-{ // Whop refuses (2026-12-27: 403 on every paid checkout): the buyer is told nothing was charged and offered GCash
-  const s = setup({ whopError: Object.assign(new Error("no"), { status: 403, body: { error: { type: "forbidden" } } }) });
-  const err = console.error; console.error = () => {};
-  const r = await s.run("POST", { op: "start", kind: "direct", accepted_terms: true }); console.error = err;
-  t("Whop refusing says nothing was charged", r.code === 502 && r.body.state === "payment_unavailable" && /Nothing was charged/.test(r.body.error) && !s.log.some(l => l[0] === "write"));
-  const js = readFileSync("js/coachingBilling.js", "utf8"), card = js.slice(js.indexOf("function gcashCard"), js.indexOf("async function chooseOffer"));
-  t("...and the page offers GCash with the same account, once", /don't need to register again/.test(card) && /pay only once/.test(card) && /Message us to pay by GCash/.test(card) && /m\.me\/61574957235305/.test(js));
-}
 { // webhook: price and option from the checkout metadata
   const calls = [];
-  const md = directCheckoutBody({ cfg: coachingBillingConfig(PROD), checkoutRef: REF, tier: "coaching", period: "weekly", returnUrl: "x" }).metadata;
+  const md = directCheckoutBody({ cfg: coachingBillingConfig(PROD), checkoutRef: REF, tier: "coaching", period: "weekly", terms: billingTerms(PROD, "weekly"), returnUrl: "x" }).metadata;
   await handleCoachingWebhook({ event: { type: "membership.activated", data: { id: "mem_1", status: "active", plan: { id: "plan_new" }, metadata: md } }, webhookId: "w1", env: PROD,
     db: { configured: true, rpc: async (fn, a) => { calls.push([fn, a]); return {}; } }, whop: { getMembership: async () => { throw new Error("offline"); } } });
   const al = calls.find(c => c[0] === "athlevo_align_subscription_offer");

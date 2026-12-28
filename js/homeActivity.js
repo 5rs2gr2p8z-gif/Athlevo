@@ -253,8 +253,8 @@
       .order("start_date", { ascending: false }).limit(20);
     var rows = dedupeActivities((acts && acts.data) || []);
     var sinceDay = since.slice(0, 10);
-    var sess = await client.from("training_sessions").select("id,session_date,session_type,sport,coach_draft").eq("user_id", uid).gte("session_date", sinceDay);
-    var sessions = ((sess && sess.data) || []).filter(function (s) { return s.coach_draft !== true; });
+    var sess = await client.from("training_sessions").select("id,session_date,session_type,sport").eq("user_id", uid).gte("session_date", sinceDay);
+    var sessions = (sess && sess.data) || [];
     var execs = [];
     if (sessions.length) {
       var ex = await client.from("workout_execution_records").select("training_session_id,imported_activity_id,status").eq("user_id", uid).in("training_session_id", sessions.map(function (s) { return s.id; }));

@@ -8,7 +8,7 @@ Company finances inside Coach Studio, for the founder only.
 - **MRR** comes only from subscription periods (weekly × 52 ÷ 12, quarterly ÷ 3, each client's agreed price). **Cash** comes only from payments. Trials are never revenue.
 - **Imports:** CSV or .xlsx, checked row by row before anything is recorded. Repeats are refused by the database. An import can be undone. Coach Studio's own periods always win over an import.
 - **Advertising:** spend is recorded only for campaigns the founder confirmed as Athlevo's.
-- **Whop payments:** recorded from stored Whop messages (see below). Reading them from Whop itself, for fees and missed messages, is off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment format matches the messages Whop sent to staging. The fee lines follow Whop's documentation and still need a check with a real key.
+- **Whop payments:** off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment format matches the messages Whop sent to staging. The fee lines follow Whop's documentation and still need a check with a real key.
 
 ## Turning it on
 1. Apply the migration. 2. Set `BUSINESS_OWNER_USER_IDS`. 3. Deploy. Before step 1 the page says the update is missing; before step 2 nobody can open it.
@@ -52,51 +52,11 @@ source `meta`, and the days a Meta run covered. Until it is applied the dashboar
 - **Meta**: see the next section.
 - **Trial to paid** counts recorded trials of all athletes; running trials are left out of the rate, and test accounts can be
   left out with "Not a client".
-- **First plan to second, second to third** (`journey.js`): only plans that ended at least 21 days before the day asked
-  about are judged. Plans still running, and early renewals of them, wait under "Too early to judge". One payment that
-  covered several periods is one plan. A rate needs 10 ended plans. Lengths noted "Assumed" are marked as estimates.
-- **Baseline** (`op=baseline&month=2026-12`): one month as it stood on its last day, beside the current month. It is
-  recomputed from the records, so a later correction to December is included. The conversion figures use plans that ended
-  in the 90 days up to 21 days before that day. No table is added.
-- **Service figures** (`service.js`): account and first workout after the first payment, workouts reported, app visits,
-  reply times. They cover only paying clients with an Athlevo account and always say how many that is. They sit beside
-  renewals and do not explain them.
-- **Four kinds of revenue** stay apart on the dashboard: cash collected, active coaching per month (MRR), the part of MRR
-  that Whop renews by itself (`recurringOn`), and coaching paid ahead.
-- **Contribution margin**: coaching cash minus refunds, recorded fees and coaching ads. Coach pay stays under expenses.
-- **Whop payments as they happen**: payments and refunds are recorded from the messages in `whop_webhook_events` when the
-  webhook receives them (`live.js`), when the founder opens a page that counts money, and once a day with the Meta schedule.
-  This also runs with `WHOP_REPORTING_API_KEY` set. Whop's payment id prevents doubles,
-  also with a later sync. Look-alikes wait in Review, and a payment the founder removed stays removed. Fees are not in
-  those messages, so they stay unknown. A dispute is not taken off cash until Whop reports a refund.
 - **Retention**: a plan counts as renewed when another starts within 21 days after it ends, and has no result before that.
   Lengths of plans without recorded dates come from `estimates.js` and are labelled Estimated.
 - **Targets** hold from their month until a later month has its own. Recorded values are compared first, estimates separately.
 
 Tests: `PGLITE_DIR=... node tests/business-operations.test.mjs`.
-
-### Athletes today and freshness (`status.js`)
-
-- Always about today in Manila, whichever dates are chosen. Each person is in one group: on a paid plan; paid, not started;
-  start date without a payment; free trial; registered, free. An account whose name belongs to an unlinked payer is left out
-  of "free" and named in the explanation.
-- Money for coaching that has not started counts in cash on the day it was paid, joins MRR and paying athletes on the first
-  coaching day, and is shown apart as "Of which not started yet".
-- The open page checks for new records every two minutes and redraws only if something changed. It moves on at midnight.
-- Payments sent directly by GCash or bank are not reported to Athlevo by anyone: they count once entered.
-
-Tests: `PGLITE_DIR=... node tests/business-live.test.mjs`.
-
-### Records behind each figure (`breakdown.js`, `op=behind`)
-"See records" opens the rows a figure is made of, by the same rules as the figure. `tests/business-behind.test.mjs` holds each total to the dashboard's.
-
-Rules shared by every page:
-- **Left** means no new plan within three weeks (`LATE_DAYS`) of the last paid day, or a recorded decision to stop. Until then an athlete is **between plans**: not in MRR or paying athletes, and not lost. Churn is shown for the latest month whose three weeks are over.
-- A plan with a price and no payment stays in MRR and is listed under "On a plan, no payment recorded".
-- An imported full name that exactly one account has, and nobody else in the records, is read as that account (`sameNames`). Nothing stored changes. A `different_people` answer keeps them apart.
-- Campaigns nobody has reviewed do not hide cost figures while they are under 5% of the coaching spend; their amount is shown. Above that the figures wait for the decision.
-- An ad account Meta is not read for keeps its days after the last recorded cost open. Its usual daily spend says how much may be missing: together with undecided campaigns under 5% the cost figures stand and the amount is shown, above that they wait and name the account.
-- Coach Studio's Overview and Analytics cover athletes with an account only. Company totals are in Business.
 
 ## Advertising from Meta
 

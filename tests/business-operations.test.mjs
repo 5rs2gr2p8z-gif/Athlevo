@@ -200,7 +200,7 @@ await test("the daily schedule needs its secret, starts only the Meta reading an
   const cron = async (fn, secret) => { let status, body; await fn({ method: "GET", headers: secret ? { authorization: "Bearer " + secret } : {}, query: { op: "ads_cron" } }, { setHeader() {}, status(c) { status = c; return this; }, json(p) { body = p; return this; } }); return { status, body }; };
   const withCron = make({ ...base, META_ADS_READ_TOKEN: "t", META_ADS_ACCOUNT_IDS: ACC, CRON_SECRET: "s3" });
   for (const [fn, s] of [[withCron, null], [withCron, "wrong"], [on, ""], [on, "undefined"], [withCron, "tok:" + FOUNDER]]) assert.equal((await cron(fn, s)).status, 401);
-  const r = await cron(withCron, "s3"); assert.equal(r.status, 200); assert.deepEqual(Object.keys(r.body).sort(), ["failed", "payments", "read", "stored"]);
+  const r = await cron(withCron, "s3"); assert.equal(r.status, 200); assert.deepEqual(Object.keys(r.body).sort(), ["failed", "read", "stored"]);
   assert.ok((await cron(make({ ...base, CRON_SECRET: "s3" }), "s3")).body.skipped);
   assert.equal((await rows("select details->>'by' b from biz_audit_log where action='meta_sync' order by created_at desc, id limit 1"))[0].b, "schedule");
 });

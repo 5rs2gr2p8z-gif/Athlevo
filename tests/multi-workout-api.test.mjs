@@ -14,7 +14,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "service";
 process.env.APP_URL = "https://athlevo.org";
 
 function makeDatabase({ legacy = false } = {}) {
-  const state = { library: [], plans: [{ id: "plan1", user_id: "a1", week_start: "x" }, { id: "plan2", user_id: "a2", week_start: "x" }], sessions: [] };
+  const state = { plans: [{ id: "plan1", user_id: "a1", week_start: "x" }, { id: "plan2", user_id: "a2", week_start: "x" }], sessions: [] };
   const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
   const matches = (row, u) => {
     for (const [k, v] of u.searchParams.entries()) {
@@ -38,7 +38,6 @@ function makeDatabase({ legacy = false } = {}) {
       { id: "as1", coach_id: "c1", athlete_id: "a1", status: "active", permission_level: "read_write" },
       { id: "as2", coach_id: "c1", athlete_id: "a2", status: "active", permission_level: "read_write" }
     ]);
-    if (path === "/rest/v1/coach_workout_library") return json(state.library.filter(t => matches(t, u)));
     if (path === "/rest/v1/training_plans") {
       if (method === "GET") return json(state.plans.filter(p => matches(p, u)));
       const row = { id: "plan" + (state.plans.length + 1), ...body }; state.plans.push(row); return json([row], 201);
@@ -125,24 +124,6 @@ r = await call("coaching_dashboard_copy", { mode: "week", athlete_id: "a1", sour
 test("an athlete the coach is not assigned to is refused", r.code === 403, JSON.stringify(r.body));
 r = await call("coaching_dashboard_copy", { mode: "week", athlete_id: "a1", source_week_start: day(-60), target_week_starts: [nextMonday], target_athlete_ids: ["a1"] });
 test("an empty week cannot be copied", r.code === 409, JSON.stringify(r.body));
-
-/* ── assign a saved template ── */
-db = makeDatabase();
-db.library.push({ id: "t1", coach_id: "c1", name: "Lower body A", sport: "strength", strength: gym.strength, notes: "Move well" }, { id: "t2", coach_id: "other", name: "Not yours", sport: "strength", strength: gym.strength });
-r = await call("coaching_dashboard_copy", { mode: "template", library_id: "t1", target_dates: [day(2), day(4)], target_athlete_ids: ["a1", "a2"] });
-test("a template goes to every chosen athlete and day as drafts", r.code === 200 && r.body.created === 4 && db.sessions.every(s => s.coach_draft === true && s.published_at === null && s.title === "Lower body A" && s.strength.exercises.length === 2 && s.session_type === "Strength"), JSON.stringify(r.body));
-r = await call("coaching_dashboard_copy", { mode: "template", library_id: "t1", target_dates: [day(5)], target_athlete_ids: ["a1"], publish: true });
-test("assign and publish makes the workout visible at once", r.code === 200 && r.body.published === true && db.sessions[4].coach_draft === false && Boolean(db.sessions[4].published_at), JSON.stringify(r.body));
-r = await call("coaching_dashboard_copy", { mode: "template", library_id: "t1", target_dates: [day(5)], target_athlete_ids: ["a1"] });
-test("a day that already has a workout asks first", r.code === 409 && r.body.needs_confirm === true && db.sessions.length === 5, JSON.stringify(r.body));
-r = await call("coaching_dashboard_copy", { mode: "template", library_id: "t2", target_dates: [day(6)], target_athlete_ids: ["a1"] });
-test("another coach's template cannot be used", r.code === 404 && db.sessions.length === 5, JSON.stringify(r.body));
-r = await call("coaching_dashboard_copy", { mode: "template", library_id: "t1", target_dates: [day(6)], target_athlete_ids: ["a1", "a9"] });
-test("one unassigned athlete refuses the whole assignment", r.code === 403 && db.sessions.length === 5, JSON.stringify(r.body));
-r = await call("coaching_dashboard_copy", { mode: "template", library_id: "t1", target_dates: [day(6)] });
-test("a template needs at least one athlete", r.code === 400 && db.sessions.length === 5, JSON.stringify(r.body));
-r = await call("coaching_dashboard_copy", { mode: "workout", athlete_id: "a1", session_id: db.sessions[0].id, target_dates: [day(7)], publish: true });
-test("ordinary duplicates stay drafts even if publish is sent", r.code === 200 && db.sessions[5].coach_draft === true, JSON.stringify(r.body));
 
 /* ── database without the update (before Package F is applied) ── */
 // The app remembers whether the update is present for a minute; let that minute pass.

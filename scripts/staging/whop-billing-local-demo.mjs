@@ -54,9 +54,6 @@ Object.assign(process.env, {
   WHOP_COACHING_VARIANT_MONTHLY: "plan_DemoMonthly1999",
   WHOP_COACHING_VARIANT_QUARTERLY: "plan_DemoQuarterly4599",
   WHOP_COACHING_VARIANT_ONE_ON_ONE: "plan_DemoOneOnOne4998",
-  WHOP_COACHING_VARIANT_DIRECT_WEEKLY: "plan_DemoJoinWeekly599",
-  WHOP_COACHING_VARIANT_DIRECT_MONTHLY: "plan_DemoJoinMonthly1999",
-  WHOP_COACHING_VARIANT_DIRECT_QUARTERLY: "plan_DemoJoinQuarterly4599",
   WHOP_COACHING_PRODUCT_ID: "prod_DemoCoaching",
   WHOP_COACHING_BILLING_ENABLED: "true",
   APP_URL: ORIGIN,
@@ -182,15 +179,12 @@ function session(user) {
 const whop = { configs: new Map(), memberships: new Map(), payments: new Map(), seq: 0 };
 const wid = p => `${p}_${(++whop.seq).toString(36)}${crypto.randomBytes(5).toString("hex")}`;
 const VARIANT_PRICE = { plan_DemoPlan999: "999.00", plan_DemoGuided1998: "1998.00",
-  plan_DemoWeekly599: "599.00", plan_DemoMonthly1999: "1999.00", plan_DemoQuarterly4599: "4599.00", plan_DemoOneOnOne4998: "4998.00",
-  plan_DemoJoinWeekly599: "599.00", plan_DemoJoinMonthly1999: "1999.00", plan_DemoJoinQuarterly4599: "4599.00" };
+  plan_DemoWeekly599: "599.00", plan_DemoMonthly1999: "1999.00", plan_DemoQuarterly4599: "4599.00", plan_DemoOneOnOne4998: "4998.00" };
 function whopApi(method, path, body) {
   let m;
   if (method === "POST" && path === "/checkout_configurations") {
-    const v = body.variant || null; // an inline plan (renewal), a fixed no-trial plan (/join) or one of the trial plans
-    // Like the live key: it may open checkouts but not create plans. DEMO_WHOP_REFUSE=1 refuses every checkout.
-    if ((v && process.env.DEMO_WHOP_CREATE_PLANS === "0") || process.env.DEMO_WHOP_REFUSE === "1") return [403, { error: { type: "forbidden", message: "You are not authorized" } }];
-    const c = { id: wid("ch"), plan_id: body.variant_id || wid("plan"), inline: v, trial_days: v ? Number(v.trial_period_days || 0) : /^plan_DemoJoin/.test(body.variant_id) ? 0 : 7, metadata: body.metadata || {}, redirect_url: body.redirect_url, purchase_url: `https://sandbox.whop.com/checkout/${body.variant_id}` };
+    const v = body.variant || null; // an inline plan (direct purchase, renewal) or one of the configured trial plans
+    const c = { id: wid("ch"), plan_id: body.variant_id || wid("plan"), inline: v, trial_days: v ? Number(v.trial_period_days || 0) : 7, metadata: body.metadata || {}, redirect_url: body.redirect_url, purchase_url: `https://sandbox.whop.com/checkout/${body.variant_id}` };
     whop.configs.set(c.id, c); return [200, c];
   }
   if ((m = path.match(/^\/memberships\/([\w-]+)$/))) {

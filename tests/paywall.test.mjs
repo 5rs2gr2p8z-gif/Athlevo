@@ -157,9 +157,11 @@ section("Explicit paid upgrade");
   test("no checkout is reported as started",
     !w.product.some(event => event.name === "checkout_started"));
   test("checkout sends no timed-trial parameter", w.assigned.length === 0);
-  test("Trends has no locked preview or checkout button",
-    !/trendsPerformancePreview|surface:'trends'/.test(indexSource) &&
-    !/renderPerformancePreview|accessState/.test(trendsAnalyticsSource));
+  test("locked Trends CTA invokes checkout directly",
+    /AthlevoAccessGuard\.checkout\(\{feature:'trends',surface:'trends'\}\)[^>]*>Unlock Athlevo Pro — ₱597\/month/.test(indexSource));
+  test("paid users render Trends content with the locked CTA hidden",
+    /if \(access !== "paid_active"\) \{\s*renderPerformancePreview\(\)/.test(trendsAnalyticsSource) &&
+    /function renderData\([\s\S]*?if \(preview\) preview\.hidden = true;/.test(trendsAnalyticsSource));
 }
 
 section("Native checkout handoff");

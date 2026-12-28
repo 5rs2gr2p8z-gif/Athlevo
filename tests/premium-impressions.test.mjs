@@ -1,5 +1,5 @@
 /**
- * The app is free, so nothing is a locked feature and no "premium feature viewed" event is ever sent.
+ * Executable premium-feature impression visibility contract.
  * Run: node tests/premium-impressions.test.mjs
  */
 
@@ -182,8 +182,11 @@ function premiumEvents(value) {
 }
 
 console.log("\n──── Public, auth, and hidden-shell guards ────");
-test("no screen registers a locked element any more",
-  !/trackPremiumView\(/.test(indexSource + scoreSource + trendsSource));
+test("all production renderers register the actual locked element",
+  /trackPremiumView\(\s*"training_load",\s*"today",\s*loadSignal/.test(indexSource) &&
+  /trackPremiumView\(\s*"recovery",\s*"today",\s*recoverySignal/.test(indexSource) &&
+  /trackPremiumView\(\s*"athlevo_score",\s*"today",\s*lockedTarget/.test(scoreSource) &&
+  /trackPremiumView\(\s*"trends",\s*"trends",\s*preview/.test(trendsSource));
 {
   const value = runtime({ activeScreen: "screen-landing" });
   value.root.AthlevoProductAnalytics.trackAthlevoEvent("landing_viewed", {});
@@ -266,8 +269,8 @@ test("no screen registers a locked element any more",
     intersectionRatio: 1
   }]);
   await value.settle();
-  test("entering the view emits nothing either",
-    premiumEvents(value).length === 0);
+  test("IntersectionObserver emits once when the locked feature enters view",
+    premiumEvents(value).length === 1);
 }
 
 console.log("\n──── Entitlement and document gates ────");
@@ -294,15 +297,103 @@ console.log("\n──── Entitlement and document gates ────");
   test("hidden document does not emit", premiumEvents(hiddenDocument).length === 0);
 }
 
-console.log("\n──── Every account, visible on screen ────");
-for (const accessState of ["free", "paid_inactive", "paid_active"]) {
-  const value = runtime({ accessState });
-  value.root.AthlevoAccessGuard.trackPremiumView("training_load", "today", value.targets.trainingLoad);
-  value.root.AthlevoAccessGuard.trackPremiumView("recovery", "today", value.targets.recovery);
-  value.root.AthlevoAccessGuard.trackPremiumView("athlevo_score", "today", value.targets.score);
+console.log("\n──── Real locked-feature visibility ────");
+{
+  const value = runtime();
+  value.root.AthlevoAccessGuard.trackPremiumView(
+    "training_load", "today", value.targets.trainingLoad
+  );
+  value.root.AthlevoAccessGuard.trackPremiumView(
+    "recovery", "today", value.targets.recovery
+  );
+  value.root.AthlevoAccessGuard.trackPremiumView(
+    "athlevo_score", "today", value.targets.score
+  );
+  await value.settle();
+  const captured = premiumEvents(value);
+  test("authenticated free user sees Training Load once",
+    captured.filter(event => event.props.feature === "training_load").length === 1);
+  test("authenticated free user sees Recovery once",
+    captured.filter(event => event.props.feature === "recovery").length === 1);
+  test("authenticated free user sees Athlevo Score once",
+    captured.filter(event => event.props.feature === "athlevo_score").length === 1);
+  test("only categorical feature and surface properties are captured",
+    captured.length === 3 &&
+    captured.every(event =>
+      JSON.stringify(Object.keys(event.props).sort()) ===
+        JSON.stringify(["feature", "surface"])));
+
+  value.root.AthlevoAccessGuard.trackPremiumView(
+    "training_load", "today", value.targets.trainingLoad
+  );
   value.root.AthlevoAccessGuard.refreshPremiumViews();
   await value.settle();
-  test(`${accessState}: a visible feature is never reported as locked`, premiumEvents(value).length === 0);
+  test("harmless rerenders do not duplicate impressions",
+    premiumEvents(value).filter(event =>
+      event.props.feature === "training_load").length === 1);
+
+  value.activate("screen-trends");
+  value.root.AthlevoAccessGuard.refreshPremiumViews();
+  value.activate("screen-today");
+  value.root.AthlevoAccessGuard.refreshPremiumViews();
+  await value.settle();
+  test("leaving and re-entering Today does not duplicate in one session",
+    premiumEvents(value).length === 3);
+}
+{
+  const inactive = runtime({ accessState: "paid_inactive" });
+  inactive.root.AthlevoAccessGuard.trackPremiumView(
+    "recovery", "today", inactive.targets.recovery
+  );
+  await inactive.settle();
+  test("paid_inactive is treated as a locked entitlement",
+    premiumEvents(inactive).length === 1);
+}
+{
+  const value = runtime({ activeScreen: "screen-trends" });
+  value.root.AthlevoAccessGuard.trackPremiumView(
+    "trends", "trends", value.targets.trends
+  );
+  await value.settle();
+  test("authenticated free user opening Trends emits one Trends impression",
+    premiumEvents(value).length === 1 &&
+    premiumEvents(value)[0].props.feature === "trends" &&
+    premiumEvents(value)[0].props.surface === "trends");
+}
+
+console.log("\n──── Browser-session deduplication ────");
+{
+  const first = runtime();
+  first.root.AthlevoAccessGuard.trackPremiumView(
+    "training_load", "today", first.targets.trainingLoad
+  );
+  await first.settle();
+
+  const sameSession = runtime({ sessionValues: first.sessionStorage.values });
+  sameSession.root.AthlevoAccessGuard.trackPremiumView(
+    "training_load", "today", sameSession.targets.trainingLoad
+  );
+  await sameSession.settle();
+  test("same user/feature/surface remains deduplicated in one browser session",
+    premiumEvents(first).length === 1 && premiumEvents(sameSession).length === 0);
+
+  const differentUser = runtime({
+    sessionValues: first.sessionStorage.values,
+    userId: "user-456"
+  });
+  differentUser.root.AthlevoAccessGuard.trackPremiumView(
+    "training_load", "today", differentUser.targets.trainingLoad
+  );
+  await differentUser.settle();
+  test("a different authenticated user has an independent session key",
+    premiumEvents(differentUser).length === 1);
+
+  const newSession = runtime();
+  newSession.root.AthlevoAccessGuard.trackPremiumView(
+    "training_load", "today", newSession.targets.trainingLoad
+  );
+  await newSession.settle();
+  test("a new browser session may emit again", premiumEvents(newSession).length === 1);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
