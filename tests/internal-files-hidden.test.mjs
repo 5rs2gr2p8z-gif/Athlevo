@@ -43,6 +43,14 @@ t("every deployed file is public on purpose, a function, or closed",
   deployed.filter(f => !isFunction(f) && !isDotfile(f) && !isClosed(f) && !PUBLIC.some(r => r.test(f))));
 t("server code, database files and documents are not reachable",
   files.filter(f => /^(lib|content|db|docs|scripts|security|migrations|tests)\//.test(f) && !ignored.has(f) && !isClosed(f)));
+// Redirects see the address as typed, but Vercel decodes it before looking for a file, so
+// /%6cib/... or /lib%2F... would slip past the names above. No real link encodes these characters.
+const spellings = f => [f.replace(/^./, c => "%" + c.charCodeAt(0).toString(16)), "%2F" + f,
+  f.replaceAll("/", "%2F"), f.replaceAll("/", "%2f"), f.replaceAll("/", "%5C"), f.replaceAll(".", "%2E")].filter(x => x !== f);
+t("percent-encoded spellings of closed files are closed too",
+  deployed.filter(isClosed).flatMap(spellings).filter(f => !isClosed(f)));
+t("normally encoded public addresses still open",
+  [...files.filter(f => PUBLIC.some(r => r.test(f))), "a b/caf\u00e9.png", "u/a@b"].map(f => f.split("/").map(encodeURIComponent).join("/")).filter(isClosed));
 t("no page, script, style or image is closed by mistake",
   files.filter(f => PUBLIC.some(r => r.test(f)) && (ignored.has(f) || isClosed(f))));
 
