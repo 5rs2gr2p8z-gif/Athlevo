@@ -75,6 +75,9 @@ await test("an ad account that is not connected is named, and hides the cost fig
     T.biz_ad_spend.push({ id: id(805), spent_from: "2026-12-16", spent_to: "2026-12-25", platform: "meta", account_ref: "22222", campaign: "Other account", campaign_key: "id2", amount_cents: cents, purpose: "coaching", source: "import", voided_at: null }); return T; };
   const x = (await open(typed(50000))("dashboard", DEC)).body.insights;
   assert.deepEqual(x.ad_spend.unrecorded, [{ account_ref: "22222", recorded_to: "2026-12-25", days: 3, cents: 15000 }]); assert.equal(x.result.value, 849900 - 1250000 - 90000);
+  // Scaled up on its last day: the recent rate counts, not the month's average.
+  const T = typed(50000); T.biz_ad_spend[0].spent_to = "2026-12-24"; T.biz_ad_spend.push({ ...T.biz_ad_spend[0], id: id(806), spent_from: "2026-12-25", spent_to: "2026-12-25", amount_cents: 150000 });
+  assert.equal((await open(T)("dashboard", DEC)).body.insights.ad_spend.unrecorded[0].cents, Math.round(150000 + 2 * 50000 / 9));
   const y = (await open(typed(1000000))("dashboard", DEC)).body.insights;
   assert.equal(y.cac.value, null); assert.match(y.cac.reason, /ending in 2222 has spend recorded only to 2026-12-25/); assert.match(y.result.reason, /ending in 2222 since 2026-12-25/);
 });
