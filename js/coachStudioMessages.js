@@ -305,7 +305,7 @@
       if (p.footSig !== sig) {
         p.footSig = sig;
         clear(p.foot); p.input = null;
-        if (sig === "write") { p.foot.appendChild(composer(p, data)); if (p.root.isConnected) p.grow(); } // a waiting draft shows in full
+        if (sig === "write") p.foot.appendChild(composer(p, data));
         else if (sig) p.foot.appendChild(h("div", { class: "csm-readonly" }, data.coach.is_me ? "This assignment is view-only, so you cannot send messages." : "Only " + data.coach.name + " can reply in this conversation."));
       }
       if (p.sayPhotos) p.sayPhotos(data);
@@ -491,7 +491,6 @@
     }
 
     var off = store.on(function (type, c) {
-      if (type === "draft") { var q = panels[c.key]; if (q && q.input) { q.input.value = c.draft; q.input.style.height = "auto"; q.grow(); } drawList(); return; }
       if (type === "inbox") { drawList(); if (current && !current.c.loaded) draw(current); return; }
       if (!current || current.c !== c) return; // another conversation: its own panel draws it when opened
       var p = current, l = p.list, end = atEnd(p), last = c.messages[c.messages.length - 1];

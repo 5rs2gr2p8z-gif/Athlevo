@@ -11,13 +11,6 @@ import {
   normalizeIntervalsWellness
 } from "../lib/server/providerTrends.js";
 
-// The fixtures are dated July 2026: hold the clock there so the route's date range always covers them.
-const RealDate = Date;
-globalThis.Date = class extends RealDate {
-  constructor(...args) { args.length ? super(...args) : super("2026-07-29T12:00:00Z"); }
-  static now() { return new RealDate("2026-07-29T12:00:00Z").getTime(); }
-};
-
 process.env.SUPABASE_URL = "https://db.test";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-secret";
 process.env.OAUTH_STATE_SECRET = "state-secret";
@@ -172,10 +165,14 @@ section("Authenticated provider route and security");
       checkout_return: "success"
     }
   });
-  test("a free athlete receives their own Trends data",
-    free.response.code === 200 && free.response.body.days[2].fitness === 48);
-  test("the subscription row is not consulted",
-    !free.seen.some(call => call.url.includes("/subscriptions") || call.url.includes("ensure_free_trial")));
+  test("free receives structured premium-required response without personalized data",
+    free.response.code === 402 &&
+    free.response.body.code === "PERFORMANCE_REQUIRED" &&
+    free.response.body.feature === "trends_analytics" &&
+    !Object.prototype.hasOwnProperty.call(free.response.body, "days"));
+  test("free does not trigger provider-account or Intervals wellness fetch",
+    !free.seen.some(call => call.url.includes("/rest/v1/provider_accounts")) &&
+    !free.seen.some(call => call.url.includes("/athlete/0/wellness")));
 
   const inactive = await callTrends({
     subscription: {
@@ -185,8 +182,13 @@ section("Authenticated provider route and security");
       current_period_end: "2025-01-01T00:00:00.000Z"
     }
   });
-  test("an athlete whose subscription ended keeps their Trends data",
-    inactive.response.code === 200 && inactive.response.body.days.length > 0);
+  test("paid_inactive receives no personalized premium Trends data",
+    inactive.response.code === 402 &&
+    inactive.response.body.code === "PERFORMANCE_REQUIRED" &&
+    !inactive.seen.some(call => call.url.includes("/athlete/0/wellness")));
+  test("client entitlement and checkout-return fields cannot unlock Trends",
+    free.response.code === 402 &&
+    !free.seen.some(call => call.url.includes("/athlete/0/wellness")));
 
   const disconnected = await callTrends({ account: null });
   test("disconnected athlete receives the correct state",
@@ -217,7 +219,9 @@ section("Authenticated provider route and security");
       return /const range = request\.body && request\.body\.range/.test(route) &&
     !/actionTrends[\s\S]*?request\.body\.(?:user|user_id|athlete|athlete_id)/.test(
       route
-    );
+    ) &&
+      route.indexOf('requirePaidAccess(user.id, "trends_analytics")') <
+        route.indexOf("const account = await readProviderAccount");
     })());
 }
 

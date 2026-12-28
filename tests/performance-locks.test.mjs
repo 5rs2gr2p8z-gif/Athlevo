@@ -1,5 +1,5 @@
 /**
- * The app is free: analytics are open to every account, whatever its subscription row says.
+ * Executable Athlevo Pro entitlement and locked-preview contract.
  * Run: node tests/performance-locks.test.mjs
  */
 
@@ -7,7 +7,6 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const html = readFileSync("./index.html", "utf8");
-const featuresSource = readFileSync("./js/features.js", "utf8");
 const accessSource = readFileSync("./js/accessGuard.js", "utf8");
 const scoreSource = readFileSync("./js/athlevoScore.js", "utf8");
 const trendsSource = readFileSync("./js/trendsAnalytics.js", "utf8");
@@ -36,146 +35,188 @@ function classList() {
   };
 }
 
-section("Server: sign-in is required, payment is not");
+section("Server authority and fail-closed ordering");
 {
   const route = providerSource.slice(
     providerSource.indexOf("async function actionTrends"),
     providerSource.indexOf("ACTION: diagnose")
   );
-  test("Trends verifies the signed-in athlete before any provider lookup",
+  test("Trends authenticates and requires paid access before provider lookup",
     route.indexOf("const user = await requireUser(request)") >= 0 &&
-    route.indexOf("UNAUTHENTICATED") > 0 &&
-    route.indexOf("UNAUTHENTICATED") < route.indexOf("readProviderAccount(user.id"));
-  test("Trends has no paid gate",
-    !/requirePaidAccess|status\(402\)|PERFORMANCE_REQUIRED/.test(route));
+    route.indexOf('requirePaidAccess(user.id, "trends_analytics")') >
+      route.indexOf("const user = await requireUser(request)") &&
+    route.indexOf('requirePaidAccess(user.id, "trends_analytics")') <
+      route.indexOf("readProviderAccount(user.id"));
+  test("free response is structured and contains no premium series",
+    /status\(402\)\.json\(\{[\s\S]*?code:\s*"PERFORMANCE_REQUIRED"[\s\S]*?feature:\s*"trends_analytics"/.test(route) &&
+    !/PERFORMANCE_REQUIRED[\s\S]{0,180}\bdays\b/.test(route));
   test("client-provided subscription or checkout state is never consulted",
     !/request\.body\.(?:entitlement|subscription|plan|paid|checkout)/.test(route));
 }
 
-section("No analytics lock is left in the page");
+section("Today free and paid presentation");
 {
-  test("no blurred preview, padlock, teaser or Pro card",
-    !/trendsPerformancePreview|trends-preview-lock|trends-preview-chart/.test(html) &&
-    !/direction-signal-lock|data-premium-state="locked"|todayPremiumInsightTeaser/.test(html) &&
-    !/todayProUpgradeCard|setLockedSignal/.test(html) &&
-    !/Unlock your performance trends|Unlock insights/.test(html));
-  test("Training Load and Recovery are always painted from the athlete's own signals",
-    /setSignal\(loadSignal, loadValue, loadNote, value\.signals\.load/.test(html) &&
-    /\n    renderTodayRecoverySignal\(\n/.test(html));
-  test("score and Trends never ask for an access state",
-    !/accessState|renderLockedScoreCard|renderPerformancePreview/.test(scoreSource + trendsSource));
+  const today = html.slice(
+    html.indexOf('<section class="screen" id="screen-today">'),
+    html.indexOf('<section class="screen"', html.indexOf('<section class="screen" id="screen-today">') + 1)
+  );
+  // Athlete Status now lives on the You screen (single canonical mount for
+  // #todayAthleteStatusCard — same element/renderer/data pipeline, moved out
+  // of the Today screen's own markup), so it's located in the full document
+  // rather than within the `today` slice.
+  const status = html.slice(
+    html.indexOf('<div class="today-status-card"'),
+    html.indexOf("Unlock insights</button>", html.indexOf('<div class="today-status-card"')) +
+      "Unlock insights</button>".length
+  );
+  test("Training status remains a normal visible signal",
+    /id="todayTrainingStatusSignal"/.test(status) &&
+    !/id="todayTrainingStatusSignal"[^>]*data-premium-state/.test(status));
+  test("Training Load and Recovery fail closed while entitlement loads",
+    /id="todayLoadSignal" data-premium-state="loading"/.test(status) &&
+    /id="todayRecoverySignal" data-premium-state="loading"/.test(status));
+  test("locked signals contain only a mask, Pro copy, and safe aria text",
+    /function setLockedSignal[\s\S]*?valueNode\.textContent = "••"[\s\S]*?noteNode\.textContent = "Pro"/.test(html) &&
+    /name \+ ", available with Athlevo Pro"/.test(html) &&
+    !/function setLockedSignal[\s\S]{0,900}signal\.(?:value|score|progress)/.test(html));
+  test("paid branch alone renders real Training Load and Recovery",
+    /if \(paid\)\{[\s\S]*?setSignal\(loadSignal[\s\S]*?renderTodayRecoverySignal\(/.test(html) &&
+    /paid &&[\s\S]*?AthlevoRecovery\.calculateRecovery/.test(html) &&
+    /premiumTeaser\.hidden = paid/.test(html));
+  test("free users retain the recommendation and get one insight teaser",
+    /id="todayDirectionLabel"/.test(today) &&
+    /See how recovery and recent training load shaped today’s recommendation\./.test(status) &&
+    /Unlock insights/.test(status));
+  test("locked metrics have neutral preview arcs and restrained lock icons",
+    /\.direction-signal\[data-premium-state="locked"\][\s\S]*?stroke-dasharray:38 100/.test(html) &&
+    (status.match(/class="direction-signal-lock"/g) || []).length === 2);
 }
 
-const FUTURE = new Date(Date.now() + 20 * 86400000).toISOString();
-const PAST = new Date(Date.now() - 20 * 86400000).toISOString();
-const ACCOUNTS = {
-  "free, no subscription row": { row: null },
-  "free trial": { row: { provider: "whop", plan_id: "performance", status: "trialing", current_period_end: FUTURE } },
-  "manually prepaid (GCash)": { row: { provider: "gcash_manual", plan_id: "performance", status: "active", current_period_end: FUTURE } },
-  "automatic subscription": { row: { provider: "whop", plan_id: "performance", status: "active", current_period_end: FUTURE } },
-  "expired subscription": { row: { provider: "whop", plan_id: "performance", status: "expired", current_period_end: PAST } },
-  "subscription could not be loaded": { fails: true }
-};
+section("Athlevo Score preview");
+{
+  const mount = { innerHTML: "" };
+  const detail = { innerHTML: "old score", classList: classList() };
+  const document = {
+    getElementById(id) {
+      if (id === "athlevoScoreCard") return mount;
+      if (id === "scoreDetailModal") return detail;
+      return null;
+    }
+  };
+  const root = {
+    AthlevoAccessGuard: {
+      accessState: async () => "free",
+      trackPremiumView() {}
+    }
+  };
+  root.window = root;
+  vm.runInNewContext(scoreSource, { window: root, document, console });
+  await root.AthlevoScore.refresh([], {});
 
-/* The real features.js, accessGuard.js, trendsAnalytics.js and athlevoScore.js together. */
-function appFor({ row = null, fails = false }, provider) {
+  test("free Athlevo Score renders no personalized number or component values",
+    /Athlevo Score/.test(mount.innerHTML) &&
+    /••/.test(mount.innerHTML) &&
+    !/\/100|asc-cval|overall_score|score_date/.test(mount.innerHTML));
+  test("locked score uses the compact Pro summary and explicit paywall action",
+    /asc-radar-summary--locked/.test(mount.innerHTML) &&
+    /asc-mini-grid/.test(mount.innerHTML) &&
+    !/asc-mini-area/.test(mount.innerHTML) &&
+    /Athlevo Pro/.test(mount.innerHTML) &&
+    /Unlock Athlevo Score with Athlevo Pro/.test(mount.innerHTML) &&
+    /openPaywall\('athlete-status'\)/.test(mount.innerHTML));
+  test("free transition clears previously rendered score details",
+    detail.innerHTML === "" && !detail.classList.contains("show"));
+  const refreshBody = scoreSource.slice(
+    scoreSource.indexOf("async function refresh"),
+    scoreSource.indexOf("async function loadExecutions")
+  );
+  test("entitlement resolves before score data or history is loaded",
+    refreshBody.indexOf("accessState()") >= 0 &&
+    refreshBody.indexOf("accessState()") < refreshBody.indexOf("AthleteModel.getFitness") &&
+    refreshBody.indexOf("accessState()") < refreshBody.indexOf("loadPriorScore"));
+}
+
+function trendsRuntime(accessState) {
   const nodes = new Map();
   const node = id => {
     if (!nodes.has(id)) {
       nodes.set(id, {
-        id, hidden: false, innerHTML: "", textContent: "", style: {}, dataset: {},
-        classList: classList(), setAttribute() {}, getAttribute() { return null; },
-        appendChild() {}, querySelector() { return null; }, querySelectorAll() { return []; }
+        id,
+        hidden: false,
+        innerHTML: "",
+        textContent: "",
+        classList: classList(),
+        setAttribute() {}
       });
     }
     return nodes.get(id);
   };
   const document = {
-    getElementById: node, addEventListener() {}, querySelectorAll() { return []; },
-    querySelector() { return null; }, createElement: () => node("created"), documentElement: node("html"), body: node("body")
-  };
-  const answer = async () => fails ? { data: null, error: { message: "network" } } : { data: row, error: null };
-  const query = {
-    select: () => query, eq: () => query, order: () => query, limit: async () => ({ data: [], error: null }),
-    maybeSingle: answer, upsert: async () => ({ error: null }),
-    then: (ok, bad) => Promise.resolve({ data: [], error: null }).then(ok, bad)
-  };
-  const supabaseClient = {
-    auth: { async getUser() { return { data: { user: { id: "athlete-1" } }, error: null }; } },
-    rpc: () => query, from: () => query
+    getElementById: node,
+    addEventListener() {},
+    querySelectorAll() { return []; }
   };
   let providerCalls = 0;
-  const quiet = { log() {}, warn() {}, error() {} };
+  let views = 0;
   const root = {
-    document, URL, location: { origin: "https://athlevo.org", pathname: "/" },
+    AthlevoAccessGuard: {
+      accessState,
+      trackPremiumView() { views += 1; }
+    },
     AthlevoBrain: {
-      async loadProviderTrends() { providerCalls += 1; return provider(); },
-      async loadAthleteActivities() { return []; }
+      async loadProviderTrends() {
+        providerCalls += 1;
+        return null;
+      }
     }
   };
   root.window = root;
-  const context = vm.createContext({ window: root, document, supabaseClient, URL, console: quiet, setTimeout, clearTimeout, setInterval, clearInterval });
-  for (const source of [featuresSource, accessSource, scoreSource, trendsSource]) vm.runInContext(source, context);
-  return { root, node, providerCalls: () => providerCalls };
+  vm.runInNewContext(trendsSource, { window: root, document, console });
+  return {
+    root,
+    node,
+    providerCalls: () => providerCalls,
+    views: () => views
+  };
 }
 
-function providerDays(count) {
-  const days = [];
-  for (let i = count - 1; i >= 0; i--) {
-    days.push({
-      date: new Date(Date.now() - i * 86400000).toISOString().slice(0, 10),
-      fitness: 40, fatigue: 35, form: 5, completedLoad: 50, plannedLoad: null
-    });
-  }
-  return { range: "3m", oldest: days[0].date, newest: days[days.length - 1].date, days };
-}
-const refused = code => () => { const e = new Error(code); e.code = code; throw e; };
-
-for (const [name, account] of Object.entries(ACCOUNTS)) {
-  section(`Account: ${name}`);
-  {
-    const app = appFor(account, () => providerDays(30));
-    await app.root.AthlevoPlan.load();
-    await app.root.AthlevoTrendsAnalytics.refresh();
-    test("Training Status and trends show the athlete's own charts",
-      app.providerCalls() === 1 &&
-      app.node("trendsContent").hidden === false &&
-      app.node("trendRangeControls").hidden === false &&
-      app.node("trendsState").innerHTML === "");
-    await app.root.AthlevoScore.refresh([], {});
-    const score = app.node("youScoreCard").innerHTML;
-    test("Athlevo Score is open, and says there is no data yet instead of a lock",
-      /AthlevoScore\.openDetails\(\)/.test(score) && /Building baseline/.test(score) &&
-      !/locked|Unlock|Pro\b|openPaywall|••/.test(score));
-    test("the app never treats this account as locked",
-      app.root.AthlevoAccessGuard.cachedAccessState() === "paid_active" &&
-      await app.root.AthlevoAccessGuard.accessState() === "paid_active");
-  }
-  {
-    const app = appFor(account, refused("NOT_CONNECTED"));
-    await app.root.AthlevoTrendsAnalytics.refresh();
-    test("no watch connected: asks to connect training data",
-      /Connect training data/.test(app.node("trendsState").innerHTML) &&
-      app.node("trendsContent").hidden === true &&
-      !/Unlock|Pro\b|₱/.test(app.node("trendsState").innerHTML));
-  }
-}
-
-section("Empty and error states");
+section("Trends premium preview");
 {
-  const few = appFor({}, () => providerDays(3));
-  await few.root.AthlevoTrendsAnalytics.refresh();
-  test("a few days of data: charts plus the still-forming note",
-    few.node("trendsContent").hidden === false && few.node("trendHistoryNotice").hidden === false);
-  const old = appFor({}, refused("PERFORMANCE_REQUIRED"));
-  await old.root.AthlevoTrendsAnalytics.refresh();
-  test("an old server's paid answer reads as a temporary problem with a retry, never a paywall",
-    /temporarily unavailable/.test(old.node("trendsState").innerHTML) && /Retry/.test(old.node("trendsState").innerHTML));
-  const broken = appFor({}, () => providerDays(30));
-  broken.root.AthleteModel = { getFitness: async () => { throw new Error("offline"); } };
-  await broken.root.AthlevoScore.refresh([], {});
-  test("a score that cannot load says so instead of loading forever",
-    /could not load right now/.test(broken.node("youScoreCard").innerHTML));
+  let resolveAccess;
+  const runtime = trendsRuntime(() => new Promise(resolve => {
+    resolveAccess = resolve;
+  }));
+  const pending = runtime.root.AthlevoTrendsAnalytics.refresh();
+  test("unknown/loading hides charts, previews, and range controls",
+    runtime.node("trendsContent").hidden === true &&
+    runtime.node("trendsPerformancePreview").hidden === true &&
+    runtime.node("trendRangeControls").hidden === true &&
+    runtime.providerCalls() === 0);
+  resolveAccess("free");
+  await pending;
+  test("free renders preview without requesting personalized Trends",
+    runtime.node("trendsPerformancePreview").hidden === false &&
+    runtime.node("trendsContent").hidden === true &&
+    runtime.providerCalls() === 0 &&
+    runtime.views() === 1);
+
+  const preview = html.slice(
+    html.indexOf('id="trendsPerformancePreview"'),
+    html.indexOf('id="trendsContent"')
+  );
+  test("free preview contains exactly three generic chart shells",
+    (preview.match(/class="trends-preview-chart"/g) || []).length === 3 &&
+    /not personal training data/.test(preview));
+  test("preview names all three premium analytics surfaces without exact values",
+    /Training Status/.test(preview) &&
+    /Fitness vs Fatigue/.test(preview) &&
+    /Training Load/.test(preview) &&
+    !/Fitness \d|Fatigue \d|Form [+\-]?\d|7-day load \d/.test(preview));
+  test("entering Trends never opens checkout automatically",
+    /openPaywall\('trends'\)/.test(preview) &&
+    !/checkout(?:FromUpgrade)?\(/.test(preview));
+  test("paid Trends rendering removes previews and restores real range controls",
+    /function renderData[\s\S]*?preview\.hidden = true[\s\S]*?ranges\.hidden = false/.test(trendsSource));
 }
 
 section("Reusable upgrade sheet, focus, and checkout");
@@ -274,11 +315,16 @@ section("Analytics privacy and responsive styling");
       feature: "recovery",
       surface: "today"
     }));
+  test("locked UI supports dark theme tokens and narrow mobile layout",
+    /\.performance-upgrade-sheet[\s\S]*?background:var\(--paper\)/.test(html) &&
+    /\.trends-preview-chart[\s\S]*?background:var\(--paper\)/.test(html) &&
+    /@media \(max-width:360px\)[\s\S]*?\.trends-performance-preview/.test(html));
   test("global reduced-motion protection remains active",
     /@media \(prefers-reduced-motion: reduce\)[\s\S]*?animation-duration:\.001ms!important/.test(html));
   const newUi = [
     html.slice(html.indexOf("performance-upgrade-back"), html.indexOf("/* Real-only seven-day context")),
-    scoreSource
+    html.slice(html.indexOf('id="trendsPerformancePreview"'), html.indexOf('id="trendsContent"')),
+    scoreSource.slice(scoreSource.indexOf("function renderLockedScoreCard"), scoreSource.indexOf("function renderScoreCard"))
   ].join("\n");
   test("new Performance UI contains no timed-trial language",
     !/free trial|start trial|no card|required after trial|₱0 today|trial ends/i.test(newUi));

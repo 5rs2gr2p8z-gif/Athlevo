@@ -76,8 +76,8 @@ test("second payment is counted within 100 days, for a large enough group", () =
   assert.equal(run({ events: events.slice(0, 9) }).second_payment.value, null);
 });
 test("the action list: starting later, paid without an account", () => {
-  const x = run({ periods: [P("jan", 1, "2027-01-04", "2027-02-03"), P("dates only", 1, "2027-01-04", "2027-02-03"), P("now", 1, "2026-12-01", "2026-12-31"), P("now", 1, "2027-01-01", "2027-01-31"), P("trial", 0, "2027-01-04", "2027-01-10", { is_trial: true })], events: [E("jan", 1, "2026-12-20")], leads: [{ id: "1", full_name: "L", paid_cents: 5, settled_at: null }, { id: "2", full_name: "M", paid_cents: null, settled_at: null }] });
-  assert.deepEqual(x.actions.starting.map(p => p.name), ["jan"]); assert.deepEqual(x.actions.starting_unpaid.map(p => p.name), ["dates only"]); assert.deepEqual(x.actions.unlinked.map(l => l.name), ["L"]);
+  const x = run({ periods: [P("jan", 1, "2027-01-04", "2027-02-03"), P("now", 1, "2026-12-01", "2026-12-31"), P("now", 1, "2027-01-01", "2027-01-31"), P("trial", 0, "2027-01-04", "2027-01-10", { is_trial: true })], leads: [{ id: "1", full_name: "L", paid_cents: 5, settled_at: null }, { id: "2", full_name: "M", paid_cents: null, settled_at: null }] });
+  assert.deepEqual(x.actions.starting.map(p => p.name), ["jan"]); assert.deepEqual(x.actions.unlinked.map(l => l.name), ["L"]);
 });
 test("an amount maps to the plan length it usually bought", () => {
   assert.deepEqual([150000, 199800, 400000, 499800, 500000, 600000, 800000, 300000, 450000, 1000000].map(c => planMonths(c).months), [1, 1, 1, 1, 1, 1, 1, 3, 3, 3]);
@@ -112,7 +112,7 @@ test("Meta spend can be recorded with its 12% VAT", () => {
 });
 test("the page opens on this month and keeps the long tables in Reports", () => {
   const src = readFileSync(new URL("../js/coachStudioBusiness.js", import.meta.url), "utf8");
-  assert.match(src, /range \? range\.key : "month"/); const page = src.slice(src.indexOf("async function pageDashboard"), src.indexOf("async function pageReports"));
+  assert.match(src, /presets\(\)\[0\]/); const page = src.slice(src.indexOf("async function pageDashboard"), src.indexOf("async function pageReports"));
   assert.ok(!page.includes("tableOf(")); assert.ok(page.includes("Recorded MRR") && page.includes("Cash collected"));
 });
 test("a bar shows its exact value on a click, a tap or the keyboard", () => {

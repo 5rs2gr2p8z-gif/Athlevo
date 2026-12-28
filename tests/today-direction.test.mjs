@@ -696,7 +696,8 @@ const trainingMarkup = today.slice(
 );
 const statusMarkup = today.slice(
   today.indexOf('<div class="today-status-card"'),
-  today.indexOf("HOME · NEXT", today.indexOf('<div class="today-status-card"'))
+  today.indexOf("Unlock insights</button>", today.indexOf('<div class="today-status-card"')) +
+    "Unlock insights</button>".length
 );
 const directionCss = html.slice(
   html.indexOf(".today-status-card{"),
@@ -762,8 +763,9 @@ test("interactive scale, slider, marker, tab, gauge, and needle markup are absen
   !/role="(?:slider|tab)"|type="range"|aria-valuenow/.test(statusMarkup));
 test("controlled recommendation is concise and limited-data aware",
   /id="todayDirectionLabel">Keep today controlled\.<\/p>[\s\S]*?id="todayDirectionCoaching">Limited data means today should stay measured\.<\/p>/.test(today));
-test("status remains separate from controls and has no upgrade action",
-  !/<button\b|Unlock|Premium/.test(statusMarkup) &&
+test("status remains separate from controls and keeps only the explicit premium action",
+  (statusMarkup.match(/<button\b/g) || []).length === 1 &&
+  /id="todayPremiumInsightTeaser"[\s\S]*?Unlock insights/.test(statusMarkup) &&
   !/role="(?:tab|slider)"|onpointer|tabindex=/.test(statusMarkup));
 test("all three compact signal indicators have dynamic mounts",
   /id="todayDirectionCoaching"/.test(today) &&
@@ -772,7 +774,7 @@ test("all three compact signal indicators have dynamic mounts",
   /id="todayRecoverySignalValue"/.test(today) &&
   (statusMarkup.match(/class="direction-signal-ring"/g) || []).length === 3);
 test("the third signal is visibly and accessibly named Recovery",
-  /id="todayRecoverySignal"[\s\S]{0,100}aria-label="Recovery is loading"/.test(statusMarkup) &&
+  /id="todayRecoverySignal"[\s\S]{0,100}aria-label="Recovery access is loading"/.test(statusMarkup) &&
   /class="direction-signal-name">Recovery<\/span>/.test(statusMarkup) &&
   /value\.signals\.recovery/.test(html) &&
   !/class="direction-signal-name">Freshness<\/span>/.test(statusMarkup) &&

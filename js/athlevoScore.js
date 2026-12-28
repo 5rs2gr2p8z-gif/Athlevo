@@ -668,12 +668,30 @@
       .filter(Boolean);
   }
 
-  // The score could not be loaded and nothing is on screen yet: say so, instead of an endless placeholder.
-  function renderUnavailableScoreCard() {
-    scoreMounts().forEach(mount => {
-      mount.innerHTML = mount.id === "youScoreCard"
-        ? `<p class="you-score-detail-line" role="status">Your score could not load right now. Nothing was lost. Open You again in a moment.</p>`
-        : "";
+  function renderLockedScoreCard() {
+    const mounts = scoreMounts();
+    if (!mounts.length) return;
+    // Never place a personalized score, component, history value or hidden
+    // accessibility value in the free preview.
+    mounts.forEach(mount => {
+      mount.innerHTML = `
+        <button class="asc-radar-summary asc-radar-summary--locked" type="button"
+          aria-label="Unlock Athlevo Score with Athlevo Pro"
+          onclick="AthlevoAccessGuard.openPaywall('athlete-status')">
+          <span class="asc-radar-graphic">${buildRadarPreview({}, false)}</span>
+          <strong class="asc-radar-score" aria-hidden="true">••</strong>
+          <span class="asc-radar-trend">Performance</span>
+        </button>`;
+      try {
+        if (window.AthlevoAccessGuard) {
+          const lockedTarget = typeof mount.querySelector === "function"
+            ? mount.querySelector(".asc-radar-summary--locked")
+            : mount;
+          window.AthlevoAccessGuard.trackPremiumView(
+            "athlevo_score", "today", lockedTarget || mount
+          );
+        }
+      } catch (e) {}
     });
   }
 
@@ -987,6 +1005,24 @@
     const mounts = scoreMounts();
     if (!mounts.length) return null;
     try {
+      const access = window.AthlevoAccessGuard &&
+        typeof window.AthlevoAccessGuard.accessState === "function"
+        ? await window.AthlevoAccessGuard.accessState()
+        : "free";
+      if (access !== "paid_active") {
+        lastResult = null;
+        lastFitness = null;
+        scoreHistory = [];
+        try { window.__athlevoLastComponents = null; } catch (e) {}
+        const details = document.getElementById("scoreDetailModal");
+        if (details) {
+          if (window.AthlevoSheet) window.AthlevoSheet.close(details, { immediate: true });
+          details.innerHTML = "";
+        }
+        renderLockedScoreCard();
+        return null;
+      }
+
       const {
         data: { user }
       } = await supabaseClient.auth.getUser();
@@ -1038,7 +1074,6 @@
       return result;
     } catch (error) {
       console.error("Athlevo Score refresh failed:", error);
-      if (!lastResult) renderUnavailableScoreCard();
       return null;
     }
   }
@@ -1071,7 +1106,8 @@
     refresh,
     openDetails,
     closeDetails,
-    renderScoreCard
+    renderScoreCard,
+    renderLockedScoreCard
   };
   window.renderAthlevoScoreCard = refresh; // repoint the existing hook
 })();

@@ -105,22 +105,6 @@ await q("insert into public.workout_acknowledgments (coach_id, athlete_id, train
 await q("insert into public.coach_messages (coach_id, athlete_id, sender_user_id, sender_role, body, created_at) values ($1,$2,$1,'coach',$3,now() - interval '14 hours')", [coach, ana, "Your easy pace on Wednesday was right where I want it. Keep today relaxed, even if the legs feel fresh."]);
 await q("insert into public.coach_attention_reviews (coach_id, athlete_id, alert_key, reviewed_at) values ($1,$2,$3,now())", [coach, ana, "workout:" + last[0].id]);
 
-/* ── the coaching queue: pain, a sync fault, a message waiting, a period that ended, and a review already shared ── */
-const pia = await athlete("pia", "Pia Demo", { opens: 20, checks: 4 });
-await q("insert into public.daily_readiness (user_id, readiness_date, sleep_quality, energy, muscle_soreness, mental_stress, pain_present, pain_location, pain_severity) values ($1,$2,3,4,6,4,true,'Left knee',5) on conflict (user_id, readiness_date) do update set pain_present = true, pain_location = 'Left knee', pain_severity = 5", [pia, D(-1)]);
-const sol = await athlete("sol", "Sol Demo", { opens: 14, skipDays: [1, 2, 3], checks: 2 });
-await q("delete from public.activities where user_id = $1 and start_date > now() - interval '12 days'", [sol]);
-await q("delete from public.workout_execution_records where user_id = $1 and completed_at > now() - interval '12 days'", [sol]);
-await q("insert into public.provider_accounts (user_id, provider, status, last_sync_at, last_sync_status, connected_at) values ($1,'intervals','reconnect_required',now() - interval '12 days','error',now() - interval '50 days'),($2,'intervals','connected',now() - interval '3 hours','success',now() - interval '50 days')", [sol, ana]);
-await q("insert into public.coach_messages (coach_id, athlete_id, sender_user_id, sender_role, body, created_at) values ($1,$2,$2,'athlete','Can I move the long run to Saturday this week?',now() - interval '30 hours')", [coach, people.ben]);
-const omar = await athlete("omar", "Omar Demo", { opens: 10, checks: 2, phases: false });
-await q("update public.coaching_enrollments set period_start = $2, period_end = $3 where athlete_id = $1 and status = 'active'", [omar, D(-59), D(-29)]);
-await q("update public.coaching_enrollments set period_end = $2 where athlete_id = $1 and status = 'active'", [people.cara, D(5)]);
-await q("insert into public.race_results (user_id, race_type, race_date, distance_meters, duration_seconds, source) values ($1,'official',$2,10000,3130,'manual'),($1,'time_trial',$3,10000,3004,'manual')", [ana, D(-70), D(-9)]);
-await q("insert into public.coaching_progress_reviews (athlete_id, coach_id, status, facts, observations, achievements, next_phase, next_goal, internal_note, shared_at, created_by) values ($1,$2,'shared',$3,$4,$5,$6,$7,'Ask about Saturday mornings.',now() - interval '1 hour',$2)",
-  [ana, coach, JSON.stringify({ since: D(-60), until: today, weeks: 9, sessions: { planned: 26, done: 24, pct: 92 }, consistency: { weeks: 9, trained: 9, longest_run: 9 }, volume: { activities: 24, hours: 24.2, run_km: 251 }, results: [{ km: 10, from: { date: D(-70), seconds: 3130 }, to: { date: D(-9), seconds: 3004 }, faster_by: 126 }], phases: ["Base"] }),
-    "Your easy runs are finally easy. Two months ago you started every run too fast and paid for it on Thursday. Now you hold back early, and your threshold sessions are steadier because of it.", "The 10 km test, and the week you kept things light while travelling instead of squeezing runs in.", "Four more weeks of threshold work, then race-pace long runs. The total time stays about the same.", "A controlled half marathon in Manila, with the second half as strong as the first."]);
-
 /* ── sign-in stand-in ── */
 const b64u = o => Buffer.from(JSON.stringify(o)).toString("base64url");
 const userRow = async id => { const r = (await q("select u.id, u.email, u.created_at, p.full_name from auth.users u join public.profiles p on p.id = u.id where u.id::text = $1", [String(id)]))[0]; return r ? { ...r, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: { full_name: r.full_name } } : null; };
