@@ -214,30 +214,21 @@ function renderDailyBriefError(error) {
   );
 }
 
-function renderDailyBriefUpgrade() {
-  setDailyBriefText(
-    "dailyBriefHeadline",
-    "Daily Brief is available with Athlevo Performance.",
-    ""
-  );
+/* The app is free: reaching the server's daily or monthly brief limit is never an upsell. */
+function renderDailyBriefLimitReached() {
+  setDailyBriefText("dailyBriefHeadline", "No new Daily Brief right now.", "");
   setDailyBriefText(
     "dailyBriefTrainingSummary",
-    "Your free Today screen, readiness, and training calendar remain available.",
+    "Your Today screen, readiness, and training calendar are still available.",
     ""
   );
-  setDailyBriefText("dailyBriefObservation", "Upgrade for a daily coaching summary.", "");
+  setDailyBriefText("dailyBriefObservation", "", "");
   setDailyBriefText("dailyBriefRecommendation", "Continue with your current training plan.", "");
-  setDailyBriefText("dailyBriefReasoning", "Athlevo Performance adds ongoing AI analysis and recommendations.", "");
-  setDailyBriefText("dailyBriefStatus", "Athlevo Performance · ₱597/month", "");
+  setDailyBriefText("dailyBriefReasoning", "", "");
+  setDailyBriefText("dailyBriefStatus", "Check again later.", "");
 
   const limitations = document.getElementById("dailyBriefLimitations");
-  if (limitations) {
-    limitations.innerHTML = `
-      <button class="ag-cta-btn" type="button" onclick="AthlevoAccessGuard.checkout()">
-        Upgrade to Athlevo Performance
-      </button>
-    `;
-  }
+  if (limitations) limitations.innerHTML = "";
 }
 
 function renderDailyBriefAiDisabled() {
@@ -304,7 +295,7 @@ async function loadDailyBrief({
         await window.AthlevoPlan.load();
       }
       if (!window.AthlevoPlan.canUse("daily_brief")) {
-        renderDailyBriefUpgrade();
+        renderDailyBriefLimitReached();
         return null;
       }
     }
@@ -330,7 +321,7 @@ async function loadDailyBrief({
       await response.json();
 
     if (response.status === 402 && result?.code === "FREE_LIMIT_REACHED") {
-      renderDailyBriefUpgrade();
+      renderDailyBriefLimitReached();
       return null;
     }
 
