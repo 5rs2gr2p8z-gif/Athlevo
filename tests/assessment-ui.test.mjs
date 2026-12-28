@@ -130,7 +130,7 @@ function browser({ call, token, confirmAnswer = true }) {
     const res = await call(action, { token: (init.headers.Authorization || "").replace("Bearer ", ""), method: init.method || "GET", query, body: init.body ? JSON.parse(init.body) : {} });
     return { ok: res.code >= 200 && res.code < 300, status: res.code, json: async () => res.body };
   };
-  for (const f of ["js/assessmentView.js", "js/coachAssessment.js", "js/athleteAssessment.js"]) w.eval(read(f));
+  for (const f of ["js/assessmentView.js", "js/coachAssessment.js", "js/athleteIntro.js", "js/athleteAssessment.js"]) w.eval(read(f));
   return w;
 }
 const click = (w, el) => el.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -182,13 +182,20 @@ await check("publishing is blocked until sections are reviewed, then goes live a
   assert.match(text(host), /Published v1/);
 });
 
-await check("the athlete sees a card on Home and the full report, without any coach-only content", async () => {
+await check("the athlete is told on Home, walks through the introduction and can read the full report, without coach-only content", async () => {
   const w = browser({ call, token: "tok-athlete" });
   const card = w.document.getElementById("homeAssessment");
   w.AthlevoAthleteAssessment.init();
   await until(() => !card.hidden, "card");
-  assert.match(text(card), /Your Athlete Assessment/);
+  assert.match(text(card), /Your assessment is ready/);
   click(w, card.querySelector("[data-aa-open]"));
+  const intro = w.document.getElementById("athleteIntro");
+  assert.ok(intro);
+  let told = text(intro);
+  for (let i = 0; i < 12 && intro.querySelector('[data-ai="next"]'); i += 1) { click(w, intro.querySelector('[data-ai="next"]')); told += " " + text(intro); }
+  assert.match(told, /Good base/); assert.match(told, /Test Marathon/); assert.match(told, /build phase/); assert.match(told, /Reach 50 km/);
+  assert.ok(!/Unavailable|ev\.run|ev\.score/.test(told), "missing facts and evidence ids are left out");
+  click(w, intro.querySelector('[data-ai="report"]'));
   const sheet = w.document.querySelector(".aa-sheet");
   assert.ok(sheet);
   const t = text(sheet);

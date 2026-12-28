@@ -131,16 +131,22 @@
   /* Opening the tab, moving between weeks and opening an activity from Home can each start a
      load. Only the newest one fills the calendar; weekSettled() waits for that one. */
   let weekLoadSeq = 0, weekLoad = Promise.resolve(), loadedWeek = null;
+  // "ready", "loading" or "failed": an empty day only means "No training scheduled" once it is ready.
+  let weekState = "ready";
   async function loadWeek(monday) {
     const seq = ++weekLoadSeq;
     // Reloading the week on screen keeps it there meanwhile, instead of "No training scheduled".
-    if (loadedWeek !== iso(monday)) { byDate = {}; actById = {}; loadedWeek = null; }
+    if (loadedWeek !== iso(monday)) { byDate = {}; actById = {}; loadedWeek = null; weekState = "loading"; }
     const reading = readWeek(monday);
     weekLoad = reading.catch(() => null);
     const week = await reading;
     if (seq !== weekLoadSeq) return;
+    const failed = !week || week.failed;
+    // A reload that fails leaves the week on screen as it was.
+    if (failed && loadedWeek === iso(monday)) return;
+    weekState = failed ? "failed" : "ready";
     byDate = week ? week.byDate : {}; actById = week ? week.actById : {};
-    loadedWeek = week ? iso(monday) : null;
+    loadedWeek = failed ? null : iso(monday);
   }
   async function weekSettled() {
     let current;
@@ -159,9 +165,10 @@
       base("training_sessions").gte("session_date", start).lte("session_date", end),
       // Rows flagged as duplicates (raw_data.superseded) are excluded, as everywhere else in the app.
       base("activities").is("raw_data->superseded", null).gte("start_date", actStart + "T00:00:00").lte("start_date", actEnd + "T23:59:59.999")
-    ].map(p => p.then(r => r).catch(() => ({ data: [] }))));
+    ].map(p => p.then(r => r).catch(error => ({ data: [], error }))));
 
-    const sessions = (sessRes && sessRes.data) || [];
+    // A coach's draft is not the athlete's workout until it is published.
+    const sessions = ((sessRes && sessRes.data) || []).filter(s => s.coach_draft !== true);
     let acts = (actRes && actRes.data) || [];
     // The same session imported from two services is shown once.
     if (window.AthlevoHomeActivity && typeof window.AthlevoHomeActivity.dedupeActivities === "function") {
@@ -198,7 +205,7 @@
       byDate[d].activities.push(a);
       if (a.id != null) actById[String(a.id)] = a;
     });
-    return { byDate, actById };
+    return { byDate, actById, failed: !!(sessRes && sessRes.error) };
   }
 
   /* The workouts of a day, always as a list (also for maps built before several-per-day existed). */
@@ -1073,14 +1080,10 @@
 
   function isStrengthPlan(s) { return !!(s && s.strength && Array.isArray(s.strength.exercises) && s.strength.exercises.length); }
 
-  /* A short, scannable preview of a strength workout: the first few exercises with sets x reps. */
+  /* A short, scannable preview of a strength workout: the first few exercises with sets, reps and load. */
   function strengthSummaryHtml(st) {
-    var ex = (st && st.exercises) || [];
-    var rows = ex.slice(0, 4).map(function (e) {
-      return '<li><span class="st-sum-n">' + esc(e.name) + '</span><span class="st-sum-r">' + esc(e.sets) + ' \u00d7 ' + esc(e.reps) + '</span></li>';
-    }).join("");
-    var more = ex.length > 4 ? '<li class="st-sum-more">+ ' + (ex.length - 4) + ' more</li>' : "";
-    return '<ul class="st-sum">' + rows + more + '</ul>';
+    var ST = window.AthlevoStrengthWorkout;
+    return ST && ST.previewHtml ? ST.previewHtml(st, 4) : "";
   }
 
   function plannedCardHtml(model) {
@@ -1318,7 +1321,7 @@
       return `<div class="af-wk-actions"><span class="af-wk-state">Skipped</span><button type="button" class="af-wk-btn" onclick="${call("complete")}">I did it</button></div>`;
     }
     if (dISO > today) return "";
-    return `<div class="af-wk-actions"><button type="button" class="af-wk-btn af-wk-btn--primary" onclick="${call("complete")}">Mark done</button><button type="button" class="af-wk-btn" onclick="${call("modify")}">Changed it</button><button type="button" class="af-wk-btn" onclick="${call("skip")}">Skip</button></div>`;
+    return `<div class="af-wk-actions"><button type="button" class="af-wk-btn af-wk-btn--primary" onclick="${call("complete")}">Mark done</button><button type="button" class="af-wk-btn" onclick="${call("modify")}">Did it differently</button><button type="button" class="af-wk-btn" onclick="${call("skip")}">Skip</button></div>`;
   }
 
   /* Open the existing report sheet for ONE workout of the day. */
@@ -1354,7 +1357,11 @@
     html += `</div>`;
 
     if (model.empty) {
-      html += `<p class="af-day-empty">${model.rest ? "Rest day" : "No training scheduled"}</p></div>`;
+      const text = model.rest ? "Rest day"
+        : weekState === "loading" ? "Loading your training…"
+        : weekState === "failed" ? "Could not load this week. Check your connection and try again."
+        : "No training scheduled";
+      html += `<p class="af-day-empty">${text}</p></div>`;
       return html;
     }
 
@@ -2218,8 +2225,9 @@
     weekStart = monday;
     if (keepDow != null) selected = iso(addDays(monday, keepDow));
     weekSlideLock = false;
+    const loading = loadWeek(monday);
     render();
-    await loadWeek(monday);
+    await loading;
     if (iso(weekStart) !== iso(loaded)) return;
     render();
   }
@@ -2309,7 +2317,6 @@
     }
 
     slideMonthLabel(cal.querySelector(".tc-month"), monthText(weekStart), direction);
-    renderActivityFeed();
     clearTrainExtras();
     keepSelectedDayInView();
 
@@ -2318,8 +2325,16 @@
     track.style.transform = direction > 0 ? "translate3d(-50%,0,0)" : "translate3d(0,0,0)";
 
     const dataPromise = loadWeek(weekStart);
+    // Redrawn once here, so the slide starts from "Loading" and not from the previous week's state.
+    renderActivityFeed();
     await waitForWeekSlide(track, WEEK_SLIDE_MS);
-    if (token !== weekMotionToken) { weekSlideLock = false; return; }
+    if (token !== weekMotionToken) {
+      // A touch interrupted the slide. The week it was opening still has to be drawn when it arrives.
+      weekSlideLock = false;
+      await dataPromise;
+      if (iso(weekStart) === iso(monday)) render();
+      return;
+    }
 
     current.remove();
     track.classList.remove("tc-week-track--pair");
@@ -2328,10 +2343,9 @@
     weekSlideLock = false;
 
     await dataPromise;
-    if (token !== weekMotionToken || iso(weekStart) !== iso(monday)) return;
-    const live = track.querySelector(".tc-week");
-    if (live) live.innerHTML = weekDaysHtml(weekStart);
-    renderActivityFeed();
+    // Tapping a day meanwhile is fine: draw the week for as long as it is the one on screen.
+    if (iso(weekStart) !== iso(monday)) return;
+    render();
   }
   async function prevWeek() { if (weekSlideLock) return; await slideToAdjacent(-1); }
   async function nextWeek() { if (weekSlideLock) return; await slideToAdjacent(1); }
@@ -2392,8 +2406,8 @@
     const [y, m, d] = dISO.split("-").map(Number);
     const monday = mondayOf(new Date(y, m - 1, d));
     weekStart = monday; selected = dISO;
-    render();
     loadWeek(monday).catch(() => {});
+    render();
     await weekSettled();
     if (iso(weekStart) !== iso(monday) || selected !== dISO) return false;
     render();
@@ -2549,8 +2563,9 @@
     const keepView = (window.__athlevoKeepCalendarView === true || heldVisits > 0) && !!selected && !!weekStart;
     window.__athlevoKeepCalendarView = false;
     if (!keepView) { selected = todayISO(); weekStart = mondayOf(civilToday()); }
+    const loading = loadWeek(weekStart);
     render();
-    await loadWeek(weekStart);
+    await loading;
     render();
   }
   function hydrate(monday, selectedISO, map) {
@@ -2558,6 +2573,7 @@
     selected = isDateKey(selectedISO) ? selectedISO : todayISO();
     byDate = map && typeof map === "object" ? map : {};
     actById = {};
+    weekState = "ready";
     Object.keys(byDate).forEach(key => {
       const acts = byDate[key] && byDate[key].activities;
       if (!Array.isArray(acts)) return;

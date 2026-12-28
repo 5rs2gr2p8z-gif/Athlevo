@@ -3,9 +3,11 @@
  *  Athlevo — Coach Strength Builder (UI)
  * ═════════════════════════════════════════════
  *
- *  Exercise-level strength programming: exercise name, sets, reps, prescribed load, rest,
- *  tempo and coach instructions. Validation and text output come from js/strengthWorkout.js;
- *  this file is only the editor. It never touches the network: the host passes library
+ *  Two ways to write the same programme, switchable at any time without losing work:
+ *   · Paste: the whole session as text, read by js/strengthText.js with a live preview. This is
+ *     how a new workout starts.
+ *   · Exercise by exercise: name, sets, reps, prescribed load, rest and coach instructions.
+ *  Validation and text output come from js/strengthWorkout.js; this file is only the editor. It never touches the network: the host passes library
  *  callbacks in.
  *
  *    var b = AthlevoCoachStrengthBuilder.mount(el, {
@@ -13,7 +15,10 @@
  *      readOnly,
  *      library: { list(), save(item) },     // optional
  *      onChange(state),   // { exercises, sets, minutes }
- *      onLoadLibraryItem(item)
+ *      onLoadLibraryItem(item),
+ *      onTitle(title),    // a title found in the pasted text
+ *      suggestName(),     // the name offered when saving as a template
+ *      mode               // "paste" | "rows"; default: paste for a new workout, rows for an existing one
  *    });
  *    b.validate()     → { ok, value | error }
  *    b.hasExercises() → boolean
@@ -23,6 +28,7 @@
   "use strict";
 
   var ST = root.AthlevoStrengthWorkout;
+  var EXAMPLE = "Back squat 4x6 @ 60kg, rest 2 min\nRomanian deadlift 3x8 @ RPE 7\nSplit squat 3x10 each leg\n\nCore\nPlank 3x30s\nDead bug 3x10";
   var STYLE_ID = "athlevo-coach-strength-builder-css";
 
   function esc(v) {
@@ -55,6 +61,17 @@
     ".csb-lib{display:grid;gap:6px;border:1px solid var(--border,rgba(0,0,0,.1));border-radius:12px;padding:10px}",
     ".csb-lib button{text-align:left;border:0;background:transparent;font:inherit;padding:8px 4px;cursor:pointer;color:inherit;min-height:40px}",
     ".csb-lib button small{display:block;color:var(--muted,#6b7280)}",
+    ".csb-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:var(--card2,rgba(0,0,0,.06))}",
+    ".csb-mode{border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:0 8px;cursor:pointer}",
+    ".csb-mode[aria-pressed=true]{background:var(--surface,#fff);box-shadow:0 1px 3px rgba(0,0,0,.14)}",
+    ".csb textarea.csb-text{width:100%;box-sizing:border-box;min-height:190px;border:1px solid var(--border,rgba(0,0,0,.18));border-radius:12px;padding:12px;font:inherit;font-size:16px;line-height:1.5;background:var(--bg,#fff);color:inherit;resize:vertical}",
+    ".csb-pv{display:grid;gap:0;margin:0;padding:0;list-style:none;border:1px solid var(--border,rgba(0,0,0,.1));border-radius:12px;overflow:hidden}",
+    ".csb-pv li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:9px 12px;border-top:1px solid var(--border,rgba(0,0,0,.08));font-size:14px}",
+    ".csb-pv li:first-child{border-top:0}",
+    ".csb-pv b{font-weight:600}.csb-pv small{grid-column:1/-1;color:var(--muted,#6b7280);font-size:13px}",
+    ".csb-pv .csb-pv-h{display:block;background:var(--card2,rgba(0,0,0,.04));font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#6b7280);padding:7px 12px}",
+    ".csb-warn{font-size:13px;line-height:1.45;border-radius:10px;padding:9px 12px;background:#fff6dd;color:#6b4d00}",
+    ".csb-sec{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#6b7280)}",
     ".csb-msg{font-size:13px;color:var(--muted,#6b7280)}"
   ].join("");
 
@@ -73,7 +90,7 @@
     return {
       id: e && e.id || "e" + (i + 1), name: e && e.name || "", sets: e && e.sets || 3, reps: e && e.reps != null ? String(e.reps) : "8",
       load: load, rest_seconds: e && e.rest_seconds != null ? e.rest_seconds : "", tempo: e && e.tempo || "", notes: e && e.notes || "",
-      group: e && e.group || undefined
+      group: e && e.group || undefined, section: e && e.section || undefined
     };
   }
 
@@ -88,6 +105,32 @@
     var libraryOpen = false;
     var libraryItems = null;
     var message = "";
+    var TX = root.AthlevoStrengthText;
+    var hasPlan = Boolean(options.strength && options.strength.exercises && options.strength.exercises.length);
+    var mode = readOnly || !TX ? "rows" : options.mode || (hasPlan ? "rows" : "paste");
+    var text = mode === "paste" && hasPlan ? TX.format(options.strength) : "";
+    var read = null;                 // what the pasted text was understood as
+    var timer = null;
+
+    // The pasted text becomes the rows, so both ways of editing always hold the same programme.
+    function readText() {
+      clearTimeout(timer); timer = null;
+      read = TX.parse(text);
+      rows = read.strength.exercises.length ? read.strength.exercises.map(cloneRow) : [blankRow(0)];
+      if (!read.strength.exercises.length) rows[0].name = "";
+      meta.notes = read.strength.notes || "";
+      if (read.title && read.strength.exercises.length && typeof options.onTitle === "function") options.onTitle(read.title);
+    }
+    function setMode(next) {
+      if (next === mode) return;
+      if (next === "paste") {
+        var kept = clean();
+        kept.exercises = kept.exercises.filter(function (e) { return e.name; });
+        text = kept.exercises.length ? TX.format(kept) : "";
+        read = kept.exercises.length ? { strength: kept, asNotes: [], sessions: 1 } : null;
+      } else if (timer) readText();
+      mode = next; message = "";
+    }
 
     function clean() {
       return {
@@ -97,6 +140,7 @@
         exercises: rows.map(function (r, i) {
           var out = { id: r.id || "e" + (i + 1), name: String(r.name || "").trim(), sets: Number(r.sets), reps: String(r.reps || "").trim() };
           if (r.group) out.group = r.group;
+          if (r.section) out.section = r.section;
           var type = r.load && r.load.type || "none";
           if (type === "none" || type === "bodyweight") out.load = { type: type };
           else out.load = { type: type, value: r.load.value === "" || r.load.value == null ? undefined : Number(r.load.value) };
@@ -124,7 +168,8 @@
       var type = r.load && r.load.type || "none";
       var needsValue = type === "kg" || type === "percent_1rm" || type === "rpe";
       var dis = readOnly ? " disabled" : "";
-      return '<li class="csb-ex" data-i="' + i + '">' +
+      var heading = r.section && r.section !== (rows[i - 1] && rows[i - 1].section) ? '<div class="csb-sec">' + esc(r.section) + '</div>' : "";
+      return '<li class="csb-ex" data-i="' + i + '">' + heading +
         '<div class="csb-ex-top"><input class="csb-name" data-f="name" list="' + listId + '" placeholder="Exercise (e.g. Back squat)" value="' + esc(r.name) + '" aria-label="Exercise ' + (i + 1) + ' name"' + dis + '>' +
         (readOnly ? "" : '<div class="csb-move"><button type="button" class="csb-icon" data-act="up" aria-label="Move up"' + (i === 0 ? " disabled" : "") + '>↑</button><button type="button" class="csb-icon" data-act="down" aria-label="Move down"' + (i === rows.length - 1 ? " disabled" : "") + '>↓</button><button type="button" class="csb-icon" data-act="remove" aria-label="Remove exercise">×</button></div>') + '</div>' +
         '<div class="csb-grid">' +
@@ -141,27 +186,63 @@
 
     function libraryHtml() {
       if (!libraryOpen) return "";
-      if (libraryItems == null) return '<div class="csb-lib"><span class="csb-msg">Loading your library…</span></div>';
+      if (libraryItems == null) return '<div class="csb-lib"><span class="csb-msg">Loading your templates…</span></div>';
       var items = libraryItems.filter(function (it) { return it && it.strength; });
-      if (!items.length) return '<div class="csb-lib"><span class="csb-msg">No saved strength workouts yet. Build one, then choose “Save to library”.</span></div>';
+      if (!items.length) return '<div class="csb-lib"><span class="csb-msg">No templates yet. Write a session, then choose “Save as template”.</span></div>';
       return '<div class="csb-lib">' + items.map(function (it, i) {
         var n = it.strength.exercises ? it.strength.exercises.length : 0;
         return '<button type="button" data-lib="' + i + '">' + esc(it.name) + '<small>' + n + (n === 1 ? " exercise" : " exercises") + '</small></button>';
       }).join("") + '</div>';
     }
 
-    function render() {
+    function summaryText() {
       var s = stats();
-      var summary = s.exercises ? s.exercises + (s.exercises === 1 ? " exercise" : " exercises") + " · " + s.sets + " sets" + (s.minutes ? " · about " + s.minutes + " min" : "") : "No exercises yet";
+      return s.exercises ? s.exercises + (s.exercises === 1 ? " exercise" : " exercises") + " · " + s.sets + " sets" + (s.minutes ? " · about " + s.minutes + " min" : "") : "No exercises yet";
+    }
+
+    // What the athlete will get, as it is typed. Anything not understood is said, never dropped.
+    function previewHtml() {
+      if (!text.trim()) return '<div class="csb-msg">One exercise per line. Load, rest, tempo and notes are optional, and headings such as “Core” or “Superset” are kept.</div>';
+      var checked = ST.validate(clean()), found = read && read.strength.exercises.length;
+      var html = "", section = "";
+      if (!found) return '<div class="csb-warn">No exercises found yet. Give each one its sets and reps, for example “Back squat 4x6”.</div>';
+      if (read.sessions > 1) html += '<div class="csb-warn">This looks like ' + read.sessions + ' sessions. Paste one session per day so each lands on its own date.</div>';
+      if (!checked.ok) html += '<div class="csb-warn">' + esc(checked.error) + '</div>';
+      html += '<ol class="csb-pv">' + rows.map(function (r) {
+        var bits = [ST.loadText(r.load), r.rest_seconds !== "" && r.rest_seconds != null ? "rest " + ST.fmtRest(Number(r.rest_seconds)) : "", r.tempo ? "tempo " + r.tempo : "", r.notes].filter(Boolean).join(" · ");
+        var head = (r.section || "") !== section && r.section ? '<li class="csb-pv-h">' + esc(r.section) + '</li>' : "";
+        section = r.section || "";
+        return head + '<li><b>' + (r.group ? esc(r.group) + " " : "") + esc(r.name) + '</b><span>' + esc(ST.setsReps(r)) + '</span>' + (bits ? '<small>' + esc(bits) + '</small>' : '') + '</li>';
+      }).join("") + '</ol>';
+      if (meta.notes) html += '<div class="csb-msg"><b>Session notes:</b> ' + esc(meta.notes) + '</div>';
+      if (read.asNotes.length) html += '<div class="csb-warn">Kept as notes, because no sets and reps were found: ' + read.asNotes.map(function (l) { return "“" + esc(l) + "”"; }).join(", ") + '</div>';
+      return html;
+    }
+    function pasteHtml() {
+      return '<textarea class="csb-text" data-paste aria-label="The whole strength session" placeholder="' + esc(EXAMPLE) + '" spellcheck="false" autocapitalize="sentences">' + esc(text) + '</textarea>' +
+        '<div data-preview aria-live="polite">' + previewHtml() + '</div>';
+    }
+    function refreshPaste() {
+      var pv = host.querySelector("[data-preview]"), sum = host.querySelector(".csb-sum");
+      if (pv) pv.innerHTML = previewHtml();
+      if (sum) sum.textContent = text.trim() && !(read && read.strength.exercises.length) ? "No exercises yet" : summaryText();
+      notify();
+    }
+
+    function render() {
+      var summary = summaryText();
       host.innerHTML = '<div class="csb">' +
         '<div class="csb-head"><div><div class="csb-title">Strength programme</div><div class="csb-sum">' + esc(summary) + '</div></div>' +
-        (readOnly ? "" : '<div class="csb-tools">' + (options.library ? '<button type="button" class="csb-link" data-act="library">Add from library</button><button type="button" class="csb-link" data-act="save-library">Save to library</button>' : "") + '</div>') + '</div>' +
+        (readOnly ? "" : '<div class="csb-tools">' + (options.library ? '<button type="button" class="csb-link" data-act="library">Use a template</button><button type="button" class="csb-link" data-act="save-library">Save as template</button>' : "") + '</div>') + '</div>' +
         libraryHtml() +
         (message ? '<div class="csb-msg" role="status">' + esc(message) + '</div>' : '') +
-        '<datalist id="' + listId + '">' + ST.COMMON_EXERCISES.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + '</datalist>' +
+        (readOnly || !TX ? "" : '<div class="csb-modes" role="group" aria-label="How to write this workout">' +
+          '<button type="button" class="csb-mode" data-mode="paste" aria-pressed="' + (mode === "paste") + '">Paste session</button>' +
+          '<button type="button" class="csb-mode" data-mode="rows" aria-pressed="' + (mode === "rows") + '">Exercise by exercise</button></div>') +
+        (mode === "paste" ? pasteHtml() + '</div>' : '<datalist id="' + listId + '">' + ST.COMMON_EXERCISES.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + '</datalist>' +
         '<ol class="csb-list">' + rows.map(rowHtml).join("") + '</ol>' +
         (readOnly || rows.length >= ST.MAX_EXERCISES ? "" : '<button type="button" class="csb-add" data-act="add">+ Add exercise</button>') +
-        '</div>';
+        '</div>');
     }
 
     function readRow(li) {
@@ -177,14 +258,17 @@
     }
 
     host.addEventListener("input", function (event) {
+      if (event.target.hasAttribute && event.target.hasAttribute("data-paste")) {
+        text = event.target.value;
+        clearTimeout(timer);
+        timer = setTimeout(function () { readText(); refreshPaste(); }, 150);
+        return;
+      }
       var li = event.target.closest && event.target.closest(".csb-ex");
       if (!li) return;
       readRow(li);
       var sum = host.querySelector(".csb-sum");
-      if (sum) {
-        var s = stats();
-        sum.textContent = s.exercises ? s.exercises + (s.exercises === 1 ? " exercise" : " exercises") + " · " + s.sets + " sets" + (s.minutes ? " · about " + s.minutes + " min" : "") : "No exercises yet";
-      }
+      if (sum) sum.textContent = summaryText();
       notify();
     });
 
@@ -204,6 +288,12 @@
       var btn = event.target.closest && event.target.closest("button");
       if (!btn || readOnly) return;
       var act = btn.getAttribute("data-act");
+      if (timer) readText();
+      if (btn.getAttribute("data-mode")) {
+        setMode(btn.getAttribute("data-mode")); render(); notify();
+        var box = host.querySelector("[data-paste]"); if (box) box.focus();
+        return;
+      }
       var li = btn.closest(".csb-ex");
       var i = li ? Number(li.getAttribute("data-i")) : -1;
       if (act === "add") { rows.push(blankRow(rows.length)); render(); notify(); var last = host.querySelectorAll(".csb-name"); if (last.length) last[last.length - 1].focus(); return; }
@@ -219,12 +309,13 @@
         return;
       }
       if (act === "save-library" && options.library) {
-        var checked = ST.validate(clean());
+        var checked = validateNow();
         if (!checked.ok) { message = checked.error; render(); return; }
-        var name = root.prompt ? root.prompt("Name this workout for your library", "") : "";
+        var offered = typeof options.suggestName === "function" ? options.suggestName() || "" : "";
+        var name = root.prompt ? root.prompt("Name this template", offered) : "";
         if (!name || !String(name).trim()) return;
         Promise.resolve(options.library.save({ name: String(name).trim(), strength: checked.value })).then(function (res) {
-          message = res && res.ok ? "Saved to your library." : (res && res.error || "It could not be saved to your library.");
+          message = res && res.ok ? "Saved as a template." : (res && res.error || "The template could not be saved.");
           libraryItems = null;
           render();
         });
@@ -236,6 +327,8 @@
         if (item) {
           rows = item.strength.exercises.map(cloneRow);
           meta.focus = item.strength.focus || meta.focus;
+          meta.notes = item.strength.notes || "";
+          if (mode === "paste") { text = TX.format(item.strength); read = { strength: item.strength, asNotes: [], sessions: 1 }; }
           libraryOpen = false;
           message = "Loaded “" + item.name + "”.";
           if (typeof options.onLoadLibraryItem === "function") options.onLoadLibraryItem(item);
@@ -245,18 +338,22 @@
       }
     });
 
+    function validateNow() {
+      if (timer) readText();
+      var named = rows.filter(function (r) { return String(r.name || "").trim(); });
+      if (!named.length) return { ok: false, error: mode === "paste" ? "Add at least one exercise with its sets and reps, for example “Back squat 4x6”." : "Add at least one exercise." };
+      // Blank rows are dropped, not treated as errors.
+      var kept = clean();
+      kept.exercises = kept.exercises.filter(function (e) { return e.name; });
+      return ST.validate(kept);
+    }
+
+    if (mode === "paste" && text) read = { strength: options.strength, asNotes: [], sessions: 1 };
     render();
     notify();
 
     return {
-      validate: function () {
-        var named = rows.filter(function (r) { return String(r.name || "").trim(); });
-        if (!named.length) return { ok: false, error: "Add at least one exercise." };
-        // Blank rows are dropped, not treated as errors.
-        var kept = clean();
-        kept.exercises = kept.exercises.filter(function (e) { return e.name; });
-        return ST.validate(kept);
-      },
+      validate: validateNow,
       hasExercises: function () { return rows.some(function (r) { return String(r.name || "").trim(); }); },
       getStrength: clean
     };

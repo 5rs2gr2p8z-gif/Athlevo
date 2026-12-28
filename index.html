@@ -3735,6 +3735,7 @@ body.layout-tablet .today-brand-mark,body.layout-desktop .today-brand-mark{displ
 .ss-check{display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--good);color:#fff;
   align-items:center;justify-content:center;font-size:var(--fs-micro);font-weight:700}
 .ss-hint{font-size:var(--fs-caption);line-height:var(--lh-body);color:var(--ink3);margin:-4px 0 0}
+ol.ss-hint{margin:6px 0;padding-left:20px;color:var(--ink2)}
 .ss-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:2px}
 .ss-btn{-webkit-appearance:none;appearance:none;font-family:inherit;font-size:var(--fs-body-sm);font-weight:600;cursor:pointer;
   border:1px solid var(--line);background:var(--paper);color:var(--text);border-radius:var(--r-pill);padding:9px 15px}
@@ -5763,10 +5764,10 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   <div class="today-install" id="todayInstallCard">
     <div class="ti-icon"><img src="assets/athlevo-ae-mark.png" alt="" width="30" height="30"></div>
     <div class="ti-copy">
-      <b>Install Athlevo</b>
-      <small>Keep your coach one tap away.</small>
+      <b>Put Athlevo on your phone</b>
+      <small>Short steps for iPhone and Android.</small>
     </div>
-    <button class="ti-btn" onclick="athlevoInstall()">Install</button>
+    <button class="ti-btn" onclick="athlevoInstall()">Show me</button>
   </div>
 
   <!-- Secondary utility surfaces follow the daily training hierarchy. -->
@@ -6010,7 +6011,7 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   .hw-chip{flex:none;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--ink2)}
   .hw-chip--done{background:var(--ink);border-color:var(--ink);color:var(--paper,#fff)}
   .hw-actions{display:flex;gap:8px;flex-wrap:wrap}
-  .hw-btn{flex:1 1 0;min-width:96px;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:var(--fs-body-sm,14px);font-weight:650;cursor:pointer}
+  .hw-btn{flex:1 1 0;min-width:84px;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:var(--fs-body-sm,14px);font-weight:650;cursor:pointer}
   .hw-btn--primary{background:var(--ink);border-color:var(--ink);color:var(--paper,#fff)}
   .hw-coach{display:flex;align-items:center;justify-content:space-between;min-height:48px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:650;padding:0 4px;cursor:pointer}
   .hw-coach i{font-style:normal;color:var(--ink3)}
@@ -6031,8 +6032,7 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   #screen-today.has-home-workouts #todayPlanLoadingState,
   #screen-today.has-home-workouts #todayPlanErrorState{display:none!important}
   html.coach-led #todayAthleteStatusCard,
-  html.coach-led #todayWhyToday,
-  html.coach-led #todayInstallCard{display:none!important}
+  html.coach-led #todayWhyToday{display:none!important}
   .af-wk{display:grid;gap:8px;margin-top:14px}
   .af-wk:first-of-type{margin-top:0}
   .af-wk-label{font-size:var(--fs-caption,12px);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
@@ -6047,18 +6047,24 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
   .st-sum li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:var(--fs-body-sm,14px)}
   .st-sum li:first-child{border-top:0}
   .st-sum-n{font-weight:600;color:var(--ink)}
-  .st-sum-r{color:var(--ink3);white-space:nowrap}
+  .st-sum-n{min-width:0;overflow-wrap:anywhere}
+  .st-sum-r{color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums}
   .st-sum-more{color:var(--ink3)}
   .st-plan{display:grid;gap:12px;margin-top:14px}
   .st-focus{font-weight:650;color:var(--ink)}
   .st-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
   .st-ex{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--card);display:grid;gap:8px}
-  .st-ex-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .st-ex-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
   .st-ex-name{font-weight:700;font-size:16px;color:var(--ink)}
   .st-ex-group{font-size:12px;color:var(--ink3)}
   .st-ex-rx{display:flex;flex-wrap:wrap;gap:6px}
   .st-rx{display:inline-flex;gap:4px;align-items:baseline;padding:5px 10px;border-radius:999px;background:var(--paper);border:1px solid var(--line);font-size:13px;color:var(--ink2)}
   .st-rx b{color:var(--ink);font-weight:700}
+  .st-ex-sets{flex:none;font-weight:700;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .st-section{margin:6px 0 -2px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+  .st-together{margin:0 0 -4px;font-size:13px;color:var(--ink2)}
+  .st-list--together{border-left:3px solid var(--ink);padding-left:10px}
+  .hw-card .st-sum{margin:0;border-top:1px solid var(--line)}
   .st-ex-note{font-size:var(--fs-body-sm,14px);color:var(--ink2);line-height:1.45}
   .st-notes{border-left:3px solid var(--ink);padding:2px 0 2px 12px}
   .st-notes-h{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3)}
@@ -7039,6 +7045,10 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
 
   <!-- App -->
   <div class="pad"><div class="section-title">App</div></div>
+  <button class="rowlink" id="youIntroRow" type="button" hidden onclick="AthlevoAthleteAssessment.openIntro()">
+    <div><b>Your coaching introduction</b><small>Your coach, goal, assessment and roadmap</small></div>
+    <span class="arr">→</span>
+  </button>
   <button class="rowlink" id="youInstallRow" type="button" onclick="athlevoInstall()">
     <div><b>Install Athlevo</b><small id="youInstallSub">Add Athlevo to your home screen</small></div>
     <span class="arr">→</span>
@@ -7685,6 +7695,7 @@ html.coach-led .hw-btn--primary{flex-grow:1.7;background:#fff;color:var(--ink)}
 html.coach-led .hw-line .hw-chip{margin:0}
 .hw-next>span:first-child{flex:1;min-width:0}.hw-next small{display:block;font-size:13px;color:#b4b5ba}.hw-next b{display:block;margin-top:2px;font-size:17px;font-weight:600;letter-spacing:-.01em}
 .hw-next em{font-style:normal;font-size:15px;color:#b4b5ba}.hw-next i,.hw-coach i{flex:none;width:7px;height:7px;border:solid currentColor;border-width:1.8px 1.8px 0 0;transform:rotate(45deg);opacity:.6}
+.hw-late{margin-top:16px;padding-top:14px;border-top:1px solid #37373b}
 html.coach-led .hw-coach{justify-content:flex-start;gap:9px;width:auto;margin:8px 10px 0;padding:0;font-size:15px;font-weight:600;color:var(--text)}
 #screen-today.has-eg-coach .hw-coach{display:none}
 #screen-today.has-home-rest #homeNextWorkout,#screen-today.has-eg-season #homeNextRace{display:none}
@@ -13411,6 +13422,11 @@ setTimeout(function () {
   #pwaModal ol li::before{content:counter(s);flex-shrink:0;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;
     font-family:var(--sans);font-size:var(--fs-body-sm);font-weight:700;display:grid;place-items:center}
   #pwaModal .pwa-ico{display:inline-flex;vertical-align:-3px;margin:0 2px}
+  #pwaModal .pwa-ico--txt{vertical-align:0;font-weight:800;letter-spacing:.04em}
+  #pwaModal .pwa-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 18px;border-radius:var(--r-pill);background:var(--paper)}
+  #pwaModal .pwa-tab{border:0;border-radius:var(--r-pill);min-height:44px;background:transparent;color:var(--ink2);font-family:var(--sans);font-weight:650;font-size:var(--fs-body-sm);cursor:pointer}
+  #pwaModal .pwa-tab[aria-pressed="true"]{background:var(--ink);color:#fff}
+  #pwaModal .pwa-later{width:100%;min-height:44px;margin-top:6px;border:0;background:none;color:var(--ink2);font-family:var(--sans);font-weight:650;font-size:var(--fs-body-sm);cursor:pointer}
   #pwaModal .pwa-done{width:100%;margin-top:20px;border:none;border-radius:var(--r-pill);padding:14px;background:var(--ink);color:#fff;
     font-family:var(--sans);font-weight:650;font-size:var(--fs-body);cursor:pointer}
 
@@ -13659,7 +13675,7 @@ setTimeout(function () {
 <script src="js/loadingContinuity.js?v=81"></script>
 <script src="js/brain.js?v=84"></script>
 <script src="js/weather.js?v=78"></script>
-<script src="js/syncStatus.js?v=70"></script>
+<script src="js/syncStatus.js?v=71"></script>
 <script src="js/performance.js?v=67"></script>
 <!-- Training Engine V2: one authoritative pace service (ranges/RPE/source/
      confidence) + structured workout guidance. Reused by Today & Train. -->
@@ -13681,14 +13697,14 @@ setTimeout(function () {
 <script src="js/trainingState.js?v=1"></script>
 <script src="js/trainingStatus.js?v=3"></script>
 <script src="js/socialAuth.js?v=75"></script>
-<script src="js/analyticsRegistry.js?v=85"></script>
+<script src="js/analyticsRegistry.js?v=86"></script>
 <script src="js/metaPixel.js?v=71"></script>
 <script src="js/analytics.js?v=78"></script>
 <script src="js/aiConsent.js?v=3"></script>
 <script src="js/notifications.js?v=1"></script>
 <script src="js/betaDashboard.js?v=67"></script>
 <script src="js/activation.js?v=68"></script>
-<script src="js/onboardingConnect.js?v=72"></script>
+<script src="js/onboardingConnect.js?v=73"></script>
 <script src="js/productionVerify.js?v=67"></script>
 <script src="js/sheet.js?v=3"></script>
 <script src="js/athlevoScore.js?v=85"></script>
@@ -13709,30 +13725,32 @@ setTimeout(function () {
 <script src="js/anonymousCoach.js?v=2"></script>
 <script src="js/features.js?v=70"></script>
 <script src="js/screenshotUpload.js?v=1"></script>
-<script src="js/train.js?v=89"></script>
+<script src="js/train.js?v=90"></script>
 <script src="js/buildWeekPlan.js?v=1"></script>
 <script src="js/coachTimeline.js?v=67"></script>
 <script src="js/workoutStructure.js?v=67"></script>
 <script src="js/activityStreams.js?v=5"></script>
 <script src="js/workoutBreakdown.js?v=2"></script>
-<script src="js/trainCalendar.js?v=115"></script>
-<script src="js/homeWorkouts.js?v=8"></script>
+<script src="js/trainCalendar.js?v=117"></script>
+<script src="js/homeWorkouts.js?v=10"></script>
 <script src="js/retention.js?v=11"></script>
-<script src="js/homeActivity.js?v=5"></script>
+<script src="js/homeActivity.js?v=6"></script>
 <script src="js/assessmentView.js?v=1"></script>
-<script src="js/athleteAssessment.js?v=1"></script>
+<script src="js/athleteIntro.js?v=2"></script>
+<script src="js/athleteAssessment.js?v=3"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
 <script src="js/athleteMode.js?v=92"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
-<script src="js/strengthWorkout.js?v=1"></script>
+<script src="js/strengthWorkout.js?v=2"></script>
 <script src="js/coachWorkoutBuilder.js?v=2"></script>
-<script src="js/coachStrengthBuilder.js?v=1"></script>
+<script src="js/strengthText.js?v=1"></script>
+<script src="js/coachStrengthBuilder.js?v=2"></script>
 <script src="js/coachPlanTools.js?v=2"></script>
 <script src="js/coachDashboard.js?v=79"></script>
 <script src="js/coachAssessment.js?v=1"></script>
-<script src="js/coachMode.js?v=46"></script>
+<script src="js/coachMode.js?v=47"></script>
 <script src="js/adaptivePlan.js?v=79"></script>
 <script src="js/accessGuard.js?v=82"></script>
 <script src="js/programsScreen.js?v=4"></script>
@@ -14820,46 +14838,54 @@ setTimeout(function () {
     var m = document.getElementById('pwaModal'); if (m) m.classList.remove('show');
   };
 
-  function iosGuide(){
-    return '<h3 id="pwaModalTitle">Install Athlevo</h3>'+
-      '<p class="pwa-lead">Add Athlevo to your Home Screen for a full-screen, app-like experience.</p>'+
-      '<ol>'+
-        '<li>Open <b>athlevo.org</b> in Safari (you’re here).</li>'+
-        '<li>Tap the <b>Share</b> icon '+shareIcon+' in the toolbar.</li>'+
-        '<li>Choose <b>Add to Home Screen</b> '+plusIcon+'.</li>'+
-        '<li>Tap <b>Add</b> — Athlevo appears on your Home Screen.</li>'+
-      '</ol>'+
-      '<button class="pwa-done" onclick="closePwaModal()">Got it</button>';
+  var moreIcon = '<span class="pwa-ico pwa-ico--txt">•••</span>', menuIcon = '<span class="pwa-ico pwa-ico--txt">⋮</span>';
+  // One place for the steps, so onboarding, Home, You and the coach's assessment page say the same thing.
+  // Safari on iOS 26 keeps Share behind the ••• button; older versions show it in the toolbar.
+  var INSTALL_STEPS = {
+    ios: ['Open <b>athlevo.org</b> in <b>Safari</b>.',
+      'Tap <b>Share</b> '+shareIcon+'. No Share button? Tap '+moreIcon+' first, then Share.',
+      'Scroll down and tap <b>Add to Home Screen</b> '+plusIcon+'.',
+      'Tap <b>Add</b>, then open Athlevo from your Home Screen and sign in.'],
+    android: ['Open <b>athlevo.org</b> in <b>Chrome</b>.',
+      'Tap the menu '+menuIcon+' at the top right.',
+      'Tap <b>Install app</b> or <b>Add to Home screen</b>.',
+      'Tap <b>Install</b>, then open Athlevo from your Home screen and sign in.']
+  };
+  function stepsHtml(which){
+    return '<ol>'+INSTALL_STEPS[which].map(function(t){ return '<li><span>'+t+'</span></li>'; }).join('')+'</ol>';
   }
+  // iPhone and Android side by side as two tabs, opened on the phone in the athlete's hand.
+  function installGuide(which, o){
+    o = o || {};
+    function tab(key, label){
+      return '<button type="button" class="pwa-tab" aria-pressed="'+(key===which)+'" onclick="athlevoInstallGuide(\''+key+'\','+(o.step?'true':'false')+')">'+label+'</button>';
+    }
+    return '<h3 id="pwaModalTitle">'+(o.step ? 'Put Athlevo on your phone' : 'Install Athlevo')+'</h3>'+
+      '<p class="pwa-lead">'+(o.lead || (isIOS() || isAndroid() ? 'It opens like any other app, with your training one tap away.' : 'Do this on your phone. It opens like any other app, with your training one tap away.'))+'</p>'+
+      '<div class="pwa-tabs" role="group" aria-label="Your phone">'+tab('ios','iPhone')+tab('android','Android')+'</div>'+
+      stepsHtml(which)+
+      (which==='android' && deferredPrompt ? '<button class="pwa-done" onclick="closePwaModal();athlevoInstall()">Install now</button><button class="pwa-later" onclick="closePwaModal()">'+(o.step?'Later':'Close')+'</button>'
+        : '<button class="pwa-done" onclick="closePwaModal()">'+(o.step ? 'Continue' : 'Got it')+'</button>');
+  }
+  window.athlevoInstallGuide = function(which, step){
+    openPwaModal(installGuide(which==='android' || which==='ios' ? which : (isAndroid() ? 'android' : 'ios'), { step: step===true }));
+  };
+  // The last step of onboarding: shown once, and never when Athlevo already runs as an app.
+  window.athlevoInstallStep = function(){
+    if (installed || isStandalone() || safeGet('athlevo_install_step')) return false;
+    if (window.AthlevoRuntime && !window.AthlevoRuntime.shouldShowInstallUI()) return false;
+    safeSet('athlevo_install_step', '1');
+    if (isInAppBrowser()) openPwaModal(isAndroid() ? androidInAppGuide() : safariRedirectGuide());
+    else window.athlevoInstallGuide(null, true);
+    return true;
+  };
   function safariRedirectGuide(){
-    return '<h3 id="pwaModalTitle">Open in Safari first</h3>'+
-      '<p class="pwa-lead">You’re viewing Athlevo inside another app’s browser, which can’t install to your Home Screen.</p>'+
-      '<ol>'+
-        '<li>Tap the <b>⋯</b> menu in this window.</li>'+
-        '<li>Choose <b>Open in Safari</b> (or copy the link).</li>'+
-        '<li>Go to <b>athlevo.org</b> in Safari, then use <b>Share → Add to Home Screen</b>.</li>'+
-      '</ol>'+
-      '<button class="pwa-done" onclick="closePwaModal()">Got it</button>';
+    return installGuide('ios', { lead: isInAppBrowser()
+      ? 'You’re viewing Athlevo inside another app, which can’t install it. Open <b>athlevo.org</b> in Safari and follow these steps.'
+      : 'Follow these steps in Safari.' });
   }
   function androidInAppGuide(){
-    return '<h3 id="pwaModalTitle">Open in Chrome first</h3>'+
-      '<p class="pwa-lead">You’re in another app’s browser. Open Athlevo in Chrome to install it.</p>'+
-      '<ol>'+
-        '<li>Tap the <b>⋮</b> menu in this window.</li>'+
-        '<li>Choose <b>Open in Chrome</b> (or your browser).</li>'+
-        '<li>In Chrome, open the <b>⋮</b> menu and tap <b>Install app</b> / <b>Add to Home screen</b>.</li>'+
-      '</ol>'+
-      '<button class="pwa-done" onclick="closePwaModal()">Got it</button>';
-  }
-  function genericGuide(){
-    return '<h3 id="pwaModalTitle">Install Athlevo</h3>'+
-      '<p class="pwa-lead">Install Athlevo from your browser menu for an app-like experience at <b>athlevo.org</b>.</p>'+
-      '<ol>'+
-        '<li>Open your browser’s menu (⋮ or ⋯).</li>'+
-        '<li>Look for <b>Install app</b>, <b>Install Athlevo</b>, or <b>Add to Home screen</b>.</li>'+
-        '<li>Confirm to add Athlevo to your device.</li>'+
-      '</ol>'+
-      '<button class="pwa-done" onclick="closePwaModal()">Got it</button>';
+    return installGuide('android', { lead: 'You’re viewing Athlevo inside another app, which can’t install it. Open <b>athlevo.org</b> in Chrome and follow these steps.' });
   }
 
   /* ─── The single entry point every Install button calls ────────────────*/
@@ -14890,9 +14916,8 @@ setTimeout(function () {
     }
     // 3) No native prompt: show the correct platform guide.
     if (isInAppBrowser()) { openPwaModal(isAndroid() ? androidInAppGuide() : safariRedirectGuide()); return; }
-    if (isIOSSafari())    { openPwaModal(iosGuide()); return; }
-    if (isIOS())          { openPwaModal(safariRedirectGuide()); return; }
-    openPwaModal(genericGuide());   // other desktop/unsupported browsers
+    if (isIOS() && !isIOSSafari()) { openPwaModal(safariRedirectGuide()); return; }
+    window.athlevoInstallGuide();
   };
 
   window.addEventListener('load', refreshInstallUI);

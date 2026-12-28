@@ -85,7 +85,7 @@
     checkin_overdue: "Check-in due", followup_overdue: "Follow-up overdue", race_upcoming: "Upcoming race",
     post_race: "Post-race", milestone: "Milestone",
     trial_started: "New trial", trial_canceled: "Trial cancelled", trial_converted: "Now paying", subscription_started: "New paying athlete",
-    app_away: "Not using the app", sync_problem: "Sync problem", progress_review_due: "Progress review",
+    training_gap: "Not training", feedback_gap: "No recent feedback", first_plan_due: "Needs first program", trial_ending: "Trial ending", app_away: "Not using the app", sync_problem: "Sync problem", progress_review_due: "Progress review",
     payment_failed: "Payment failed", payment_refunded: "Refund", duplicate_subscription: "Billed twice?"
   };
   var STATUS_LABEL = { open: "Open", in_progress: "In progress", snoozed: "Follow-up scheduled", resolved: "Resolved" };
@@ -600,7 +600,7 @@
   }
   function suggestFromRule(rule) {
     return { pain_reported: "discomfort", fatigue: "fatigue", skipped_sessions: "training_inconsistency", missing_reports: "training_inconsistency",
-      declining_participation: "motivation", gone_quiet: "motivation", renewal_upcoming: "renewal", renewal_expired: "renewal", onboarding_incomplete: "new_athlete",
+      declining_participation: "motivation", gone_quiet: "motivation", training_gap: "motivation", trial_ending: "new_athlete", first_plan_due: "new_athlete", renewal_upcoming: "renewal", renewal_expired: "renewal", onboarding_incomplete: "new_athlete",
       race_upcoming: "race_preparation", progress_review_due: "renewal", post_race: "post_race_recovery", milestone: "personal_record", followup_overdue: "commitment" }[rule] || "routine";
   }
   async function updateAction(a, patch, onChange) {
@@ -1022,7 +1022,7 @@
   function profileTraining(a, reload) {
     var programme = h("div", { class: "cst-host" });
     if (global.AthlevoStudioTraining) {
-      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, weekCache: function () { return pageCache.map; } });
+      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, athletes: function () { return api("athletes").then(function (d) { return d.athletes; }); }, weekCache: function () { return pageCache.map; } });
     } else {
       programme.appendChild(h("p", { class: "cs-sub" }, "The training editor could not be loaded. Refresh the page."));
     }
