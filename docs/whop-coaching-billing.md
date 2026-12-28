@@ -129,3 +129,32 @@ Never set `WHOP_COACHING_TEST_TRIAL_DAYS` or `WHOP_COACHING_TEST_PERIOD_DAYS` in
 
 - `node tests/whop-coaching-billing.test.mjs`: configuration, environment guard, disclosure, webhook routing (coaching vs legacy Pro vs bad signature), retries, endpoint operations, cancellation timing, reminder cron, Coach Studio funnel.
 - `PGLITE_DIR=<path to @electric-sql/pglite> node tests/whop-coaching-billing-db.test.mjs`: the full lifecycle against real Postgres (PGlite). Covers legacy protection, duplicates, out-of-order events, trial cancel, conversion, renewal, failed payment and recovery, refund, expiry, the rollback, and checking that legacy rows are byte-for-byte unchanged. It is skipped when PGlite is not installed.
+
+## When a card checkout fails (/join)
+
+Code: `lib/server/checkoutWatch.js`, `js/coachingBilling.js`. No database change.
+
+- **GCash fallback.** Every failure on `/join` (prices or account could not be read, the payment page could not be
+  opened, the form did not appear, Whop sent the customer back unpaid) shows a "Pay by GCash" card that opens
+  Messenger. The same choice, and "I already paid by GCash or bank transfer", sit under a working card form. Choosing
+  either removes the card form first. The page never confirms a GCash payment: a coach does, by recording it.
+- **GCash only after a check.** For someone signed in, `op=charge_state` asks Whop for their card payments first (by
+  checkout, payment page or email). GCash is offered only when Whop answered and shows no successful or pending charge.
+  Otherwise the page says not to pay again, and the owner is alerted. It needs Whop's "Read payments" permission.
+- **No second charge.** Besides `athlevo_direct_purchase_state`, a card checkout is refused (`paid_directly`) when the
+  company records hold a current imported paid period, or direct coaching money from the last 14 days, for the account
+  id or its sign-in email. A name alone never blocks anyone. Recording an enrollment in Coach Studio closes that
+  athlete's unpaid Whop pages, and an open form rechecks every 30 seconds and on focus. If a card payment still
+  arrives for someone with manual coaching, an alert says "Possible double payment". Refunds are always done by hand.
+- **Alerts.** Emails go to `CHECKOUT_ALERT_EMAIL` (up to five, commas), else `SIGNUP_ALERT_EMAIL`, through Resend. The
+  same person and problem is emailed at most once an hour. The ones needing action also appear in Coach Studio.
+  Off production, `STAGING_EMAIL_ALLOWLIST` still applies.
+- **Daily self-test.** Runs with the reminders cron, or on demand with
+  `GET /api/providers?action=coaching_billing&op=health` and `Authorization: Bearer $CRON_SECRET`. It compares the three plans with the
+  code, opens one unused payment page per plan and deletes it. It cannot charge anyone.
+- **Whop permission.** Closing a page needs `checkout_configuration:delete` on the API key. Without it nothing breaks,
+  but unpaid pages stay open in Whop, and the self-test opens one page a day instead of three. On 2026-12-28 the
+  production key did not have it.
+- **Known limit.** Deleting a checkout does not stop a card form that has already loaded (sandbox, 2026-12-28). An open
+  page withdraws its own form within 30 seconds, but a page that is offline or asleep cannot. If it is then paid, the
+  owner gets the "Possible double payment" alert and the refund is done by hand.

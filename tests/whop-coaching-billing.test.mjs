@@ -12,7 +12,7 @@
 import crypto from "node:crypto";
 import {
   coachingBillingConfig, checkoutDisclosure, buildCoachingEvent, sanitizePayload, athleteSubscriptionView,
-  trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms, checkoutOpenFor, renewalDisclosure, renewalCheckoutBody
+  trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms, checkoutOpenFor, renewalDisclosure, renewalCheckoutBody, makeWhopV1Client
 } from "../lib/server/whopCoachingBilling.js";
 import { handleCoachingWebhook, makeCoachingBillingHandler } from "../lib/server/whopCoachingEndpoint.js";
 import { inviteStage, funnelBucket, followUps, conversionStats } from "../lib/server/coachStudio/trials.js";
@@ -237,6 +237,36 @@ section("Coaching event building");
   t("if Whop's API is down the signed payload is still used", slow.coaching && slow.input.membership.status === "trialing");
 }
 function coachingEventOf(id) { return { type: "membership.activated", data: { id, status: "trialing", metadata: { athlevo_checkout_ref: REF } } }; }
+
+section("When Whop is slow or down");
+{
+  const cfg = coachingBillingConfig(STAGING);
+  const answers = list => { let n = 0; const f = async () => { const a = list[n++]; if (a instanceof Error) throw a; return new Response(JSON.stringify(a.body), { status: a.status }); }; f.count = () => n; return f; };
+  const fault = answers([{ status: 502, body: {} }, { status: 200, body: { id: "ch_2" } }]);
+  t("a payment page is asked for again after a fault at Whop", (await makeWhopV1Client(cfg, fault).createCheckoutConfiguration({})).id === "ch_2" && fault.count() === 2);
+  const refused = answers([{ status: 400, body: {} }, { status: 200, body: { id: "ch_3" } }]);
+  t("...but not after Whop refuses it", await makeWhopV1Client(cfg, refused).createCheckoutConfiguration({}).then(() => false, e => e.status === 400) && refused.count() === 1);
+  const hang = (url, o) => new Promise((_, reject) => o.signal.addEventListener("abort", () => reject(o.signal.reason)));
+  const keepAlive = setTimeout(() => {}, 5000);
+  t("a Whop call that never answers ends by itself", await makeWhopV1Client(cfg, hang, { timeoutMs: 20 }).getMembership("mem_1").then(() => false, () => true));
+  clearTimeout(keepAlive);
+
+  const renewal = { type: "payment.succeeded", data: { id: "pay_r2", membership_id: "mem_known", total: { amount: "2238.88", currency: "php" } } };
+  const down = { getMembership: async () => { throw new Error("timeout"); } };
+  const dbWith = read => { const applied = []; return { applied, configured: true, read, rpc: async (fn, a) => { applied.push([fn, a]); return {}; } }; };
+  const known = dbWith(async () => ({ ok: true, rows: [{ id: "sub_1" }] }));
+  const r = await handleCoachingWebhook({ event: renewal, webhookId: "m1", env: STAGING, db: known, whop: down });
+  t("a renewal charge that names only its membership is kept while Whop is down", r && r[0] === 200 && known.applied.some(([fn, a]) => fn === "athlevo_apply_whop_coaching_event" && a.p_event.payment.id === "pay_r2"));
+  const stranger = dbWith(async () => ({ ok: true, rows: [] }));
+  t("a membership Athlevo does not know still goes to the original handler", await handleCoachingWebhook({ event: renewal, webhookId: "m2", env: STAGING, db: stranger, whop: down }) === null && !stranger.applied.length);
+  const unread = dbWith(async () => ({ ok: false, rows: [] }));
+  t("if that cannot be checked, Whop is told to send it again", await handleCoachingWebhook({ event: renewal, webhookId: "m3", env: STAGING, db: unread, whop: down }).then(() => false, () => true));
+
+  const res = resObj();
+  await makeCoachingBillingHandler({ env: STAGING, now: () => NOW, db: mockDb({ users: { tok: { id: "ath_new" } }, mode: "whop_managed", redeem: { state: "ok", subscription_id: "sub_1", checkout_ref: REF }, sub: { id: "sub_1", status: "pending_checkout" } }),
+    whopFor: () => ({ createCheckoutConfiguration: async () => { throw new Error("timeout"); } }) })({ method: "POST", headers: { authorization: "Bearer tok" }, query: {}, body: { op: "start", code: newInviteCode(), tier: "coaching", accepted_terms: true } }, res);
+  t("a trial whose payment page cannot be made says nothing was charged", res.code === 502 && /Nothing was charged/.test(res.body.error), JSON.stringify(res.body));
+}
 
 section("Webhook handler without a database");
 {
