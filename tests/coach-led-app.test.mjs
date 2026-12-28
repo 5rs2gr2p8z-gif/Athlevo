@@ -260,6 +260,9 @@ section("Sending a message to the coach");
 test("sending is optimistic: the bubble appears at once as pending, and is removed with the text restored if the send fails",
   /var pendingId = "pending-" \+ Date\.now\(\)/.test(am) && /pending: true/.test(am) && /is-pending/.test(am) && /Sending…/.test(am) &&
   /filter\(function \(item\) \{ return item\.id !== pendingId; \}\)/.test(am) && /amHumanCoachInput/.test(am));
+test("an unsent message survives the Coach tab being rebuilt, and is cleared when sent and on sign-out",
+  /_draft = input\.value;/.test(am) && /if \(input && _draft\) \{\s*input\.value = _draft;/.test(am) &&
+  /_draft = "";\s*if \(input\)/.test(am) && /function clearOnLogout[\s\S]{0,700}_draft = "";/.test(am));
 test("only newly arrived bubbles animate (seen-id tracking), so re-renders and polling never replay the animation",
   /_seenMessageIds/.test(am) && /markMessagesSeen/.test(am) && /is-new/.test(am));
 test("the send animation: sender bubble springs in, coach bubble fades in, send button pops, all off under reduced motion",

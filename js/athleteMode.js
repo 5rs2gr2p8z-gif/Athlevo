@@ -56,6 +56,7 @@
   var _pendingPhotos = [];   // photos uploaded for the next message: { path, bytes, preview, uploading }
   var REACTIONS = ["👍", "❤️", "🔥", "💪", "😂", "🙏"]; // the same six the server accepts
   var _replyTo = null;       // the message being answered
+  var _draft = "";           // typed but not sent: the Coach tab is rebuilt on every visit
   var _actionsFor = null;    // message whose reply / react buttons are showing
   var _liveChannel = null;   // private channel that says "something changed", never what
   var _unreadTimer = null;
@@ -919,6 +920,7 @@
         attachments: photos, created_at: new Date().toISOString(), pending: true, reply_to: replyTo
       }])
     });
+    _draft = "";
     if (input) {
       input.value = "";
       input.style.height = "";
@@ -945,9 +947,10 @@
           messages: _thread.messages.filter(function (item) { return item.id !== pendingId; })
         });
         renderHumanThread({ forceLatest: true });
+        if (!_draft) _draft = clean;
         var field = document.getElementById("amHumanCoachInput");
         if (field && !field.value) {
-          field.value = clean;
+          field.value = _draft;
           field.dispatchEvent(new Event("input", { bubbles: true }));
         }
         if (replyTo && !_replyTo) setHumanReply(replyTo);
@@ -1038,10 +1041,15 @@
       sendHumanMessage(input.value);
     });
     if (input) input.addEventListener("input", function () {
+      _draft = input.value;
       input.style.height = "auto";
-      input.style.height = Math.min(120, input.scrollHeight) + "px";
+      if (input.scrollHeight) input.style.height = Math.min(120, input.scrollHeight) + "px";
       syncHumanSendState();
     });
+    if (input && _draft) {
+      input.value = _draft;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     var log = document.getElementById("amHumanCoachThread");
     if (log) log.addEventListener("click", onHumanThreadClick);
     setHumanReply(_replyTo);
@@ -1331,6 +1339,7 @@
     _lastError = null;
     _thread = null;
     _pendingPhotos = [];
+    _draft = ""; // never shown to the next person who signs in on this phone
     stopUnreadPolling();
     // A shared phone must not keep receiving the previous athlete's notifications.
     if (window.AthlevoMessagePush) window.AthlevoMessagePush.disable(null);
