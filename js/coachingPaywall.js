@@ -34,7 +34,12 @@
 
   var state = null; // { offer, period, userId, onDone, mode, returnScreen, tabbar }
 
-  function on() { return root.ATHLEVO_COACHING_PAYWALL === true; }
+  // Never in the Google Play / iOS app: store rules, and the listing promises no purchases inside the app.
+  function on() {
+    var rt = root.AthlevoRuntime;
+    if (rt && typeof rt.isNative === "function" && rt.isNative()) return false;
+    return root.ATHLEVO_COACHING_PAYWALL === true;
+  }
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);

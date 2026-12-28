@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Athlevo is offline</title>
+<style>
+html,body{height:100%;margin:0}
+body{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:28px 24px;background:#eeeeec;color:#141416;font-family:-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif;text-align:center}
+main{width:100%;max-width:360px}
+img{width:56px;height:56px;border-radius:14px;margin-bottom:20px}
+h1{font-size:26px;line-height:1.15;margin:0 0 10px}
+p{font-size:15px;line-height:1.5;color:#555;margin:0}
+button{margin-top:22px;min-height:48px;padding:12px 26px;border:0;border-radius:999px;background:#141416;color:#fff;font:600 15px/1 inherit;font-family:inherit}
+</style>
+</head>
+<body>
+<main role="alert">
+  <img src="athlevo-icon.png" alt="">
+  <h1>Can't reach Athlevo</h1>
+  <p>Check your internet connection. Athlevo opens again as soon as you're back online.</p>
+  <button type="button" id="retry">Try again</button>
+</main>
+<script>
+/* Shown by the Android app when the live site can't be loaded and no saved copy exists yet. */
+(function () {
+  function plugin(name) {
+    try { return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]; } catch (e) { return null; }
+  }
+  function retry() { window.location.replace("/"); }
+  document.getElementById("retry").addEventListener("click", retry);
+  window.addEventListener("online", retry);
+  try { var splash = plugin("SplashScreen"); if (splash) splash.hide().catch(function () {}); } catch (e) {}
+  try {
+    var app = plugin("App");
+    if (app) app.addListener("backButton", function () { app.exitApp(); });
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

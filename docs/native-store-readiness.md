@@ -31,7 +31,7 @@ project for device selection, signing, archive, and TestFlight preparation.
 ## Android configuration
 
 - Application ID / namespace: `org.athlevo.app`
-- Version: `0.6.0` (`versionCode` 1)
+- Version: see `android/app/build.gradle`. Release steps: `docs/android-release.md`
 - minSdk 24, compileSdk 36, targetSdk 36
 - Cleartext traffic and app backup are disabled.
 - The app manifest declares internet plus foreground coarse/fine location.
