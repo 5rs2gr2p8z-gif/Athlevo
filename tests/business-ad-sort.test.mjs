@@ -27,6 +27,11 @@ await test("app ads from the same page, and ads without a clear offer or address
   assert.equal(sort(ad("9", "Personalized coaching", { link: "https://athlevo.org.example.com/join" })), null, "a look-alike address");
   assert.equal(sort(ad("9", "Personalized coaching", { page: "555" })), null, "a page nobody has decided on");
 });
+await test("a campaign or ad set named after the app waits, whatever the ad says", () => {
+  const coach = (campaign, set) => sortCampaigns([...known, { ...ad("9", "Your coach. Send us a message"), set }], [{ campaign_key: "id9", campaign }], DECIDED).size;
+  assert.deepEqual([coach("Messages, Test 1", "Runners"), coach("Athlevo AI, Messages, Test 1", "Runners"), coach("Messages", "App_Installs"), coach("Maintenance runners", "")], [1, 0, 0, 1]);
+  assert.equal(adFacts({ campaign_id: "9", adset: { name: "App" } }).set, "App");
+});
 await test("every ad of the campaign has to agree", () => {
   assert.equal(sort(ad("9", "Personalized coaching"), ad("9", "Join our coaching")), "coaching");
   assert.equal(sort(ad("9", "Personalized coaching"), ad("9", "Get the app")), null);
