@@ -155,4 +155,6 @@ Code: `lib/server/checkoutWatch.js`, `js/coachingBilling.js`. No database change
 - **Whop permission.** Closing a page needs `checkout_configuration:delete` on the API key. Without it nothing breaks,
   but unpaid pages stay open in Whop, and the self-test opens one page a day instead of three. On 2026-12-28 the
   production key did not have it.
-- **Not proven yet.** Whether deleting a checkout also stops an embedded form that is already open.
+- **Known limit.** Deleting a checkout does not stop a card form that has already loaded (sandbox, 2026-12-28). An open
+  page withdraws its own form within 30 seconds, but a page that is offline or asleep cannot. If it is then paid, the
+  owner gets the "Possible double payment" alert and the refund is done by hand.

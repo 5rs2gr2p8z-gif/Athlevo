@@ -304,7 +304,7 @@
     var text = {
       subscribed: "Your coaching is already set up, so there is nothing more to pay.",
       paid: "Your card payment went through. We're activating your coaching now, and your coach has been told.",
-      pending: "Your card payment is still being processed. Wait a few minutes, then check again before paying another way."
+      pending: "Your card payment is still being processed, or your bank is waiting for you to confirm it. This can take up to 15 minutes. Check again before paying another way."
     }[found] || "We couldn't confirm whether your card was charged. Message us and we'll check before you pay another way.";
     return [
       h("h2", null, "Please don't pay again" + (paid ? "" : " yet")),
