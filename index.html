@@ -14727,53 +14727,14 @@ setTimeout(function () {
     window.addEventListener('load', function(){
       var hadController = !!navigator.serviceWorker.controller;
       var reloadingForWorker = false;
-      var newVersionReady = false;
-      var hiddenAt = 0;
-      var registrationRef = null;
-      var LONG_AWAY_MS = 30 * 60 * 1000;
-      // Reload only just after opening or returning, never in the middle of using the app.
-      var RELOAD_WINDOW_MS = 20 * 1000;
-      var arrivedAt = Date.now();
-
-      // Never reload over something the athlete entered but did not send, on any tab.
-      var enteredFields = new Set();
-      function noteEntry(event){
-        if (event.isTrusted && event.target && event.target.nodeType === 1) enteredFields.add(event.target);
-      }
-      document.addEventListener('input', noteEntry, true);
-      document.addEventListener('change', noteEntry, true);
-      function hasUnsentEntry(){
-        return Array.from(enteredFields).some(function(el){
-          if (!el.isConnected) return false;
-          if (el.isContentEditable) return el.textContent.trim() !== '';
-          if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
-          return el.value !== '';
-        });
-      }
-      function showNewVersion(){
-        if (!newVersionReady || reloadingForWorker || hasUnsentEntry()) return;
-        if (Date.now() - arrivedAt > RELOAD_WINDOW_MS) return;
+      navigator.serviceWorker.addEventListener('controllerchange', function(){
+        if (!hadController || reloadingForWorker) return;
         reloadingForWorker = true;
         window.location.reload();
-      }
-
-      navigator.serviceWorker.addEventListener('controllerchange', function(){
-        if (!hadController) { hadController = true; return; }
-        newVersionReady = true;
-        showNewVersion();
-      });
-      // An installed app is usually resumed, not reopened, so look for a new version then too.
-      document.addEventListener('visibilitychange', function(){
-        if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-        if (!hiddenAt || Date.now() - hiddenAt < LONG_AWAY_MS) return;
-        arrivedAt = Date.now();
-        if (newVersionReady) showNewVersion();
-        else if (registrationRef) registrationRef.update().catch(function(){});
       });
       navigator.serviceWorker.register('/service-worker.js', {
         updateViaCache: 'none'
       }).then(function(registration){
-        registrationRef = registration;
         return registration.update();
       }).catch(function(e){
         console.warn('Service worker registration failed:', e);
