@@ -2854,12 +2854,13 @@ body.layout-tablet .am-coach-mode-mount,body.layout-desktop .am-coach-mode-mount
   background:var(--ink);color:var(--paper);font:600 28px/1 var(--serif)
 }
 .am-human-starters{display:grid;gap:var(--s-2);margin:var(--s-5) auto 0;width:100%;max-width:420px}
-.am-human-coach-latest{position:absolute;right:22px;bottom:88px;z-index:2;min-height:44px;padding:0 13px;
+/* Sits just above the message box, however tall a draft, reply or photo makes it. */
+.am-human-coach-latest{position:absolute;right:22px;bottom:calc(100% + 10px);z-index:2;min-height:44px;padding:0 13px;
   border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);box-shadow:var(--elev-1);
   font:700 var(--fs-caption)/1 var(--sans);cursor:pointer}
 .am-human-coach-latest[hidden]{display:none}
 .am-human-coach-composer{
-  flex:0 0 auto;display:block;padding:var(--s-2) 14px var(--s-3);background:var(--paper);border-top:1px solid var(--line)
+  position:relative;flex:0 0 auto;display:block;padding:var(--s-2) 14px var(--s-3);background:var(--paper);border-top:1px solid var(--line)
 }
 body.layout-tablet .am-human-coach-composer,body.layout-desktop .am-human-coach-composer{background:var(--card);border-top:0}
 .am-human-compose-box{margin:0}
@@ -13740,7 +13741,7 @@ setTimeout(function () {
 <script src="js/athleteAssessment.js?v=3"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
-<script src="js/athleteMode.js?v=92"></script>
+<script src="js/athleteMode.js?v=94"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/strengthWorkout.js?v=2"></script>
