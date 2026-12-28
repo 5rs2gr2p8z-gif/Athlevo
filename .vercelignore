@@ -51,3 +51,21 @@ tests/
 
 # Direct-download release metadata / tooling notes are source-only.
 distribution/
+
+# Internal files. Vercel publishes every deployed file that is not a function, so anything
+# listed here would otherwise be open to anyone at athlevo.org/<path>. The leading slash keeps
+# each rule to the top level (legal/*.md is shown in the app and must stay).
+# lib/ and content/ cannot be listed: the functions import them. vercel.json closes them instead.
+/db/
+/docs/
+/scripts/
+/security/
+/android/
+/ios/
+/dist/
+/_to_delete/
+/*.md
+/*.docx
+/*.patch
+/*.command
+/capacitor.config.json
