@@ -152,6 +152,7 @@ test("block never changes size, spacing, display or position of the buttons (no 
 
 test("per-button base rules are untouched (copy, size, spacing still defined by their own CSS)", () => {
   assert.match(html, /\.chat-cta-btn\{width:100%;font-family:var\(--sans\);font-size:var\(--fs-h3\);font-weight:700;letter-spacing:\.01em;padding:var\(--s-4\);border-radius:12px;border:none;background:var\(--red\)/);
+  assert.match(html, /\.today-pro-btn\{width:100%;min-height:48px;border:1px solid var\(--red\)/);
   assert.match(html, /\.btn--danger\{background:var\(--red\);color:#fff\}/);
   assert.match(html, /\.fuel-btn--danger\{background:var\(--red\);border-color:var\(--red\);color:var\(--paper\)\}/);
   assert.match(html, /\.w-btn\.google\{background:var\(--paper\);border:1px solid var\(--line\)\}/);

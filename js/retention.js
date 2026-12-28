@@ -115,36 +115,11 @@
   }
   // Home shows who wrote and the first lines. The whole message and the reviews open in their own view.
   function coachBlock(d) {
-    var f = coachFacts(d); if (!f) return d.progress_review ? '<section class="eg-coach" aria-label="From your coach">' + reviewRow(d) + "</section>" : "";
+    var f = coachFacts(d); if (!f) return "";
     var text = f.note ? f.note.text : f.last ? f.last.text || "Reviewed your " + f.last.title : "";
     var about = f.note ? (f.fresh.length ? "Message and review" : "Message, " + ago(f.note.date).replace("Today", "today").replace("Yesterday", "yesterday")) : f.last ? "Reviewed your " + f.last.title : "Your coach";
     return '<section class="eg-coach" aria-label="From your coach"><div class="eg-who">' + face(f.who) + "<p><b>" + esc(f.who.label) + "</b><small>" + (f.isNew ? '<span class="eg-new">New</span>' : "") + esc(about) + '</small></p><button type="button" class="eg-reply" data-eg="coach">' + (f.note ? "Reply" : "Message") + "</button></div>" +
-      (text ? '<button type="button" class="eg-note" data-eg="coach-note" aria-haspopup="dialog"><span class="eg-sr">Read: </span><q>' + quote(text) + "</q>" + CHEV + "</button>" : "") + reviewRow(d) + "</section>";
-  }
-  // Only a review their coach wrote and shared.
-  function reviewRow(d) {
-    var r = d.progress_review; if (!r) return "";
-    return '<button type="button" class="eg-row eg-review" data-eg="progress-review" aria-haspopup="dialog"><span><b>Your progress review</b><small>' + (r.new ? '<span class="eg-new">New</span>' : "") + "From " + esc(who(r.coach_name, r.photo).label) + ", " + esc(ago(r.date).replace("Today", "today").replace("Yesterday", "yesterday")) + "</small></span>" + CHEV + "</button>";
-  }
-  function clockText(s) { var v = Math.round(s), h = Math.floor(v / 3600), m = Math.floor(v % 3600 / 60), x = v % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
-  function reviewSheet() {
-    var r = data.progress_review; if (!r) return;
-    var by = who(r.coach_name, r.photo), f = r.facts || {}, rows = [];
-    function row(label, value, note) { rows.push("<li><div><b>" + label + "</b>" + (note ? "<small>" + note + "</small>" : "") + "</div><span>" + value + "</span></li>"); }
-    function part(title, text) { return text ? "<h3>" + title + '</h3><p class="eg-words">' + esc(text) + "</p>" : ""; }
-    if (f.sessions) row("Planned sessions done", f.sessions.done + " of " + f.sessions.planned);
-    if (f.consistency) row("Weeks with training", f.consistency.trained + " of " + f.consistency.weeks, f.consistency.longest_run > 2 ? f.consistency.longest_run + " weeks in a row at best" : "");
-    if (f.volume) row("Recorded training", f.volume.hours + " h", plural(f.volume.activities, "session") + (f.volume.run_km ? ", " + f.volume.run_km + " km of running" : ""));
-    if (f.longest_run) row("Longest run", f.longest_run.km + " km", esc(fmt(f.longest_run.date)));
-    (f.results || []).forEach(function (x) { row(x.km + " km", clockText(x.to.seconds), clockText(x.faster_by) + " faster than on " + esc(fmt(x.from.date))); });
-    if (f.phases) row("Phases completed", f.phases.length, esc(f.phases.join(", ")));
-    track("progress_review_opened", {});
-    sheet("Your progress review", '<div class="eg-who">' + face(by) + "<p><b>" + esc(by.label) + "</b><small>" + esc(fmt(r.date)) + "</small></p></div>" +
-      '<p class="' + (String(r.observations || "").length <= 240 ? "eg-lead " : "eg-long ") + 'eg-words">' + esc(r.observations || "") + "</p>" + part("Worth remembering", r.achievements) +
-      (rows.length ? "<h3>Since " + esc(fmt(f.since, f.since && f.since.slice(0, 4) !== data.today.slice(0, 4) ? { year: "numeric" } : {})) + '</h3><ul class="eg-list">' + rows.join("") + "</ul><p>From your plan, your reports and your devices, up to the day of this review. Breaks are not counted.</p>" : "") +
-      part("What comes next", r.next_phase) + part("What you are working toward", r.next_goal) +
-      '<button type="button" class="eg-btn eg-btn--full" data-eg="coach">Talk about it with ' + esc(by.label) + "</button>");
-    if (r.new) act({ op: "progress_review_seen", id: r.id }).catch(function () {});
+      (text ? '<button type="button" class="eg-note" data-eg="coach-note" aria-haspopup="dialog"><span class="eg-sr">Read: </span><q>' + quote(text) + "</q>" + CHEV + "</button>" : "") + "</section>";
   }
   function coachSheet() {
     var f = coachFacts(data); if (!f) return;
@@ -376,7 +351,7 @@
     var box = sheet("Your streak", '<p class="eg-lead eg-tight">' + esc(streakLine(d0)) + '</p><div class="eg-field">' + track400(s.current, { lane: 9, gap: 2.5, inner: { w: 176, h: 78 } }) + "<p><b>" + s.current + "</b><span>" + (s.current === 1 ? "day" : "days in a row") + "</span></p></div>" +
       '<ul class="eg-marks" aria-label="Milestones">' + MARKS.map(function (m) { var got = s.best >= m; return '<li class="' + (got ? "is-got" : "") + '"><b>' + m + '</b><span class="eg-sr">' + (got ? "days, reached" : "days, not reached yet") + "</span></li>"; }).join("") + "</ul>" +
       '<ul class="eg-list"><li><div><b>Longest</b></div><span>' + plural(s.best, "day") + "</span></li>" + on.slice().reverse().map(function (m) { return "<li><div><b>" + m.days + "-day mark</b></div><span>" + esc(fmt(m.on, m.on.slice(0, 4) === data.today.slice(0, 4) ? {} : { year: "numeric" })) + "</span></li>"; }).join("") + (s.earlier || []).filter(function (e) { return e.days >= 7; }).map(function (e) { return "<li><div><b>Earlier streak</b><small>" + esc(fmt(e.from)) + " to " + esc(fmt(e.to)) + "</small></div><span>" + plural(e.days, "day") + "</span></li>"; }).join("") + "</ul><h3>Last 7 days</h3>" + ribbon(s) +
-      "<p>Each lane is a mark, from 7 days inside to 365 outside. A day counts when you open Athlevo, check in, report a workout or message your coach, rest days included. A report counts the same whether you trained, changed the session or skipped it, so there is never a reason to train just to keep the streak.</p>" +
+      "<p>Each lane is a mark, from 7 days inside to 365 outside. A day counts when you open Athlevo, check in or message your coach, rest days included. It is not a count of workouts in a row, and training never changes it.</p>" +
       '<h3>Sick, hurt or away?</h3>' +
       (b ? "<p>You are on a break until " + esc(fmt(b.ends_on)) + ". Your streak is protected." + (b.source === "athlete" ? "" : " Your coach set this break.") + "</p>" + (b.source === "athlete" ? '<button type="button" class="eg-btn eg-btn--line" data-eg="break-end">End break</button>' : "")
         : n ? "<p>Your break starts " + esc(fmt(n.starts_on)) + "." + (n.source === "athlete" ? "" : " Your coach set it.") + "</p>" + (n.source === "athlete" ? '<button type="button" class="eg-btn eg-btn--line" data-eg="break-cancel">Cancel break</button>' : "")
@@ -447,7 +422,6 @@
       return b.closest("#egSheet") ? closeSheet(talk) : talk();
     }
     if (what === "coach-note") return coachSheet();
-    if (what === "progress-review") return reviewSheet();
     if (what === "streak") return streakSheet();
     if (what === "balance") return balanceSheet();
     if (what === "road") return roadSheet();
@@ -548,7 +522,6 @@
     // season
     ".eg-course{position:relative;margin:2px 22px 0}.eg-week{position:absolute;transform:translate(12px,-85%);font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap;color:var(--red);opacity:0;transition:opacity .3s 1.05s}.eg-week.is-left{transform:translate(calc(-100% - 12px),-85%)}.is-in .eg-week{opacity:1}.eg-pulse{fill:var(--red);opacity:0;transform-box:fill-box;transform-origin:center}.is-in .eg-pulse{animation:eg-pulse 1.6s 1.2s ease-out 2}@keyframes eg-pulse{0%{opacity:.4;transform:none}100%{opacity:0;transform:scale(4)}}.eg-tick.is-week{stroke-width:1;opacity:.75}.eg-course svg{display:block;width:100%;height:auto;overflow:visible}.eg-ahead{fill:var(--home-glass)}.eg-behind{fill:var(--ink)}.eg-tick{stroke:var(--paper);stroke-width:1.5}.eg-pole{stroke:var(--text);stroke-width:1.6}.eg-flag{fill:var(--text)}.eg-now{stroke:var(--red);stroke-width:2}.eg-here{fill:var(--red)}.eg-travel{transform-origin:0 0;transform:scaleX(0);transition:transform 1.2s cubic-bezier(.3,.7,.2,1)}.eg-now,.eg-here{opacity:0;transition:opacity .3s .95s}.is-in .eg-travel{transform:none}.is-in .eg-now,.is-in .eg-here{opacity:1}" +
     ".eg-places{position:relative;height:20px;margin-top:10px;font-size:13px;line-height:20px;color:var(--home-2)}.eg-places span{position:absolute;top:0;box-sizing:border-box;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.eg-places .is-current{color:var(--text);font-weight:600}" +
-    ".eg-review{margin-top:6px}.eg-sheet .eg-who+p.eg-words{margin:16px 0 0!important}.eg-body .eg-long{font-size:17px;line-height:1.5;color:var(--ink)}.eg-words{white-space:pre-line;overflow-wrap:anywhere}" +
     ".eg-row{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:64px;padding:12px 0;border:0;background:none;color:var(--text);text-align:left;cursor:pointer}.eg-row b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em}.eg-row small{display:block;margin-top:2px;font-size:15px;line-height:1.4;color:var(--home-2)}" +
     "@media(prefers-reduced-motion:reduce){.eg-liquid,.eg-travel,.eg-now,.eg-here,.eg-btn,.eg-run,.eg-week,.eg-reply{transition:none!important}.eg-home *{animation:none!important}}@media(max-width:350px){.eg-num{font-size:64px}.eg-vessels{gap:0 8px}.eg-fig{font-size:21px}.eg-fig em{font-size:13px}.eg-h:not(.is-goal) button{font-size:18px;gap:7px}.eg-h>span{font-size:14px}.eg-h.is-goal button{font-size:24px}}@media(forced-colors:active){.eg-glass,.eg-ahead{stroke:CanvasText}}" +
     // sheets

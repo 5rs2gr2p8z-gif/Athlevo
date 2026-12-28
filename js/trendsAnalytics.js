@@ -601,7 +601,9 @@
     const content = document.getElementById("trendsContent");
     const state = document.getElementById("trendsState");
     if (!content || !state) return;
+    const preview = document.getElementById("trendsPerformancePreview");
     const ranges = document.getElementById("trendRangeControls");
+    if (preview) preview.hidden = true;
     if (ranges) ranges.hidden = false;
     const days = expandTrendDays(data.oldest, data.newest, data.days);
     const latestFitness = latestValue(days, "fitness");
@@ -679,7 +681,9 @@
     const state = document.getElementById("trendsState");
     const content = document.getElementById("trendsContent");
     if (!state || !content) return;
+    const preview = document.getElementById("trendsPerformancePreview");
     const ranges = document.getElementById("trendRangeControls");
+    if (preview) preview.hidden = true;
     if (ranges) ranges.hidden = false;
     content.hidden = true;
     // Nothing is loading any more.
@@ -713,21 +717,47 @@
       </div>`;
   }
 
-  function renderInitialLoading(initialLoading) {
-    // After first hydration, range refreshes stay localized and keep
+  function renderEntitlementLoading(initialLoading) {
+    // After first hydration, range/access refreshes stay localized and keep
     // confirmed content visible while the next request is in flight.
     if (!initialLoading) return;
     const state = document.getElementById("trendsState");
     const content = document.getElementById("trendsContent");
+    const preview = document.getElementById("trendsPerformancePreview");
     const ranges = document.getElementById("trendRangeControls");
     const summary = document.getElementById("trendsHeaderSummary");
     if (state) state.innerHTML = "";
     if (content) content.hidden = true;
+    if (preview) preview.hidden = true;
     if (ranges) ranges.hidden = true;
     if (summary) {
       summary.hidden = false;
       summary.textContent = "Loading your trends…";
     }
+  }
+
+  function renderPerformancePreview() {
+    const state = document.getElementById("trendsState");
+    const content = document.getElementById("trendsContent");
+    const preview = document.getElementById("trendsPerformancePreview");
+    const ranges = document.getElementById("trendRangeControls");
+    const summary = document.getElementById("trendsHeaderSummary");
+    confirmedCache.clear();
+    if (state) state.innerHTML = "";
+    if (content) content.hidden = true;
+    if (preview) preview.hidden = false;
+    if (ranges) ranges.hidden = true;
+    if (summary) {
+      summary.hidden = true;
+      summary.textContent = "";
+    }
+    try {
+      if (root.AthlevoAccessGuard) {
+        root.AthlevoAccessGuard.trackPremiumView(
+          "trends", "trends", preview
+        );
+      }
+    } catch (error) {}
   }
 
   async function currentUserId() {
@@ -745,7 +775,24 @@
     bind();
     const loading = root.AthlevoLoadingContinuity;
     const initialLoading = Boolean(loading && loading.begin("trends"));
-    renderInitialLoading(initialLoading);
+    renderEntitlementLoading(initialLoading);
+    let access = "free";
+    try {
+      access = root.AthlevoAccessGuard &&
+        typeof root.AthlevoAccessGuard.accessState === "function"
+        ? await root.AthlevoAccessGuard.accessState()
+        : "free";
+    } catch (error) {
+      renderBlockingState("PROVIDER_UNAVAILABLE");
+      if (loading) loading.error("trends");
+      return null;
+    }
+    if (access !== "paid_active") {
+      renderPerformancePreview();
+      if (loading) loading.success("trends");
+      return null;
+    }
+
     const userId = await currentUserId();
     if (!userId || !root.AthlevoBrain ||
         typeof root.AthlevoBrain.loadProviderTrends !== "function") {
@@ -762,6 +809,11 @@
       if (loading) loading.success("trends");
       return data;
     } catch (error) {
+      if (error && error.code === "PERFORMANCE_REQUIRED") {
+        renderPerformancePreview();
+        if (loading) loading.success("trends");
+        return null;
+      }
       const cached = confirmedCache.get(`${userId}:${selectedRange}`);
       if (cached) {
         renderData(
@@ -826,6 +878,7 @@
     renderLoadChart,
     fitnessInterpretation,
     metricTrendLabel,
+    renderPerformancePreview,
     selectRange,
     refresh,
     renderData

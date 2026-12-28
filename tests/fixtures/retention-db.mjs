@@ -9,8 +9,6 @@ export const RETENTION = "db/retention/20261227000100_retention_engine";
 export const CONTROLS = "db/retention/20261227000200_notification_controls";
 export const MILESTONES = "db/retention/20261227000300_milestone_control";
 
-export const REVIEWS = "db/retention/20261227000400_progress_reviews";
-
 export async function openRetentionDb(PGlite, { migrate = true } = {}) {
   const db = new PGlite();
   await db.exec(read("tests/fixtures/whop-billing-db-stubs.sql"));
@@ -40,10 +38,9 @@ export async function openRetentionDb(PGlite, { migrate = true } = {}) {
     create table if not exists public.coach_attention_reviews (id uuid primary key default gen_random_uuid(), coach_id uuid not null, athlete_id uuid not null, alert_key text not null, reviewed_at timestamptz default now(), unique (coach_id, athlete_id, alert_key));
     create table if not exists public.race_results (id uuid primary key default gen_random_uuid(), user_id uuid, race_type text, race_date date, created_at timestamptz default now(), distance_meters numeric, duration_seconds integer, activity_id uuid, source text);
     create table if not exists public.activation_events (id uuid primary key default gen_random_uuid(), user_id uuid, event_name text, event_kind text, properties jsonb, metadata jsonb, created_at timestamptz default now());
-    create table if not exists public.provider_accounts (id uuid primary key default gen_random_uuid(), user_id uuid not null, provider text, status text, last_sync_at timestamptz, last_sync_status text, connected_at timestamptz default now(), updated_at timestamptz default now());
     create table if not exists public.plan_signups (id uuid primary key default gen_random_uuid(), product_id text, amount_cents integer, currency text, entitlement_days integer, paid_at timestamptz, paid_through timestamptz, status text, customer_email text, livemode boolean, refunded_at timestamptz, metadata jsonb);
     alter table public.coaching_enrollments add column if not exists is_trial boolean not null default false;`);
-  if (migrate) { await db.exec(read(RETENTION + ".sql")); await db.exec(read(CONTROLS + ".sql")); await db.exec(read(MILESTONES + ".sql")); await db.exec(read(REVIEWS + ".sql")); }
+  if (migrate) { await db.exec(read(RETENTION + ".sql")); await db.exec(read(CONTROLS + ".sql")); await db.exec(read(MILESTONES + ".sql")); }
   return db;
 }
 
@@ -119,7 +116,7 @@ export function makeRest(db) {
       return [method === "POST" ? 201 : 200, /return=minimal/.test(prefer) ? null : rows];
     } catch (e) {
       if (process.env.REST_DEBUG) console.error("[rest]", method, path, e.message);
-      return [e.code === "42P01" ? 404 : ["23P01", "23505"].includes(e.code) ? 409 : 400, { message: e.message, code: e.code }];
+      return [e.code === "42P01" ? 404 : e.code === "23P01" ? 409 : 400, { message: e.message, code: e.code }];
     }
   };
 }

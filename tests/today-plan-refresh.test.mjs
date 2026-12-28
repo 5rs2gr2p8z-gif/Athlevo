@@ -247,9 +247,10 @@ const today = html.slice(
   html.indexOf('<section class="screen" id="screen-today">'),
   html.indexOf('<section class="screen"', html.indexOf('<section class="screen" id="screen-today">') + 1)
 );
-test("active state keeps one workout CTA and no upgrade CTA",
+test("active state keeps one workout CTA and one explicit insight CTA",
   (today.match(/id="todayDirectionAction"/g) || []).length === 1 &&
-  !/todayPremiumInsightTeaser|Unlock insights/.test(today));
+  (today.match(/id="todayPremiumInsightTeaser"/g) || []).length === 1 &&
+  /id="todayActivePlanState"[\s\S]*?id="todayDirectionAction"[\s\S]*?id="todayPremiumInsightTeaser"/.test(today));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

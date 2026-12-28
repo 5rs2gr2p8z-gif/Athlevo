@@ -10,12 +10,10 @@
  * the coach's role and ACTIVE assignment on every call, and over the existing editors:
  *   js/coachWorkoutBuilder.js (structured runs)   js/coachStrengthBuilder.js (exercise-level strength)
  *   js/coachPlanTools.js (duplicate a workout, copy a week; copies are always drafts)
- *   js/coachStrengthTemplates.js (saved strength sessions: write, reuse, duplicate, assign)
  * Drafts are invisible to the athlete until published. Workouts in the past or already reported
  * cannot be changed (the server refuses too).
  *
- *   AthlevoStudioTraining.mount(el, { athleteId, athleteName, gateway, toast, athletes, onChanged })
- *     athletes() → Promise<[{ id, name, can_write }]>, for assigning a template to several athletes
+ *   AthlevoStudioTraining.mount(el, { athleteId, athleteName, gateway, toast, onChanged })
  *     gateway(action, method, payload, query) → Promise<body>, throws Error(message) with .status
  *   On a phone (js/coachStudioMobile.js) it also gets { phone: true, sheet, view, weekCache } and draws
  *   a swipeable week with a daily list instead of seven columns. Same data, same editor, same rules.
@@ -69,12 +67,6 @@
     if (s.distance_km) bits.push((Math.round(s.distance_km * 10) / 10) + " km");
     if (s.intensity) bits.push(s.intensity);
     return bits.join(" · ");
-  }
-  // What is in a strength workout, without opening it: "Back squat, RDL, Plank + 3 more".
-  function exercisesLine(s) {
-    var ex = (s.strength && s.strength.exercises) || [];
-    if (!ex.length) return "";
-    return ex.slice(0, 3).map(function (e) { return e.name; }).join(", ") + (ex.length > 3 ? " + " + (ex.length - 3) + " more" : "");
   }
   var STATUS = {
     completed: ["Done", "ok"], modified: ["Modified", "warn"], skipped: ["Skipped", "bad"],
@@ -180,7 +172,6 @@
           h("button", { class: "cs-btn cs-btn-sm", type: "button", "aria-label": "Next week", onclick: function () { load(addDays(wk.week_start, 7)); } }, "›"),
           mondayOf(today) !== wk.week_start ? h("button", { class: "cs-btn cs-btn-sm cs-btn-ghost", type: "button", onclick: function () { load(today); } }, "This week") : null),
         canWrite ? h("div", { class: "cst-tools" },
-          root.AthlevoStrengthTemplates ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { templates(); } }, "Strength templates") : null,
           root.AthlevoCoachPlanTools ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () {
             copyWeek();
           } }, "Copy week") : null,
@@ -215,7 +206,6 @@
       var card = h("button", { type: "button", class: "cst-session" + (s.published ? "" : " is-draft") + (safety ? " is-safety" : ""), onclick: function () { openEditor(s, report, canWrite); } },
         h("div", { class: "cst-session-title" }, s.title || s.type || "Workout"),
         plain(s) ? h("div", { class: "cst-sub" }, plain(s)) : null,
-        exercisesLine(s) ? h("div", { class: "cst-sub cst-exs" }, exercisesLine(s)) : null,
         h("div", { class: "cst-badges" },
           !s.published ? h("span", { class: "cst-badge draft" }, "Draft") : null,
           s.strength ? h("span", { class: "cst-badge" }, "Strength") : s.structure ? h("span", { class: "cst-badge" }, "Structured") : null,
@@ -230,7 +220,6 @@
       var list = h("div", { class: "cst-add-menu" },
         h("button", { type: "button", onclick: function () { wrap.open = false; openEditor({ date: key, sport: "run", type: "Run", title: "", published: false }, null, true, "run"); } }, "Run"),
         h("button", { type: "button", onclick: function () { wrap.open = false; openEditor({ date: key, sport: "strength", type: "Strength", title: "Strength", published: false }, null, true, "strength"); } }, "Strength"),
-        root.AthlevoStrengthTemplates ? h("button", { type: "button", onclick: function () { wrap.open = false; templates(key); } }, "From template") : null,
         h("button", { type: "button", onclick: function () { wrap.open = false; quick(key, { title: "Rest day", session_type: "Rest day", sport: "rest" }); } }, "Rest day"),
         h("button", { type: "button", onclick: function () { wrap.open = false; var t = root.prompt("Note for " + first + " on " + dayLabel(key)); if (t && t.trim()) quick(key, { title: "Coach note", session_type: "Note", sport: "other", description: t.trim() }); } }, "Note"));
       wrap.appendChild(list);
@@ -359,7 +348,6 @@
       return h("div", { class: "csp-card cst-pcard is-" + stt[1] + (s.published ? "" : " is-draft") + (safety ? " is-safety" : "") },
         h("button", { type: "button", class: "cst-pmain", onclick: function () { openEditor(s, report, canWrite); } },
           h("b", null, s.title || s.type || "Workout"), plain(s) ? h("span", { class: "csp-sub" }, plain(s)) : null,
-          exercisesLine(s) ? h("span", { class: "csp-sub cst-exs" }, exercisesLine(s)) : null,
           h("span", { class: "cst-badges" },
             !s.published ? h("span", { class: "cst-badge draft" }, "Draft") : null,
             s.strength ? h("span", { class: "cst-badge" }, "Strength") : s.structure ? h("span", { class: "cst-badge" }, "Structured") : null,
@@ -377,8 +365,7 @@
     function addSheet(key) {
       opts.sheet("Add to " + dayLabel(key), [
         { label: "Run", sub: "Easy, workout or long run", onclick: function () { openEditor({ date: key, sport: "run", type: "Run", title: "", published: false }, null, true, "run"); } },
-        { label: "Strength", sub: "Paste the session, or add exercises", onclick: function () { openEditor({ date: key, sport: "strength", type: "Strength", title: "Strength", published: false }, null, true, "strength"); } },
-        root.AthlevoStrengthTemplates ? { label: "Strength from a template", sub: "A session you saved before", onclick: function () { templates(key); } } : null,
+        { label: "Strength", sub: "Exercises, sets and reps", onclick: function () { openEditor({ date: key, sport: "strength", type: "Strength", title: "Strength", published: false }, null, true, "strength"); } },
         { label: "Rest day", onclick: function () { quick(key, { title: "Rest day", session_type: "Rest day", sport: "rest" }); } },
         { label: "Note", sub: "A message on this day of the plan", onclick: function () {
           var t = h("textarea", { class: "cs-input", rows: 4, maxlength: 1200, "aria-label": "Note", placeholder: "Note for " + first });
@@ -401,7 +388,6 @@
     function weekSheet() {
       var drafts = st.data.training_week.sessions.filter(function (s) { return !s.published; }).length;
       opts.sheet("This week", [
-        root.AthlevoStrengthTemplates ? { label: "Strength templates", sub: "Write, reuse and assign saved sessions", onclick: function () { templates(); } } : null,
         root.AthlevoCoachPlanTools ? { label: "Copy week", sub: "Onto a later week, as drafts", onclick: copyWeek } : null,
         drafts ? { label: "Publish " + drafts + (drafts > 1 ? " drafts" : " draft"), onclick: function () { publish(st.week, false); } } : null,
         drafts ? { label: "Discard drafts", danger: true, onclick: function () { publish(st.week, true); } } : null,
@@ -441,12 +427,6 @@
     function copyWeek() {
       var today = st.data.today_key || localToday();
       root.AthlevoCoachPlanTools.openCopyWeek({ api: api, athleteId: st.athleteId, weekStart: st.week, weekLabel: rangeLabel(st.week, addDays(st.week, 6)), today: today, athletes: [], onDone: function () { load(st.week); } });
-    }
-    // With a day: pick a template and it opens in the editor on that day. Without: manage and assign them.
-    function templates(key) {
-      root.AthlevoStrengthTemplates.open({ gateway: gw, toast: toast, today: localToday(), athleteId: st.athleteId, athleteName: st.name, athletes: opts.athletes, day: key || null, dayLabel: key ? dayLabel(key) : null,
-        onUse: key ? function (item) { openEditor({ date: key, sport: "strength", type: "Strength", title: item.name, strength: item.strength, notes: item.notes || "", published: false }, null, true, "strength"); } : null,
-        onAssigned: function () { load(st.week); if (opts.onChanged) opts.onChanged(); } });
     }
     function ask(question, yes, run) {
       if (!phone) { if (root.confirm(question)) run(); return; }
@@ -528,9 +508,7 @@
         // Nothing structured to show.
       } else if (strength && root.AthlevoCoachStrengthBuilder) {
         strengthB = root.AthlevoCoachStrengthBuilder.mount(builderHost, { strength: s.strength || null, readOnly: !editable, library: editable ? library(true) : null,
-          onLoadLibraryItem: function (item) { if (!f.title.value || f.title.value === "Strength") f.title.value = item.name; },
-          onTitle: function (title) { if (!f.title.value || f.title.value === "Strength" || f.title.value === f.pasted) f.title.value = f.pasted = title.slice(0, 160); },
-          suggestName: function () { return f.title.value === "Strength" ? "" : f.title.value; } });
+          onLoadLibraryItem: function (item) { if (!f.title.value || f.title.value === "Strength") f.title.value = item.name; } });
       } else if (!strength && root.AthlevoCoachWorkoutBuilder) {
         builder = root.AthlevoCoachWorkoutBuilder.mount(builderHost, { structure: s.structure || null, paces: st.data.training_paces || null, athleteName: first, readOnly: !editable,
           library: editable ? library(false) : null,
@@ -555,7 +533,7 @@
       doc.body.appendChild(overlay);
       // On a phone, focusing a field would throw the keyboard over the dialog: focus the dialog's first button instead.
       var coarse = root.matchMedia && root.matchMedia("(pointer: coarse)").matches;
-      ((coarse ? null : dialog.querySelector(isNew && strengthB && !s.strength ? "[data-paste], .csb-in" : "input:not([disabled]), textarea:not([disabled])")) || dialog.querySelector("button")).focus();
+      ((coarse ? null : dialog.querySelector("input:not([disabled]), textarea:not([disabled])")) || dialog.querySelector("button")).focus();
 
       async function submit(publishNow, buttons) {
         err.textContent = "";

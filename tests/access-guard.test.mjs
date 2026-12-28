@@ -68,8 +68,10 @@ section("Free navigation");
     test(`${screen} remains available to free users`,
       await sandbox.AthlevoAccessGuard.guardTab(screen) === false);
   }
-  test("Trends has no locked preview or upgrade entry",
-    !/trendsPerformancePreview|Unlock your performance trends|surface:'trends'/.test(indexSource));
+  test("advanced Trends has a static Performance preview entry",
+    /id="trendsPerformancePreview"/.test(indexSource) &&
+    /Unlock your performance trends/.test(indexSource) &&
+    /AthlevoAccessGuard\.checkout\(\{feature:'trends',surface:'trends'\}\)/.test(indexSource));
   test("Today is never blocked",
     await sandbox.AthlevoAccessGuard.guardTab("screen-today") === false);
 }
@@ -90,9 +92,8 @@ section("Whop authority");
   const unverified = browser({
     provider: "manual", plan_id: "performance", status: "active"
   });
-  test("app access does not depend on the subscription row: the app is free",
-    await unverified.sandbox.AthlevoAccessGuard.hasPaidAccess() &&
-    await browser(null).sandbox.AthlevoAccessGuard.accessState() === "paid_active");
+  test("non-Whop row cannot grant paid access",
+    !(await unverified.sandbox.AthlevoAccessGuard.hasPaidAccess()));
 }
 
 section("Onboarding and limits");

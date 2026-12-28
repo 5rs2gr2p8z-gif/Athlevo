@@ -13,7 +13,6 @@
  *      exercises: [
  *        { id, name, key,                 // key = stable slug, for a future training engine
  *          group?: "A1",                  // same letter = superset / circuit
- *          section?: "Warm-up",           // heading the exercise sits under
  *          sets: 1-20, reps: "8" | "8-10" | "30s" | "AMRAP",
  *          load: { type: "none"|"bodyweight"|"kg"|"percent_1rm"|"rpe", value?: number },
  *          rest_seconds?: 0-1800, tempo?: "3-1-1", notes?: "Coach instructions" } ] }
@@ -110,8 +109,6 @@
       var group = clean(e.group, 3).toUpperCase().replace(/[^A-Z0-9]/g, "");
       var item = { id: id, name: name, key: slug(e.key) || slug(name), sets: sets, reps: reps, load: load.value };
       if (group) item.group = group;
-      var section = clean(e.section, 40);
-      if (section) item.section = section;
       if (rest != null) item.rest_seconds = rest;
       var tempo = clean(e.tempo, 12);
       if (tempo) item.tempo = tempo;
@@ -159,65 +156,26 @@
     return ex.length + (ex.length === 1 ? " exercise" : " exercises") + " · " + totalSets(value) + " sets";
   }
 
-  // "4 × 6", "3 × 30s", "3 × 8 each side": sets and reps the way a coach says them.
-  function setsReps(e) {
-    var reps = String(e.reps == null ? "" : e.reps);
-    return e.sets + " \u00d7 " + reps.replace(/\s*(each|e\/s|\/side)$/i, " each side");
-  }
-
-  // Exercises in order, split where the heading changes and where a superset starts or ends.
-  function blocks(value) {
-    var out = [];
-    ((value && value.exercises) || []).forEach(function (e) {
-      var letter = /^[A-Z]\d/.test(e.group || "") ? e.group.charAt(0) : "";
-      var last = out[out.length - 1];
-      if (!last || last.section !== (e.section || "") || last.letter !== letter) {
-        last = { section: e.section || "", letter: letter, exercises: [] };
-        out.push(last);
-      }
-      last.exercises.push(e);
-    });
-    return out;
-  }
-
   // Athlete-facing card body. Pure string output; every value is escaped.
   function renderHtml(value) {
     var ex = (value && value.exercises) || [];
     if (!ex.length) return "";
-    var html = '<div class="st-plan">', section = "";
+    var html = '<div class="st-plan">';
     if (value.focus) html += '<div class="st-focus">' + esc(value.focus) + '</div>';
-    if (value.notes) html += '<div class="st-notes"><div class="st-notes-h">From your coach</div><p>' + esc(value.notes) + '</p></div>';
-    blocks(value).forEach(function (b) {
-      if (b.section && b.section !== section) html += '<h4 class="st-section">' + esc(b.section) + '</h4>';
-      section = b.section;
-      var together = b.letter && b.exercises.length > 1;
-      if (together) html += '<p class="st-together">Do these back to back, then repeat</p>';
-      html += '<ol class="st-list' + (together ? ' st-list--together' : '') + '">';
-      b.exercises.forEach(function (e) {
-        var l = loadText(e.load);
-        var details = (l ? '<span class="st-rx"><b>' + esc(l) + '</b></span>' : '') +
-          (e.rest_seconds != null ? '<span class="st-rx">rest <b>' + esc(fmtRest(e.rest_seconds)) + '</b></span>' : '') +
-          (e.tempo ? '<span class="st-rx">tempo <b>' + esc(e.tempo) + '</b></span>' : '');
-        html += '<li class="st-ex"><div class="st-ex-head"><span class="st-ex-name">' +
-          (e.group ? '<span class="st-ex-group">' + esc(e.group) + '</span> ' : '') + esc(e.name) + '</span>' +
-          '<span class="st-ex-sets">' + esc(setsReps(e)) + '</span></div>' +
-          (details ? '<div class="st-ex-rx">' + details + '</div>' : '') +
-          (e.notes ? '<div class="st-ex-note">' + esc(e.notes) + '</div>' : '') + '</li>';
-      });
-      html += '</ol>';
-    });
-    return html + '</div>';
-  }
-
-  // The first exercises at a glance, for a calendar or home card.
-  function previewHtml(value, max) {
-    var ex = (value && value.exercises) || [], n = max || 4;
-    if (!ex.length) return "";
-    if (ex.length === n + 1) n += 1; // never hide a single exercise behind "+ 1 more"
-    return '<ul class="st-sum">' + ex.slice(0, n).map(function (e) {
+    html += '<ol class="st-list">';
+    ex.forEach(function (e) {
       var l = loadText(e.load);
-      return '<li><span class="st-sum-n">' + esc(e.name) + '</span><span class="st-sum-r">' + esc(setsReps(e)) + (l ? ' \u00b7 ' + esc(l) : '') + '</span></li>';
-    }).join("") + (ex.length > n ? '<li class="st-sum-more">+ ' + (ex.length - n) + ' more</li>' : '') + '</ul>';
+      html += '<li class="st-ex"><div class="st-ex-head"><span class="st-ex-name">' + esc(e.name) + '</span>' +
+        (e.group ? '<span class="st-ex-group">' + esc(e.group) + '</span>' : '') + '</div>' +
+        '<div class="st-ex-rx"><span class="st-rx"><b>' + esc(e.sets) + '</b> sets</span><span class="st-rx"><b>' + esc(e.reps) + '</b> reps</span>' +
+        (l ? '<span class="st-rx"><b>' + esc(l) + '</b></span>' : '') +
+        (e.rest_seconds != null ? '<span class="st-rx">rest <b>' + esc(fmtRest(e.rest_seconds)) + '</b></span>' : '') +
+        (e.tempo ? '<span class="st-rx">tempo <b>' + esc(e.tempo) + '</b></span>' : '') + '</div>' +
+        (e.notes ? '<div class="st-ex-note">' + esc(e.notes) + '</div>' : '') + '</li>';
+    });
+    html += '</ol>';
+    if (value.notes) html += '<div class="st-notes"><div class="st-notes-h">From your coach</div><p>' + esc(value.notes) + '</p></div>';
+    return html + '</div>';
   }
 
   function emptyExercise(i) { return { id: "e" + (i + 1), name: "", sets: 3, reps: "8", load: { type: "none" }, rest_seconds: 90 }; }
@@ -225,7 +183,7 @@
   var api = {
     VERSION: VERSION, LOAD_TYPES: LOAD_TYPES, MAX_EXERCISES: MAX_EXERCISES, COMMON_EXERCISES: COMMON_EXERCISES,
     validate: validate, totalSets: totalSets, estimateMinutes: estimateMinutes, toLines: toLines,
-    summaryLine: summaryLine, renderHtml: renderHtml, previewHtml: previewHtml, setsReps: setsReps, loadText: loadText, fmtRest: fmtRest, emptyExercise: emptyExercise
+    summaryLine: summaryLine, renderHtml: renderHtml, loadText: loadText, fmtRest: fmtRest, emptyExercise: emptyExercise
   };
   root.AthlevoStrengthWorkout = api;
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : this);

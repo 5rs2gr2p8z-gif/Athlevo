@@ -82,49 +82,12 @@
     }
 
     /* ── Retention ── */
-    var few = function (s) { return !s.ended ? "None ended yet" : s.on_time + " of " + s.ended + (s.enough ? " (" + pct(s.on_time, s.ended) + ")" : ", too few for a rate"); };
-    function plansCard(j) {
-      var line = function (x) { return [x.label == null ? "Not known" : /^\d{4}-\d\d$/.test(x.label) ? month(x.label) : x.label, few(x.second), x.second.open || "\u2014", few(x.third), x.third.open || "\u2014"]; };
-      var heads = function (a) { return [a, "Bought a second plan", "Too early to judge", "Bought a third plan", "Too early to judge"]; };
-      return t.card("First plan to second, second to third", [
-        h("p", { class: "cs-small" }, "Of clients whose plan has ended, how many started another within three weeks. A plan that is still running, or ended less than three weeks ago, is not counted as lost: it waits under Too early to judge. One payment that covered several months counts as one plan."),
-        t.tableOf(heads("Plans"), [["Ended " + fmtDate(j.recent.from) + " to " + fmtDate(j.recent.to), few(j.recent.second), "\u2014", few(j.recent.third), "\u2014"], line(Object.assign({}, j, { label: "All since the records began" }))], ""),
-        h("p", { class: "cs-small cs-muted" }, "Counting clients who came back later than three weeks: " + j.second.ever + " of " + j.second.ended + " for the second plan and " + j.third.ever + " of " + j.third.ended + " for the third. " + (j.second.estimated + j.third.estimated) + " of these " + (j.second.ended + j.third.ended) + " plans have an assumed length, so the rates are estimates. A rate needs " + j.least + " ended plans."),
-        h("h3", { class: "cs-section-title" }, "By month they started"), t.tableOf(heads("Started"), j.cohorts.slice().reverse().map(line), "No plan yet."),
-        h("h3", { class: "cs-section-title" }, "By first price"), t.tableOf(heads("Price"), j.by_price.map(line), "No plan yet."),
-        h("h3", { class: "cs-section-title" }, "By coach"), t.tableOf(heads("Coach"), j.by_coach.map(line), "No plan yet."),
-        h("p", { class: "cs-small cs-muted" }, "Coach is known only for clients with an Athlevo account, and it is their coach today. Differences between groups show what happened, not why.")], t.pill("Estimated", "amber"));
-    }
-    /** December beside the current month, each as it stood on its last day. */
-    async function baseline() {
-      var d = await t.get("baseline", { month: "2026-12" }), all = [d.baseline, d.current].filter(Boolean);
-      var v = function (m, f) { return m.value == null ? "Not available" : (f || String)(m.value); }, p1 = function (n) { return Math.round(n * 100) + "%"; };
-      var hours = function (n) { return n == null ? "\u2014" : n < 48 ? many(Math.round(n), "hour") : many(Math.round(n / 24), "day"); }, dayN = function (n) { return n == null ? "\u2014" : many(Math.round(n), "day"); };
-      var of = function (a, b) { return b ? a + " of " + b : "None yet"; };
-      var row = function (label, f) { return [label].concat(all.map(f)); }, s = function (f) { return function (x) { return f(x.service); }; };
-      var why = []; all.forEach(function (x) { [["Ad spend", x.ad_spend], ["Cost per new client", x.cac], ["Contribution margin", x.contribution], ["Churn", x.churn]].forEach(function (y) { if (y[1].value == null && y[1].reason) why.push(month(x.month) + ", " + y[0].toLowerCase() + ": " + y[1].reason); }); });
-      var S = d.baseline.service;
-      return t.card(month(d.baseline.month) + " baseline", [
-        h("p", { class: "cs-small" }, d.baseline.final ? "How " + month(d.baseline.month) + " ended, to compare later months with." : "As of " + fmtDate(d.baseline.as_of, true) + ". It becomes final after the month ends."),
-        t.tableOf(["Figure"].concat(all.map(function (x) { return month(x.month) + (x.final ? "" : " (so far)"); })), [
-          row("Active coaching per month (MRR)", function (x) { return v(x.mrr, peso); }), row("Of which renews automatically", function (x) { return peso(x.recurring.value); }), row("Paying athletes", function (x) { return v(x.paying); }), row("Cash collected", function (x) { return v(x.cash, peso); }), row("Paid ahead, still to deliver", function (x) { return v(x.prepaid, peso); }),
-          row("Bought a second plan", function (x) { return few(x.second); }), row("Bought a third plan", function (x) { return few(x.third); }), row("Left in the last full month, est.", function (x) { return v(x.churn, p1); }),
-          row("New clients, est.", function (x) { return v(x.new_clients); }), row("Coaching ad spend", function (x) { return v(x.ad_spend, peso) + (x.ad_spend.value != null && x.ad_spend.days < x.ad_spend.of ? " (" + x.ad_spend.days + " of " + x.ad_spend.of + " days)" : ""); }), row("Cost per new client, est.", function (x) { return v(x.cac, peso); }), row("Paid in the first 180 days, est.", function (x) { return v(x.ltv, peso); }), row("LTV:CAC, est.", function (x) { return v(x.ltv_cac, function (n) { return n.toFixed(1) + "\u00d7"; }); }), row("Contribution margin, est.", function (x) { return v(x.contribution, peso); }),
-          row("New payers with an account", s(function (z) { return of(z.start.with_account, z.start.clients); })), row("Payment to account, middle value", s(function (z) { return dayN(z.start.account_days); })), row("Reported a first workout", s(function (z) { return of(z.start.first_workout, z.start.with_account); })), row("Payment to first workout, middle value", s(function (z) { return dayN(z.start.first_workout_days); })),
-          row("Planned workouts reported done", s(function (z) { return of(z.workouts.reported, z.workouts.planned); })), row("Not reported, activity recorded that day", s(function (z) { return of(z.workouts.watch_only, z.workouts.planned); })), row("Reported skipped", s(function (z) { return of(z.workouts.skipped, z.workouts.planned); })),
-          row("Opened the app in the last 7 days", s(function (z) { return !z.app.whole_week ? "Not a full week recorded" : of(z.app.opened, z.app.athletes); })), row("Coach reply time, middle value", s(function (z) { return hours(z.messages.median_hours); })), row("Replied within 24 hours", s(function (z) { return of(z.messages.within_day, z.messages.answered); })), row("Athlete messages without a reply", s(function (z) { return z.messages.unanswered; }))], ""),
-        S.messages.by_coach.length > 1 ? [h("h3", { class: "cs-section-title" }, "Replies by coach, " + month(d.baseline.month)), t.tableOf(["Coach", "Answered", "Middle reply time", "Without a reply"], S.messages.by_coach.map(function (c) { return [c.label, c.answered, hours(c.median_hours), c.unanswered]; }), "")] : null,
-        h("p", { class: "cs-small cs-muted" }, "Second and third plans count those that ended " + fmtDate(d.baseline.ended.from) + " to " + fmtDate(d.baseline.ended.to) + " in the first column, so everyone had three weeks to renew. Workouts, visits and messages cover only the " + S.linked + " of " + S.clients + " paying clients in " + month(d.baseline.month) + " who have an Athlevo account. " + (S.app.tracked_from ? "App visits are recorded from " + fmtDate(S.app.tracked_from, true) + ". " : "App visits are not recorded yet. ") + "A last message that needed no answer still counts as without a reply."),
-        why.length ? h("details", { class: "bx-quiet" }, h("summary", null, "Why some figures are missing"), h("ul", { class: "cs-small" }, why.map(function (y) { return h("li", null, y); }))) : null]);
-    }
     async function retention(main) {
       var d = await t.get("retention"), est = d.renewal.estimated, tag = function () { return est ? t.pill("Estimated", "amber") : t.pill("Actual", "green"); };
       if (!d.counted_from) return append(main, t.empty("Add payments first: retention is worked out from them."));
       append(main, t.card("Coming up for renewal", [h("p", { class: "cs-small" }, "Recorded plans that ended in the last three weeks or end within 60 days."), t.tableOf(["Client", "Paid until", "Paid this time", "Renewal price", "Status"], d.coming.map(function (x) {
         var over = x.ends < d.today;
         return [x.athlete_id ? h("a", { href: "#/athlete/" + x.athlete_id }, x.name) : x.name, fmtDate(x.ends, true), x.price_cents == null ? "No price" : peso(x.price_cents), x.not_renewing ? "\u2014" : x.agreed_cents ? peso(x.agreed_cents) : btn("Enter price", function () { priceModal(x); }), x.not_renewing ? t.pill("Not renewing", "gray") : over ? t.pill("Ended, no decision", "red") : x.ends <= shift(d.today, 14) ? t.pill("Ends in " + many(Math.round((Date.parse(x.ends) - Date.parse(d.today)) / 864e5), "day"), "amber") : t.pill("Upcoming", "info")]; }), "No recorded plan ends soon.")]));
-      append(main, await baseline());
-      append(main, plansCard(d.journey));
       var row = function (x) { return [x.label || month(x.month), x.ended, x.renewed, pct(x.renewed, x.ended)]; }, heads = function (a) { return [a, "Plans that ended", "Renewed", "Rate"]; };
       append(main, t.card("Renewal rate", [h("p", { class: "bx-value" }, pct(d.renewal.renewed, d.renewal.ended)), h("p", { class: "cs-small" }, d.renewal.renewed + " of " + d.renewal.ended + " plans that ended in these six months were followed by another within three weeks. " + (est ? est + " of them have no recorded dates, so their length comes from the amount paid." : "")),
         t.tableOf(heads("Month"), d.months.slice().reverse().map(row), ""), h("div", { class: "cs-grid bz-half" }, h("div", null, h("h3", { class: "cs-section-title" }, "By plan length"), t.tableOf(heads("Length"), d.by_length.map(row), "Not enough plans yet.")), h("div", null, h("h3", { class: "cs-section-title" }, "By price"), t.tableOf(heads("Price"), d.by_price.map(row), "Not enough plans yet.")))], tag()));
