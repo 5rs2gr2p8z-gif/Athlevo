@@ -95,6 +95,7 @@ Rules shared by every page:
 - A plan with a price and no payment stays in MRR and is listed under "On a plan, no payment recorded".
 - An imported full name that exactly one account has, and nobody else in the records, is read as that account (`sameNames`). Nothing stored changes. A `different_people` answer keeps them apart.
 - Campaigns nobody has reviewed do not hide cost figures while they are under 5% of the coaching spend; their amount is shown. Above that the figures wait for the decision.
+- An ad account Meta is not read for keeps its days after the last recorded cost open. Its usual daily spend says how much may be missing: together with undecided campaigns under 5% the cost figures stand and the amount is shown, above that they wait and name the account.
 - Coach Studio's Overview and Analytics cover athletes with an account only. Company totals are in Business.
 
 ## Advertising from Meta

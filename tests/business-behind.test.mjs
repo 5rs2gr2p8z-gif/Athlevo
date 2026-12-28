@@ -70,6 +70,14 @@ await test("a few undecided ad pesos are named and do not hide the cost figures;
   const T = tables(); T.biz_ad_accounts[0].waiting[0].amount_cents = 500000;
   const y = (await open(T)("dashboard", DEC)).body.insights; assert.equal(y.cac.value, null); assert.match(y.cac.reason, /1 campaign with ₱5,000 of spend/);
 });
+await test("an ad account that is not connected is named, and hides the cost figures only when it could change them", async () => {
+  const typed = cents => { const T = tables(); T.biz_ad_accounts[0].waiting = []; T.biz_ad_campaigns.push({ id: id(804), campaign_key: "id2", campaign: "Other account", account_ref: "22222", purpose: "coaching" });
+    T.biz_ad_spend.push({ id: id(805), spent_from: "2026-12-16", spent_to: "2026-12-25", platform: "meta", account_ref: "22222", campaign: "Other account", campaign_key: "id2", amount_cents: cents, purpose: "coaching", source: "import", voided_at: null }); return T; };
+  const x = (await open(typed(50000))("dashboard", DEC)).body.insights;
+  assert.deepEqual(x.ad_spend.unrecorded, [{ account_ref: "22222", recorded_to: "2026-12-25", days: 3, cents: 15000 }]); assert.equal(x.result.value, 849900 - 1250000 - 90000);
+  const y = (await open(typed(1000000))("dashboard", DEC)).body.insights;
+  assert.equal(y.cac.value, null); assert.match(y.cac.reason, /ending in 2222 has spend recorded only to 2026-12-25/); assert.match(y.result.reason, /ending in 2222 since 2026-12-25/);
+});
 await test("a name is joined to an account only when both are the only ones, and not after the founder said no", () => {
   const people = tables().profiles, rec = (client_key, client_name) => ({ client_key, client_name });
   assert.deepEqual([...sameNames([rec("n:ana reyes", "Ana  Reyes")], people).values()].map(j => j.athlete_id), [id(2)]);
