@@ -13718,7 +13718,7 @@ setTimeout(function () {
 <script src="js/developmentData.js?v=67"></script>
 <script src="js/raceDetection.js?v=67"></script>
 <script src="js/memory.js?v=67"></script>
-<script src="js/dailyBrief.js?v=77"></script>
+<script src="js/dailyBrief.js?v=78"></script>
 <script src="js/renderCoachResponse.js?v=68"></script>
 <script src="js/planActionHeuristics.js?v=1"></script>
 <script src="js/coach.js?v=84"></script>
@@ -14727,14 +14727,46 @@ setTimeout(function () {
     window.addEventListener('load', function(){
       var hadController = !!navigator.serviceWorker.controller;
       var reloadingForWorker = false;
-      navigator.serviceWorker.addEventListener('controllerchange', function(){
-        if (!hadController || reloadingForWorker) return;
+      var newVersionReady = false;
+      var mayReload = true;   // right after opening, or after a long time away
+      var hiddenAt = 0;
+      var registrationRef = null;
+      var LONG_AWAY_MS = 30 * 60 * 1000;
+
+      // Never reload over something the athlete has typed but not sent.
+      function hasUnsentText(){
+        return Array.prototype.some.call(
+          document.querySelectorAll('textarea, input, [contenteditable="true"]'),
+          function(el){
+            if (!el.getClientRects().length) return false;
+            if (el.isContentEditable) return el.textContent.trim() !== '';
+            if (el.type === 'file') return el.files && el.files.length > 0;
+            return el.value !== el.defaultValue || el.checked !== el.defaultChecked;
+          });
+      }
+      function showNewVersion(){
+        if (!newVersionReady || !mayReload || reloadingForWorker || hasUnsentText()) return;
         reloadingForWorker = true;
         window.location.reload();
+      }
+
+      navigator.serviceWorker.addEventListener('controllerchange', function(){
+        if (!hadController) { hadController = true; return; }
+        newVersionReady = true;
+        showNewVersion();
+      });
+      // An installed app is usually resumed, not reopened, so look for a new version then too.
+      document.addEventListener('visibilitychange', function(){
+        if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+        mayReload = hiddenAt > 0 && Date.now() - hiddenAt >= LONG_AWAY_MS;
+        if (!mayReload) return;
+        if (newVersionReady) showNewVersion();
+        else if (registrationRef) registrationRef.update().catch(function(){});
       });
       navigator.serviceWorker.register('/service-worker.js', {
         updateViaCache: 'none'
       }).then(function(registration){
+        registrationRef = registration;
         return registration.update();
       }).catch(function(e){
         console.warn('Service worker registration failed:', e);
