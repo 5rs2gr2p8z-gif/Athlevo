@@ -21,6 +21,6 @@ t("no dark styles keyed on data-theme or the OS dark preference",
 t("no Appearance control in the athlete You screen or the coach You screen",
   !/id="themeSeg"|coachThemeSeg|data-theme-choice/.test(html + coach));
 t("the native status bar is always styled for a light app, with no theme observer",
-  /setStyle\(\{ style: "DARK" \}\)/.test(runtime) && !/watchAppearance|attributeFilter/.test(runtime));
+  /setStyle\(\{ style: "LIGHT" \}\)/.test(runtime) && !/watchAppearance|attributeFilter/.test(runtime));
 console.log(`\n${p} passed, ${f} failed`);
 process.exit(f ? 1 : 0);

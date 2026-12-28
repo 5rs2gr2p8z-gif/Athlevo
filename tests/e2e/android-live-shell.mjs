@@ -88,6 +88,9 @@ const init = () => {
   try { navigator.serviceWorker.register = () => Promise.reject(new Error("off in this check")); } catch (e) { /* none */ }
 };
 if (ADB) {
+  // Never leave the invented session running without the invented answers.
+  process.on("exit", () => { try { adb("shell", "am", "force-stop", APP); adb("shell", "pm", "clear", APP); } catch { /* emulator gone */ } });
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
   adb("shell", "pm", "clear", APP);
   try { adb("shell", "pm", "grant", APP, "android.permission.POST_NOTIFICATIONS"); } catch { /* before Android 13 */ }
   adb("shell", "svc", "wifi", "disable"); adb("shell", "svc", "data", "disable"); // nothing real loads before the answers are in place
@@ -158,12 +161,15 @@ await deepLink("athlevo://provider/callback?provider=strava&result=connected");
 check("Strava return refreshes activities", await active() !== "screen-welcome" && seen.api.length > before, [...new Set(seen.api.slice(before).map(a => a.action))]);
 
 // Training reminders: the app's own scheduler, then one real notification.
-const reminders = await page.evaluate(async () => { const N = window.AthlevoNotifications; const r = await N.setMasterEnabled(true); const p = await Capacitor.Plugins.LocalNotifications.getPending(); return { granted: r && r.granted, days: p.notifications.map(n => n.id).sort() }; });
+const reminders = await page.evaluate(async () => { const N = window.AthlevoNotifications; const r = await N.setMasterEnabled(true); const p = await Capacitor.Plugins.LocalNotifications.getPending(); return { granted: r && r.granted, days: p.notifications.map(n => n.id).sort(), asksForExactAlarms: (window.__calls || []).some(c => c.name === "LocalNotifications.schedule" && c.arg.notifications.some(n => n.isExactNotification !== false)) }; });
 check("training reminders are scheduled, none for a draft-only day", reminders.granted === true && reminders.days.length > 0 && !reminders.days.includes(Number(day(3).replaceAll("-", ""))), reminders);
+check("reminders never ask for the exact alarm permission", !reminders.asksForExactAlarms && (!ADB || !/com\.android\.settings/.test(adb("shell", "dumpsys activity activities | grep -m1 -i ResumedActivity"))));
 if (ADB) {
-  await page.evaluate(() => Capacitor.Plugins.LocalNotifications.schedule({ notifications: [{ id: 77, title: "Athlevo check", body: "Reminder check", schedule: { at: new Date(Date.now() + 4000), allowWhileIdle: true } }] }));
-  await wait(12000);
-  check("a reminder appears on the phone", adb("shell", "dumpsys", "notification", "--noredact").includes("Athlevo check"));
+  await page.evaluate(() => Capacitor.Plugins.LocalNotifications.schedule({ notifications: [{ id: 77, title: "Athlevo check", body: "Reminder check", isExactNotification: false, schedule: { at: new Date(Date.now() + 4000), allowWhileIdle: true } }] }));
+  // Android may deliver an inexact alarm a little late.
+  let shown = false;
+  for (let i = 0; i < 30 && !shown; i += 1) { await wait(4000); shown = adb("shell", "dumpsys", "notification", "--noredact").includes("Athlevo check"); }
+  check("a reminder appears on the phone", shown);
 }
 check("no page errors", errors.size === 0, [...errors].slice(0, 5));
 console.log("blocked outside hosts:", [...seen.outside].join(", ") || "none");

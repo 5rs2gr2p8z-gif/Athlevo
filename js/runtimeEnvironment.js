@@ -700,7 +700,7 @@
         StatusBar.setOverlaysWebView({ overlay: true });
       }
       if (typeof StatusBar.setStyle === "function") {
-        StatusBar.setStyle({ style: "DARK" }); // dark icons on the light app
+        StatusBar.setStyle({ style: "LIGHT" }); // Capacitor's LIGHT means dark icons, for the light app
       }
     } catch {
       // Status-bar styling must never stop app startup.

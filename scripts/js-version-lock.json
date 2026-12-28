@@ -4,8 +4,8 @@
     "sha256": "6e1eeed48424852982f2cbbae97a2d24a0f3bad1868e2613944694d6e430fa31"
   },
   "js/runtimeEnvironment.js": {
-    "v": 79,
-    "sha256": "1daea3395f9d80131b42c68cc17f28f0cd1253f211a693de5a80e3f738fefab3"
+    "v": 80,
+    "sha256": "89a5e9b2a990fe434a0301afee1cbd1d6a6df6310351040d54a2a21515b5970e"
   },
   "js/appMode.js": {
     "v": 6,
@@ -124,8 +124,8 @@
     "sha256": "fe7eb581fe16d48721577ffe0a98db14b9bc77623470d3db2c49576f4ce5e633"
   },
   "js/notifications.js": {
-    "v": 2,
-    "sha256": "79ea6c12819db22e5c7cc9bf866f183d58d899d4bf63dfb9ff29bf8ab59457b0"
+    "v": 3,
+    "sha256": "f28d5fd5864d7233f67e6bc1e8f1d07f7a99778234562b07050df0d1de6a0005"
   },
   "js/betaDashboard.js": {
     "v": 67,

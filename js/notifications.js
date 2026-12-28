@@ -418,6 +418,9 @@
           // safe to show on a locked screen.
           body: isWorkout ? "Your workout is ready in Athlevo." : "Recovery is part of the plan.",
           schedule: { at: fireAt, allowWhileIdle: true },
+          // An exact alarm would open Android's "Alarms & reminders" settings on
+          // every start; a few minutes' leeway is fine for a daily reminder.
+          isExactNotification: false,
           channelId: CHANNEL_ID,
           extra: { athlevoType: isWorkout ? "workout_reminder" : "recovery_reminder", date: dISO, screen: "screen-train" }
         });
