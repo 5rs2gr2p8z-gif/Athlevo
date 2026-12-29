@@ -1115,7 +1115,7 @@
       admin && mtrial ? ["Manual trial", fmtDate(mtrial.period_start, true) + " to " + fmtDate(mtrial.period_end, true)] : null,
       admin && r ? ["Whop link", (r.authorized ? "Authorised · first charge " + fmtDate(r.first_charge_at, true) : "Sent, not yet authorised · first charge would be " + fmtDate(r.first_charge_at, true)) + " · " + (r.athlete_chooses && !r.authorized ? "athlete chooses weekly, monthly or 3 months" : peso(r.price_cents) + " " + r.billing_period)] : null];
     // Renewal links are for clients with a recorded manual period (running or ended).
-    var canRenew = admin && b.method === "manual" && (b.state === "manual" || b.state === "expired" || (b.state === "trial" && mtrial)) && !sub && !(r && r.authorized);
+    var canRenew = admin && (b.method === "manual" || b.state === "manual") && (b.state === "manual" || b.state === "expired" || (b.state === "trial" && mtrial)) && !sub && !(r && r.authorized);
     var canStartTrial = admin && !sub && !mtrial && (b.state === "unpaid" || b.state === "manual_pending");
     var canExtendTrial = admin && mtrial && mtrial.running && !(r && r.authorized);
     return h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Billing"),
