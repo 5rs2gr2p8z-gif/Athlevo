@@ -358,6 +358,25 @@ section("Athlete endpoint: legacy athletes see nothing to pay");
   t("legacy athletes cannot cancel or be sent to Whop", c.code === 409 && m.code === 409 && whopLog.length === 0);
 }
 
+section("A hand-paid client who saved a card stops it before the first charge");
+{
+  const sub = over => ({ id: "sub_r", athlete_id: "ath_g", kind: "renewal", status: "pending_checkout", tier: "coaching", billing_period: "monthly", price_cents: 150000, whop_membership_id: "mem_R",
+    renewal_authorized_at: new Date(NOW).toISOString(), renewal_first_charge_at: new Date(NOW + 3 * DAY).toISOString(), first_paid_at: null, checkout_ref: REF, ...over });
+  const go = async (s, body, over) => { const log = [], db = mockDb({ users: { tok: { id: "ath_g" } }, mode: "legacy_manual", sub: s });
+    const h = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor: over || mockWhop(log) }), head = { authorization: "Bearer tok" };
+    return { log, db, r: await run(h, body ? { method: "POST", headers: head, body } : { method: "GET", headers: head, query: { op: "status" } }) }; };
+  const st = await go(sub());
+  t("the subscription page offers it and names the first charge date", st.r.code === 200 && Boolean(st.r.body.cancel_before_first_charge && st.r.body.cancel_before_first_charge.first_charge_display) && st.r.body.message.includes(st.r.body.cancel_before_first_charge.first_charge_display), JSON.stringify(st.r.body));
+  const c = await go(sub(), { op: "cancel" });
+  t("cancelling is sent to Whop once and recorded at once", c.r.code === 200 && c.log.length === 1 && c.log[0][1] === "mem_R" && c.log[0][2] === true && c.db.calls.some(x => x[0] === "athlevo_apply_whop_coaching_event" && x[1].p_event.membership.cancel_at_period_end === true));
+  t("...and the recorded coaching period is not written to", !c.db.calls.some(x => x[0] === "write"));
+  const open = await go(sub({ renewal_authorized_at: null, whop_membership_id: null }), { op: "cancel" });
+  const gone = await go(sub({ status: "canceled" }), { op: "cancel" }), back = await go(sub(), { op: "resume" });
+  t("nothing saved, already cancelled, or undoing: refused without asking Whop", [open, gone, back].every(x => x.r.code === 409 && !x.log.length));
+  const unsure = await go(sub(), { op: "cancel" }, () => ({ setCancelAtPeriodEnd: async id => ({ id, status: "scheduled", cancel_at_period_end: false }) }));
+  t("if Whop does not confirm, the client is told and nothing is recorded", unsure.r.code === 502 && !unsure.db.calls.some(x => x[0] === "athlevo_apply_whop_coaching_event"));
+}
+
 section("Athlete endpoint: cancel, resume, manage");
 {
   const state = { users: { tok: { id: "ath_w" } }, mode: "whop_managed", sub: { id: "sub_w", tier: "plan", status: "trialing", whop_membership_id: "mem_W", trial_ends_at: new Date(NOW + 5 * DAY).toISOString(), first_paid_at: null } };

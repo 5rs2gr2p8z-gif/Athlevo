@@ -864,6 +864,8 @@
     if (r.billing_mode !== "whop_managed") {
       main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, r.title || "Managed by the Athlevo team"), h("p", null, r.message), h("p", { class: "cb-note" }, "Your free app features and training history are always yours.")]));
       if (r.trial_eligible) main.appendChild(h("a", { class: "cb-btn", href: "/trial?offer=coaching&period=monthly" }, "Start your free trial"));
+      // A card saved for later, not charged yet: it can be stopped here.
+      if (r.cancel_before_first_charge) main.appendChild(h("button", { class: "cb-btn cb-btn-danger", type: "button", onclick: function () { confirmCancel({ before_first_charge: r.cancel_before_first_charge }); } }, "Cancel automatic payment"));
       main.appendChild(h("a", { class: "cb-btn cb-btn-ghost", href: "/" }, "Back to the app"));
       return;
     }
@@ -903,14 +905,17 @@
   }
 
   function confirmCancel(sub) {
-    var what = sub.in_trial
+    var early = sub.before_first_charge;
+    var what = early
+      ? "Your card will not be charged on " + early.first_charge_display + ". " + (early.paid_until_display ? (early.after_trial ? "Your free trial" : "Your coaching") + " still runs until " + early.paid_until_display + ". " : "") + "To set it up again later, ask your coach for a new link."
+      : sub.in_trial
       ? "You will not be charged. Your coaching continues until your trial ends on " + fmtDate(sub.trial_ends_at) + "."
       : "You will not be charged again. Your coaching continues until " + fmtDate(sub.next_billing_at || sub.access_ends_at) + ", the end of the period you paid for.";
     var err = h("p", { class: "cb-error", role: "alert" });
-    var yes = h("button", { class: "cb-btn cb-btn-danger", type: "button" }, "Cancel subscription");
+    var yes = h("button", { class: "cb-btn cb-btn-danger", type: "button" }, early ? "Yes, cancel it" : "Cancel subscription");
     var no = h("button", { class: "cb-btn cb-btn-ghost", type: "button" }, "Keep it");
     var modal = h("div", { class: "cb-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "cb-cancel-title" }, h("div", { class: "cb-card" }, [
-      h("h2", { id: "cb-cancel-title" }, "Cancel your subscription?"), h("p", null, what),
+      h("h2", { id: "cb-cancel-title" }, early ? "Cancel automatic payment?" : "Cancel your subscription?"), h("p", null, what),
       h("p", { class: "cb-note" }, "You keep the free Athlevo app and all of your training history."), err,
       h("div", { class: "cb-row" }, [yes, no])
     ]));
