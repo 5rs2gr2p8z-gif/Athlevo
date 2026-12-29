@@ -48,13 +48,20 @@
     return "₱" + (cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 });
   }
 
-  // Sales tax added on top of every Athlevo Coaching price (owner decision, 2026-12-20). Whop works
-  // out the real amount from the billing address; this is what it charges in the Philippines.
-  var TAX_PERCENT = 12;
+  // Sales tax quoted on top of every Athlevo Coaching price. 0 since 2026-12-29: Whop's "collects and
+  // remits" setting covers only the US, EU and UK, and the first real payment from the Philippines was
+  // charged exactly the price. Raise it again only together with Whop's own tax setting.
+  var TAX_PERCENT = 0;
   function withTax(cents) { return cents + Math.round(cents * TAX_PERCENT / 100); }
   function pesoExact(cents) {
     return "₱" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
+
+  // Shown wherever a price is (owner decision, 2026-12-29).
+  var TAX_NOTE = "Applicable taxes may be added at checkout.";
+
+  // What one payment comes to: whole pesos when no tax is added, exact centavos when it is.
+  function totalText(cents) { return TAX_PERCENT ? pesoExact(cents) : peso(cents); }
 
   // Billing periods. `days` is the access one payment buys.
   var PERIODS = {
@@ -260,6 +267,8 @@
     formerNames: FORMER_NAMES,
     peso: peso,
     pesoExact: pesoExact,
+    totalText: totalText,
+    taxNote: TAX_PERCENT ? null : TAX_NOTE,
     taxPercent: TAX_PERCENT,
     withTax: withTax,
     product: product,

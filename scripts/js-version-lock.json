@@ -12,8 +12,8 @@
     "sha256": "010552ed0a48e7061e68089dbc21d6ddd0bc6b0405263641ec8d9e2ea8db4484"
   },
   "js/landingContent.js": {
-    "v": 85,
-    "sha256": "e13f448e1e1af25691e74a13c4af0e9daf81afde67fb5222941ee6f84d5b6a23"
+    "v": 86,
+    "sha256": "ed2f89fffdff61b0ab64ebc04c7fcbf3f4cbd201eeaa9ef98d092630527416aa"
   },
   "js/trialLinks.js": {
     "v": 1,
@@ -320,8 +320,8 @@
     "sha256": "687dffc6dab1a98df20960dc15252e68adcc1f77e4185b4cbcf7e44b5c3f7518"
   },
   "js/coachingPaywall.js": {
-    "v": 3,
-    "sha256": "3a706df3f94fa6d295827a25b4ce6a87d70f0e742c060daeb2f5c9965c5bda7d"
+    "v": 4,
+    "sha256": "17b2b0c80a4ab760893198f15547c3a9a9ec6ee39340810a194b71cfcf4c6591"
   },
   "js/planSetup.js": {
     "v": 70,

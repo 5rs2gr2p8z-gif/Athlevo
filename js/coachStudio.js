@@ -88,7 +88,7 @@
     training_gap: "Not training", feedback_gap: "No recent feedback", first_plan_due: "Needs first program", trial_ending: "Trial ending", app_away: "Not using the app", sync_problem: "Sync problem", progress_review_due: "Progress review",
     payment_failed: "Payment failed", payment_refunded: "Refund", duplicate_subscription: "Billed twice?",
     checkout_start_failed: "Checkout failed", checkout_offer_failed: "Checkout failed", checkout_form_failed: "Checkout failed", checkout_not_activated: "Paid, not started",
-    checkout_charge_unclear: "Check card charge", checkout_gcash_requested: "Wants GCash", checkout_gcash_claimed: "Paid by GCash?"
+    checkout_charge_unclear: "Check card charge", checkout_help_requested: "Needs help paying", checkout_gcash_requested: "Wants GCash", checkout_gcash_claimed: "Paid by GCash?"
   };
   var STATUS_LABEL = { open: "Open", in_progress: "In progress", snoozed: "Follow-up scheduled", resolved: "Resolved" };
   function levelPill(att) {
@@ -1155,7 +1155,7 @@
     formModal((mt ? "Whop link after the trial · " : "Whop renewal link · ") + a.name, function () {
       tier = select(opts("tiers"), (e && e.tier) || "coaching");
       period = select([{ key: "weekly", label: "Weekly" }, { key: "monthly", label: "Monthly" }, { key: "quarterly", label: "Every 3 months" }], (e && ["weekly", "monthly", "quarterly"].indexOf(e.billing_period) >= 0 && e.billing_period) || "monthly");
-      price = h("input", { type: "number", min: 1, step: 1, required: true, placeholder: "Agreed price in pesos, before tax" });
+      price = h("input", { type: "number", min: 1, step: 1, required: true, placeholder: "Agreed price in pesos" });
       // Never prefilled: a negotiated first price is not the renewal rate until the client agrees to it.
       var paid = mt ? mt.period_end : e ? e.period_end : null;
       var minDate = paid ? new Date(Date.parse(paid + "T00:00:00Z") + 86400000).toISOString().slice(0, 10) : todayKey(0);
@@ -1163,7 +1163,7 @@
       choose = h("input", { type: "checkbox" });
       choose.checked = Boolean(mt);
       var fixed = h("div", null, h("div", { class: "cs-row" }, field("Tier", tier), field("Billing", period)),
-        field("Agreed renewal rate (₱ per billing period, before 12% tax)", price),
+        field("Agreed renewal rate (₱ per billing period)", price),
         e && e.price_cents != null ? h("p", { class: "cs-muted cs-small" }, "The current period was recorded at ₱" + (e.price_cents / 100).toLocaleString("en-PH") + ". Enter the rate you agreed for the renewal.") : null);
       var sync = function () { fixed.style.display = choose.checked ? "none" : ""; price.required = !choose.checked; };
       choose.addEventListener("change", sync); setTimeout(sync, 0);
