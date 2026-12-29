@@ -56,6 +56,7 @@
   var _pendingPhotos = [];   // photos uploaded for the next message: { path, bytes, preview, uploading }
   var REACTIONS = ["👍", "❤️", "🔥", "💪", "😂", "🙏"]; // the same six the server accepts
   var _replyTo = null;       // the message being answered
+  var _draft = "";           // typed but not sent: the Coach tab is rebuilt on every visit
   var _actionsFor = null;    // message whose reply / react buttons are showing
   var _liveChannel = null;   // private channel that says "something changed", never what
   var _unreadTimer = null;
@@ -522,10 +523,11 @@
     if (!log) return;
     syncHumanPhotoButton();
     options = options || {};
-    var hadContent = Boolean(log.children.length);
-    var priorTop = hadContent ? log.scrollTop : _threadScroll.top;
+    // Until the first render has been scrolled into place, the box's own position (the top) means nothing.
+    var placed = log.getAttribute("data-placed") === "true";
+    var priorTop = placed ? log.scrollTop : _threadScroll.top;
     var wasNearBottom = options.forceLatest === true ||
-      (hadContent ? humanThreadNearBottom(log) : _threadScroll.nearBottom);
+      (placed ? humanThreadNearBottom(log) : _threadScroll.nearBottom);
     if (_threadLoading && !_thread) {
       log.innerHTML = '<div class="am-human-thread-loading" aria-label="Loading messages">' +
         '<i></i><i></i><i></i></div>';
@@ -590,9 +592,10 @@
     var nextCount = messages.length;
     requestAnimationFrame(function () {
       if (!log.isConnected) return;
+      log.setAttribute("data-placed", "true");
       if (wasNearBottom) {
         scrollHumanThreadToLatest({
-          immediate: options.forceLatest === true || _renderedThreadCount === 0 || nextCount === _renderedThreadCount
+          immediate: options.forceLatest === true || !placed || _renderedThreadCount === 0 || nextCount === _renderedThreadCount
         });
       } else {
         log.scrollTop = priorTop;
@@ -919,6 +922,7 @@
         attachments: photos, created_at: new Date().toISOString(), pending: true, reply_to: replyTo
       }])
     });
+    _draft = "";
     if (input) {
       input.value = "";
       input.style.height = "";
@@ -945,9 +949,10 @@
           messages: _thread.messages.filter(function (item) { return item.id !== pendingId; })
         });
         renderHumanThread({ forceLatest: true });
+        if (!_draft) _draft = clean;
         var field = document.getElementById("amHumanCoachInput");
         if (field && !field.value) {
-          field.value = clean;
+          field.value = _draft;
           field.dispatchEvent(new Event("input", { bubbles: true }));
         }
         if (replyTo && !_replyTo) setHumanReply(replyTo);
@@ -1004,8 +1009,8 @@
       '</header>' +
       '<div class="am-push-cta" id="amPushCta" hidden></div>' +
       '<div class="am-human-coach-thread" id="amHumanCoachThread" aria-label="Conversation with ' + coachName + '"></div>' +
-      '<button class="am-human-coach-latest" id="amHumanCoachLatest" type="button" hidden>Jump to latest</button>' +
       '<form class="am-human-coach-composer" id="amHumanCoachComposer">' +
+        '<button class="am-human-coach-latest" id="amHumanCoachLatest" type="button" hidden>Jump to latest</button>' +
         '<div class="am-reply-bar" id="amHumanCoachReply" hidden></div>' +
         '<div class="am-photo-chips" id="amHumanCoachPhotos" hidden></div>' +
         '<div class="composer am-human-compose-box">' +
@@ -1038,10 +1043,15 @@
       sendHumanMessage(input.value);
     });
     if (input) input.addEventListener("input", function () {
+      _draft = input.value;
       input.style.height = "auto";
-      input.style.height = Math.min(120, input.scrollHeight) + "px";
+      if (input.scrollHeight) input.style.height = Math.min(120, input.scrollHeight) + "px";
       syncHumanSendState();
     });
+    if (input && _draft) {
+      input.value = _draft;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     var log = document.getElementById("amHumanCoachThread");
     if (log) log.addEventListener("click", onHumanThreadClick);
     setHumanReply(_replyTo);
@@ -1331,6 +1341,7 @@
     _lastError = null;
     _thread = null;
     _pendingPhotos = [];
+    _draft = ""; // never shown to the next person who signs in on this phone
     stopUnreadPolling();
     // A shared phone must not keep receiving the previous athlete's notifications.
     if (window.AthlevoMessagePush) window.AthlevoMessagePush.disable(null);

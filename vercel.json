@@ -387,6 +387,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/download", "destination": "/download.html" },
+    { "source": "/download/", "destination": "/download.html" },
     { "source": "/trial", "destination": "/trial.html" },
     { "source": "/trial/", "destination": "/trial.html" },
     { "source": "/trial/complete", "destination": "/trial.html" },

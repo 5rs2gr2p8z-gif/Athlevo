@@ -669,6 +669,15 @@ body{
   box-shadow:var(--elev-3);
 }
 @media(min-width:480px){.device{margin:28px auto;height:calc(100dvh - 56px);border-radius:44px}}
+/* Installed on Android: after a reload Chrome can report 100dvh taller than the screen, which cuts off
+   the bottom menu. The installed app has no browser bars, so its real window height is enough.
+   iPhone keeps 100dvh: there, 100% can leave a gap under the menu. */
+@supports not (-webkit-touch-callout:none){
+  @media(display-mode:standalone) and (max-width:479px){
+    html,body{height:100%}
+    .device{height:100%}
+  }
+}
 
 /* ============================================================
    RESPONSIVE APP SHELL (desktop >=1100px, tablet 768-1099px).
@@ -2854,12 +2863,13 @@ body.layout-tablet .am-coach-mode-mount,body.layout-desktop .am-coach-mode-mount
   background:var(--ink);color:var(--paper);font:600 28px/1 var(--serif)
 }
 .am-human-starters{display:grid;gap:var(--s-2);margin:var(--s-5) auto 0;width:100%;max-width:420px}
-.am-human-coach-latest{position:absolute;right:22px;bottom:88px;z-index:2;min-height:44px;padding:0 13px;
+/* Sits just above the message box, however tall a draft, reply or photo makes it. */
+.am-human-coach-latest{position:absolute;right:22px;bottom:calc(100% + 10px);z-index:2;min-height:44px;padding:0 13px;
   border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);box-shadow:var(--elev-1);
   font:700 var(--fs-caption)/1 var(--sans);cursor:pointer}
 .am-human-coach-latest[hidden]{display:none}
 .am-human-coach-composer{
-  flex:0 0 auto;display:block;padding:var(--s-2) 14px var(--s-3);background:var(--paper);border-top:1px solid var(--line)
+  position:relative;flex:0 0 auto;display:block;padding:var(--s-2) 14px var(--s-3);background:var(--paper);border-top:1px solid var(--line)
 }
 body.layout-tablet .am-human-coach-composer,body.layout-desktop .am-human-coach-composer{background:var(--card);border-top:0}
 .am-human-compose-box{margin:0}
@@ -13740,7 +13750,7 @@ setTimeout(function () {
 <script src="js/athleteAssessment.js?v=3"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
-<script src="js/athleteMode.js?v=92"></script>
+<script src="js/athleteMode.js?v=94"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/strengthWorkout.js?v=2"></script>
@@ -14727,14 +14737,62 @@ setTimeout(function () {
     window.addEventListener('load', function(){
       var hadController = !!navigator.serviceWorker.controller;
       var reloadingForWorker = false;
-      navigator.serviceWorker.addEventListener('controllerchange', function(){
-        if (!hadController || reloadingForWorker) return;
+      var openedAt = Date.now();
+      document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') openedAt = Date.now(); });
+      var typedIn = new Set(); // fields the athlete typed in, also on tabs they have since left
+      document.addEventListener('input', function(e){ if (e.target && 'value' in e.target) typedIn.add(e.target); }, true);
+      function reloadForUpdate(){
         reloadingForWorker = true;
         window.location.reload();
+      }
+      function onScreen(el){ return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'; }
+      // Typing, an unsent text, or an open sheet (workout report, check-in, builder).
+      function athleteIsBusy(){
+        var a = document.activeElement;
+        if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return true;
+        var unsent = Array.from(typedIn).some(function(el){
+          if (!el.isConnected || !el.value) { typedIn.delete(el); return false; }
+          // The sign-in form keeps its text after sign-in; hidden, it is finished with.
+          return onScreen(el) || !/^(email|password)$/.test(el.type);
+        });
+        if (unsent) return true;
+        // Closed sheets stay in the page, faded out or parked off screen, so ask what is really on top.
+        return Array.prototype.some.call(document.querySelectorAll('[role="dialog"],[aria-modal="true"],dialog[open]'), function(el){
+          if (!onScreen(el)) return false;
+          var r = el.getBoundingClientRect();
+          var top = document.elementFromPoint((Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2, (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2);
+          return Boolean(top && el.contains(top));
+        });
+      }
+      function showUpdateBar(){
+        if (document.getElementById('athlevoUpdateBar')) return;
+        var bar = document.createElement('div');
+        bar.id = 'athlevoUpdateBar';
+        bar.setAttribute('role', 'status');
+        bar.style.cssText = 'position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));z-index:9999;max-width:420px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 16px;border-radius:14px;background:#141416;color:#fff;font-size:15px;box-shadow:0 8px 24px rgba(20,20,22,.25)';
+        bar.innerHTML = '<span>A new version is ready.</span><button type="button" style="min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#fff;color:#141416;font:inherit;font-weight:600">Update</button>';
+        bar.querySelector('button').addEventListener('click', reloadForUpdate);
+        document.body.appendChild(bar);
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', function(){
+        if (!hadController || reloadingForWorker) return;
+        // Reload only right after opening or returning, and never over something unfinished. Otherwise offer it:
+        // choices made with buttons are not form fields, so mid-use there is no telling what a reload would lose.
+        if (Date.now() - openedAt > 20000 || athleteIsBusy()) { showUpdateBar(); return; }
+        reloadForUpdate();
       });
       navigator.serviceWorker.register('/service-worker.js', {
         updateViaCache: 'none'
       }).then(function(registration){
+        // An installed app can stay open for days without a page load, so also look for a
+        // new version each time it comes back to the front (at most every 10 minutes).
+        var lastCheck = Date.now();
+        document.addEventListener('visibilitychange', function(){
+          if (document.visibilityState !== 'visible') return;
+          if (Date.now() - lastCheck < 10 * 60 * 1000) return;
+          lastCheck = Date.now();
+          registration.update().catch(function(){}); // offline: the next return tries again
+        });
         return registration.update();
       }).catch(function(e){
         console.warn('Service worker registration failed:', e);
