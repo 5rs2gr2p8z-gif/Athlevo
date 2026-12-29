@@ -196,11 +196,27 @@ await test("Meta: a failure or a suspicious empty answer changes nothing, is rep
   const acc = await rows("select account_ref, last_error, covered_to::text from biz_ad_accounts order by 1"); assert.equal(acc[0].last_error, null); assert.match(acc[1].last_error, /refused the key/); assert.equal(acc[1].covered_to, null);
   await rows("delete from biz_ad_accounts where account_ref=$1", [ACC2]); meta = fine; assert.equal((await post("meta_sync")).status, 200); assert.equal((await spendOf("2026-12-01", "2026-12-24")).ads.error, null);
 });
+await test("Meta: a new campaign whose ads are clear is sorted by itself with its whole past; an unclear one, or ads that cannot be read, wait", async () => {
+  const fine = meta, was = list, ad = (key, text, id) => ({ campaign_key: key, page: "777", post: "777_" + id, text, buttons: ["MESSAGE_PAGE"], links: [] });
+  list = [...was, row("10005", "2026-02-02", 10000), row("10005", "2026-12-23", 10000), row("10006", "2026-12-23", 20000)];
+  meta = { ...fine, ads: async () => { throw new Error("down"); } }; const quiet = console.error; console.error = () => {};
+  const held = await post("meta_sync"); console.error = quiet; assert.equal(held.status, 200, "the spend is still read"); assert.deepEqual([held.body.waiting, held.body.sorted], [2, 0]);
+  meta = { ...fine, ads: async () => [ad("id10001", "Coaching. Message us", 1), ad("id10005", "Personalized coaching. Send us a message", 2), ad("id10006", "Congratulations to our finishers", 3)] };
+  const before = (await spendOf("2026-12-01", "2026-12-24")).insights.ad_spend.value, r = await post("meta_sync"); assert.deepEqual([r.body.waiting, r.body.sorted], [1, 1]);
+  let d = await spendOf("2026-12-01", "2026-12-24"); assert.equal(d.insights.ad_spend.value, before + 11200); assert.equal(d.ads.waiting, 1);
+  await post("meta_sync"); assert.equal(asked[0], "2026-01-01"); assert.equal((await spendOf("2026-02-01", "2026-02-28")).insights.ad_spend.value, 11200);
+  assert.deepEqual((await rows("select campaign_key, purpose, decided_by from biz_ad_campaigns where campaign_key in ('id10005','id10006')")), [{ campaign_key: "id10005", purpose: "coaching", decided_by: null }]);
+  assert.match((await rows("select details->'decided'->0->>'why' w from biz_audit_log where details->>'by'='rule'"))[0].w, /offers coaching/);
+  // The founder's own answer replaces the rule's and stays.
+  await post("ad_purpose", { campaign_key: "id10005", purpose: "app" }); await post("meta_sync");
+  assert.equal((await rows("select purpose from biz_ad_campaigns where campaign_key='id10005'"))[0].purpose, "app");
+  await post("ad_purpose", { campaign_key: "id10005", purpose: "not_athlevo" }); await post("meta_decide", { campaign_key: "id10006", purpose: "not_athlevo" }); list = was; meta = fine; await post("meta_sync");
+});
 await test("the daily schedule needs its secret, starts only the Meta reading and returns no amounts", async () => {
   const cron = async (fn, secret) => { let status, body; await fn({ method: "GET", headers: secret ? { authorization: "Bearer " + secret } : {}, query: { op: "ads_cron" } }, { setHeader() {}, status(c) { status = c; return this; }, json(p) { body = p; return this; } }); return { status, body }; };
   const withCron = make({ ...base, META_ADS_READ_TOKEN: "t", META_ADS_ACCOUNT_IDS: ACC, CRON_SECRET: "s3" });
   for (const [fn, s] of [[withCron, null], [withCron, "wrong"], [on, ""], [on, "undefined"], [withCron, "tok:" + FOUNDER]]) assert.equal((await cron(fn, s)).status, 401);
-  const r = await cron(withCron, "s3"); assert.equal(r.status, 200); assert.deepEqual(Object.keys(r.body).sort(), ["failed", "read", "stored"]);
+  const r = await cron(withCron, "s3"); assert.equal(r.status, 200); assert.deepEqual(Object.keys(r.body).sort(), ["failed", "payments", "read", "stored"]);
   assert.ok((await cron(make({ ...base, CRON_SECRET: "s3" }), "s3")).body.skipped);
   assert.equal((await rows("select details->>'by' b from biz_audit_log where action='meta_sync' order by created_at desc, id limit 1"))[0].b, "schedule");
 });

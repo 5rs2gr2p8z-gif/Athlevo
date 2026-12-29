@@ -6,7 +6,7 @@ import { buildDashboard, mrrOn, groupBy, prepaidOn, reconcile, nameEvents } from
 import { attributedRoas, fullyRead, unreadAccounts } from "../lib/server/business/adsDaily.js";
 import { parseDay, parseMoney } from "../lib/server/business/importer.js";
 import { isBusinessOwner } from "../lib/server/business/access.js";
-import { whopPaymentRows, whopFeeTotal, makeWhopReader } from "../lib/server/business/whopSync.js";
+import { certainFee, messageFee, whopFeeKey, whopPaymentRows, whopFeeTotal, makeWhopReader } from "../lib/server/business/whopSync.js";
 import { makeCoachStudioHandler } from "../lib/server/coachStudio/endpoint.js";
 import { buildBusinessMetrics } from "../lib/server/coachStudio/enrollments.js";
 await import("../js/businessSheet.js");
@@ -38,8 +38,18 @@ await test("a period without a price is counted as a client and reported, never 
 await test("the change in MRR adds up: new, returning, higher, lower and left", () => {
   const m = dash([P("new", "monthly", 100, "2026-12-05", "2027-01-04"), P("back", "monthly", 200, "2026-08-01", "2026-08-31"), P("back", "monthly", 200, "2026-12-10", "2027-01-09"),
     P("up", "monthly", 100, "2026-11-10", "2026-12-09"), P("up", "monthly", 150, "2026-12-10", "2027-01-09"), P("gone", "monthly", 500, "2026-11-10", "2026-12-09")]).movement;
-  assert.deepEqual([m.start, m.new, m.returning, m.expansion, m.churned, m.end], [600, 100, 200, 50, -500, 450]);
-  assert.equal(m.start + m.new + m.returning + m.expansion + m.contraction + m.churned, m.end);
+  // "gone" ended 15 days ago: too early to say they left.
+  assert.deepEqual([m.start, m.new, m.returning, m.expansion, m.between, m.churned, m.open_clients, m.end], [600, 100, 200, 50, -500, 0, 1, 450]);
+  assert.equal(m.start + m.new + m.returning + m.between + m.expansion + m.contraction + m.churned, m.end);
+});
+await test("a late renewal is not a client lost and won back; three weeks without one is", () => {
+  const late = [P("late", "monthly", 100, "2026-10-01", "2026-10-28"), P("late", "monthly", 100, "2026-11-10", "2026-12-07")], gone = P("gone", "monthly", 300, "2026-10-01", "2026-10-28");
+  const at = (from, to) => dash([...late, gone], [], { from, to }).movement;
+  const oct = at("2026-10-15", "2026-10-31"), nov = at("2026-11-01", "2026-11-30");
+  assert.deepEqual([oct.churned, oct.churned_clients, oct.between, oct.left[0].name], [-300, 1, -100, "gone"]);
+  assert.deepEqual([nov.returning, nov.returning_clients, nov.new_clients, nov.between, nov.end], [0, 0, 0, 100, 100]);
+  // Someone who said they will not continue has left at once.
+  assert.equal(dash([P("no", "monthly", 100, "2026-11-20", "2026-12-20", { renewal_status: "not_renewing" })]).movement.churned_clients, 1);
 });
 await test("prepaid shrinks day by day, excludes tax, and a full refund clears it", () => {
   const p = groupBy([P("a", "quarterly", 90000, "2026-12-01", "2027-02-28")], "client_key"), pay = E("a", "payment", 100800, "2026-12-01", { tax_cents: 10800 });
@@ -166,6 +176,14 @@ await test("a Whop payment in the format Whop really sends", () => {
   const fee = (origin, amount) => ({ type: "x", origin, amount: { amount: "1", currency: "usd" }, settlement_amount: php(amount) });
   assert.equal(whopFeeTotal([fee("whop_processing_fee", "200.00"), fee("billing_percentage_fee", "13.99"), fee("sales_tax_remittance", "239.76")]), 21399, "tax passed on is not a fee");
   assert.equal(whopFeeTotal([fee("sales_tax_remittance", "239.76")]), null);
+  const lines = [fee("whop_processing_fee", "200.00"), fee("billing_percentage_fee", "13.99")], tax = fee("sales_tax_remittance", "239.76");
+  assert.equal(certainFee(p, [...lines, tax], 0), 21399, "the lines and the tax explain what is missing"); assert.equal(certainFee(p, lines, 0), 21399);
+  assert.equal(certainFee(p, [lines[0]], 0), null, "a line is still missing: wait"); assert.equal(certainFee({ ...p, amount_after_fees: null }, lines, 1), null); assert.equal(certainFee({ ...p, amount_after_fees: null }, lines, 2), 21399);
+  assert.equal(certainFee(p, [], 30), null, "no line is unknown, not free");
+  const kc = { currency: "php", total: php("1999.00"), tax: { amount: php("0.00"), behavior: "inclusive" }, amount_after_fees: php("1845.18") };
+  assert.equal(certainFee(kc, [fee("payment_processing_percentage_fee", "153.82")], 0), 15382); assert.equal(messageFee(kc), 15382); assert.equal(messageFee(p), 21399);
+  for (const bad of [{ amount_after_fees: null }, { amount_after_fees: php("1999.00") }, { amount_after_fees: php("0.00") }, { tax: null }, { currency: "usd" }]) assert.equal(messageFee({ ...kc, ...bad }), null, JSON.stringify(bad));
+  assert.equal(whopFeeKey({ WHOP_COACHING_API_KEY: "c" }), "c"); assert.equal(whopFeeKey({ WHOP_COACHING_API_KEY: "c", WHOP_REPORTING_API_KEY: "r" }), "r"); assert.equal(whopFeeKey({}), "");
 });
 
 await test("Coach Studio's own totals: a trial is neither revenue nor a lost client", () => {

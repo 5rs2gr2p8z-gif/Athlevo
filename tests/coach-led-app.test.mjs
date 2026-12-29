@@ -106,8 +106,8 @@ test("the rail toggle is hidden below tablet width (it showed as a grey strip on
   /\.coach-rail-toggle\{display:none\}\n@media\(min-width:768px\)\{\s*:root\{--athlevo-rail-w:248px\}/.test(html));
 
 section("Upgrade and plan UI");
-test("the Home Pro card, trial indicator and Analyze-with-Coach buttons are hidden",
-  /html\.coach-led \.af-card-analyze,\s*html\.coach-led #todayProUpgradeCard,\s*html\.coach-led #athlevoTrialIndicator\{display:none!important\}/.test(html));
+test("there is no Home Pro card, and the trial indicator and Analyze-with-Coach buttons are hidden",
+  !/todayProUpgradeCard/.test(html) && /html\.coach-led \.af-card-analyze,\s*html\.coach-led #athlevoTrialIndicator\{display:none!important\}/.test(html));
 test("Settings shows no Plan card at all: no plan name, no price, no upgrade button",
   /<div class="pad" hidden><div class="section-title">Plan<\/div><\/div>\s*<div class="settings-plan-card" id="settingsPlanCard" hidden>/.test(html) &&
   !/Athlevo is free/.test(html) &&
@@ -260,6 +260,9 @@ section("Sending a message to the coach");
 test("sending is optimistic: the bubble appears at once as pending, and is removed with the text restored if the send fails",
   /var pendingId = "pending-" \+ Date\.now\(\)/.test(am) && /pending: true/.test(am) && /is-pending/.test(am) && /Sending…/.test(am) &&
   /filter\(function \(item\) \{ return item\.id !== pendingId; \}\)/.test(am) && /amHumanCoachInput/.test(am));
+test("an unsent message survives the Coach tab being rebuilt, and is cleared when sent and on sign-out",
+  /_draft = input\.value;/.test(am) && /if \(input && _draft\) \{\s*input\.value = _draft;/.test(am) &&
+  /_draft = "";\s*if \(input\)/.test(am) && /function clearOnLogout[\s\S]{0,700}_draft = "";/.test(am));
 test("only newly arrived bubbles animate (seen-id tracking), so re-renders and polling never replay the animation",
   /_seenMessageIds/.test(am) && /markMessagesSeen/.test(am) && /is-new/.test(am));
 test("the send animation: sender bubble springs in, coach bubble fades in, send button pops, all off under reduced motion",

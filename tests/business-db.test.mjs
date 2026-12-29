@@ -189,7 +189,7 @@ await test("Whop: read once, not again; money already entered by hand is not dou
   await rows(`insert into public.athlete_billing_accounts(athlete_id,billing_mode) values ($1,'whop_managed') on conflict (athlete_id) do nothing`, [EVE]).catch(() => {});
   const pay = (id, total, extra = {}) => ({ id, total, tax_amount: null, currency: "php", paid_at: "2026-12-20T03:00:00Z", refunded_amount: 0, user: { email: "ana@example.com", name: "Ana" }, ...extra });
   const list = [pay("pay_A1", 599), pay("pay_B2", 2238.88, { paid_at: "2026-12-22T17:30:00Z", user: { email: "new@example.com", name: "New" } }), pay("pay_trial", 0), pay("pay_open", 599, { paid_at: null }), pay("pay_usd", 50, { currency: "usd" })];
-  whop = { payments: async () => ({ rows: list, complete: true }), fees: async id => id === "pay_B2" ? [{ amount: 60.5, currency: "php" }, { amount: 7, currency: "php" }] : [] };
+  whop = { payments: async () => ({ rows: list, complete: true }), payment: async id => ({ id, currency: "php", total: 2238.88, amount_after_fees: 2171.38 }), fees: async id => id === "pay_B2" ? [{ amount: 60.5, currency: "php" }, { amount: 7, currency: "php" }] : [] };
   const sync = () => call(FOUNDER, "POST", "whop_sync", {}, h);
   const one = (await sync()).body;
   assert.deepEqual([one.added, one.already, one.unreadable, one.fees], [1, 1, 1, 1]);

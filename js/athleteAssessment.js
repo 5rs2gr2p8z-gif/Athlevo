@@ -3,8 +3,9 @@
  *  Athlevo — Athlete side of the Assessment Report
  * ═════════════════════════════════════════════
  *
- *  A card on Home that appears only once a coach has PUBLISHED an assessment for this athlete.
- *  Tap it to open the full report (js/assessmentView.js) as a full-screen sheet.
+ *  One line on Home that opens the guided introduction (js/athleteIntro.js). It shows for newly coached
+ *  athletes until they finish it, and again when a coach PUBLISHES an assessment they have not opened.
+ *  After that it lives in the You tab. The full report (js/assessmentView.js) is one tap further in.
  *  The report is read through the server (GET athlete_assessment), which strips everything that is coach-only.
  *  Nothing is drawn, and nothing is requested twice, until the athlete is signed in.
  */
@@ -13,13 +14,9 @@
 
   var STYLE_ID = "athlevo-athlete-assessment-css";
   var CSS = [
-    ".aa-card{display:block;width:100%;margin:14px 0 0;padding:18px 18px 16px;border-radius:20px;border:0;text-align:left;cursor:pointer;color:#fff;font:inherit;",
-    "background:linear-gradient(160deg,#16181d,#2a2e36)}",
-    ".aa-eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.7}",
-    ".aa-title{margin:8px 0 4px;font-family:var(--serif,Georgia,serif);font-size:24px;line-height:1.15;font-weight:500}",
-    ".aa-sub{margin:0;font-size:14px;opacity:.8;line-height:1.4}",
-    ".aa-go{margin-top:14px;display:inline-block;font-size:14px;font-weight:700}",
-    ".aa-new{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:#fff;color:#16181d;font-size:11px;font-weight:700;letter-spacing:.04em;vertical-align:2px}",
+    ".aa-card{display:flex;align-items:center;gap:14px;width:100%;margin:22px 0 0;padding:16px 0;border:solid var(--home-line,#dcdce0);border-width:1px 0;text-align:left;cursor:pointer;color:var(--ink,#141416);font:inherit;background:none}",
+    ".aa-card span{flex:1;min-width:0}.aa-card small{display:block;font-size:14px;line-height:1.4;color:var(--home-2,#5f6066)}.aa-card b{display:block;margin-bottom:2px;font-size:17px;font-weight:600;letter-spacing:-.01em}",
+    ".aa-card i{flex:none;width:7px;height:7px;border:solid currentColor;border-width:1.8px 1.8px 0 0;transform:rotate(45deg);opacity:.6}",
     ".aa-sheet{position:fixed;inset:0;z-index:1300;background:var(--bg,#f7f7f5);overflow:auto;-webkit-overflow-scrolling:touch}",
     ".aa-sheet-in{max-width:820px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 90px}",
     ".aa-close{min-height:44px;padding:0 18px;margin:0 0 10px;border-radius:12px;border:1px solid var(--border,rgba(20,22,26,.18));background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}",
@@ -39,13 +36,13 @@
     return isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   }
 
-  async function fetchReport(id) {
+  async function fetchReport(id, intro) {
     var client = typeof supabaseClient !== "undefined" ? supabaseClient : null;
     if (!client) return null;
     var session = null;
     try { session = (await client.auth.getSession()).data.session; } catch (e) {}
     if (!session || !session.access_token) return null;
-    var url = "/api/providers?action=athlete_assessment" + (id ? "&id=" + encodeURIComponent(id) : "");
+    var url = "/api/providers?action=athlete_assessment" + (id ? "&id=" + encodeURIComponent(id) : "") + (intro ? "&intro=1" : "");
     try {
       var res = await fetch(url, { headers: { Authorization: "Bearer " + session.access_token } });
       if (!res.ok) return null;
@@ -57,16 +54,41 @@
   function wasSeen(report) { try { return localStorage.getItem(seenKey(report)) === "1"; } catch (e) { return true; } }
   function markSeen(report) { try { localStorage.setItem(seenKey(report), "1"); } catch (e) {} }
 
-  function renderCard(host) {
-    var r = state.report;
-    if (!r || !r.assessment) { host.hidden = true; host.innerHTML = ""; return; }
-    var a = r.assessment;
-    host.hidden = false;
-    host.innerHTML = '<button type="button" class="aa-card" data-aa-open>' +
-      '<div class="aa-eyebrow">Athlevo</div><h2 class="aa-title">Your Athlete Assessment' + (wasSeen(a) ? '' : '<span class="aa-new">New</span>') + '</h2>' +
-      '<p class="aa-sub">Prepared by your coach' + (a.published_at ? ' · ' + esc(fmtDate(a.published_at)) : '') + (a.version_no > 1 ? ' · Version ' + esc(a.version_no) : '') + '</p>' +
-      '<span class="aa-go">Open your report ›</span></button>';
+  // The introduction is remembered on this device: how far they got, and that they finished it.
+  function mark(key, value) { try { if (value === undefined) return localStorage.getItem("athlevo.intro." + key); localStorage.setItem("athlevo.intro." + key, value); } catch (e) {} return null; }
+  function introOf(r) { return (r && r.intro) || {}; }
+  function wanted(r) {
+    if (!r) return null;
+    if (r.assessment && !wasSeen(r.assessment)) return "assessment";
+    return introOf(r).coach && introOf(r).is_coached && introOf(r).is_new && mark("done") !== "1" ? "intro" : null;
   }
+
+  function renderCard(host) {
+    var r = state.report, why = wanted(r), row = document.getElementById("youIntroRow");
+    if (row) row.hidden = !(r && (r.assessment || (introOf(r).coach && introOf(r).is_coached)));
+    if (!why) { host.hidden = true; host.innerHTML = ""; return; }
+    var a = r.assessment, started = Number(mark("step")) > 0;
+    host.hidden = false;
+    host.innerHTML = '<button type="button" class="aa-card" data-aa-open aria-haspopup="dialog"><span><b>' + (why === "assessment" ? "Your assessment is ready" : started ? "Continue your introduction" : "Meet your coach and your plan") + "</b><small>" +
+      (why === "assessment" ? "Prepared by your coach" + (a.published_at ? ", " + esc(fmtDate(a.published_at)) : "") : "Your goal, your starting point and your first week") + '</small></span><i aria-hidden="true"></i></button>';
+  }
+
+  function openIntro(fromStart) {
+    var I = window.AthlevoAthleteIntro, r = state.report, host = document.getElementById("homeAssessment");
+    if (!r || document.getElementById("athleteIntro")) return;
+    if (!I) { if (r.assessment) openReport(r.assessment); return; }
+    var fresh = wanted(r) === "assessment";
+    if (r.assessment) markSeen(r.assessment);
+    track("athlete_intro_opened", { has_assessment: Boolean(r.assessment) });
+    I.open(r, {
+      step: fromStart || fresh || mark("done") === "1" ? 0 : Number(mark("step")) || 0,
+      onStep: function (n) { mark("step", String(n)); },
+      onClose: function () { if (host) renderCard(host); },
+      onFinish: function () { mark("done", "1"); track("athlete_intro_finished", { has_assessment: Boolean(r.assessment) }); if (host) renderCard(host); },
+      openReport: function () { openReport(r.assessment); }
+    });
+  }
+  function track(name, props) { try { window.AthlevoProductAnalytics.trackAthlevoEvent(name, props); } catch (e) {} }
 
   function openReport(a, opts) {
     var V = window.AthlevoAssessmentView;
@@ -99,8 +121,8 @@
     if (!host || state.busy) return;
     state.busy = true;
     try {
-      var res = await fetchReport(null);
-      state.report = res && res.assessment ? res : null;
+      var res = await fetchReport(null, true);
+      state.report = res && (res.assessment || (introOf(res).coach && introOf(res).is_coached)) ? res : null;
       state.history = (res && res.versions) || [];
       state.loaded = true;
       if (window.AthlevoAssessmentView) ensureStyle();
@@ -115,7 +137,7 @@
     ensureStyle();
     if (window.AthlevoAssessmentView) window.AthlevoAssessmentView.ensureStyle();
     host.addEventListener("click", function (ev) {
-      if (ev.target.closest("[data-aa-open]") && state.report) openReport(state.report.assessment, { name: null });
+      if (ev.target.closest("[data-aa-open]")) openIntro(false);
     });
     refresh();
     document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
@@ -124,6 +146,6 @@
     }
   }
 
-  window.AthlevoAthleteAssessment = { refresh: refresh, init: init };
+  window.AthlevoAthleteAssessment = { refresh: refresh, init: init, openIntro: function () { openIntro(true); } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

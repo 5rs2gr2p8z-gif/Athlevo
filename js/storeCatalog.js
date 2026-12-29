@@ -222,25 +222,26 @@
         "Structured race preparation",
         "Full Athlevo app access"
       ],
-      "taxPercent": 12,
+      "taxPercent": 0,
+      "taxNote": "Applicable taxes may be added at checkout.",
       "prices": {
         "weekly": {
           "label": "Weekly",
           "amount": "₱599",
           "period": "/week",
-          "total": "₱670.88"
+          "total": "₱599"
         },
         "monthly": {
           "label": "Monthly",
           "amount": "₱1,999",
           "period": "/month",
-          "total": "₱2,238.88"
+          "total": "₱1,999"
         },
         "quarterly": {
           "label": "3 months",
           "amount": "₱4,599",
           "period": "/3 months",
-          "total": "₱5,150.88"
+          "total": "₱4,599"
         }
       }
     }
@@ -268,6 +269,7 @@
         prices: COACHING.prices,
         defaultPeriod: "monthly",
         taxPercent: COACHING.taxPercent,
+        taxNote: COACHING.taxNote,
         cta: { label: "Start Your Free Trial", target: "how-to-get-started" },
         trialCta: {
           label: "Start Your Free Trial",
@@ -422,7 +424,7 @@
     return [{
       question: "How much is Athlevo Coaching?",
       answer: COACHING.prices.weekly.amount + " a week, " + COACHING.prices.monthly.amount + " a month, or " +
-        COACHING.prices.quarterly.amount + " for 3 months, plus " + COACHING.taxPercent + "% tax. The coaching is the same whichever you choose, and you start with a 7-day free trial."
+        COACHING.prices.quarterly.amount + " for 3 months" + (COACHING.taxPercent ? ", plus " + COACHING.taxPercent + "% tax" : "") + ". " + (COACHING.taxNote ? COACHING.taxNote + " " : "") + "The coaching is the same whichever you choose, and you start with a 7-day free trial."
     }].concat(sharedFaqs);
   }
 

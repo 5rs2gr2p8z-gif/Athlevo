@@ -1955,7 +1955,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
         // is the one prompted question, pain is always visible, and the manual detail sits
         // behind "Add details" so the athlete only types what the watch didn't record.
         const coached = isCoachedAthlete();
-        blocks.push(`<p class="fb-optional">Everything below is optional.</p>`);
+        blocks.push(`<p class="fb-optional">${coached ? "Tap the button at the bottom to send this to your coach. " : ""}Everything below is optional.</p>`);
         blocks.push(buildSyncedSummary(record, matched));
         blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
         blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
@@ -2040,7 +2040,9 @@ function openFeedbackSheet(session, mode, existingRecord) {
             <p class="ci-msg" id="fbMsg"></p>
 
             <button class="lesson-done" type="button" id="fbSubmit">
-                ${existingRecord ? "Replace saved feedback" : mode === "complete" ? "Mark as done" : "Save feedback"}
+                ${existingRecord ? "Replace saved feedback"
+                    : isCoachedAthlete() ? (mode === "complete" ? "Mark as done and send to coach" : "Send to coach")
+                    : mode === "complete" ? "Mark as done" : "Save feedback"}
             </button>
         </div>
     `;
@@ -2567,11 +2569,11 @@ async function submitFeedback() {
             const confirmation = existingRecord
                 ? "Feedback updated."
                 : body.status === "skipped"
-                ? "Workout skipped."
-                : body.status === "modified"
-                ? "Workout updated."
+                ? (isCoachedAthlete() ? "Skipped. Your coach can see why." : "Workout skipped.")
                 : isCoachedAthlete()
                 ? "Done. Your coach can see it."
+                : body.status === "modified"
+                ? "Workout updated."
                 : "Workout recorded.";
             toast(shotsNotSaved
                 ? `${confirmation} ${shotsNotSaved === 1 ? "One screenshot" : `${shotsNotSaved} screenshots`} could not be uploaded. You can add ${shotsNotSaved === 1 ? "it" : "them"} again from this workout.`
