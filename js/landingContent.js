@@ -36,7 +36,7 @@
         supportLevel: "7-day free trial.",
         headline: "A coach with you throughout your training.",
         price: "₱1,999/month",
-        otherPrices: "or ₱599/week · ₱4,599/3 months, plus 12% tax",
+        otherPrices: "or ₱599/week · ₱4,599/3 months. Applicable taxes may be added at checkout.",
         description: "Personalized running, strength, and nutrition coaching for your goals and schedule.",
         bestFor: "Runners who want their training built, reviewed, and adjusted by a coach. The coaching is the same whichever way you pay.",
         features: [
