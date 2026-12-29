@@ -188,7 +188,7 @@
     function adAlert(ads, today) {
       if (!ads) return null;
       var late = !ads.recorded_to || ads.recorded_to < shift(today, -1), upto = ads.recorded_to ? "Ad spend is recorded up to " + fmtDate(ads.recorded_to, true) + ". " : "No ad spend is recorded. ";
-      var say = ads.waiting ? ["Review a new campaign. ", many(ads.waiting, "campaign") + " in Meta may be Athlevo\u2019s and is not counted yet.", "#/business/review"]
+      var say = ads.waiting ? ["Review a new campaign. ", many(ads.waiting, "campaign") + " in Meta may be Athlevo\u2019s and " + (ads.waiting === 1 ? "is" : "are") + " not counted yet.", "#/business/review"]
         : ads.ready && (ads.error || ads.stale) ? ["Meta is not updating. ", upto + (ads.error || ""), "#/business/ads"] : !ads.ready && late ? ["Ad spend is behind. ", upto + "Automatic updates are not connected.", "#/business/ads"] : null;
       return say && h("a", { class: "bx-alert", href: say[2] }, h("span", { class: "bx-dot" }), h("span", null, h("b", null, say[0]), say[1]), h("span", { class: "bx-go" }, "Open"));
     }
