@@ -334,6 +334,23 @@
     return box;
   }
 
+  // Paid coaching (/join) and the free trial (/trial) look alike, so every step says first which one this is and what is paid today.
+  function kindBanner(state, d) {
+    return state.direct
+      ? h("div", { class: "cb-kind cb-kind-paid" }, [h("b", null, "Paid coaching: you pay today"), h("span", null, d.total_display + " today, tax included. There is no free trial on this page.")])
+      : h("div", { class: "cb-kind cb-kind-trial" }, [h("b", null, "Free trial: ₱0 today"), h("span", null, "First charge " + d.first_billing_date_display + ": " + d.total_display + ", tax included, unless you cancel before then.")]);
+  }
+  function disclosureOf(state) {
+    return (state.invite.offers.filter(function (o) { return o.period === state.period; })[0] || state.invite.offers[0]).disclosure;
+  }
+  // The way to the other page, for someone who opened the wrong one. A personal invitation has no other page.
+  function otherPage(state) {
+    if (!state.selfServe) return null;
+    return h("p", { class: "cb-note", style: "text-align:center;margin-top:14px" }, state.direct
+      ? ["New to Athlevo and want to try it first? ", h("a", { href: "/trial?offer=coaching" }, "See the free trial")]
+      : ["Ready to pay and start now, without a trial? ", h("a", { href: "/join" }, "Go to paid coaching")]);
+  }
+
   async function chooseOffer(main, state) {
     steps(1);
     var inv = state.invite;
@@ -347,6 +364,16 @@
     main.appendChild(h("h1", null, (inv.invitee_first_name ? inv.invitee_first_name + ", your" : "Your") + " " + trialLabel.replace(" days", "-day").replace(" day", "-day") + " free trial"));
     main.appendChild(h("p", { class: "cb-sub" }, (state.selfServe ? "Train with an Athlevo coach." : inv.coach_name + " invited you to train with Athlevo.") + " You pay nothing for " + trialLabel + " and can cancel any time."));
     }
+    var banner = h("div", { "aria-live": "polite" });
+    var next = h("button", { class: "cb-btn", type: "button" });
+    function showChoice() {
+      var d = disclosureOf(state);
+      clear(banner).appendChild(kindBanner(state, d));
+      next.textContent = state.direct ? "Continue to pay " + d.total_display + " today" : "Continue with the free trial";
+    }
+    showChoice();
+    // Card payment closed: nothing is paid on this page today, so it does not say so.
+    if (!state.direct || inv.checkout_enabled) main.appendChild(banner);
     if (d0.test_cycle) main.appendChild(h("p", { class: "cb-note" }, state.direct ? "Staging test: shortened billing period." : "Staging test: shortened trial and billing period."));
     var service = inv.offers[0];
     var several = inv.offers.length > 1;
@@ -355,15 +382,15 @@
       h("p", { class: "cb-note", style: "margin:0" }, service.tagline),
       h("ul", { class: "cb-list" }, service.includes.map(function (x) { return h("li", null, x); }))
     ]));
-    if (several) main.appendChild(h("h2", { id: "cb-billing-title" }, "Choose how you pay"));
+    if (several) main.appendChild(h("h2", { id: "cb-billing-title" }, state.direct ? "Choose how you pay" : "Choose how you pay after the trial"));
     var list = h("div", several ? { role: "radiogroup", "aria-labelledby": "cb-billing-title" } : { role: "group", "aria-label": "Price" });
     inv.offers.forEach(function (o) {
       var input = h("input", { type: "radio", name: "period", value: o.period });
       if (o.period === state.period) input.checked = true;
-      input.addEventListener("change", function () { state.period = o.period; });
+      input.addEventListener("change", function () { state.period = o.period; showChoice(); });
       list.appendChild(h("label", { class: "cb-offer" }, [input, h("div", { class: "cb-card" }, [
         h("div", { class: "cb-offer-head" }, [h("h3", { class: "cb-period" }, o.periodLabel), h("div", { class: "cb-price" }, [o.display, h("small", null, o.per)])]),
-        h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + o.disclosure.tax_phrase + ": " + o.disclosure.total_display + o.per + " in total")
+        h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + o.disclosure.tax_phrase + ": " + o.disclosure.total_display + o.per + " in total" + (state.direct ? "" : ", after the free trial"))
       ])]));
     });
     main.appendChild(list);
@@ -373,11 +400,14 @@
       main.appendChild(gcashCard(state, false));
       return;
     }
-    main.appendChild(h("button", { class: "cb-btn", type: "button", onclick: async function () {
+    next.addEventListener("click", async function () {
       var s = await session();
       if (s) review(main, state); else account(main, state);
-    } }, "Continue"));
+    });
+    main.appendChild(next);
     if (!inv.checkout_enabled) main.appendChild(h("p", { class: "cb-note", style: "margin-top:10px" }, state.selfServe ? "Sign-up opens soon." : "Sign-up opens soon. Your coach will tell you when."));
+    var other = otherPage(state);
+    if (other) main.appendChild(other);
   }
 
   function account(main, state) {
@@ -386,6 +416,7 @@
     clear(main);
     main.appendChild(h("h1", null, "Create your account"));
     main.appendChild(h("p", { class: "cb-sub" }, "This is your Athlevo app login. Your training plan and your coach live here."));
+    main.appendChild(kindBanner(state, disclosureOf(state)));
     accountForm(main, async function () {
       // Someone who already has coaching learns it here, not after reading the terms.
       if (state.direct) {
@@ -404,6 +435,7 @@
     clear(main);
     main.appendChild(h("h1", null, state.direct ? "Before you pay" : "Before you start"));
     main.appendChild(h("p", { class: "cb-sub" }, "Please read how your subscription works."));
+    main.appendChild(kindBanner(state, d));
     main.appendChild(h("div", { class: "cb-card" }, [
       h("dl", { class: "cb-key" }, [
         h("dt", null, "Coaching"), h("dd", null, offer.name),
@@ -418,7 +450,7 @@
       h("ul", { class: "cb-terms" }, d.terms.map(function (t) { return h("li", null, t); }))
     ]));
     var agree = h("input", { type: "checkbox", id: "cb-agree" });
-    var go = h("button", { class: "cb-btn", type: "button", disabled: true }, state.direct ? "Continue to payment" : "Start my free trial");
+    var go = h("button", { class: "cb-btn", type: "button", disabled: true }, state.direct ? "Continue to pay " + d.total_display + " today" : "Start my free trial, ₱0 today");
     var err = h("p", { class: "cb-error", role: "alert" });
     agree.addEventListener("change", function () { go.disabled = !agree.checked; });
     main.appendChild(h("label", { class: "cb-check", for: "cb-agree" }, [agree, h("span", null, state.direct
@@ -470,7 +502,8 @@
   async function checkout(main, state, start) {
     steps(4);
     clear(main);
-    main.appendChild(h("h1", null, state.direct ? "Pay for your coaching" : "Authorize your subscription"));
+    main.appendChild(h("h1", null, state.direct ? "Pay for your coaching" : "Save your card for after the free trial"));
+    main.appendChild(kindBanner(state, start.disclosure));
     main.appendChild(h("p", { class: "cb-sub" }, state.direct
       ? start.disclosure.total_display + " today (" + start.disclosure.price_display + " plus " + start.disclosure.tax_phrase + "), then the same amount " + start.disclosure.period_phrase + " from " + start.disclosure.next_billing_date_display + ". Whop's form may show the price before tax. Your card is entered on Whop's secure form below; Athlevo never sees it."
       : "₱0 today. From " + start.disclosure.first_billing_date_display + ": " + start.disclosure.price_display + " plus " + start.disclosure.tax_phrase + ", " + start.disclosure.total_display + " in total. Whop's form may show the price before tax. Your card is entered on Whop's secure form below; Athlevo never sees it."));
@@ -502,10 +535,11 @@
     async function recheck() {
       if (over) return;
       var o;
-      try { o = await call("offer", "GET", null, { kind: "direct" }); } catch (e) { return; }
+      try { o = await call("offer", "GET", null, state.direct ? { kind: "direct" } : null); } catch (e) { return; }
       if (over) return;
-      if (o.purchase_state === "already_subscribed") { stop(); global.location.href = start.return_url; }
-      else if (o.purchase_state === "legacy_account" || o.purchase_state === "paid_directly") {
+      var now = state.direct ? o.purchase_state : o.trial_state;
+      if (now === "already_subscribed") { stop(); global.location.href = start.return_url; }
+      else if (now === "legacy_account" || now === "paid_directly") {
         stop();
         try { if (handle) handle.destroy(); } catch (e) { /* replaced below */ }
         directBlocked(main, "paid_directly");
@@ -524,8 +558,8 @@
       handle.create("checkout", { onError: function (e) { formFailed((e && (e.code || e.message)) || "form error"); } }).mount("#cb-checkout");
       // Whop says nothing when its frame never arrives (a blocker, a dead connection).
       timer = setTimeout(function () { if (!over && !box.querySelector("iframe")) formFailed("no form after " + LOAD_WAIT_MS / 1000 + " s"); }, LOAD_WAIT_MS);
-      if (state.direct) {
-        main.appendChild(otherWays(state, leave));
+      if (state.direct) main.appendChild(otherWays(state, leave));
+      if (state.selfServe) {
         watch = setInterval(function () { if (!document.hidden) recheck(); }, RECHECK_MS);
         document.addEventListener("visibilitychange", onVisible);
       }
