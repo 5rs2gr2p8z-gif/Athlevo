@@ -105,7 +105,7 @@ section("Cache activation");
   stores.set("unrelated-library-cache", new Map());
   await dispatchLifecycle("activate");
 
-  test("cache version was bumped to v148 (campaigns sorted by their ads)", currentCacheName === "athlevo-shell-v148");
+  test("cache version was bumped to v149 (sign-ups and the new dashboard)", currentCacheName === "athlevo-shell-v149");
   test("every old Athlevo cache is deleted",
     deletedCaches.includes("athlevo-shell-v117") &&
     deletedCaches.includes("athlevo-runtime-v4"));
