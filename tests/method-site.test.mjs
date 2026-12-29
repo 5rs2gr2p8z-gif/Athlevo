@@ -349,7 +349,7 @@ section("8. Routing in vercel.json (the host, the old addresses and the other ho
     vercel.rewrites.some((r) => r.source === "/virtual-run" && r.destination === "/virtual-run.html") &&
     vercel.rewrites.some((r) => r.source === "/programs/:slug" && r.destination === "/store.html"));
   t("the service worker does not cache lesson navigations as the app shell",
-    /\/\(programs\|store\|landing-preview\|virtual-run\|lessons\)/.test(sw));
+    /APP_SHELL_PATHS\.includes\(navPath\)/.test(sw) && !/"\/lessons/.test(sw.match(/const APP_SHELL_PATHS = \[[\s\S]*?\]/)[0]));
 
   // The preview server answers the same table where it can (a Host header selects the host).
   const port = 4800 + Math.floor(Math.random() * 300);
