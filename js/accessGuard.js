@@ -145,11 +145,13 @@
   /* ─────────────── entitlement helpers ───────────────────────────── */
 
   /*
-   * Check whether the current user has verified Whop paid entitlement.
-   * Uses the already-loaded subscription from features.js — no extra
-   * network call if AthlevoPlan is already loaded.
+   * May this athlete use the standalone app features? The app is free, so the
+   * answer is always yes and never depends on a subscription row: a row that is
+   * missing, still loading or failed to load must not lock anyone out.
+   * Paid coaching is not decided here (see js/coachingBilling.js and the server).
    */
   function cachedAccessState() {
+    if (APP_IS_FREE) return "paid_active";
     if (!window.AthlevoPlan ||
         typeof window.AthlevoPlan.isLoaded !== "function" ||
         window.AthlevoPlan.isLoaded() !== true) {
@@ -168,6 +170,7 @@
   }
 
   async function accessState() {
+    if (APP_IS_FREE) return "paid_active";
     if (!window.AthlevoPlan) return "unknown";
     try {
       if (cachedAccessState() === "unknown" &&

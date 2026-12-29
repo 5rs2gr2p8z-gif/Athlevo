@@ -331,7 +331,7 @@
       if (global.AthlevoStudioTraining) {
         if (!state.trainingView || state.trainingView.athleteId !== a.id) state.trainingView = { athleteId: a.id };
         if (/^\d{4}-\d{2}-\d{2}$/.test(route.extra || "") && state.trainingView.from !== route.extra) state.trainingView = { athleteId: a.id, from: route.extra, day: route.extra };
-        global.AthlevoStudioTraining.mount(host, { athleteId: a.id, athleteName: a.name, gateway: ctx.gateway, toast: toast, phone: true, sheet: sheet, view: state.trainingView, weekCache: ctx.weekCache });
+        global.AthlevoStudioTraining.mount(host, { athleteId: a.id, athleteName: a.name, gateway: ctx.gateway, toast: toast, athletes: function () { return api("athletes").then(function (d) { return d.athletes; }); }, phone: true, sheet: sheet, view: state.trainingView, weekCache: ctx.weekCache });
       } else append(host, empty(null, "The training editor could not be loaded. Refresh the page."));
       return h("div", null, host, ctx.retention && ctx.retention() ? h("div", { class: "csp-section" }, ctx.retention().panel(a.id)) : null,
         section("Recent feedback", null, a.reports.length ? h("div", { class: "csp-stack" }, a.reports.slice(0, 10).map(function (r) {
@@ -429,12 +429,15 @@
 
     async function pageActions(main) {
       ctx.setTitle("Priority actions", iconBtn("refresh", "Refresh", ctx.hardRefresh));
-      var filter = ctx.actionFilter(), d = await api("actions", { status: filter });
+      var filter = ctx.actionFilter(), people = filter === "athletes" && ctx.queue();
+      if (filter === "athletes" && !people) filter = "open";
+      var d = people ? await api("queue") : await api("actions", { status: filter });
       ctx.schemaNote(d);
+      if (people) { counts.actions = d.open_actions; ctx.renderNav(); }
       if (filter === "open") { counts.actions = d.actions.length; ctx.renderNav(); }
       function pick(k) { return function () { ctx.actionFilter(k); reload(); }; }
-      append(clear(main), [segmented([{ label: "Open", count: filter === "open" ? d.actions.length : 0, on: filter === "open", onclick: pick("open") }, { label: "Resolved", on: filter === "resolved", onclick: pick("resolved") }], "Show"),
-        d.actions.length ? h("div", { class: "csp-stack" }, d.actions.map(function (a) { return actionCard(a, reload); })) : empty(filter === "open" ? "No open actions" : "Nothing resolved in the last 30 days", "")]);
+      append(clear(main), [segmented([{ label: "Athletes", count: people ? d.now.length : 0, on: Boolean(people), onclick: pick("athletes") }, { label: "Alerts", count: filter === "open" ? d.actions.length : 0, on: filter === "open", onclick: pick("open") }, { label: "Resolved", on: filter === "resolved", onclick: pick("resolved") }], "Show"),
+        people ? people.queue(d, reload) : d.actions.length ? h("div", { class: "csp-stack" }, d.actions.map(function (a) { return actionCard(a, reload); })) : empty(filter === "open" ? "No open actions" : "Nothing resolved in the last 30 days", "")]);
     }
 
     async function pageOnboarding(main) {

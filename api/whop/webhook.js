@@ -39,14 +39,31 @@ import {
 } from "../../lib/server/whopPending.js";
 import paymongoWebhookHandler from "../../lib/server/paymongoWebhookEndpoint.js";
 import { handleCors } from "../../lib/server/cors.js";
-import { handleCoachingWebhook, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
+import { makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
+import { sendEmail } from "../../lib/server/signupNotifications.js";
+import { alertCheckout, watchPayments } from "../../lib/server/checkoutWatch.js";
+import { coachingBillingConfig, makeWhopV1Client } from "../../lib/server/whopCoachingBilling.js";
+import { canWorkAfterReply, replyThen } from "../../lib/server/afterReply.js";
+import { receiveWhopMessage, tendPayments } from "../../lib/server/whopInbox.js";
+import { isMoneyEvent, recordWhopPaymentsNow } from "../../lib/server/business/live.js";
 
 // Disable Vercel's body parser so we receive the exact bytes Whop signed.
 export const config = { api: { bodyParser: false } };
+export const maxDuration = 60;   // Whop has its answer long before; this is for the work that follows it
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const WHOP_WEBHOOK_SECRET = process.env.WHOP_WEBHOOK_SECRET;
+
+/** The owner hears at once when a card payment went all the way through. What is late is caught by the hourly look. */
+async function confirmPayment(event, db, wait) {
+  const id = event.data && event.data.id, cfg = coachingBillingConfig(process.env);
+  if (String(event.type || event.action || event.event || "").toLowerCase() !== "payment.succeeded" || !id || !cfg.apiKey) return;
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(resolve, wait); });
+  await Promise.race([watchPayments({ cfg, whop: makeWhopV1Client(cfg), db, sendEmail, only: String(id) }), late]);
+  clearTimeout(timer);
+}
 
 let PLAN_MAP = {};
 try { PLAN_MAP = JSON.parse(process.env.WHOP_PLAN_MAP || "{}"); } catch (e) { PLAN_MAP = {}; }
@@ -166,6 +183,7 @@ function isAuthoritativePaidActive(row) {
 }
 
 export default async function handler(req, res) {
+  const startedAt = Date.now();
   if (handleCors(req, res)) return;
   if ((req.query && req.query.provider === "paymongo") || req.headers["paymongo-signature"]) {
     return paymongoWebhookHandler(req, res);
@@ -180,6 +198,8 @@ export default async function handler(req, res) {
   // 2. Verify the signature (Standard Webhooks spec).
   //    Headers: webhook-id, webhook-timestamp, webhook-signature.
   if (!verifyWhopSignature(raw, req.headers, WHOP_WEBHOOK_SECRET)) {
+    // Shaped like Whop's own message: a changed secret would silently stop every activation, so say it (once a day).
+    if (req.headers["webhook-id"] && req.headers["webhook-signature"]) await alertCheckout({ kind: "webhook_rejected", sendEmail });
     return send(res, 401, { error: "Invalid signature." });
   }
 
@@ -190,12 +210,25 @@ export default async function handler(req, res) {
   // by their own idempotent path (lib/server/whopCoachingEndpoint.js). Every other delivery returns
   // null there and continues below exactly as before.
   try {
-    const coaching = await handleCoachingWebhook({
+    const db = makeSupabaseService();
+    const { result: coaching, later } = await receiveWhopMessage({
       event,
       webhookId: String(req.headers["webhook-id"] || event.id || ""),
-      db: makeSupabaseService()
+      db, sendEmail, startedAt, canContinue: canWorkAfterReply()
     });
-    if (coaching) return send(res, coaching[0], coaching[1]);
+    if (coaching) {
+      const answer = () => send(res, coaching[0], coaching[1]);
+      if (coaching[0] !== 200) return answer();
+      // The coaching is saved, or at least the message is, so Whop gets its answer now. What is left of the work, the
+      // company's cash and the owner's email follow at once; a problem there never changes the answer.
+      return replyThen(answer, async answered => {
+        const final = later ? await later : coaching;
+        if (!final || final[0] !== 200) return;
+        if (isMoneyEvent(event.type || event.action || event.event)) await recordWhopPaymentsNow(db, answered ? { wait: 20000 } : {});
+        if (!final[1].duplicate) await confirmPayment(event, db, answered ? 15000 : 5000);
+        if (answered) await tendPayments({ db, sendEmail });
+      });
+    }
   } catch (err) {
     console.error("[whop] coaching routing failed:", err && err.message);
     return send(res, 500, { error: "Processing failed." });
