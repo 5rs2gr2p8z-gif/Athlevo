@@ -479,7 +479,7 @@
     copy.appendChild($("p", "offer-description", data.description));
     copy.appendChild(priceLine(data));
     if (hasPeriods(data)) copy.appendChild(billingToggle(data));
-    if (data.taxPercent) copy.appendChild(taxLine(data));
+    copy.appendChild(taxLine(data));
     // Optional: what the monthly price buys (under the price) and what happens after Sign Up (under the button).
     if (data.cadence) copy.appendChild($("p", "offer-cadence", data.cadence));
     copy.appendChild(offerSignUp(data));
@@ -522,7 +522,7 @@
     var card = $("div", "offer-pricing-card");
     card.appendChild(priceLine(data));
     if (hasPeriods(data)) card.appendChild(billingToggle(data));
-    if (data.taxPercent) card.appendChild(taxLine(data));
+    card.appendChild(taxLine(data));
     card.appendChild(offerList(data.pricing.includes));
     card.appendChild($("p", "offer-terms", data.pricing.terms));
     if (signUpOpen(data)) {
@@ -629,7 +629,7 @@
     var el = $("p", "offer-tax", "");
     function sync() {
       var p = priceFor(data, billing.period);
-      el.textContent = "Plus " + data.taxPercent + "% tax: " + p.total + p.period + " in total, after your 7-day free trial.";
+      el.textContent = data.taxPercent ? "Plus " + data.taxPercent + "% tax: " + p.total + p.period + " in total, after your 7-day free trial." : "After your 7-day free trial." + (data.taxNote ? " " + data.taxNote : "");
     }
     billing.views.push(sync);
     sync();
