@@ -104,6 +104,43 @@
     return u.toString();
   }
 
+  // After sign-up: the confirmation email is on its way. If it does not arrive, it can be sent again from here, to the
+  // same account, and the owner hears that someone is stuck.
+  var RESEND_WAIT_S = 60;
+  function checkEmail(form, address, back) {
+    var note = h("p", { class: "cb-note", role: "status", "aria-live": "polite" });
+    var again = h("button", { class: "cb-btn cb-btn-ghost", type: "button" });
+    var left = 0, timer = null;
+    function label() { again.textContent = left > 0 ? "Send the email again (" + left + " s)" : "Send the email again"; again.disabled = left > 0; }
+    function wait(seconds) {
+      left = seconds; label(); clearInterval(timer);
+      timer = setInterval(function () { left--; if (left <= 0 || !again.isConnected) clearInterval(timer); label(); }, 1000);
+    }
+    again.addEventListener("click", async function () {
+      var c = supabaseClient();
+      if (!c || again.disabled) return;
+      again.disabled = true; note.textContent = "Sending…";
+      var error = null;
+      try { error = (await c.auth.resend({ type: "signup", email: address, options: { emailRedirectTo: returnHere() } })).error; } catch (e) { error = e || {}; }
+      var code = error ? String(error.code || error.status || "no answer") : "asked again";
+      report(error ? "signup_email_failed" : "signup_email_again", null, code);
+      if (!error) { note.textContent = "Sent again to " + address + ". It can take a minute or two. Use the newest email."; wait(RESEND_WAIT_S); return; }
+      note.textContent = /rate_limit|429/.test(code) ? "We can't send another email just yet. Please wait a few minutes, or message us and we'll help you now."
+        : "The email could not be sent. Please try again, or message us and we'll help you now.";
+      wait(/rate_limit|429/.test(code) ? RESEND_WAIT_S : 5);
+    });
+    clear(form).appendChild(h("div", null, [
+      h("h2", null, "Check your email"),
+      h("p", null, ["We sent a confirmation link to ", h("b", null, address), ". Open it on this device, and you'll come straight back here to finish."]),
+      h("p", { class: "cb-note" }, "Not there after a minute? Look in Spam and Promotions, and check that the address above is right."),
+      again, note,
+      h("p", { style: "text-align:center;margin:12px 0" }, h("button", { class: "cb-link", type: "button", onclick: function () { clearInterval(timer); back("signin"); } }, "I've confirmed my email, sign me in")),
+      h("p", { style: "text-align:center;margin:12px 0" }, h("button", { class: "cb-link", type: "button", onclick: function () { clearInterval(timer); back("signup"); } }, "Use a different email")),
+      h("p", { class: "cb-note", style: "text-align:center" }, ["Still nothing? ", h("a", { href: MESSENGER, target: "_blank", rel: "noopener" }, "Message us"), " and we'll help you now."])
+    ]));
+    wait(RESEND_WAIT_S);
+  }
+
   function accountForm(main, onDone, intro, startMode) {
     var mode = startMode || "signup";
     var err = h("p", { class: "cb-error", role: "alert" });
@@ -129,14 +166,18 @@
       toggle.textContent = mode === "signup" ? "I already have an Athlevo account" : "I'm new to Athlevo";
     }
     toggle.addEventListener("click", function () { mode = mode === "signup" ? "signin" : "signup"; err.textContent = ""; render(); });
-    var form = h("form", { class: "cb-card", novalidate: true }, [
+    function confirmFirst() {
+      checkEmail(form, email.value.trim(), function (next) { mode = next; err.textContent = ""; pass.value = ""; clear(form); parts.forEach(function (el) { if (el) form.appendChild(el); }); render(); });
+    }
+    var parts = [
       h("h2", null, "Your Athlevo account"),
       intro ? h("p", { class: "cb-note" }, intro) : null,
       nameField,
       h("label", { class: "cb-field" }, [h("span", null, "Email"), email]),
       h("label", { class: "cb-field" }, [h("span", null, "Password (at least 8 characters)"), pass]),
       err, submit, google, googleNote, h("p", { class: "cb-note", style: "text-align:center;margin-top:12px" }, toggle)
-    ]);
+    ];
+    var form = h("form", { class: "cb-card", novalidate: true }, parts);
     form.addEventListener("submit", async function (ev) {
       ev.preventDefault();
       err.textContent = "";
@@ -156,11 +197,18 @@
           return;
         }
         if (!res.data.session) {
-          clear(form).appendChild(h("div", null, [h("h2", null, "Check your email"), h("p", null, "We sent a confirmation link to " + email.value.trim() + ". Open it on this device, and you'll come straight back here to finish.")]));
+          confirmFirst();
           return;
         }
         onDone(res.data.session);
       } catch (e) {
+        // They signed up before but never confirmed: the email can be sent again instead of a dead end.
+        if (e && (e.code === "email_not_confirmed" || /email not confirmed/i.test(e.message || ""))) { confirmFirst(); return; }
+        if (mode === "signup" && e && (/rate_limit/.test(e.code || "") || /confirmation email|rate limit/i.test(e.message || ""))) {
+          report("signup_email_failed", null, e.code || e.status || "sign-up");
+          clear(err).appendChild(h("span", null, ["We couldn't send your confirmation email just now. Please try again in a few minutes, or ", h("a", { href: MESSENGER, target: "_blank", rel: "noopener" }, "message us"), " and we'll help you now."]));
+          return;
+        }
         err.textContent = (e && e.message) || "That did not work. Please try again.";
       } finally { submit.disabled = false; }
     });
