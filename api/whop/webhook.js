@@ -39,15 +39,17 @@ import {
 } from "../../lib/server/whopPending.js";
 import paymongoWebhookHandler from "../../lib/server/paymongoWebhookEndpoint.js";
 import { handleCors } from "../../lib/server/cors.js";
-import { handleCoachingWebhook, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
+import { makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
 import { sendEmail } from "../../lib/server/signupNotifications.js";
 import { alertCheckout, watchPayments } from "../../lib/server/checkoutWatch.js";
 import { coachingBillingConfig, makeWhopV1Client } from "../../lib/server/whopCoachingBilling.js";
-import { replyThen } from "../../lib/server/afterReply.js";
+import { canWorkAfterReply, replyThen } from "../../lib/server/afterReply.js";
+import { receiveWhopMessage, tendPayments } from "../../lib/server/whopInbox.js";
 import { isMoneyEvent, recordWhopPaymentsNow } from "../../lib/server/business/live.js";
 
 // Disable Vercel's body parser so we receive the exact bytes Whop signed.
 export const config = { api: { bodyParser: false } };
+export const maxDuration = 60;   // Whop has its answer long before; this is for the work that follows it
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -181,6 +183,7 @@ function isAuthoritativePaidActive(row) {
 }
 
 export default async function handler(req, res) {
+  const startedAt = Date.now();
   if (handleCors(req, res)) return;
   if ((req.query && req.query.provider === "paymongo") || req.headers["paymongo-signature"]) {
     return paymongoWebhookHandler(req, res);
@@ -208,19 +211,22 @@ export default async function handler(req, res) {
   // null there and continues below exactly as before.
   try {
     const db = makeSupabaseService();
-    const coaching = await handleCoachingWebhook({
+    const { result: coaching, later } = await receiveWhopMessage({
       event,
       webhookId: String(req.headers["webhook-id"] || event.id || ""),
-      db, sendEmail
+      db, sendEmail, startedAt, canContinue: canWorkAfterReply()
     });
     if (coaching) {
       const answer = () => send(res, coaching[0], coaching[1]);
       if (coaching[0] !== 200) return answer();
-      // The coaching is saved, so Whop gets its answer now. The company's cash and the owner's email follow at once;
-      // a problem there never changes the answer.
+      // The coaching is saved, or at least the message is, so Whop gets its answer now. What is left of the work, the
+      // company's cash and the owner's email follow at once; a problem there never changes the answer.
       return replyThen(answer, async answered => {
+        const final = later ? await later : coaching;
+        if (!final || final[0] !== 200) return;
         if (isMoneyEvent(event.type || event.action || event.event)) await recordWhopPaymentsNow(db, answered ? { wait: 20000 } : {});
-        if (!coaching[1].duplicate) await confirmPayment(event, db, answered ? 15000 : 5000);
+        if (!final[1].duplicate) await confirmPayment(event, db, answered ? 15000 : 5000);
+        if (answered) await tendPayments({ db, sendEmail });
       });
     }
   } catch (err) {
