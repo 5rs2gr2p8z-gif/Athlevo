@@ -1842,7 +1842,44 @@ function buildPainBlock(record) {
     `;
 }
 
-function buildDurationDistance(record, matched) {
+/* A strength session: the weights are what the coach plans the next one from. All optional. */
+function feedbackStrength(session) {
+    const ST = window.AthlevoStrengthWorkout;
+    return ST && ST.splitLifted && session?.strength && Array.isArray(session.strength.exercises) && session.strength.exercises.length ? ST : null;
+}
+
+function buildLiftedBlock(session, record) {
+    const ST = feedbackStrength(session);
+    if (!ST) return "";
+    const exercises = ST.loadedExercises(session.strength);
+    if (!exercises.length) return "";
+    const saved = ST.splitLifted(record?.athlete_notes, session.strength).kg;
+    return `
+        <div class="ci-row" id="fbLifted">
+            <div class="ci-label">Weight you used (kg)</div>
+            ${exercises.map(e => `
+                <label class="fb-lift">
+                    <span><b>${escapeHtml(e.name)}</b><small>${escapeHtml([ST.setsReps(e), ST.loadText(e.load), ST.splitRpe(e.notes).rpe && `RPE ${ST.splitRpe(e.notes).rpe}`].filter(Boolean).join(" · "))}</small></span>
+                    <input class="ci-input" type="number" inputmode="decimal" min="0" max="1000" step="any" data-lift="${escapeHtml(e.id)}" data-name="${escapeHtml(e.name)}" placeholder="${e.load.type === "kg" ? escapeHtml(e.load.value) : "kg"}" value="${saved[e.id] ?? ""}">
+                </label>`).join("")}
+        </div>
+    `;
+}
+
+/* The athlete's own words, without the weights line that goes with them. */
+function feedbackNotes(session, record) {
+    const ST = feedbackStrength(session);
+    return ST ? ST.splitLifted(record?.athlete_notes, session.strength).notes : record?.athlete_notes;
+}
+
+function withLiftedWeights(session, notes) {
+    const ST = feedbackStrength(session);
+    const inputs = document.querySelectorAll("#fbLifted [data-lift]");
+    if (!ST || !inputs.length) return notes || null;
+    return ST.joinLifted([...inputs].map(i => ({ name: i.dataset.name, kg: i.value })), notes) || null;
+}
+
+function buildDurationDistance(record, matched, durationOnly) {
     const duration =
         fbNumber(record?.actual_duration_minutes) ||
         fbNumber(matched?.actual_duration_minutes);
@@ -1881,6 +1918,11 @@ function buildDurationDistance(record, matched) {
                 <div class="ci-label">Duration (min)</div>
                 <input id="fbDuration" class="ci-input" type="number" inputmode="numeric" min="0" placeholder="—" value="${duration}">
             </div>
+            ${durationOnly ? `<div>
+                <div class="ci-label">Avg HR (bpm)</div>
+                <input id="fbHR" class="ci-input" type="number" inputmode="numeric" min="0" placeholder="Optional" value="${hr}">
+            </div>
+        </div>` : `
             <div>
                 <div class="ci-label">Distance (km)</div>
                 <input id="fbDistance" class="ci-input" type="number" inputmode="decimal" min="0" step="0.1" placeholder="Optional" value="${distance}">
@@ -1895,7 +1937,7 @@ function buildDurationDistance(record, matched) {
                 <div class="ci-label">Avg HR (bpm)</div>
                 <input id="fbHR" class="ci-input" type="number" inputmode="numeric" min="0" placeholder="Optional" value="${hr}">
             </div>
-        </div>
+        </div>`}
     `;
 }
 
@@ -1947,6 +1989,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
     };
 
     const heading = feedbackSheetTitle(mode);
+    const strength = Boolean(feedbackStrength(session));
 
     const blocks = [];
 
@@ -1957,11 +2000,12 @@ function openFeedbackSheet(session, mode, existingRecord) {
         const coached = isCoachedAthlete();
         blocks.push(`<p class="fb-optional">${coached ? "Tap the button at the bottom to send this to your coach. " : ""}Everything below is optional.</p>`);
         blocks.push(buildSyncedSummary(record, matched));
+        blocks.push(buildLiftedBlock(session, record));
         blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
         blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
         blocks.push(buildPainBlock(record));
         blocks.push(notesField(
-            record,
+            { athlete_notes: feedbackNotes(session, record) },
             coached ? "Anything you want your coach to know?" : "Anything else worth noting?",
             coached ? "Message to your coach" : "Notes"
         ));
@@ -1969,7 +2013,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
         const detailsOpen = Boolean(record);
         blocks.push(`
             <details class="fb-more"${detailsOpen ? " open" : ""}>
-                <summary>${matched ? "Edit details" : "Add details"} (distance, time, pace)</summary>
+                <summary>${matched ? "Edit details" : "Add details"} (${strength ? "time, heart rate" : "distance, time, pace"})</summary>
         `);
         blocks.push(`
             <div class="ci-row">
@@ -1984,12 +2028,13 @@ function openFeedbackSheet(session, mode, existingRecord) {
                 </div>
             </div>
         `);
-        blocks.push(buildDurationDistance(record, matched));
+        blocks.push(buildDurationDistance(record, matched, strength));
         blocks.push(`</details>`);
     } else if (mode === "modify") {
-        blocks.push(textField("fbWhatChanged", "What changed?", cleanText(record?.athlete_notes), "e.g. cut the intervals short, ran easy instead"));
+        blocks.push(textField("fbWhatChanged", "What changed?", cleanText(feedbackNotes(session, record)), strength ? "e.g. skipped the last set, used dumbbells instead" : "e.g. cut the intervals short, ran easy instead"));
+        blocks.push(buildLiftedBlock(session, record));
         blocks.push(textField("fbWhy", "Why was it modified?", cleanText(record?.modification_reason), "e.g. legs felt heavy"));
-        blocks.push(buildDurationDistance(record, matched));
+        blocks.push(buildDurationDistance(record, matched, strength));
         blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
         blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
         blocks.push(buildPainBlock(record));
@@ -2472,11 +2517,11 @@ async function submitFeedback() {
 
         if (mode === "complete") {
             body.as_prescribed = feedbackDraft.as_prescribed !== false;
-            body.athlete_notes = readValue("fbNotes") || null;
+            body.athlete_notes = withLiftedWeights(session, readValue("fbNotes"));
         } else {
             // modify / rest_alt
             body.modification_reason = readValue("fbWhy") || null;
-            body.athlete_notes = readValue("fbWhatChanged") || null;
+            body.athlete_notes = withLiftedWeights(session, readValue("fbWhatChanged"));
         }
 
         // Link the auto-suggested Strava activity unless the athlete

@@ -155,7 +155,7 @@ import { makeEngagement } from "../../lib/server/engagement/endpoint.js";
 import { isTestAccount } from "../../lib/server/engagement/engine.js";
 import { makeCoachStudioHandler } from "../../lib/server/coachStudio/endpoint.js";
 import { requireAiConsent as requireAssessmentAiConsent } from "../../lib/server/aiConsent.js";
-import { sanitizeLibraryItem, shapeLibraryRow, workoutInputFromTemplate } from "../../lib/server/coachWorkoutLibrary.js";
+import { shapeRecentStrength, sanitizeLibraryItem, shapeLibraryRow, workoutInputFromTemplate } from "../../lib/server/coachWorkoutLibrary.js";
 import { mapIntervals, normalizeIntervalLaps, toActivityRow, buildRecognitionFromRow, RECOGNITION_VERSION, isCurrentRecognitionVersion } from "../../lib/server/wearable/normalizer.js";
 import { resolveDuplicates, mapProviderError, isIntervalsEnabled } from "../../lib/server/wearable/providers.js";
 import {
@@ -4382,7 +4382,19 @@ async function actionCoachingLibraryList(request, response) {
   }
   // A missing table is reported honestly, never shown as an empty library.
   if (!found.ok) return sendJson(response, 200, { items: [], unavailable: true, message: LIBRARY_SETUP_MESSAGE });
-  return sendJson(response, 200, { items: found.rows.map(shapeLibraryRow).filter(Boolean) });
+  const recent = await recentStrengthSessions(user.id, request.query && request.query.athlete_id);
+  return sendJson(response, 200, { items: found.rows.map(shapeLibraryRow).filter(Boolean), ...(recent ? { recent } : {}) });
+}
+
+// The last different strength sessions written for one of this coach's athletes, to start the next one from.
+async function recentStrengthSessions(coachId, athleteId) {
+  if (!athleteId) return null;
+  const assignments = await loadActiveAssignments(coachId);
+  if (!canCoachAccessAthlete(assignments, coachId, athleteId)) return null;
+  const found = await sbCoachRead(
+    `training_sessions?user_id=eq.${enc(athleteId)}&strength=not.is.null&select=id,session_date,title,notes,strength&order=session_date.desc&limit=30`
+  );
+  return found.ok ? shapeRecentStrength(found.rows) : null;
 }
 
 async function actionCoachingLibrarySave(request, response) {
