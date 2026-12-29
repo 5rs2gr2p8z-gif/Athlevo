@@ -50,6 +50,7 @@ import anonymousHandoffHandler from "../../lib/server/anonymousHandoffEndpoint.j
 import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
 import { makeBusinessHandler } from "../../lib/server/business/endpoint.js";
 import { makeCoachingBillingHandler, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
+import { makeAccountReader } from "../../lib/server/business/accounts.js";
 import { sendEmail as sendTransactionalEmail } from "../../lib/server/signupNotifications.js";
 import { fuelAnalyzeMealHandler, fuelMealsHandler } from "../../lib/server/fuelEndpoint.js";
 // Beta analytics aggregation (admin_analytics action). Folded into this
@@ -4375,7 +4376,8 @@ const handleBusiness = makeBusinessHandler({
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
   getUser: getStudioUser,
-  rpc: (fn, args) => coachStudioDb.rpc(fn, args)
+  rpc: (fn, args) => coachStudioDb.rpc(fn, args),
+  accounts: makeAccountReader(() => ({ url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY }))
 });
 
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";
