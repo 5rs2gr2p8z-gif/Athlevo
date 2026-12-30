@@ -1960,7 +1960,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
         // is the one prompted question, pain is always visible, and the manual detail sits
         // behind "Add details" so the athlete only types what the watch didn't record.
         const coached = isCoachedAthlete();
-        blocks.push(`<p class="fb-optional">${coached ? "Tap the button at the bottom to send this to your coach. " : ""}Everything below is optional.</p>`);
+        blocks.push(session.practice === true ? `<p class="fb-optional"><b>Practice.</b> Nothing here is saved or sent. Tap the button at the bottom when you are ready.</p>` : `<p class="fb-optional">${coached ? "Tap the button at the bottom to send this to your coach. " : ""}Everything below is optional.</p>`);
         blocks.push(buildSyncedSummary(record, matched));
         blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
         blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
@@ -1970,7 +1970,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
             coached ? "Anything you want your coach to know?" : "Anything else worth noting?",
             coached ? "Message to your coach" : "Notes"
         ));
-        if (screenshotsAllowed()) blocks.push(buildScreenshotBlock());
+        if (screenshotsAllowed() && session.practice !== true) blocks.push(buildScreenshotBlock());
         const detailsOpen = Boolean(record);
         blocks.push(`
             <details class="fb-more"${detailsOpen ? " open" : ""}>
@@ -2066,6 +2066,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
 
             <button class="lesson-done" type="button" id="fbSubmit">
                 ${existingRecord ? "Replace saved feedback"
+                    : session.practice === true ? "Finish practice"
                     : isCoachedAthlete() ? (mode === "complete" ? "Mark as done and send to coach" : "Send to coach")
                     : mode === "complete" ? "Mark as done" : "Save feedback"}
             </button>
@@ -2426,6 +2427,14 @@ async function submitFeedback() {
     }
 
     const { session, mode, existingRecord } = feedbackContext;
+
+    // The app tour's practice report: closed here, before anything is read or sent.
+    if (session.practice === true) {
+        closeFeedbackSheet();
+        if (typeof session.onPractice === "function") session.onPractice();
+        return;
+    }
+
     const message = document.getElementById("fbMsg");
     const submit = document.getElementById("fbSubmit");
 

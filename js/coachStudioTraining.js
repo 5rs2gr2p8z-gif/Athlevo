@@ -200,7 +200,7 @@
         daySessions.forEach(function (s) { col.appendChild(sessionCard(s, reports[s.id], canWrite)); });
         if (!daySessions.length && !acts.length) col.appendChild(h("div", { class: "cst-empty" }, "Rest"));
         acts.forEach(function (a) {
-          col.appendChild(h("div", { class: "cst-activity", title: "Imported from the athlete's watch or app" },
+          col.appendChild(h("div", { class: "cst-activity", title: "From the athlete's watch or app, or added by the athlete" },
             "Recorded: " + (a.title || "Activity") + (a.distance_km ? " · " + a.distance_km + " km" : "") + (a.duration_minutes ? " · " + Math.round(a.duration_minutes) + " min" : "")));
         });
         if (canWrite && key >= today && (d.multi_workout_enabled || !daySessions.length)) col.appendChild(addMenu(key));
