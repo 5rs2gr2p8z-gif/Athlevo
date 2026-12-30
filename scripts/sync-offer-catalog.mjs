@@ -35,10 +35,10 @@ export function offerBlock(catalog) {
     for (const period of Object.keys(tier.prices)) {
       prices[period] = {
         label: catalog.periods[period].label, amount: tier.prices[period].display, period: tier.prices[period].per,
-        total: catalog.pesoExact(catalog.withTax(tier.prices[period].cents))
+        total: catalog.totalText(catalog.withTax(tier.prices[period].cents))
       };
     }
-    offers[tier.key] = { name: tier.name, tagline: tier.tagline, includes: tier.includes.slice(), taxPercent: catalog.taxPercent, prices };
+    offers[tier.key] = { name: tier.name, tagline: tier.tagline, includes: tier.includes.slice(), taxPercent: catalog.taxPercent, taxNote: catalog.taxNote, prices };
   }
   return `${BEGIN} from js/offerCatalog.js (catalog ${catalog.version}) by scripts/sync-offer-catalog.mjs.\n` +
     "  // Do not edit by hand: change js/offerCatalog.js and run node scripts/build-store-pages.mjs.\n" +

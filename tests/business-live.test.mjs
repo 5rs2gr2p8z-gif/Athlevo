@@ -67,7 +67,7 @@ await test("the Manila midnight moves an athlete from waiting to paying without 
 const event = (id, type, data) => rows("insert into public.whop_webhook_events(webhook_id,event_type,status,payload,received_at) values ($1,$2,'processed',$3,'2026-12-27T14:40:00Z')", [id, type, JSON.stringify({ type, data })]);
 const live = { ...rest, configured: true, read: rest.sbRead, write: rest.sbWrite };
 await test("a Whop payment is recorded when its message arrives, once, with nobody signed in", async () => {
-  await event("w1", "payment.succeeded", { id: "pay_live1", currency: "php", total: 2238.88, tax_amount: 239.88, paid_at: "2026-12-27T14:39:00Z", user: { id: "user_1", name: "Wim Whop", email: "wim@example.com" } });
+  await event("w1", "payment.succeeded", { id: "pay_live1", currency: "php", total: 2238.88, tax_amount: 239.88, paid_at: "2026-12-27T14:39:00Z", user: { id: "user_1", name: "stony123", email: "wim@example.com" } });
   const out = await recordWhopPaymentsNow(live, { env, now: () => NOW }); assert.equal(out.added, 1, JSON.stringify(out));
   const [row] = await rows("select amount_cents::int, occurred_on::text, source, athlete_id, created_by from public.biz_ledger where reference='pay_live1'");
   assert.deepEqual(row, { amount_cents: 223888, occurred_on: "2026-12-27", source: "whop", athlete_id: WHOP, created_by: null });
@@ -79,6 +79,29 @@ await test("the messages are read with a reporting key too, so adding the key ca
   await event("w2", "payment.succeeded", { id: "pay_live2", currency: "php", total: 1000, paid_at: "2026-12-27T14:41:00Z", user: { id: "user_2", name: "Key Person", email: "key@example.com" } });
   const a = (await board({ ...env, WHOP_REPORTING_API_KEY: "k", WHOP_COMPANY_ID: "biz_1", WHOP_ACCOUNT_ID: "biz_1" })).metrics.cash_collected.value;
   assert.equal(a, 1099900 + 223888 + 100000);
+});
+await test("the fee of a card payment is filled in by itself, once, and only when it is certain", async () => {
+  const quiet = console.error; console.error = () => {};
+  try {
+    await event("w9", "payment.succeeded", { id: "pay_fee1", currency: "php", total: 1899, tax_amount: 0, amount_after_fees: 1745.18, paid_at: "2026-12-27T14:44:00Z", user: { id: "user_9", name: "Fee Person", email: "fee@example.com" } });
+    const h = whop => makeBusinessHandler({ ...rest, env, now: () => NOW, getUser: async t => ({ id: t }), whop: () => whop }), feeOf = async () => (await rows("select fee_cents::int f, amount_cents::int a from public.biz_ledger where reference='pay_fee1'"))[0];
+    let lines = []; const asked = [], whop = { payment: async id => { asked.push(id); return { id, currency: "php", total: 1899, amount_after_fees: 1745.18 }; }, fees: async id => id === "pay_fee1" ? lines : [] };
+    assert.equal((await h(whop).recordStored()).added, 1); assert.deepEqual(await feeOf(), { f: null, a: 189900 }, "Whop has no fee yet");
+    lines = [{ origin: "payment_processing_percentage_fee", amount: 100 }]; await h(whop).recordStored(); assert.equal((await feeOf()).f, null, "only part of the fee");
+    lines.push({ origin: "payment_processing_fixed_fee", amount: 53.82 }); assert.equal((await h(whop).recordStored()).fees.filled, 1); assert.deepEqual(await feeOf(), { f: 15382, a: 189900 }, "cash stays the full payment");
+    const n = asked.filter(x => x === "pay_fee1").length; lines = [{ origin: "x", amount: 1 }]; await h(whop).recordStored(); assert.equal(asked.filter(x => x === "pay_fee1").length, n, "a recorded fee is never asked for again"); assert.equal((await feeOf()).f, 15382);
+    const list = (await call("GET", "behind", { figure: "fees", from: "2026-12-01", to: "2026-12-27" })).body, own = await board();
+    assert.equal(list.total, own.metrics.fees.value); assert.equal(list.groups[0].cents, list.total, "the list adds up to the figure"); assert.ok(list.groups[0].rows.some(x => x.amount_cents === 15382));
+    const seen = JSON.stringify((await call("GET", "behind", { figure: "cash", from: "2026-12-01", to: "2026-12-27" })).body); assert.ok(seen.includes("Wim Whop") && !seen.includes("stony123"), "the athlete's own name, not the name on Whop");
+    await event("w10", "payment.succeeded", { id: "pay_fee2", currency: "php", total: 599, tax_amount: 0, amount_after_fees: 550, paid_at: "2026-12-27T14:45:00Z", user: { id: "user_9", name: "Fee Person", email: "fee@example.com" } });
+    const refused = await h({ payment: async () => { throw Object.assign(new Error("no"), { status: 403 }); }, fees: async () => [] }).recordStored(); assert.match(refused.fees.error, /refused/);
+    assert.equal((await rows("select fee_cents::int f from public.biz_ledger where reference='pay_fee2'"))[0].f, 4900, "worked out from the payment message instead");
+    await event("w11", "payment.succeeded", { id: "pay_fee3", currency: "php", total: 649, paid_at: "2026-12-27T14:46:00Z", user: { id: "user_9", name: "Fee Person", email: "fee@example.com" } });
+    let calls = 0; const stuck = () => ({ payment: () => { calls++; return new Promise(() => {}); }, fees: async () => [] });
+    assert.equal((await recordWhopPaymentsNow(live, { env, now: () => NOW, whop: stuck })).added, 1); assert.equal(calls, 0, "Whop is never kept waiting for a fee");
+    const later = await recordWhopPaymentsNow(live, { env, now: () => NOW, wait: 6500, whop: stuck }); assert.ok(calls > 0); assert.equal(later.error, null, "a late fee is not a late payment");
+    await rows("update public.biz_ledger set voided_at=now(), void_reason='test' where reference in ('pay_fee1','pay_fee2','pay_fee3')");
+  } finally { console.error = quiet; }
 });
 await test("a failure while recording never throws and never holds the webhook", async () => {
   const quiet = console.error; console.error = () => {};

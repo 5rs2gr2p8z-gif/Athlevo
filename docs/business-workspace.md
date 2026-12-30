@@ -8,7 +8,7 @@ Company finances inside Coach Studio, for the founder only.
 - **MRR** comes only from subscription periods (weekly × 52 ÷ 12, quarterly ÷ 3, each client's agreed price). **Cash** comes only from payments. Trials are never revenue.
 - **Imports:** CSV or .xlsx, checked row by row before anything is recorded. Repeats are refused by the database. An import can be undone. Coach Studio's own periods always win over an import.
 - **Advertising:** spend is recorded only for campaigns the founder confirmed as Athlevo's.
-- **Whop payments:** recorded from stored Whop messages (see below). Reading them from Whop itself, for fees and missed messages, is off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment format matches the messages Whop sent to staging. The fee lines follow Whop's documentation and still need a check with a real key.
+- **Whop payments:** recorded from stored Whop messages (see below). The fee Whop kept is read for each recorded card payment and filled in once it is certain (`takeFees`). Reading the whole list from Whop, for missed messages, is off until `WHOP_REPORTING_API_KEY` (a separate key that can only read payments) is set. The payment format matches the messages Whop sent to staging. The fee lines follow Whop's documentation and still need a check with a real key.
 
 ## Turning it on
 1. Apply the migration. 2. Set `BUSINESS_OWNER_USER_IDS`. 3. Deploy. Before step 1 the page says the update is missing; before step 2 nobody can open it.
@@ -67,8 +67,8 @@ source `meta`, and the days a Meta run covered. Until it is applied the dashboar
 - **Whop payments as they happen**: payments and refunds are recorded from the messages in `whop_webhook_events` when the
   webhook receives them (`live.js`), when the founder opens a page that counts money, and once a day with the Meta schedule.
   This also runs with `WHOP_REPORTING_API_KEY` set. Whop's payment id prevents doubles,
-  also with a later sync. Look-alikes wait in Review, and a payment the founder removed stays removed. Fees are not in
-  those messages, so they stay unknown. A dispute is not taken off cash until Whop reports a refund.
+  also with a later sync. Look-alikes wait in Review, and a payment the founder removed stays removed. The fee
+  follows from Whop itself, after the message, on opening the dashboard and once a day. A dispute is not taken off cash until Whop reports a refund.
 - **Retention**: a plan counts as renewed when another starts within 21 days after it ends, and has no result before that.
   Lengths of plans without recorded dates come from `estimates.js` and are labelled Estimated.
 - **Targets** hold from their month until a later month has its own. Recorded values are compared first, estimates separately.
