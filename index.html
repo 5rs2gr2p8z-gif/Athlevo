@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<script src="js/appEnvironment.js?v=1"></script>
+<script src="js/appEnvironment.js?v=2"></script>
 
 <!-- ══════════════ SEO ══════════════ -->
 <title>Athlevo Coaching — Personalized Running, Strength, and Nutrition Coaching</title>
@@ -215,7 +215,7 @@
   }
 })();
 </script>
-<script src="js/runtimeEnvironment.js?v=78"></script>
+<script src="js/runtimeEnvironment.js?v=81"></script>
 <script src="js/appMode.js?v=6"></script>
 <script>
 (function(){
@@ -1417,6 +1417,9 @@ input,textarea,select{color:var(--text)}
 @keyframes wSlide{0%{opacity:0}5.6%{opacity:1}20%{opacity:1}25.6%{opacity:0}100%{opacity:0}}
 #screen-welcome .w-scrim{position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(180deg,rgba(20,20,22,0) 0%,rgba(20,20,22,0) 36%,rgba(20,20,22,.6) 64%,rgba(14,14,16,.93) 100%)}
+/* Store apps: the clock and signal icons are white on this screen, so shade the photo behind them. */
+html.athlevo-native #screen-welcome::before{content:"";position:absolute;inset:0 0 auto;z-index:-1;pointer-events:none;
+  height:calc(var(--athlevo-safe-top,env(safe-area-inset-top,0px)) + 72px);background:linear-gradient(180deg,rgba(14,14,16,.62) 0%,rgba(14,14,16,.46) 35%,rgba(14,14,16,0) 100%)}
 #screen-welcome .w-wordmark{display:block;width:min(224px,60%);height:auto;margin:0 auto 16px}
 @media(max-height:640px){#screen-welcome .w-wordmark{width:min(172px,50%);margin-bottom:10px}}
 #screen-welcome .w-top,#screen-welcome.is-ai-signup .w-top{padding:0 26px 22px;text-align:center}
@@ -13711,7 +13714,7 @@ setTimeout(function () {
 <script src="js/metaPixel.js?v=71"></script>
 <script src="js/analytics.js?v=78"></script>
 <script src="js/aiConsent.js?v=3"></script>
-<script src="js/notifications.js?v=1"></script>
+<script src="js/notifications.js?v=3"></script>
 <script src="js/betaDashboard.js?v=67"></script>
 <script src="js/activation.js?v=68"></script>
 <script src="js/onboardingConnect.js?v=73"></script>
@@ -13764,7 +13767,7 @@ setTimeout(function () {
 <script src="js/adaptivePlan.js?v=79"></script>
 <script src="js/accessGuard.js?v=82"></script>
 <script src="js/programsScreen.js?v=4"></script>
-<script src="js/coachingPaywall.js?v=4"></script>
+<script src="js/coachingPaywall.js?v=5"></script>
 <script src="js/planSetup.js?v=70"></script>
 <script src="js/feedback.js?v=79"></script>
 <script src="js/readiness.js?v=79"></script>
@@ -14092,10 +14095,15 @@ setTimeout(function () {
   async function continueWithGoogle() {
     if (window.__athlevoAuthEntryLocked) return;
     const btn = document.getElementById("authBtnGoogle");
+    const label = btn ? btn.innerHTML : "";
+    const restore = () => { if (btn) { btn.disabled = false; btn.innerHTML = label; } };
     if (btn) { btn.disabled = true; btn.textContent = "Opening Google…"; }
+    // In the app, Google opens in a browser tab. Closing it or a failed return brings the button back.
+    window.addEventListener("athlevo:native-oauth-cancelled", restore, { once: true });
+    window.addEventListener("athlevo:native-link-failed", restore, { once: true });
     const result = await AthlevoSocialAuth.signInWithGoogle();
     if (!result.ok) {
-      if (btn) { btn.disabled = false; btn.innerHTML = '<span class="w-btn-icon"><svg width="20" height="20" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.08 24.08 0 0 0 0 21.56l7.98-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg></span> Continue with Google'; }
+      restore();
       // handled === true means a notice was already shown (in-app browser).
       if (!result.handled && result.message && typeof toast === "function") toast(result.message);
     }

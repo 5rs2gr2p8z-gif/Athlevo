@@ -62,6 +62,7 @@ distribution/
 /security/
 /android/
 /ios/
+/native-shell/
 /dist/
 /_to_delete/
 /*.md

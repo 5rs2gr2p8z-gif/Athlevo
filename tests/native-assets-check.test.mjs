@@ -108,9 +108,9 @@ test("fails when assets were never prepared at all", () => {
 test("android:bundle runs prepare, then the asset check, then Gradle", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
   const cmd = pkg.scripts["android:bundle"];
-  assert.ok(cmd.indexOf("android:prepare") >= 0 && cmd.indexOf("check-native-assets.mjs") > cmd.indexOf("android:prepare") &&
-    cmd.indexOf("bundleRelease") > cmd.indexOf("check-native-assets.mjs"), cmd);
-  assert.equal(pkg.scripts["android:assets-check"], "node scripts/check-native-assets.mjs");
+  assert.ok(cmd.indexOf("android:prepare") >= 0 && cmd.indexOf("android-live-shell.mjs check") > cmd.indexOf("android:prepare") &&
+    cmd.indexOf("bundleRelease") > cmd.indexOf("android-live-shell.mjs check"), cmd);
+  assert.equal(pkg.scripts["android:assets-check"], "node scripts/android-live-shell.mjs check");
   assert.ok(!/--qa/.test(cmd));
 });
 

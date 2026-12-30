@@ -41,8 +41,8 @@ test("PWA manifest name and short name", manifest.name === "Athlevo Coaching" &&
 test("PWA manifest no longer markets an 'AI endurance coach'", !/\bAI\b/.test(manifest.name + manifest.description));
 test("Capacitor appName", capacitor.appName === "Athlevo Coaching");
 test("Android installed app label and activity title",
-  /<string name="app_name">Athlevo Coaching<\/string>/.test(strings) &&
-  /<string name="title_activity_main">Athlevo Coaching<\/string>/.test(strings));
+  /<string name="app_name">Athlevo<\/string>/.test(strings) &&
+  /<string name="title_activity_main">Athlevo<\/string>/.test(strings));
 test("page title and social/app metadata",
   /<title>Athlevo Coaching — /.test(html) &&
   /og:site_name" content="Athlevo Coaching"/.test(html) &&
@@ -111,9 +111,9 @@ test("PWA shortcuts point at the new section names",
 test("legacy #coach fragment is still cleaned by routeAfterAuth", /location\.hash === "#coach"/.test(between(html, "async function routeAfterAuth", "function isStandaloneMode")));
 
 console.log("\n──── Android release scope ────");
-test("release record keeps versionCode 7 and is not marked uploaded",
-  release.versionCode === 7 && /pending/.test(release.status) && release.versionCodeVerifiedAgainstPlayConsole === false);
-test("Gradle versionCode is still 7 (no version bump for this rebrand)", /versionCode 7\b/.test(gradle));
+test("release record matches the Play update (versionCode 10) and is not marked uploaded",
+  release.versionCode === 10 && /pending/.test(release.status) && release.versionCodeVerifiedAgainstPlayConsole === false);
+test("Gradle versionCode is 10 (the live-shell Play update)", /versionCode 10\b/.test(gradle));
 test("native asset check requires the Home tab, Home dashboard and the new name in the bundle",
   /Home tab in the athlete nav/.test(nativeCheck) && /Home dashboard/.test(nativeCheck) && /Athlevo Coaching PWA name/.test(nativeCheck));
 

@@ -331,6 +331,16 @@ await at("Settings reflects real OS permission state instead of a faked-on toggl
     "a revoked OS permission must flip the stored preference off, never show a toggle that lies");
 });
 
+await at("reminders never ask Android for the exact alarm permission", async () => {
+  const { sandbox, scheduled } = makeSandbox({ native: true, permission: "granted" });
+  await sandbox.AthlevoNotifications.onSignIn(fakeSupabase([{ session_date: tomorrowISO(), session_type: "easy" }]), "user-1");
+  await sandbox.AthlevoNotifications.setMasterEnabled(true);
+  scheduled.length = 0;
+  await sandbox.AthlevoNotifications.rescheduleFromPlan();
+  assert.ok(scheduled.every(n => n.isExactNotification === false));
+  assert.match(SOURCE, /isExactNotification: false/);
+});
+
 function tomorrowISO() {
   const d = new Date();
   d.setDate(d.getDate() + 1);

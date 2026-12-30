@@ -50,8 +50,10 @@
   }
 
   function environmentForHost(hostname, native) {
-    if (native) return "production";
     var host = String(hostname || "").toLowerCase();
+    // The native app is production, whether it bundles its files (localhost) or opens
+    // athlevo.org. Only a test build that opens a staging host talks to staging.
+    if (native && !STAGING_HOSTS[host] && !STAGING_VERCEL_HOST.test(host)) return "production";
     if (STAGING_HOSTS[host] || STAGING_VERCEL_HOST.test(host)) return "staging";
     if (LOCAL_HOSTS[host] || /\.localhost$/.test(host)) return "staging";
     return "production";

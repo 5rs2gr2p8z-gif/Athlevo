@@ -43,6 +43,8 @@
     "whop.com",
     "www.whop.com"
   ]);
+  const WEB_ONLY_PATH = /^\/(?:trial|join|subscription|programs|store|webinar|virtual-run|lessons|download|landing|coach-studio|athlevo-[a-z-]+)(?:[/.]|$)/i;
+  const LIVE_UPDATE_CHECK_MS = 30 * 60 * 1000;
   const PROVIDERS = new Set(["strava", "intervals"]);
   const STRAVA_RESULTS = new Set([
     "connected", "cancelled", "invalid_state", "missing_code", "failed"
@@ -96,6 +98,21 @@
 
   function isNativeAndroid() {
     return isNative() && nativePlatform() === "android";
+  }
+
+  /*
+   * The Google Play app opens the live site (https://athlevo.org) inside the
+   * native shell, so website releases reach it without a Play update. The older
+   * bundled builds serve their own copy of the files from https://localhost.
+   */
+  function isLiveShell() {
+    if (!isNative()) return false;
+    try {
+      const host = String(root.location.hostname || "").toLowerCase();
+      return root.location.protocol === "https:" && Boolean(host) && host !== "localhost";
+    } catch {
+      return false;
+    }
   }
 
   function isInstalledPWA() {
@@ -157,7 +174,8 @@
   }
 
   function shouldRegisterServiceWorker() {
-    return !isNative();
+    // The live shell uses it like the website does: faster starts and an offline copy.
+    return !isNative() || isLiveShell();
   }
 
   function shouldHandleInstallRequest() {
@@ -207,8 +225,12 @@
     if (url.username || url.password || url.port) {
       return { kind: "blocked", reason: "invalid_authority", url };
     }
-    if (isLocalWebViewUrl(url)) return { kind: "internal", url };
     const host = url.hostname.toLowerCase();
+    // Payment, sales and staff pages are website pages, never screens of the app.
+    if (isLiveShell() && url.origin === root.location.origin && WEB_ONLY_PATH.test(url.pathname)) {
+      return { kind: "external", url };
+    }
+    if (isLocalWebViewUrl(url)) return { kind: "internal", url };
     if (
       INTERNAL_HOSTS.has(host) &&
       (url.pathname === "/" || url.pathname === "/index.html")
@@ -220,7 +242,8 @@
   }
 
   function nativeApiUrl(value) {
-    if (!isNative()) return value;
+    // The live shell shares the site's origin, so /api already points at the right server.
+    if (!isNative() || isLiveShell()) return value;
     const raw = typeof value === "string"
       ? value
       : value && typeof value.url === "string"
@@ -340,7 +363,8 @@
         }
       }
       const url = typeof rewritten === "string" ? rewritten : "";
-      const isBackendRequest = url.startsWith(apiOrigin() + "/api/");
+      const isBackendRequest = url.startsWith(apiOrigin() + "/api/") ||
+        (isLiveShell() && url.startsWith("/api/"));
       try {
         const response = await originalFetch(requestInput, init);
         if (isBackendRequest && !nativeAppReady) {
@@ -676,10 +700,45 @@
         StatusBar.setOverlaysWebView({ overlay: true });
       }
       if (typeof StatusBar.setStyle === "function") {
-        StatusBar.setStyle({ style: "DARK" }); // dark icons on the light app
+        // Capacitor names the background, not the icons: LIGHT means dark icons,
+        // for the light app. Only the welcome screen's photos need white ones.
+        let current = null;
+        const apply = welcome => {
+          const style = welcome && welcome.classList.contains("active") ? "DARK" : "LIGHT";
+          if (style !== current) StatusBar.setStyle({ style });
+          current = style;
+        };
+        const watch = () => {
+          const welcome = root.document.getElementById("screen-welcome");
+          apply(welcome);
+          if (welcome && root.MutationObserver) {
+            new root.MutationObserver(() => apply(welcome)).observe(welcome, { attributes: true });
+          }
+        };
+        if (root.document.getElementById("screen-welcome") || root.document.readyState !== "loading") watch();
+        else { apply(null); root.document.addEventListener("DOMContentLoaded", watch, { once: true }); }
       }
     } catch {
       // Status-bar styling must never stop app startup.
+    }
+  }
+
+  /*
+   * Android can keep the app in memory for days. When it comes back after a
+   * while, ask whether a newer release is out; index.html reloads once the new
+   * version is ready.
+   */
+  let liveCheckedAt = Date.now();
+  function checkForLiveUpdate() {
+    if (!isLiveShell() || Date.now() - liveCheckedAt < LIVE_UPDATE_CHECK_MS) return false;
+    liveCheckedAt = Date.now();
+    try {
+      root.navigator.serviceWorker.getRegistration("/")
+        .then(registration => registration && registration.update())
+        .catch(() => {});
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -695,6 +754,7 @@
       });
       App.addListener("appStateChange", async event => {
         if (!event || event.isActive !== true) return;
+        checkForLiveUpdate();
         if (authClient && authClient.auth && typeof authClient.auth.getSession === "function") {
           try { await authClient.auth.getSession(); } catch { /* next API call reports state */ }
         }
@@ -790,6 +850,7 @@
     isNative,
     isNativeIOS,
     isNativeAndroid,
+    isLiveShell,
     nativePlatform,
     isInstalledPWA,
     browserKind,
