@@ -5,6 +5,7 @@ import {
   matchActivitiesToSessions
 } from "../../lib/server/executionRecords.js";
 import { handleCors } from "../../lib/server/cors.js";
+import { removeExtraWorkout, saveExtraWorkout } from "../../lib/server/extraWorkouts.js";
 import {
   cleanScreenshotPaths,
   deleteScreenshots,
@@ -1111,6 +1112,29 @@ async function handleAdaptiveDismiss(response, user, body) {
   return sendJson(response, 200, { success: true, dismissed: true });
 }
 
+async function handleExtraWorkout(response, user, body) {
+  let screenshots = { paths: undefined, dropped: 0 };
+  let result;
+  if (body.intent === "extra_workout_remove") {
+    result = await removeExtraWorkout({ userId: user.id, id: body.id });
+  } else {
+    const { row, error } = buildExecutionRow({
+      body: { ...body, training_session_id: null, imported_activity_id: null, status: "completed", completed_at: null },
+      userId: user.id,
+      session: null
+    });
+    if (error) return sendJson(response, 400, { error });
+    if (screenshotsEnabled()) screenshots = cleanScreenshotPaths(body.screenshot_paths, user.id, String(body.id || "").toLowerCase());
+    const todayKey = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+    result = await saveExtraWorkout({ userId: user.id, body, row, todayKey, screenshots: screenshots.paths });
+  }
+  const [status, { previous_paths, ...answer }] = result;
+  if (status === 200 && (answer.removed || screenshots.paths !== undefined)) {
+    await deleteScreenshots(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, removedScreenshotPaths(previous_paths, screenshots.paths || []));
+  }
+  return sendJson(response, status, { ...answer, ...(screenshots.dropped ? { screenshots_not_saved: screenshots.dropped } : {}) });
+}
+
 async function handlePost(request, response, user) {
   const body =
     request.body && typeof request.body === "object"
@@ -1142,6 +1166,11 @@ async function handlePost(request, response, user) {
   // Branch: apply a confirmed coach action proposal.
   if (body.intent === "apply_coach_action") {
     return await handleApplyAction(response, user, body);
+  }
+
+  // A workout that was not in the plan: a run on a rest day, or on a day with nothing planned.
+  if (body.intent === "extra_workout" || body.intent === "extra_workout_remove") {
+    return await handleExtraWorkout(response, user, body);
   }
 
   const sessionId =

@@ -61,6 +61,7 @@ import {
 
 import { deriveActivitySyncStatus } from "../../lib/server/activitySyncStatus.js";
 import { linkLateReports } from "../../lib/server/linkLateReports.js";
+import { findExtraReport, readableExtraReports } from "../../lib/server/extraWorkouts.js";
 
 /* ──────────────────── Coach Dashboard imports ─────────────────────────
  * Consolidated from the former api/coach-dashboard.js (removed to stay
@@ -3510,20 +3511,26 @@ async function actionCoachingDashboardReports(request, response) {
     const ids = athleteIds.map(enc).join(",");
     const executionResult = await sbCoachRead(
       `workout_execution_records?user_id=in.(${ids})&updated_at=gte.${enc(since)}` +
-        `&select=user_id,${REPORT_EXECUTION_COLUMNS.join(",")}&order=updated_at.desc&limit=500`
+        `&select=id,user_id,imported_activity_id,${REPORT_EXECUTION_COLUMNS.join(",")}&order=updated_at.desc&limit=500`
     );
     if (!executionResult.ok) return sendJson(response, 503, { error: "Reports are unavailable right now." });
-    const executions = executionResult.rows;
-    const sessionIds = [...new Set(executions.map(row => row.training_session_id).filter(Boolean).map(String))];
-    const [sessions, names, reviews] = await Promise.all([
+    const sessionIds = [...new Set(executionResult.rows.map(row => row.training_session_id).filter(Boolean).map(String))];
+    // Workouts nobody planned are reports too: they are listed under the activity they describe.
+    const extraIds = executionResult.rows.filter(row => !row.training_session_id && row.imported_activity_id).map(row => String(row.imported_activity_id));
+    const [planned, extraActivities, names, reviews] = await Promise.all([
       sessionIds.length
         ? sbSelect(`training_sessions?id=in.(${sessionIds.map(enc).join(",")})&user_id=in.(${ids})` +
             `&select=id,user_id,session_date,title,session_type,duration_minutes,distance_km,target_rpe`)
+        : Promise.resolve([]),
+      extraIds.length
+        ? sbSelect(`activities?id=in.(${extraIds.map(enc).join(",")})&user_id=in.(${ids})&select=id,user_id,sport_type,activity_type,start_date,timezone,raw_data`)
         : Promise.resolve([]),
       sbSelect(`profiles?id=in.(${ids})&select=id,full_name`),
       sbSelect(`coach_attention_reviews?coach_id=eq.${enc(user.id)}&athlete_id=in.(${ids})` +
         `&alert_key=like.${enc(WORKOUT_REVIEW_PREFIX + "*")}&select=athlete_id,alert_key,reviewed_at`)
     ]);
+    const { executions, headings } = readableExtraReports(executionResult.rows, extraActivities);
+    const sessions = [...planned, ...headings.values()];
     const nameOf = new Map(names.map(row => [String(row.id), row.full_name]));
     const athletes = athleteIds.map(id => ({
       id,
@@ -3585,7 +3592,8 @@ async function actionCoachingDashboardReportRespond(request, response) {
       `training_sessions?id=eq.${enc(sessionId)}&user_id=eq.${enc(athleteId)}` +
         `&select=id,session_date,title,session_type&limit=1`
     );
-    const session = sessionRows[0];
+    const extra = sessionRows[0] ? null : await findExtraReport(athleteId, sessionId);
+    const session = sessionRows[0] || (extra && extra.heading);
     if (!session) return sendJson(response, 404, { error: "That workout was not found for this athlete." });
 
     let sent = false;
@@ -3676,6 +3684,10 @@ async function actionCoachingDashboardReportScreenshots(request, response) {
         `&select=screenshot_paths&limit=1`
     );
     if (!rows.ok) return sendJson(response, 200, { screenshots: [], unavailable: true });
+    if (!rows.rows[0]) {
+      const extra = await findExtraReport(athleteId, sessionId);
+      if (extra) rows.rows[0] = extra.report;
+    }
     const paths = (rows.rows[0] && Array.isArray(rows.rows[0].screenshot_paths) ? rows.rows[0].screenshot_paths : [])
       .filter(path => isOwnScreenshotPath(path, athleteId, sessionId));
     const screenshots = await signScreenshots(url, key, paths);

@@ -208,8 +208,8 @@
     "sha256": "5b31d01dd9631895f3ecc0d8b56eff51b8b43e5080476bb42bc9d99af6065be5"
   },
   "js/train.js": {
-    "v": 90,
-    "sha256": "6d04c4e1518a500282f269fa02799278f5cf312bbd0101e272b908c79316c04f"
+    "v": 91,
+    "sha256": "00b7ed4f4582765434abf6c9f3f1aaef12f317252dc46c7f75ada52d78d35eeb"
   },
   "js/buildWeekPlan.js": {
     "v": 1,
@@ -232,8 +232,8 @@
     "sha256": "20259fa2e934c76aa1d80aba5ef65053c235e4b9e018772185c593d5b1101ff9"
   },
   "js/trainCalendar.js": {
-    "v": 117,
-    "sha256": "34d55f58cbe4f0cb688307cb6f5839e889a444eb88da116cd64c5de6ede6b68b"
+    "v": 118,
+    "sha256": "13e5b6b7386964c8d611f4d5756795f827443c1b038c0b0998fa3df0d2f76dd2"
   },
   "js/homeWorkouts.js": {
     "v": 10,

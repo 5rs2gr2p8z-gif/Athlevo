@@ -1899,6 +1899,9 @@ function buildDurationDistance(record, matched) {
     `;
 }
 
+/* A workout that was not in the plan (lib/server/extraWorkouts.js keeps the same list). */
+const EXTRA_SPORTS = [["run", "Run"], ["ride", "Ride"], ["swim", "Swim"], ["strength", "Strength"], ["walk", "Walk"], ["other", "Other"]];
+
 function feedbackSheetTitle(mode) {
     switch (mode) {
         case "complete":
@@ -1909,6 +1912,8 @@ function feedbackSheetTitle(mode) {
             return { eyebrow: "Skip workout", title: "No problem — what happened?" };
         case "rest_alt":
             return { eyebrow: "Trained instead", title: "What did you do?" };
+        case "extra":
+            return { eyebrow: "Not in the plan", title: "What did you do?" };
         default:
             return { eyebrow: "Feedback", title: "Update your session" };
     }
@@ -2021,6 +2026,26 @@ function openFeedbackSheet(session, mode, existingRecord) {
                 </div>
             </div>
         `);
+    } else if (mode === "extra") {
+        feedbackDraft.extra_sport = session.extra_sport || null;
+        blocks.push(`
+            <div class="ci-row">
+                <div class="ci-label">Workout</div>
+                <div class="ci-chips">${EXTRA_SPORTS.map(([key, label]) =>
+                    `<button class="ob-chip" type="button" data-fb="extra_sport" data-value="${key}"${feedbackDraft.extra_sport === key ? " data-sel=\"1\"" : ""}>${label}</button>`).join("")}</div>
+            </div>
+        `);
+        // The watch's own numbers, when there are any, are a starting point the athlete can correct.
+        const seen = session.matched_activity;
+        blocks.push(buildDurationDistance(record || (seen ? {
+            actual_duration_minutes: seen.actual_duration_minutes, actual_distance_km: seen.actual_distance_km,
+            actual_average_pace: seen.average_pace, actual_average_hr: seen.average_heartrate
+        } : null), null));
+        blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
+        blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
+        blocks.push(buildPainBlock(record));
+        blocks.push(notesField(record, isCoachedAthlete() ? "Anything you want your coach to know?" : "Anything else worth noting?", isCoachedAthlete() ? "Message to your coach" : "Notes"));
+        if (screenshotsAllowed()) blocks.push(buildScreenshotBlock());
     } else if (mode === "rest_alt") {
         blocks.push(textField("fbWhatChanged", "What did you do instead?", cleanText(record?.athlete_notes), "e.g. easy 30 min swim"));
         blocks.push(buildDurationDistance(record, matched));
@@ -2033,7 +2058,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
         <div class="lesson" role="dialog" aria-modal="true" aria-labelledby="feedbackSheetTitle">
             <span class="eyebrow">${escapeHtml(heading.eyebrow)}</span>
             <h3 class="serif" id="feedbackSheetTitle">${escapeHtml(heading.title)}</h3>
-            <p>${escapeHtml(cleanText(session.title) || "This session")} · ${escapeHtml(formatSessionDate(session.session_date))}</p>
+            <p>${mode === "extra" ? "" : `${escapeHtml(cleanText(session.title) || "This session")} · `}${escapeHtml(formatSessionDate(session.session_date))}</p>
 
             ${blocks.join("")}
 
@@ -2432,7 +2457,15 @@ async function submitFeedback() {
             body.pain_location = readValue("fbPainLocation") || null;
         }
     } else {
-        // complete / modify / rest_alt all report actuals.
+        if (mode === "extra") {
+            const problem = !feedbackDraft.extra_sport ? "Choose what you did." : !(Number(durationValue) >= 1) ? "Add how long it took, in minutes." : "";
+            if (problem) {
+                if (message) message.textContent = problem;
+                return;
+            }
+        }
+
+        // complete / modify / rest_alt / extra all report actuals.
         body.status =
             mode === "complete" ? "completed" : "modified";
 
@@ -2470,7 +2503,16 @@ async function submitFeedback() {
             body.pain_severity = feedbackDraft.pain_severity || null;
         }
 
-        if (mode === "complete") {
+        if (mode === "extra") {
+            // Not a planned workout: the report has its own id, so sending it twice never makes two.
+            delete body.training_session_id;
+            body.intent = "extra_workout";
+            body.id = session.id;
+            body.date = session.session_date;
+            body.sport = feedbackDraft.extra_sport;
+            body.status = "completed";
+            body.athlete_notes = readValue("fbNotes") || null;
+        } else if (mode === "complete") {
             body.as_prescribed = feedbackDraft.as_prescribed !== false;
             body.athlete_notes = readValue("fbNotes") || null;
         } else {
@@ -2499,7 +2541,7 @@ async function submitFeedback() {
     }
 
     // Confirm before permanently replacing existing feedback.
-    if (existingRecord && !feedbackReplacePending) {
+    if (existingRecord && mode !== "extra" && !feedbackReplacePending) {
         feedbackReplacePending = true;
 
         if (message) {

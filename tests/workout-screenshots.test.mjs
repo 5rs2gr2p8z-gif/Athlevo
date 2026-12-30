@@ -205,7 +205,7 @@ section("Never sent to AI, analytics or Community");
     ...readdirSync("lib/server").filter(f => f.endsWith(".js")).map(f => `lib/server/${f}`)];
   const mentions = consumers.filter(f => /screenshot_paths|workout-reports/.test(read(f))).sort();
   test("only the save path, the coach gateway and the screenshot module touch screenshots",
-    mentions.join() === ["api/providers/index.js", "api/training/get-week.js", "lib/server/workoutScreenshots.js"].join(), mentions.join(", "));
+    mentions.join() === ["api/providers/index.js", "api/training/get-week.js", "lib/server/extraWorkouts.js", "lib/server/workoutScreenshots.js"].join(), mentions.join(", "));
   const gateway = read("api/providers/index.js");
   test("the gateway never adds screenshots to AI, community or analytics actions",
     !/community[\s\S]{0,200}screenshot/i.test(gateway) && !/screenshot[\s\S]{0,200}(anthropic|openai|claude-)/i.test(gateway));
