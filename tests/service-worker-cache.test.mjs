@@ -105,7 +105,7 @@ section("Cache activation");
   stores.set("unrelated-library-cache", new Map());
   await dispatchLifecycle("activate");
 
-  test("cache version was bumped to v149 (private photos open with a new link)", currentCacheName === "athlevo-shell-v149");
+  test("cache version was bumped to v150 (workouts that were not in the plan)", currentCacheName === "athlevo-shell-v150");
   test("every old Athlevo cache is deleted",
     deletedCaches.includes("athlevo-shell-v117") &&
     deletedCaches.includes("athlevo-runtime-v4"));

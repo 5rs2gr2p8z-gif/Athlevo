@@ -185,6 +185,15 @@
       } catch (e) { execs = []; }
     }
 
+    // Reports on workouts nobody planned hang on the activity itself, not on a planned workout.
+    const reportByActivity = {}, activityIds = acts.map(a => a.id).filter(id => id != null);
+    if (activityIds.length) {
+      try {
+        const r = await base("workout_execution_records").is("training_session_id", null).in("imported_activity_id", activityIds);
+        ((r && r.data) || []).forEach(e => { reportByActivity[String(e.imported_activity_id)] = e; });
+      } catch (e) {}
+    }
+
     const execBySession = {};
     execs.forEach(e => { if (e.training_session_id != null) execBySession[String(e.training_session_id)] = e; });
 
@@ -202,6 +211,7 @@
       const d = activityDateKey(a);
       if (!d) return;
       byDate[d] = byDate[d] || { activities: [] };
+      if (reportByActivity[String(a.id)]) a.extra_report = reportByActivity[String(a.id)];
       byDate[d].activities.push(a);
       if (a.id != null) actById[String(a.id)] = a;
     });
@@ -1324,6 +1334,61 @@
     return `<div class="af-wk-actions"><button type="button" class="af-wk-btn af-wk-btn--primary" onclick="${call("complete")}">Mark done</button><button type="button" class="af-wk-btn" onclick="${call("modify")}">Did it differently</button><button type="button" class="af-wk-btn" onclick="${call("skip")}">Skip</button></div>`;
   }
 
+  /*
+   * Days without a planned workout: a rest day, or nothing planned. The athlete can report what they did.
+   * The day itself does not change: a rest day stays a rest day.
+   */
+  const EXTRA_DAYS_BACK = 14;
+  const EXTRA_SPORT = { run: "run", ride: "ride", swim: "swim", strength: "strength", walk: "walk", hike: "walk" };
+  function extraActionsHtml(dISO) {
+    const today = todayISO(), entry = byDate[dISO];
+    if (dISO > today || dISO < iso(addDays(new Date(today + "T12:00:00"), -EXTRA_DAYS_BACK)) || weekState === "loading" || weekState === "failed") return "";
+    if (dayItems(entry).some(it => it.session && !isRest(it.session))) return "";
+    const acts = (entry && entry.activities) || [], call = id => `AthlevoTrainCalendar.reportExtra('${dISO}','${id}')`;
+    const safe = a => String(a.id).replace(/[^A-Za-z0-9_-]/g, "");
+    const rows = acts.filter(a => a && a.id != null).map(a => `<button type="button" class="af-wk-btn" onclick="${call(safe(a))}">${a.extra_report ? "Edit report" : "Add how it felt"}${acts.length > 1 ? `: ${esc(sportLabel(a))}` : ""}</button>`);
+    acts.filter(a => a && a.source === "manual" && a.extra_report).forEach(a => rows.push(`<button type="button" class="af-wk-btn" onclick="AthlevoTrainCalendar.removeExtra('${dISO}','${safe(a)}')">Remove${acts.length > 1 ? `: ${esc(sportLabel(a))}` : ""}</button>`));
+    rows.push(`<button type="button" class="af-wk-btn" onclick="${call("")}">${acts.length ? "Add another workout" : "I trained this day"}</button>`);
+    return `<div class="af-wk-actions" data-train-extra>${rows.join("")}</div>`;
+  }
+  function newId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    const b = window.crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    const h = Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  async function removeExtra(dISO, activityId) {
+    const a = ((byDate[dISO] && byDate[dISO].activities) || []).find(x => String(x.id).replace(/[^A-Za-z0-9_-]/g, "") === activityId);
+    if (!a || !a.extra_report || !window.confirm("Remove this workout and its report? Your coach will no longer see it.")) return;
+    const say = text => { if (typeof window.toast === "function") window.toast(text); };
+    try {
+      const { data } = await supabaseClient.auth.getSession();
+      const res = await fetch("/api/training/get-week", {
+        method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ intent: "extra_workout_remove", id: a.extra_report.id })
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "That could not be removed.");
+      say("Workout removed.");
+      window.__athlevoKeepCalendarView = true;
+      if (typeof window.loadWeeklyPlan === "function") await window.loadWeeklyPlan();
+      try { window.dispatchEvent(new CustomEvent("athlevo:workout-reported")); } catch (e) {}
+    } catch (e) { say(e.message || "That could not be removed."); }
+  }
+  function reportExtra(dISO, activityId) {
+    if (typeof window.openFeedbackSheet !== "function") return;
+    const a = activityId ? ((byDate[dISO] && byDate[dISO].activities) || []).find(x => String(x.id).replace(/[^A-Za-z0-9_-]/g, "") === activityId) : null;
+    if (activityId && !a) return;
+    const record = (a && a.extra_report) || null, seconds = a ? Number(a.moving_time_seconds) || 0 : 0, meters = a ? Number(a.distance_meters) || 0 : 0;
+    window.openFeedbackSheet({
+      id: record ? record.id : newId(), session_date: dISO, title: "",
+      extra_sport: a ? EXTRA_SPORT[canonSport(a)] || "other" : null,
+      matched_activity: a ? {
+        id: a.id, actual_duration_minutes: seconds ? Math.max(1, Math.round(seconds / 60)) : null, actual_distance_km: meters ? Math.round(meters / 10) / 100 : null,
+        average_pace: seconds && meters && canonSport(a) === "run" ? fmtPace(seconds / (meters / 1000)) + " /km" : null, average_heartrate: Number(a.average_heartrate) || null
+      } : null
+    }, "extra", record);
+  }
+
   /* Open the existing report sheet for ONE workout of the day. */
   function report(dISO, sessionId, mode) {
     const entry = byDate[dISO];
@@ -1361,7 +1426,7 @@
         : weekState === "loading" ? "Loading your training…"
         : weekState === "failed" ? "Could not load this week. Check your connection and try again."
         : "No training scheduled";
-      html += `<p class="af-day-empty">${text}</p></div>`;
+      html += `<p class="af-day-empty">${text}</p>${extraActionsHtml(dISO)}</div>`;
       return html;
     }
 
@@ -1371,7 +1436,7 @@
           <span class="af-card-name">Rest day</span>
           <span class="af-card-meta">Recovery is part of the plan</span>
         </div>
-      </div></div>`;
+      </div>${extraActionsHtml(dISO)}</div>`;
       return html;
     }
 
@@ -1382,7 +1447,7 @@
       return html;
     }
     html += modelBodyHtml(model, dISO, isToday);
-    html += workoutActionsHtml(dISO, model.session, model.execution, model);
+    html += workoutActionsHtml(dISO, model.session, model.execution, model) || extraActionsHtml(dISO);
     html += `</div>`;
     return html;
   }
@@ -2584,7 +2649,7 @@
   function getSelectedDate() { return selected; }
 
   window.AthlevoTrainCalendar = {
-    open, prevWeek, nextWeek, goToday, select, openActivity, openModal, closeModal, report, retryActivityCharts, askCoach,
+    open, prevWeek, nextWeek, goToday, select, openActivity, openModal, closeModal, report, reportExtra, removeExtra, retryActivityCharts, askCoach,
     activityDateKey, buildSelectedDayModel, cardMetricItems, sportTheme,
     activityCardHtml, plannedCardHtml, renderSelectedDayHtml,
     cardMiniProfile, cardProfileSeries, graphModel, splitInfo, icuChartHtml, activityFeel,
