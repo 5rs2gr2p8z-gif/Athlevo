@@ -249,6 +249,11 @@
     }
     function close(c) { c.active = false; c.used = Date.now(); }
 
+    // New links for one message's photos, in order.
+    function photoLinks(c, id) {
+      return opts.api("message_photos", { athlete_id: c.athlete_id, coach_id: c.coach_id, message_id: id }).then(function (d) { return d.photos || []; });
+    }
+
     function older(c) {
       if (c.olderCall || !c.before || !c.loaded) return c.olderCall || Promise.resolve(false);
       var from = c.before, startedAt = Date.now();
@@ -372,7 +377,7 @@
     return {
       me: me, conv: conv, setDraft: setDraft, info: info, row: function (c) { return row(c.key); }, find: find,
       threads: function () { return threads; }, isLoaded: function () { return loaded; }, unread: function () { return Math.max(0, unread); },
-      loadInbox: loadInbox, open: open, close: close, refresh: refresh, older: older, behind: behind, prefetch: prefetch, warm: warm,
+      loadInbox: loadInbox, open: open, close: close, refresh: refresh, older: older, photoLinks: photoLinks, behind: behind, prefetch: prefetch, warm: warm,
       send: send, retry: retry, discard: discard, react: react, changed: changed, stale: stale,
       on: function (fn) { listeners.push(fn); return function () { listeners = listeners.filter(function (x) { return x !== fn; }); }; },
       destroy: function () { dead = true; clearTimeout(noteTimer); listeners = []; convs = {}; threads = []; }

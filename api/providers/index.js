@@ -4599,6 +4599,12 @@ async function actionAthleteMessages(request, response) {
       const counts = await coachMessageStore().unread({ coachId: resolved.coachId, athleteId: user.id, toRole: "athlete" });
       return sendJson(response, 200, { unread: counts.total, read_state: counts.supported });
     }
+    // ?photo=<message id> returns new links for that message's photos; the ones in a thread run out.
+    if (request.method === "GET" && request.query && request.query.photo) {
+      response.setHeader("Cache-Control", "private, no-store");
+      const out = await coachMessageStore().photoLinks(resolved.coachId, user.id, String(request.query.photo));
+      return out.ok ? sendJson(response, 200, { photos: out.photos }) : sendJson(response, out.status, { error: out.error });
+    }
     const thread = await loadCoachMessageThread(resolved.coachId, user.id, true, "athlete");
     return sendJson(response, 200, { thread });
   } catch {

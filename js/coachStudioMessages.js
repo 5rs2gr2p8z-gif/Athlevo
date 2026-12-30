@@ -221,12 +221,18 @@
       var who = r.sender_role === "coach" ? (data.coach.is_me ? "You" : data.coach.name) : r.sender_role ? data.athlete.name : "Earlier message";
       return [h("b", null, who), h("span", null, r.body || "Message unavailable")];
     }
-    function photos(m, who) {
+    // A new link for one photo: the ones that came with the conversation stop working after a few minutes.
+    function freshPhoto(c, m, i) {
+      return store.photoLinks(c, m.id).then(function (list) { return list[i] || null; });
+    }
+    function photos(c, m, who) {
       if (!m.attachments || !m.attachments.length) return null;
       return h("div", { class: "csm-photos" }, m.attachments.map(function (a, i) {
         var own = m.previews && m.previews[i];
         if (own || a.url) {
-          return h("a", { href: a.url || own, target: "_blank", rel: "noopener" }, h("img", { src: own || a.url, alt: "Photo from " + who, loading: "lazy", decoding: "async", width: 220, height: 200 }));
+          var fresh = function () { return own || freshPhoto(c, m, i); };
+          return h("button", { type: "button", class: "apv-open", "aria-label": "Open photo from " + who, onclick: function (e) { global.AthlevoPhotoViewer.open(fresh, { alt: "Photo from " + who, opener: e.currentTarget }); } },
+            h("img", { src: own || a.url, alt: "Photo from " + who, loading: "lazy", decoding: "async", width: 220, height: 200, onerror: function (e) { global.AthlevoPhotoViewer.heal(e.currentTarget, fresh); } }));
         }
         return h("span", { class: "csm-photo-wait" + (a.deferred ? "" : " csm-photo-missing") }, a.deferred ? "" : "Photo unavailable");
       }));
@@ -246,7 +252,7 @@
         h("div", { class: "csm-line" },
           h("div", { class: "csm-bubble" },
             m.reply_to ? h("button", { type: "button", class: "csm-quote", "aria-label": "Show the message this answers", onclick: function () { reveal(p, m.reply_to.id); } }, quote(m.reply_to, data)) : null,
-            photos(m, who),
+            photos(c, m, who),
             m.photo_only ? null : h("div", { class: "csm-text" }, m.body)),
           data.replies && data.can_send && !m.local ? h("button", { type: "button", class: "csm-more", "aria-label": "Reply or react", onclick: function (e) { menu(p, m.id, e.currentTarget); } }, "⋯") : null),
         reactions.length ? h("div", { class: "csm-reactions", role: "img", "aria-label": [m.athlete_reaction ? data.athlete.name + " reacted " + m.athlete_reaction : null, m.coach_reaction ? (data.coach.is_me ? "You" : data.coach.name) + " reacted " + m.coach_reaction : null].filter(Boolean).join(", ") },

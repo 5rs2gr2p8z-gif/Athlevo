@@ -621,11 +621,18 @@
         var shots = h("div", { class: "cst-shots" });
         box.appendChild(h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function (e) {
           e.target.disabled = true;
-          var x = await api("report_screenshots", { query: { athlete_id: st.athleteId, session_id: s.id } });
+          var ask = function () { return api("report_screenshots", { query: { athlete_id: athleteId, session_id: s.id } }); }, athleteId = st.athleteId;
+          var x = await ask();
           clear(shots);
           var list = x.ok ? (x.body.screenshots || []) : [];
           if (!list.length) shots.appendChild(h("span", { class: "cs-sub" }, x.ok ? "No screenshots on this report." : "Screenshots could not be loaded."));
-          list.forEach(function (sh) { shots.appendChild(h("a", { href: sh.url, target: "_blank", rel: "noopener" }, h("img", { src: sh.url, alt: "Screenshot from the athlete's report", loading: "lazy" }))); });
+          list.forEach(function (sh) {
+            var alt = "Screenshot from the athlete's report";
+            // The link stops working after a few minutes: a new one to the same file on every tap.
+            var fresh = async function () { var y = await ask(); return y.ok ? window.AthlevoPhotoViewer.sameFile((y.body.screenshots || []).map(function (n) { return n.url; }), sh.url) : null; };
+            shots.appendChild(h("button", { type: "button", class: "apv-open", "aria-label": "Open screenshot", onclick: function (ev) { window.AthlevoPhotoViewer.open(fresh, { alt: alt, opener: ev.currentTarget }); } },
+              h("img", { src: sh.url, alt: alt, loading: "lazy", onerror: function (ev) { window.AthlevoPhotoViewer.heal(ev.currentTarget, fresh); } })));
+          });
         } }, "Show screenshots"));
         box.appendChild(shots);
       }
