@@ -60,7 +60,16 @@
   function wanted(r) {
     if (!r) return null;
     if (r.assessment && !wasSeen(r.assessment)) return "assessment";
-    return introOf(r).coach && introOf(r).is_coached && introOf(r).is_new && mark("done") !== "1" ? "intro" : null;
+    return introOf(r).coach && introOf(r).is_coached && introOf(r).is_new && mark("done") !== "1" ? "intro" : tourWanted(r) ? "tour" : null;
+  }
+  // The tour follows the introduction, for newly coached athletes. Everyone can start it from the settings.
+  function tourWanted(r) {
+    var T = window.AthlevoAppTour;
+    return Boolean(T && introOf(r).coach && introOf(r).is_coached && introOf(r).is_new && !T.isDone());
+  }
+  function openTour(fromStart) {
+    var host = document.getElementById("homeAssessment");
+    if (window.AthlevoAppTour) window.AthlevoAppTour.start({ fromStart: fromStart, onClose: function () { if (host) renderCard(host); } });
   }
 
   function renderCard(host) {
@@ -69,8 +78,8 @@
     if (!why) { host.hidden = true; host.innerHTML = ""; return; }
     var a = r.assessment, started = Number(mark("step")) > 0;
     host.hidden = false;
-    host.innerHTML = '<button type="button" class="aa-card" data-aa-open aria-haspopup="dialog"><span><b>' + (why === "assessment" ? "Your assessment is ready" : started ? "Continue your introduction" : "Meet your coach and your plan") + "</b><small>" +
-      (why === "assessment" ? "Prepared by your coach" + (a.published_at ? ", " + esc(fmtDate(a.published_at)) : "") : "Your goal, your starting point and your first week") + '</small></span><i aria-hidden="true"></i></button>';
+    host.innerHTML = '<button type="button" class="aa-card" data-aa-open aria-haspopup="dialog"><span><b>' + (why === "tour" ? (window.AthlevoAppTour.isStarted() ? "Continue the app tour" : "See how Athlevo works") : why === "assessment" ? "Your assessment is ready" : started ? "Continue your introduction" : "Meet your coach and your plan") + "</b><small>" +
+      (why === "assessment" ? "Prepared by your coach" + (a.published_at ? ", " + esc(fmtDate(a.published_at)) : "") : why === "tour" ? "A short tour with a practice report" : "Your goal, your starting point and your first week") + '</small></span><i aria-hidden="true"></i></button>';
   }
 
   function openIntro(fromStart) {
@@ -84,7 +93,7 @@
       step: fromStart || fresh || mark("done") === "1" ? 0 : Number(mark("step")) || 0,
       onStep: function (n) { mark("step", String(n)); },
       onClose: function () { if (host) renderCard(host); },
-      onFinish: function () { mark("done", "1"); track("athlete_intro_finished", { has_assessment: Boolean(r.assessment) }); if (host) renderCard(host); },
+      onFinish: function () { mark("done", "1"); track("athlete_intro_finished", { has_assessment: Boolean(r.assessment) }); if (host) renderCard(host); if (tourWanted(r)) openTour(false); },
       openReport: function () { openReport(r.assessment); }
     });
   }
@@ -137,7 +146,7 @@
     ensureStyle();
     if (window.AthlevoAssessmentView) window.AthlevoAssessmentView.ensureStyle();
     host.addEventListener("click", function (ev) {
-      if (ev.target.closest("[data-aa-open]")) openIntro(false);
+      if (ev.target.closest("[data-aa-open]")) { if (wanted(state.report) === "tour") openTour(false); else openIntro(false); }
     });
     refresh();
     document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });

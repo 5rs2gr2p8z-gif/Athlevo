@@ -1208,7 +1208,7 @@
       ${figs.length ? `<span class="af-icu-figs">${figs.join("")}</span>` : ""}
       ${icuChartHtml(a, model)}
       ${foot ? `<span class="af-icu-foot">${foot}</span>` : ""}
-      <span class="af-icu-src">Imported from ${esc(({ strava: "Strava", intervals: "Intervals.icu" })[String(a.source || "").toLowerCase()] || "your watch")}${opts && opts.session ? "" : " · not linked to a planned workout"}</span>
+      <span class="af-icu-src">${String(a.source || "").toLowerCase() === "manual" ? "Added by you" : `Imported from ${esc(({ strava: "Strava", intervals: "Intervals.icu" })[String(a.source || "").toLowerCase()] || "your watch")}`}${opts && opts.session ? "" : " · not linked to a planned workout"}</span>
       ${planNote}
       ${analyze}
     </button>`;
@@ -1678,7 +1678,7 @@
       const name = sportLabel(act);
       const source = act.name && act.name !== name ? act.name : null;
       const dateStr = fmtDayHeader(dISO);
-      const startTime = act.start_date ? new Date(act.start_date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+      const startTime = act.start_date && act.source !== "manual" ? new Date(act.start_date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
 
       html += `<button type="button" class="ad-back" onclick="AthlevoTrainCalendar.closeModal()">← Back</button>`;
       html += `<div class="ad-header ad-header--${sportTheme(act)}">
