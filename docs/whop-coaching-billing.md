@@ -144,7 +144,7 @@ Code: `lib/server/checkoutWatch.js`, `js/coachingBilling.js`. No database change
 - **No second charge.** Besides `athlevo_direct_purchase_state`, a card checkout is refused (`paid_directly`) when the
   company records hold a current imported paid period, or direct coaching money from the last 14 days, for the account
   id or its sign-in email. A name alone never blocks anyone. Recording an enrollment in Coach Studio closes that
-  athlete's unpaid Whop pages, and an open form rechecks every 30 seconds and on focus. If a card payment still
+  athlete's unpaid Whop pages, only when Whop shows no finished or pending charge, and an open form rechecks every 30 seconds and on focus. If a card payment still
   arrives for someone with manual coaching, an alert says "Possible double payment". Refunds are always done by hand.
 - **Alerts.** Emails go to `CHECKOUT_ALERT_EMAIL` (up to five, commas), else `SIGNUP_ALERT_EMAIL`, through Resend. The
   same person and problem is emailed at most once an hour. The ones needing action also appear in Coach Studio.
@@ -156,7 +156,9 @@ Code: `lib/server/checkoutWatch.js`, `js/coachingBilling.js`. No database change
   coach, one row in the Business records. The owner gets one email when all is right, or one when something is missing
   after 10 minutes. It runs on `payment.succeeded`, with the daily cron, and on `GET ?action=coaching_billing&op=watch`,
   which anyone may call: it returns `{ ok, checkout_open, activity }`, where `activity` is a code that changes when a
-  payment, checkout or Whop message does. Call it hourly from outside, so nothing depends on a computer being awake.
+  payment, checkout or Whop message does. The hourly caller is the database itself:
+  `db/whop-billing/20261230000100_hourly_payment_check.sql` (on staging since 2026-12-30; production waits for approval).
+  Never add a second caller: check `cron.job` first.
 - **Whop permission.** Closing a page needs `checkout_configuration:delete` on the API key. Without it nothing breaks,
   but unpaid pages stay open in Whop, and the self-test opens one page a day instead of three. On 2026-12-28 the
   production key did not have it.
