@@ -326,10 +326,8 @@ export default async function handler(req, res) {
     return accessResponse(res, {
       ...freeUsage,
       code: "COACH_LIMIT_REACHED",
-      title: "Keep coaching with Athlevo",
-      error: isProLimit
-        ? "You’ve used your 30 Athlevo Pro Coach messages for this month. Upgrade to Athlevo Pro+ for unlimited coaching."
-        : "You’ve used your 10 free Coach messages for this month. Upgrade to Athlevo Pro to keep going."
+      title: "You’ve used this month’s messages",
+      error: `You’ve used your ${isProLimit ? 30 : 10} messages for this month. You get new ones on the 1st.`
     }, authenticatedUser.id);
   }
 
