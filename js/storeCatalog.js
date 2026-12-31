@@ -72,7 +72,7 @@
     christian: storePhoto(
       "christian", 880, 1100,
       "/assets/landing/christian-francia-coach.jpg",
-      "Christian Francia smiling and flexing his arm while running a race."
+      "Coach Ian smiling and flexing his arm while running a race."
     ),
     louie: storePhoto(
       "louie", 640, 800,
@@ -110,10 +110,10 @@
 
   // Role, specialty and certifications supplied by the owner. Do not add to them.
   var CHRISTIAN = {
-    name: "Christian Francia",
+    name: "Coach Ian",
     role: "Strength & Conditioning Coach, Assistant Running Coach, Athlevo",
     photo: PHOTO.christian,
-    intro: "Christian is an assistant coach at Athlevo. He specializes in strength and conditioning.",
+    intro: "Coach Ian is an assistant coach at Athlevo. He specializes in strength and conditioning.",
     certifications: [
       "Functional training",
       "Fitness body anatomy",

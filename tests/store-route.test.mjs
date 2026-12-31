@@ -185,13 +185,13 @@ section("4b. Catalog page structure");
       .map(s => renderCat.indexOf(s)).every((v, i, a) => v >= 0 && (i === 0 || v > a[i - 1])));
   t("coaches section is headed 'Meet the coaches' and renders every catalog coach",
     /"Meet the coaches"/.test(renderCat) && /catalog\.coaches\.forEach/.test(renderCat) && /function renderCoachCard/.test(storefrontSrc));
-  t("coaches list holds only verified people: Dean Vincent Castro, Christian Francia, Louie Agawa",
-    catalog.coaches.map(c => c.name).join("|") === "Dean Vincent Castro|Christian Francia|Louie Agawa" &&
+  t("coaches list holds only verified people: Dean Vincent Castro, Coach Ian, Louie Agawa",
+    catalog.coaches.map(c => c.name).join("|") === "Dean Vincent Castro|Coach Ian|Louie Agawa" &&
     catalog.coaches[0].role === "Founder & Head Coach, Athlevo" &&
     catalog.coaches[1].role === "Strength & Conditioning Coach, Assistant Running Coach, Athlevo" &&
-    catalog.coaches[1].intro === "Christian is an assistant coach at Athlevo. He specializes in strength and conditioning.");
+    catalog.coaches[1].intro === "Coach Ian is an assistant coach at Athlevo. He specializes in strength and conditioning.");
   t("only the owner-supplied certifications appear, on Dean's, Christian's and Louie's cards, exactly as supplied",
-    catalog.coaches.filter(c => c.certifications).map(c => c.name).join("|") === "Dean Vincent Castro|Christian Francia|Louie Agawa" &&
+    catalog.coaches.filter(c => c.certifications).map(c => c.name).join("|") === "Dean Vincent Castro|Coach Ian|Louie Agawa" &&
     JSON.stringify(catalog.coaches[0].certifications) === JSON.stringify(
       ["USATF Level 1 Certified Coach", "STRYD Certified Running Coach"]) &&
     catalog.coaches[0].credentialsLabel === "Credentials" &&
