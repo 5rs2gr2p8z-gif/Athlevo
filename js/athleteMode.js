@@ -497,6 +497,7 @@
   var COACH_PHOTOS = {
     dean: "assets/store/coach-dean-chat.jpg",
     christian: "assets/store/christian-640.webp",
+    ian: "assets/store/christian-640.webp",
     louie: "assets/store/louie-640.webp"
   };
 
