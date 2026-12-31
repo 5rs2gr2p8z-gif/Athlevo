@@ -414,8 +414,9 @@ section("Client mapping, draft preservation, and duplicate taps");
   const rate = classifyCoachFailure("RATE_LIMITED", 429);
   const invalid = classifyCoachFailure("INVALID_COACH_MESSAGE", 400);
   const context = classifyCoachFailure("COACH_CONTEXT_UNAVAILABLE", 422);
-  test("only weekly/premium errors map to an upgrade",
-    limit.upgrade === true &&
+  test("no error maps to an upgrade: the app is free, a limit is only explained",
+    limit.upgrade !== true && limit.category === "coach_limit" && limit.retryable === false &&
+    !/upgrade|athlevo pro/i.test(limit.message) &&
     timeout.upgrade !== true &&
     auth.upgrade !== true &&
     server.upgrade !== true &&

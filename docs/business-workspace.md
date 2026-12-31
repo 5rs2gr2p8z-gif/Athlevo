@@ -98,7 +98,32 @@ Rules shared by every page:
 - An ad account Meta is not read for keeps its days after the last recorded cost open. Its usual daily spend says how much may be missing: together with undecided campaigns under 5% the cost figures stand and the amount is shown, above that they wait and name the account.
 - Coach Studio's Overview and Analytics cover athletes with an account only. Company totals are in Business.
 
+### Sign-ups (`signups.js`, `accounts.js`, `op=signups`, `op=person`)
+
+- One row for every athlete account, newest first, paid or not. Accounts come from the sign-in service, because `profiles` gets a row
+  only when a person opens the app. If that list cannot be read the page falls back to profiles and says so.
+- Registered, paid, scheduled, active, renewed and expired are separate facts (see the top of `signups.js`, and Reports > What each word means).
+- **An opened checkout is not a payment and not a payment method.** It is listed apart, puts someone without a payment under Awaiting
+  payment for 30 days, and never adds cash or MRR. Coach Studio's billing method follows the same rule (`billingState`).
+- Clients on a plan who have no account are named below the list. They count in cash and MRR.
+
+### What each figure counts
+
+- **Cash collected**: every payment in full on the day it arrived, a 3-month payment too, also when coaching starts later.
+- **MRR**: only plans whose paid dates include the day. A plan that is paid and starts later joins on its first coaching day, and until
+  then is in Paid ahead. 3 months ÷ 3, weekly × 52 ÷ 12.
+- **Renews by itself / paid by hand**: MRR split by whether a paid Whop subscription charges again without anyone deciding
+  (`automaticOn`). GCash, bank and unknown methods are always by hand. The two parts add up to MRR.
+- **Renewed**: a next paid plan within 21 days of the one before, on the day it was paid. One payment for several periods renews once.
+  After a longer gap the client came back, and is listed apart.
+- Every figure on the dashboard opens its records. `tests/business-signups.test.mjs` and `tests/business-behind.test.mjs` hold the totals together.
+
 ## Advertising from Meta
+
+- **New campaigns are sorted by their own ads** (`adSort.js`) at each reading: the same ad as a campaign the founder decided gets
+  the same answer; an ad from a page used only by other businesses is left out; an ad from Athlevo's page that offers coaching,
+  names no app and leads only to a chat or a coaching page is coaching. All ads of the campaign must agree. Anything else waits in
+  Review. A decision is never changed by the rule, automatic answers teach it nothing, and each is in the audit log with its reason.
 
 Migration `db/business/20261225000200_business_ads_daily.sql` (after operations) adds `biz_ad_accounts` and `biz_ad_daily`.
 

@@ -3125,6 +3125,9 @@ body.layout-tablet .am-human-coach-composer,body.layout-desktop .am-human-coach-
 .sc-coach-reviewed{font-size:var(--fs-body-sm);font-weight:650;color:var(--good);margin:0}
 .fb-optional{font-size:var(--fs-body-sm);color:var(--ink3);margin:4px 0 0}
 .fb-synced-line{margin:4px 0 0;font-size:15px;font-weight:650;color:var(--ink1,var(--ink))}
+.fb-lift{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:12px;align-items:center;margin-top:8px}
+.fb-lift b{display:block;font-size:var(--fs-body-sm);font-weight:650;color:var(--ink)}
+.fb-lift small{font-size:var(--fs-caption);color:var(--ink3)}
 .fb-more{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .fb-more>summary{cursor:pointer;font-size:var(--fs-body-sm);font-weight:650;color:var(--ink2);min-height:44px;display:flex;align-items:center}
 .fb-more>summary:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
@@ -7062,6 +7065,10 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
     <div><b>Your coaching introduction</b><small>Your coach, goal, assessment and roadmap</small></div>
     <span class="arr">→</span>
   </button>
+  <button class="rowlink" id="youTourRow" type="button" onclick="AthlevoAppTour.start({ fromStart: true })">
+    <div><b>How to use Athlevo</b><small>A short tour with a practice report</small></div>
+    <span class="arr">→</span>
+  </button>
   <button class="rowlink" id="youInstallRow" type="button" onclick="athlevoInstall()">
     <div><b>Install Athlevo</b><small id="youInstallSub">Add Athlevo to your home screen</small></div>
     <span class="arr">→</span>
@@ -10711,7 +10718,8 @@ async function go(btn){
     animateRing();
     if (
       window.AthlevoMorningCheckIn &&
-      typeof window.AthlevoMorningCheckIn.evaluate === "function"
+      typeof window.AthlevoMorningCheckIn.evaluate === "function" &&
+      !(window.AthlevoAppTour && window.AthlevoAppTour.isOpen())
     ) {
       window.AthlevoMorningCheckIn.evaluate({
         reason: "today-tab-entry"
@@ -13710,7 +13718,7 @@ setTimeout(function () {
 <script src="js/trainingState.js?v=1"></script>
 <script src="js/trainingStatus.js?v=3"></script>
 <script src="js/socialAuth.js?v=75"></script>
-<script src="js/analyticsRegistry.js?v=86"></script>
+<script src="js/analyticsRegistry.js?v=87"></script>
 <script src="js/metaPixel.js?v=71"></script>
 <script src="js/analytics.js?v=78"></script>
 <script src="js/aiConsent.js?v=3"></script>
@@ -13731,44 +13739,46 @@ setTimeout(function () {
 <script src="js/developmentData.js?v=67"></script>
 <script src="js/raceDetection.js?v=67"></script>
 <script src="js/memory.js?v=67"></script>
-<script src="js/dailyBrief.js?v=77"></script>
+<script src="js/dailyBrief.js?v=78"></script>
 <script src="js/renderCoachResponse.js?v=68"></script>
 <script src="js/planActionHeuristics.js?v=1"></script>
-<script src="js/coach.js?v=84"></script>
+<script src="js/coach.js?v=85"></script>
 <script src="js/anonymousCoach.js?v=2"></script>
 <script src="js/features.js?v=70"></script>
 <script src="js/screenshotUpload.js?v=1"></script>
-<script src="js/train.js?v=90"></script>
+<script src="js/photoViewer.js?v=1"></script>
+<script src="js/train.js?v=94"></script>
 <script src="js/buildWeekPlan.js?v=1"></script>
 <script src="js/coachTimeline.js?v=67"></script>
 <script src="js/workoutStructure.js?v=67"></script>
 <script src="js/activityStreams.js?v=5"></script>
 <script src="js/workoutBreakdown.js?v=2"></script>
-<script src="js/trainCalendar.js?v=117"></script>
+<script src="js/trainCalendar.js?v=119"></script>
 <script src="js/homeWorkouts.js?v=10"></script>
 <script src="js/retention.js?v=11"></script>
-<script src="js/homeActivity.js?v=6"></script>
+<script src="js/homeActivity.js?v=7"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteIntro.js?v=2"></script>
-<script src="js/athleteAssessment.js?v=3"></script>
+<script src="js/appTour.js?v=6"></script>
+<script src="js/athleteAssessment.js?v=4"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
-<script src="js/athleteMode.js?v=94"></script>
+<script src="js/athleteMode.js?v=95"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
-<script src="js/strengthWorkout.js?v=2"></script>
+<script src="js/strengthWorkout.js?v=3"></script>
 <script src="js/coachWorkoutBuilder.js?v=2"></script>
-<script src="js/strengthText.js?v=1"></script>
-<script src="js/coachStrengthBuilder.js?v=2"></script>
-<script src="js/coachPlanTools.js?v=2"></script>
+<script src="js/strengthText.js?v=2"></script>
+<script src="js/coachStrengthBuilder.js?v=4"></script>
+<script src="js/coachPlanTools.js?v=3"></script>
 <script src="js/coachDashboard.js?v=79"></script>
 <script src="js/coachAssessment.js?v=1"></script>
-<script src="js/coachMode.js?v=47"></script>
+<script src="js/coachMode.js?v=48"></script>
 <script src="js/adaptivePlan.js?v=79"></script>
 <script src="js/accessGuard.js?v=82"></script>
 <script src="js/programsScreen.js?v=4"></script>
 <script src="js/coachingPaywall.js?v=5"></script>
-<script src="js/planSetup.js?v=70"></script>
+<script src="js/planSetup.js?v=71"></script>
 <script src="js/feedback.js?v=79"></script>
 <script src="js/readiness.js?v=79"></script>
 <script src="js/morningCheckIn.js?v=72"></script>

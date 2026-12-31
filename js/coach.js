@@ -1450,16 +1450,16 @@ function classifyCoachFailure(code, status) {
   var value = String(code || "");
   var map = {
     COACH_LIMIT_REACHED: {
-      category: "coach_limit", upgrade: true,
-      message: "You’ve used your Coach messages for this month. Upgrade to keep going."
+      category: "coach_limit", retryable: false,
+      message: "You’ve used this month’s messages. You get new ones on the 1st."
     },
     COACH_WEEKLY_LIMIT_REACHED: {
-      category: "coach_limit", upgrade: true,
-      message: "You’ve used your free Coach messages. Upgrade to Athlevo Pro for unlimited coaching."
+      category: "coach_limit", retryable: false,
+      message: "You’ve used this month’s messages. You get new ones on the 1st."
     },
     PERFORMANCE_REQUIRED: {
-      category: "premium_required", upgrade: true,
-      message: "This feature requires Athlevo Pro."
+      category: "premium_required", retryable: false,
+      message: "This isn’t available right now."
     },
     AUTH_REQUIRED: {
       category: "auth", retryable: false,
@@ -1923,6 +1923,10 @@ context.recentConversation = (await loadRecentConversationForCoach())
         data = {};
       }
       const failure = classifyCoachFailure(data.code, response.status);
+      // The app is free: a limit is said plainly in the chat, never as an offer.
+      if (failure.category === "coach_limit" && failure.upgrade !== true) {
+        trackCoachEvent("coach_limit_reached", coachAccessTier);
+      }
       if (failure.upgrade === true) {
         stopThinkingLabelRotation();
         restoreCoachDraft(cleanQuestion, userMessage, loadingMessage);

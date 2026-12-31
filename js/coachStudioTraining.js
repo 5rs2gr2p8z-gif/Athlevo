@@ -125,8 +125,9 @@
     function library(wantStrength) {
       return {
         list: function () {
-          return gw("coaching_library_list", "GET").then(function (b) {
-            return Object.assign({}, b, { items: (b.items || []).filter(function (i) { return Boolean(i && i.strength) === wantStrength; }) });
+          return gw("coaching_library_list", "GET", null, wantStrength ? { athlete_id: st.athleteId } : null).then(function (b) {
+            return Object.assign({}, b, {
+              recent: (b.recent || []).map(function (r) { return Object.assign({}, r, { label: r.date ? dayLabel(r.date) : "" }); }), items: (b.items || []).filter(function (i) { return Boolean(i && i.strength) === wantStrength; }) });
           }).catch(function () { return { items: [], unavailable: true, message: "Your workout library could not be loaded." }; });
         },
         save: function (item) {
@@ -200,7 +201,7 @@
         daySessions.forEach(function (s) { col.appendChild(sessionCard(s, reports[s.id], canWrite)); });
         if (!daySessions.length && !acts.length) col.appendChild(h("div", { class: "cst-empty" }, "Rest"));
         acts.forEach(function (a) {
-          col.appendChild(h("div", { class: "cst-activity", title: "Imported from the athlete's watch or app" },
+          col.appendChild(h("div", { class: "cst-activity", title: "From the athlete's watch or app, or added by the athlete" },
             "Recorded: " + (a.title || "Activity") + (a.distance_km ? " · " + a.distance_km + " km" : "") + (a.duration_minutes ? " · " + Math.round(a.duration_minutes) + " min" : "")));
         });
         if (canWrite && key >= today && (d.multi_workout_enabled || !daySessions.length)) col.appendChild(addMenu(key));
@@ -393,6 +394,7 @@
     function cardSheet(s, report) {
       opts.sheet(s.title || "Workout", [
         { label: s.can_edit ? "Edit" : "Open", onclick: function () { openEditor(s, report, true); } },
+        !s.published && s.can_edit ? { label: "Publish", sub: first + " sees it straight away", onclick: function () { publishOne(s); } } : null,
         s.can_edit ? { label: "Move to another day", onclick: function () { moveSheet(s); } } : null,
         root.AthlevoCoachPlanTools ? { label: "Duplicate", sub: "Copies are saved as drafts", onclick: function () { duplicate(s); } } : null,
         s.can_remove ? { label: "Delete", danger: true, onclick: function () { removeWorkout(s); } } : null
@@ -435,12 +437,19 @@
         load(mondayOf(chosen));
       });
     }
-    function duplicate(s) {
-      root.AthlevoCoachPlanTools.openDuplicate({ api: api, athleteId: st.athleteId, session: s, today: st.data.today_key, athletes: [], onDone: function () { load(st.week); } });
+    async function duplicate(s) {
+      var others = await otherAthletes();
+      root.AthlevoCoachPlanTools.openDuplicate({ api: api, athleteId: st.athleteId, session: s, today: st.data.today_key, athletes: others, onDone: copied });
     }
-    function copyWeek() {
-      var today = st.data.today_key || localToday();
-      root.AthlevoCoachPlanTools.openCopyWeek({ api: api, athleteId: st.athleteId, weekStart: st.week, weekLabel: rangeLabel(st.week, addDays(st.week, 6)), today: today, athletes: [], onDone: function () { load(st.week); } });
+    function copied() { load(st.week); if (opts.onChanged) opts.onChanged(); }
+    // The coach's other athletes, for copying a workout or a week to them as well.
+    async function otherAthletes() {
+      var all = await Promise.resolve(typeof opts.athletes === "function" ? opts.athletes() : []).catch(function () { return []; });
+      return (all || []).filter(function (a) { return a.can_write && a.id !== st.athleteId; }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    }
+    async function copyWeek() {
+      var today = st.data.today_key || localToday(), others = await otherAthletes();
+      root.AthlevoCoachPlanTools.openCopyWeek({ api: api, athleteId: st.athleteId, weekStart: st.week, weekLabel: rangeLabel(st.week, addDays(st.week, 6)), today: today, athletes: others, onDone: copied });
     }
     // With a day: pick a template and it opens in the editor on that day. Without: manage and assign them.
     function templates(key) {
@@ -471,6 +480,12 @@
       if (!discard) return publishNow(weekStart, false);
       ask("Discard every draft in this week? Published workouts are not affected.", "Discard drafts", function () { publishNow(weekStart, true); });
     }
+    async function publishOne(s) {
+      var r = await api("publish", { method: "POST", body: { athlete_id: st.athleteId, session_id: s.id } });
+      if (!r.ok) { toast((r.body && r.body.error) || "That did not work."); return; }
+      toast("Published to " + first + "."); load(st.week);
+      if (opts.onChanged) opts.onChanged();
+    }
     async function publishNow(weekStart, discard) {
       var r = await api("publish", { method: "POST", body: { athlete_id: st.athleteId, week_start: weekStart, discard: discard } });
       if (!r.ok) { toast(r.body.error || "That did not work."); return; }
@@ -488,9 +503,20 @@
       var dialog = h("div", { class: "cst-dialog" });
       overlay.appendChild(dialog);
       function close() { overlay.remove(); doc.removeEventListener("keydown", onKey); }
-      function onKey(e) { if (e.key === "Escape") close(); }
+      // A workout being written is never lost to Escape, a stray tap outside or the ✕ without asking.
+      var dirty = false;
+      function tryClose() {
+        if (!dirty) return close();
+        if (!root.confirm(isNew ? "Close without saving this workout?" : editable ? "Close without saving your changes?" : "Close without sending your reply?")) return;
+        close();
+      }
+      function onKey(e) { if (e.key === "Escape") tryClose(); }
       doc.addEventListener("keydown", onKey);
-      overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+      overlay.addEventListener("click", function (e) { if (e.target === overlay) tryClose(); });
+      dialog.addEventListener("input", function () { dirty = true; });
+      if (editable) {
+        dialog.addEventListener("click", function (e) { if (e.target.closest && e.target.closest('[data-lib], [data-recent], [data-act="remove"], [data-act="up"], [data-act="down"]')) dirty = true; });
+      }
 
       // On a phone a finished workout reads as text, not as a form of greyed-out boxes.
       var reading = phone && !editable;
@@ -513,7 +539,7 @@
       add(dialog, [
         h("div", { class: "cst-dialog-head" },
           h("h2", null, isNew ? (strength ? "New strength workout" : "New workout") : (s.title || "Workout")),
-          h("button", { class: "cs-btn cs-btn-ghost cs-btn-sm", type: "button", "aria-label": "Close", onclick: close }, "✕")),
+          h("button", { class: "cs-btn cs-btn-ghost cs-btn-sm", type: "button", "aria-label": "Close", onclick: tryClose }, "✕")),
         !editable && !isNew ? h("p", { class: "cs-sub" }, canWrite || (phone && s.can_edit === false && st.data.assignment_permission === "read_write") ? "This workout is in the past or already reported, so it can no longer be changed." : "View only.") : null,
         report ? reportPanel(s, report, canWrite, close) : null,
         reading ? readOnlyFacts(s) : h("div", { class: "cst-fields" }, fld("Date", f.date), fld("Title", f.title), strength ? null : fld("Type", f.type)),
@@ -524,12 +550,19 @@
       ]);
 
       var builder = null, strengthB = null;
+      // Older strength workouts were typed as plain notes: offer that text in the paste box when it reads as exercises.
+      var oldText = "", TX = root.AthlevoStrengthText;
+      if (strength && !s.strength && !isNew && TX) [s.notes, s.description].forEach(function (t) { if (!oldText && t && TX.parse(t).strength.exercises.length) oldText = t; });
       if (reading && !s.strength && !s.structure) {
         // Nothing structured to show.
       } else if (strength && root.AthlevoCoachStrengthBuilder) {
-        strengthB = root.AthlevoCoachStrengthBuilder.mount(builderHost, { strength: s.strength || null, readOnly: !editable, library: editable ? library(true) : null,
-          onLoadLibraryItem: function (item) { if (!f.title.value || f.title.value === "Strength") f.title.value = item.name; },
+        strengthB = root.AthlevoCoachStrengthBuilder.mount(builderHost, { strength: s.strength || null, readOnly: !editable, library: editable ? library(true) : null, athleteName: first, text: oldText,
+          onLoadLibraryItem: function (item) {
+            if (!f.title.value || f.title.value === "Strength") f.title.value = item.name;
+            if (!f.notes.value.trim() && item.notes) f.notes.value = item.notes;
+          },
           onTitle: function (title) { if (!f.title.value || f.title.value === "Strength" || f.title.value === f.pasted) f.title.value = f.pasted = title.slice(0, 160); },
+          onSessions: isNew ? function (list) { openSessions(list, f.date.value || s.date, close); } : null,
           suggestName: function () { return f.title.value === "Strength" ? "" : f.title.value; } });
       } else if (!strength && root.AthlevoCoachWorkoutBuilder) {
         builder = root.AthlevoCoachWorkoutBuilder.mount(builderHost, { structure: s.structure || null, paces: st.data.training_paces || null, athleteName: first, readOnly: !editable,
@@ -546,6 +579,7 @@
         save.addEventListener("click", function () { submit(false, [save, pub]); });
         pub.addEventListener("click", function () { submit(true, [save, pub]); });
         if (!isNew && root.AthlevoCoachPlanTools) actions.appendChild(h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () {
+          if (dirty && !root.confirm("Duplicate the saved version? Your unsaved changes will be lost.")) return;
           close(); duplicate(s);
         } }, "Duplicate"));
         if (!isNew && s.can_remove) actions.appendChild(h("button", { class: "cs-btn cs-btn-ghost cst-danger", type: "button", onclick: remove }, "Remove"));
@@ -565,8 +599,19 @@
           heart_rate_guidance: s.heart_rate_guidance || null };
         if (strength) {
           var chk = strengthB ? strengthB.validate() : { ok: false, error: "The strength editor did not load." };
-          if (!chk.ok) { err.textContent = chk.error; return; }
-          w.strength = chk.value;
+          // A plain-text workout with no exercises can still be renamed, moved or published as it is.
+          var asText = !isNew && !s.strength && strengthB && !strengthB.hasExercises();
+          if (!chk.ok && !asText) { err.textContent = chk.error; return; }
+          if (chk.ok) {
+            w.strength = chk.value;
+            // The athlete reads the session's notes with the exercises, so the Notes box and "Notes:" in
+            // the pasted text are one thing. Whichever the coach changed wins.
+            var box = f.notes.value.trim(), was = String(s.notes || "").trim(), typed = chk.value.notes || "", had = (s.strength && s.strength.notes) || "";
+            var say = box !== was ? box : typed !== had ? typed : box || typed;
+            if (oldText && say === oldText.trim()) say = typed;
+            w.notes = say;
+            if (say) w.strength.notes = say.slice(0, 600); else delete w.strength.notes;
+          } else w.duration_minutes = s.duration_minutes;
         } else if (builder && builder.hasSteps()) {
           var c2 = builder.validate();
           if (!c2.ok) { err.textContent = c2.error; return; }
@@ -588,6 +633,75 @@
       }
       function remove() { removeWorkout(s, close, function (m) { err.textContent = m; }); }
     }
+    /* ── Several sessions pasted at once: a day for each, saved together as drafts ── */
+    function sessionDates(list, from) {
+      var today = st.data.today_key || localToday(), monday = mondayOf(from), byWeek = {};
+      list.forEach(function (p) { (byWeek[p.week] = byWeek[p.week] || []).push(p); });
+      var dates = list.map(function (p) {
+        if (p.weekday != null) return addDays(monday, p.week * 7 + p.weekday);
+        var same = byWeek[p.week], n = same.length, i = same.indexOf(p);
+        return addDays(from, p.week * 7 + (n > 7 ? i : Math.floor(i * 7 / n)));
+      });
+      // Named weekdays that already passed move the whole block to the next week, so its order stays.
+      return dates.some(function (d) { return d < today; }) ? dates.map(function (d) { return addDays(d, 7); }) : dates;
+    }
+    function openSessions(list, from, closeEditor) {
+      var ST = root.AthlevoStrengthWorkout, rows = [], skipped = [];
+      list = list.map(function (p) { return Object.assign({ checked: ST.validate(p.strength) }, p); });
+      var good = list.filter(function (p) { if (p.strength.exercises.length) return true; skipped.push([p.label, p.title].filter(function (t, i, a) { return t && a.indexOf(t) === i && t !== "Strength"; }).join(": ") || "One part"); return false; });
+      var dates = sessionDates(good, from), min = st.data.today_key || localToday(), busyNow = false, added = 0;
+      var err = h("p", { class: "cs-error", role: "alert" }), box = h("div", { class: "cst-split" });
+      var overlay = h("div", { class: "cst-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Put each session on its own day" });
+      function close() { overlay.remove(); doc.removeEventListener("keydown", onKey, true); if (added) { closeEditor(); finish(); } }
+      function onKey(e) { if (e.key !== "Escape") return; e.stopImmediatePropagation(); if (!busyNow) close(); }
+      function finish() {
+        toast(added + (added === 1 ? " session" : " sessions") + " added as drafts. Publish when you are ready.");
+        var firstDay = rows.filter(function (r) { return r.done; }).map(function (r) { return r.date.value; }).sort()[0];
+        view.day = firstDay; load(mondayOf(firstDay));
+        if (opts.onChanged) opts.onChanged();
+      }
+      good.forEach(function (p, i) {
+        var ex = p.strength.exercises, r = { part: p,
+          date: h("input", { class: "cs-input", type: "date", min: min, value: dates[i], "aria-label": "Day for session " + (i + 1) }),
+          title: h("input", { class: "cs-input", maxlength: 160, value: p.title, "aria-label": "Title of session " + (i + 1) }), say: h("p", { class: "cs-sub" }) };
+        var what = p.checked.ok ? ex.slice(0, 4).map(function (e) { return e.name; }).join(", ") + (ex.length > 4 ? " + " + (ex.length - 4) + " more" : "") : p.checked.error + " Fix it in the text first.";
+        function sayDay() { r.say.textContent = (r.date.value ? dayLabel(r.date.value) + " · " : "") + what; }
+        sayDay(); r.date.addEventListener("change", sayDay);
+        if (!p.checked.ok) r.say.className = "cs-error";
+        r.el = h("div", { class: "cst-split-row" }, r.date, r.title, r.say);
+        rows.push(r); box.appendChild(r.el);
+      });
+      var ready = good.every(function (p) { return p.checked.ok; }) && good.length > 0;
+      var go = h("button", { class: "cs-btn cs-btn-primary", type: "button", disabled: !ready }, "Add " + good.length + (good.length === 1 ? " draft" : " drafts"));
+      go.addEventListener("click", async function () {
+        if (rows.some(function (r) { return !r.done && (!r.date.value || r.date.value < min); })) { err.textContent = "Give every session a day from today on."; return; }
+        err.textContent = ""; go.disabled = busyNow = true;
+        // One at a time: two sessions may share a day, and each needs its own place in it.
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i];
+          if (r.done) continue;
+          go.textContent = "Adding " + (i + 1) + " of " + rows.length + "…";
+          var v = r.part.checked.value;
+          var x = await api("workout", { method: "POST", body: { athlete_id: st.athleteId, publish: false, workout: { session_date: r.date.value, title: r.title.value.trim() || "Strength", session_type: "Strength", sport: "strength", strength: v, notes: v.notes || "" } } });
+          if (!x.ok) {
+            err.textContent = (r.title.value || "A session") + ": " + ((x.body && x.body.error) || "it could not be saved.") + (added ? " The ones marked as added are saved." : "");
+            busyNow = go.disabled = false; go.textContent = "Try the rest again";
+            return;
+          }
+          added++; r.done = true; r.date.disabled = r.title.disabled = true; r.say.textContent = "Added as a draft";
+        }
+        busyNow = false; close();
+      });
+      overlay.appendChild(h("div", { class: "cst-dialog" },
+        h("div", { class: "cst-dialog-head" }, h("h2", null, "Put each session on its own day"), h("button", { class: "cs-btn cs-btn-ghost cs-btn-sm", type: "button", "aria-label": "Close", onclick: function () { if (!busyNow) close(); } }, "✕")),
+        h("p", { class: "cs-sub" }, "Check the days, then add them all. " + first + " sees nothing until you publish."), box,
+        skipped.length ? h("p", { class: "cs-sub" }, "Left out, because no sets and reps were found: " + skipped.join(", ") + ".") : null,
+        err, h("div", { class: "cs-row cst-actions" }, go)));
+      doc.addEventListener("keydown", onKey, true);
+      doc.body.appendChild(overlay);
+      go.focus();
+    }
+
     function readOnlyFacts(s) {
       var dl = h("dl", { class: "cs-dl" });
       [["Date", s.date ? dayLabel(s.date) : null], ["Type", s.type], ["Planned", plain(s)], ["Target effort", s.target_rpe], ["Pace", s.pace_guidance], ["Heart rate", s.heart_rate_guidance], ["Purpose", s.description], ["Notes for " + first, s.notes]].forEach(function (p) {
@@ -621,11 +735,18 @@
         var shots = h("div", { class: "cst-shots" });
         box.appendChild(h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function (e) {
           e.target.disabled = true;
-          var x = await api("report_screenshots", { query: { athlete_id: st.athleteId, session_id: s.id } });
+          var ask = function () { return api("report_screenshots", { query: { athlete_id: athleteId, session_id: s.id } }); }, athleteId = st.athleteId;
+          var x = await ask();
           clear(shots);
           var list = x.ok ? (x.body.screenshots || []) : [];
           if (!list.length) shots.appendChild(h("span", { class: "cs-sub" }, x.ok ? "No screenshots on this report." : "Screenshots could not be loaded."));
-          list.forEach(function (sh) { shots.appendChild(h("a", { href: sh.url, target: "_blank", rel: "noopener" }, h("img", { src: sh.url, alt: "Screenshot from the athlete's report", loading: "lazy" }))); });
+          list.forEach(function (sh) {
+            var alt = "Screenshot from the athlete's report";
+            // The link stops working after a few minutes: a new one to the same file on every tap.
+            var fresh = async function () { var y = await ask(); return y.ok ? window.AthlevoPhotoViewer.sameFile((y.body.screenshots || []).map(function (n) { return n.url; }), sh.url) : null; };
+            shots.appendChild(h("button", { type: "button", class: "apv-open", "aria-label": "Open screenshot", onclick: function (ev) { window.AthlevoPhotoViewer.open(fresh, { alt: alt, opener: ev.currentTarget }); } },
+              h("img", { src: sh.url, alt: alt, loading: "lazy", onerror: function (ev) { window.AthlevoPhotoViewer.heal(ev.currentTarget, fresh); } })));
+          });
         } }, "Show screenshots"));
         box.appendChild(shots);
       }
@@ -652,7 +773,7 @@
       return box;
     }
 
-    load(null);
+    load(phone ? null : opts.from || null);
     return { reload: function () { load(st.week); } };
   }
 

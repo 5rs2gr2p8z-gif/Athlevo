@@ -629,6 +629,8 @@
 
   function onHumanThreadClick(event) {
     var hit = event.target;
+    var photo = humanPhotoAt(hit);
+    if (photo) { window.AthlevoPhotoViewer.open(photo.fresh, { alt: "Photo", opener: photo.button }); return; }
     if (!hit || !hit.closest || !_thread || _thread.replies_enabled !== true || hit.closest("a")) return;
     var article = hit.closest("[data-am-message]");
     var id = article && article.getAttribute("data-am-message");
@@ -715,14 +717,35 @@
   function humanPhotosHtml(message) {
     var list = Array.isArray(message.attachments) ? message.attachments : [];
     if (!list.length) return "";
-    return '<span class="am-msg-photos">' + list.map(function (a) {
+    return '<span class="am-msg-photos">' + list.map(function (a, index) {
       if (a.preview || a.url) {
         var src = esc(a.preview || a.url);
-        return a.url ? '<a href="' + src + '" target="_blank" rel="noopener"><img src="' + src + '" alt="Photo" loading="lazy"></a>'
+        return a.url ? '<button type="button" class="apv-open" data-am-photo="' + index + '" aria-label="Open photo"><img src="' + src + '" alt="Photo" loading="lazy"></button>'
           : '<img src="' + src + '" alt="Photo">';
       }
       return '<span class="am-msg-photo-missing">Photo unavailable</span>';
     }).join("") + '</span>';
+  }
+
+  // A new link for one photo of a message. The link in the thread stops working after a few minutes.
+  async function freshHumanPhoto(messageId, index) {
+    var t = await token();
+    if (!t) return null;
+    var r = await fetch("/api/providers?action=athlete_messages&photo=" + encodeURIComponent(messageId), { cache: "no-store", headers: { Authorization: "Bearer " + t } });
+    var data = r.ok ? await r.json() : null;
+    return data && Array.isArray(data.photos) ? data.photos[index] || null : null;
+  }
+  // The photo button an event happened on, with the way to get its new link.
+  function humanPhotoAt(target) {
+    var button = target && target.closest && target.closest("[data-am-photo]");
+    var article = button && button.closest("[data-am-message]");
+    if (!article || !window.AthlevoPhotoViewer) return null;
+    var id = article.getAttribute("data-am-message"), index = Number(button.getAttribute("data-am-photo"));
+    return { button: button, fresh: function () { return freshHumanPhoto(id, index); } };
+  }
+  function onHumanPhotoError(event) {
+    var photo = humanPhotoAt(event.target);
+    if (photo && event.target.tagName === "IMG") window.AthlevoPhotoViewer.heal(event.target, photo.fresh);
   }
 
   async function athleteMessageRequest(method, message, attachments, replyTo) {
@@ -1054,6 +1077,7 @@
     }
     var log = document.getElementById("amHumanCoachThread");
     if (log) log.addEventListener("click", onHumanThreadClick);
+    if (log) log.addEventListener("error", onHumanPhotoError, true); // image errors do not bubble
     setHumanReply(_replyTo);
     if (log) log.addEventListener("scroll", function () {
       if (_threadScrollFrame !== null) return;

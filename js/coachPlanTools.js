@@ -60,7 +60,7 @@
 
   function dayLabel(key) {
     var d = new Date(key + "T00:00:00Z");
-    return d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", timeZone: "UTC" });
+    return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   }
 
   function weekLabel(startKey) {

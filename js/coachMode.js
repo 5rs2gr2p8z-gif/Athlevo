@@ -3634,9 +3634,19 @@
       shots.map(function (shot, index) {
         var src = String(shot.url || "");
         if (!/^https:\/\//.test(src)) return "";
-        return '<a class="cm-report-shot" href="' + esc(src) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">' +
-          '<img src="' + esc(src) + '" alt="Workout screenshot ' + (index + 1) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>';
+        return '<button type="button" class="cm-report-shot apv-open" aria-label="Open workout screenshot ' + (index + 1) + '">' +
+          '<img src="' + esc(src) + '" alt="Workout screenshot ' + (index + 1) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>';
       }).join("") + '</div>';
+    // The links stop working after a few minutes: every tap asks for a new one to the same file.
+    box.querySelectorAll(".cm-report-shot").forEach(function (button) {
+      var img = button.querySelector("img"), src = img.getAttribute("src");
+      var fresh = async function () {
+        var again = await api("report_screenshots", { query: { athlete_id: athleteId, session_id: sessionId } });
+        return again.ok ? window.AthlevoPhotoViewer.sameFile((again.body.screenshots || []).map(function (shot) { return shot.url; }), src) : null;
+      };
+      button.addEventListener("click", function () { window.AthlevoPhotoViewer.open(fresh, { alt: img.alt, opener: button }); });
+      img.addEventListener("error", function () { window.AthlevoPhotoViewer.heal(img, fresh); });
+    });
   }
 
   // Keep the inbox, the athlete page and the message thread in step after a response.

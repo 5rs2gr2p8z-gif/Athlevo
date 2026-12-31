@@ -1842,7 +1842,44 @@ function buildPainBlock(record) {
     `;
 }
 
-function buildDurationDistance(record, matched) {
+/* A strength session: the weights are what the coach plans the next one from. All optional. */
+function feedbackStrength(session) {
+    const ST = window.AthlevoStrengthWorkout;
+    return ST && ST.splitLifted && session?.strength && Array.isArray(session.strength.exercises) && session.strength.exercises.length ? ST : null;
+}
+
+function buildLiftedBlock(session, record) {
+    const ST = feedbackStrength(session);
+    if (!ST) return "";
+    const exercises = ST.loadedExercises(session.strength);
+    if (!exercises.length) return "";
+    const saved = ST.splitLifted(record?.athlete_notes, session.strength).kg;
+    return `
+        <div class="ci-row" id="fbLifted">
+            <div class="ci-label">Weight you used (kg)</div>
+            ${exercises.map(e => `
+                <label class="fb-lift">
+                    <span><b>${escapeHtml(e.name)}</b><small>${escapeHtml([ST.setsReps(e), ST.loadText(e.load), ST.splitRpe(e.notes).rpe && `RPE ${ST.splitRpe(e.notes).rpe}`].filter(Boolean).join(" · "))}</small></span>
+                    <input class="ci-input" type="number" inputmode="decimal" min="0" max="1000" step="any" data-lift="${escapeHtml(e.id)}" data-name="${escapeHtml(e.name)}" placeholder="${e.load.type === "kg" ? escapeHtml(e.load.value) : "kg"}" value="${saved[e.id] ?? ""}">
+                </label>`).join("")}
+        </div>
+    `;
+}
+
+/* The athlete's own words, without the weights line that goes with them. */
+function feedbackNotes(session, record) {
+    const ST = feedbackStrength(session);
+    return ST ? ST.splitLifted(record?.athlete_notes, session.strength).notes : record?.athlete_notes;
+}
+
+function withLiftedWeights(session, notes) {
+    const ST = feedbackStrength(session);
+    const inputs = document.querySelectorAll("#fbLifted [data-lift]");
+    if (!ST || !inputs.length) return notes || null;
+    return ST.joinLifted([...inputs].map(i => ({ name: i.dataset.name, kg: i.value })), notes) || null;
+}
+
+function buildDurationDistance(record, matched, durationOnly) {
     const duration =
         fbNumber(record?.actual_duration_minutes) ||
         fbNumber(matched?.actual_duration_minutes);
@@ -1881,6 +1918,11 @@ function buildDurationDistance(record, matched) {
                 <div class="ci-label">Duration (min)</div>
                 <input id="fbDuration" class="ci-input" type="number" inputmode="numeric" min="0" placeholder="—" value="${duration}">
             </div>
+            ${durationOnly ? `<div>
+                <div class="ci-label">Avg HR (bpm)</div>
+                <input id="fbHR" class="ci-input" type="number" inputmode="numeric" min="0" placeholder="Optional" value="${hr}">
+            </div>
+        </div>` : `
             <div>
                 <div class="ci-label">Distance (km)</div>
                 <input id="fbDistance" class="ci-input" type="number" inputmode="decimal" min="0" step="0.1" placeholder="Optional" value="${distance}">
@@ -1895,9 +1937,12 @@ function buildDurationDistance(record, matched) {
                 <div class="ci-label">Avg HR (bpm)</div>
                 <input id="fbHR" class="ci-input" type="number" inputmode="numeric" min="0" placeholder="Optional" value="${hr}">
             </div>
-        </div>
+        </div>`}
     `;
 }
+
+/* A workout that was not in the plan (lib/server/extraWorkouts.js keeps the same list). */
+const EXTRA_SPORTS = [["run", "Run"], ["ride", "Ride"], ["swim", "Swim"], ["strength", "Strength"], ["walk", "Walk"], ["other", "Other"]];
 
 function feedbackSheetTitle(mode) {
     switch (mode) {
@@ -1909,6 +1954,8 @@ function feedbackSheetTitle(mode) {
             return { eyebrow: "Skip workout", title: "No problem — what happened?" };
         case "rest_alt":
             return { eyebrow: "Trained instead", title: "What did you do?" };
+        case "extra":
+            return { eyebrow: "Not in the plan", title: "What did you do?" };
         default:
             return { eyebrow: "Feedback", title: "Update your session" };
     }
@@ -1947,6 +1994,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
     };
 
     const heading = feedbackSheetTitle(mode);
+    const strength = Boolean(feedbackStrength(session));
 
     const blocks = [];
 
@@ -1955,21 +2003,22 @@ function openFeedbackSheet(session, mode, existingRecord) {
         // is the one prompted question, pain is always visible, and the manual detail sits
         // behind "Add details" so the athlete only types what the watch didn't record.
         const coached = isCoachedAthlete();
-        blocks.push(`<p class="fb-optional">${coached ? "Tap the button at the bottom to send this to your coach. " : ""}Everything below is optional.</p>`);
+        blocks.push(session.practice === true ? `<p class="fb-optional"><b>Practice.</b> Nothing here is saved or sent. Tap the button at the bottom when you are ready.</p>` : `<p class="fb-optional">${coached ? "Tap the button at the bottom to send this to your coach. " : ""}Everything below is optional.</p>`);
         blocks.push(buildSyncedSummary(record, matched));
+        blocks.push(buildLiftedBlock(session, record));
         blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
         blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
         blocks.push(buildPainBlock(record));
         blocks.push(notesField(
-            record,
+            { athlete_notes: feedbackNotes(session, record) },
             coached ? "Anything you want your coach to know?" : "Anything else worth noting?",
             coached ? "Message to your coach" : "Notes"
         ));
-        if (screenshotsAllowed()) blocks.push(buildScreenshotBlock());
+        if (screenshotsAllowed() && session.practice !== true) blocks.push(buildScreenshotBlock());
         const detailsOpen = Boolean(record);
         blocks.push(`
             <details class="fb-more"${detailsOpen ? " open" : ""}>
-                <summary>${matched ? "Edit details" : "Add details"} (distance, time, pace)</summary>
+                <summary>${matched ? "Edit details" : "Add details"} (${strength ? "time, heart rate" : "distance, time, pace"})</summary>
         `);
         blocks.push(`
             <div class="ci-row">
@@ -1984,12 +2033,13 @@ function openFeedbackSheet(session, mode, existingRecord) {
                 </div>
             </div>
         `);
-        blocks.push(buildDurationDistance(record, matched));
+        blocks.push(buildDurationDistance(record, matched, strength));
         blocks.push(`</details>`);
     } else if (mode === "modify") {
-        blocks.push(textField("fbWhatChanged", "What changed?", cleanText(record?.athlete_notes), "e.g. cut the intervals short, ran easy instead"));
+        blocks.push(textField("fbWhatChanged", "What changed?", cleanText(feedbackNotes(session, record)), strength ? "e.g. skipped the last set, used dumbbells instead" : "e.g. cut the intervals short, ran easy instead"));
+        blocks.push(buildLiftedBlock(session, record));
         blocks.push(textField("fbWhy", "Why was it modified?", cleanText(record?.modification_reason), "e.g. legs felt heavy"));
-        blocks.push(buildDurationDistance(record, matched));
+        blocks.push(buildDurationDistance(record, matched, strength));
         blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
         blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
         blocks.push(buildPainBlock(record));
@@ -2021,6 +2071,26 @@ function openFeedbackSheet(session, mode, existingRecord) {
                 </div>
             </div>
         `);
+    } else if (mode === "extra") {
+        feedbackDraft.extra_sport = session.extra_sport || null;
+        blocks.push(`
+            <div class="ci-row">
+                <div class="ci-label">Workout</div>
+                <div class="ci-chips">${EXTRA_SPORTS.map(([key, label]) =>
+                    `<button class="ob-chip" type="button" data-fb="extra_sport" data-value="${key}"${feedbackDraft.extra_sport === key ? " data-sel=\"1\"" : ""}>${label}</button>`).join("")}</div>
+            </div>
+        `);
+        // The watch's own numbers, when there are any, are a starting point the athlete can correct.
+        const seen = session.matched_activity;
+        blocks.push(buildDurationDistance(record || (seen ? {
+            actual_duration_minutes: seen.actual_duration_minutes, actual_distance_km: seen.actual_distance_km,
+            actual_average_pace: seen.average_pace, actual_average_hr: seen.average_heartrate
+        } : null), null));
+        blocks.push(buildRpeScale(feedbackDraft.actual_rpe));
+        blocks.push(buildFeelingChips(feedbackDraft.overall_feeling));
+        blocks.push(buildPainBlock(record));
+        blocks.push(notesField(record, isCoachedAthlete() ? "Anything you want your coach to know?" : "Anything else worth noting?", isCoachedAthlete() ? "Message to your coach" : "Notes"));
+        if (screenshotsAllowed()) blocks.push(buildScreenshotBlock());
     } else if (mode === "rest_alt") {
         blocks.push(textField("fbWhatChanged", "What did you do instead?", cleanText(record?.athlete_notes), "e.g. easy 30 min swim"));
         blocks.push(buildDurationDistance(record, matched));
@@ -2033,7 +2103,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
         <div class="lesson" role="dialog" aria-modal="true" aria-labelledby="feedbackSheetTitle">
             <span class="eyebrow">${escapeHtml(heading.eyebrow)}</span>
             <h3 class="serif" id="feedbackSheetTitle">${escapeHtml(heading.title)}</h3>
-            <p>${escapeHtml(cleanText(session.title) || "This session")} · ${escapeHtml(formatSessionDate(session.session_date))}</p>
+            <p>${mode === "extra" ? "" : `${escapeHtml(cleanText(session.title) || "This session")} · `}${escapeHtml(formatSessionDate(session.session_date))}</p>
 
             ${blocks.join("")}
 
@@ -2041,6 +2111,7 @@ function openFeedbackSheet(session, mode, existingRecord) {
 
             <button class="lesson-done" type="button" id="fbSubmit">
                 ${existingRecord ? "Replace saved feedback"
+                    : session.practice === true ? "Finish practice"
                     : isCoachedAthlete() ? (mode === "complete" ? "Mark as done and send to coach" : "Send to coach")
                     : mode === "complete" ? "Mark as done" : "Save feedback"}
             </button>
@@ -2401,6 +2472,14 @@ async function submitFeedback() {
     }
 
     const { session, mode, existingRecord } = feedbackContext;
+
+    // The app tour's practice report: closed here, before anything is read or sent.
+    if (session.practice === true) {
+        closeFeedbackSheet();
+        if (typeof session.onPractice === "function") session.onPractice();
+        return;
+    }
+
     const message = document.getElementById("fbMsg");
     const submit = document.getElementById("fbSubmit");
 
@@ -2432,7 +2511,15 @@ async function submitFeedback() {
             body.pain_location = readValue("fbPainLocation") || null;
         }
     } else {
-        // complete / modify / rest_alt all report actuals.
+        if (mode === "extra") {
+            const problem = !feedbackDraft.extra_sport ? "Choose what you did." : !(Number(durationValue) >= 1) ? "Add how long it took, in minutes." : "";
+            if (problem) {
+                if (message) message.textContent = problem;
+                return;
+            }
+        }
+
+        // complete / modify / rest_alt / extra all report actuals.
         body.status =
             mode === "complete" ? "completed" : "modified";
 
@@ -2470,13 +2557,22 @@ async function submitFeedback() {
             body.pain_severity = feedbackDraft.pain_severity || null;
         }
 
-        if (mode === "complete") {
-            body.as_prescribed = feedbackDraft.as_prescribed !== false;
+        if (mode === "extra") {
+            // Not a planned workout: the report has its own id, so sending it twice never makes two.
+            delete body.training_session_id;
+            body.intent = "extra_workout";
+            body.id = session.id;
+            body.date = session.session_date;
+            body.sport = feedbackDraft.extra_sport;
+            body.status = "completed";
             body.athlete_notes = readValue("fbNotes") || null;
+        } else if (mode === "complete") {
+            body.as_prescribed = feedbackDraft.as_prescribed !== false;
+            body.athlete_notes = withLiftedWeights(session, readValue("fbNotes"));
         } else {
             // modify / rest_alt
             body.modification_reason = readValue("fbWhy") || null;
-            body.athlete_notes = readValue("fbWhatChanged") || null;
+            body.athlete_notes = withLiftedWeights(session, readValue("fbWhatChanged"));
         }
 
         // Link the auto-suggested Strava activity unless the athlete
@@ -2499,7 +2595,7 @@ async function submitFeedback() {
     }
 
     // Confirm before permanently replacing existing feedback.
-    if (existingRecord && !feedbackReplacePending) {
+    if (existingRecord && mode !== "extra" && !feedbackReplacePending) {
         feedbackReplacePending = true;
 
         if (message) {

@@ -230,7 +230,8 @@ console.log("\n──── Executable athlete-facing messaging route ───�
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role";
   const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-  async function callAthleteMessages({ method = "GET", status = "active", assignmentFailure = false, threadRows, body = "Coach, I need to move tomorrow's run." } = {}) {
+  const PHOTO_MESSAGE = "7c000000-0000-4000-8000-000000000001";
+  async function callAthleteMessages({ photo, method = "GET", status = "active", assignmentFailure = false, threadRows, body = "Coach, I need to move tomorrow's run." } = {}) {
     const writes = [];
     globalThis.fetch = async (input, init = {}) => {
       const url = String(input);
@@ -248,6 +249,10 @@ console.log("\n──── Executable athlete-facing messaging route ───�
         writes.push(saved);
         return jsonResponse([row({ body: saved.body, sender_role: "athlete", sender_user_id: "athlete-1" })]);
       }
+      if (url.includes("coach_messages?id=eq.")) {
+        const mine = url.includes(`id=eq.${PHOTO_MESSAGE}&coach_id=eq.coach-1&athlete_id=eq.athlete-1`);
+        return jsonResponse(mine ? [{ id: PHOTO_MESSAGE, attachments: [] }] : []);
+      }
       if (url.includes("coach_messages?coach_id=eq.coach-1&athlete_id=eq.athlete-1")) {
         return jsonResponse(threadRows === undefined
           ? [row({ sender_role: "athlete", sender_user_id: "athlete-1", body })]
@@ -257,7 +262,7 @@ console.log("\n──── Executable athlete-facing messaging route ───�
     };
     const request = {
       method,
-      query: { action: "athlete_messages", athlete_id: "victim-athlete", coach_id: "attacker-coach" },
+      query: { action: "athlete_messages", athlete_id: "victim-athlete", coach_id: "attacker-coach", ...(photo ? { photo } : {}) },
       headers: { authorization: "Bearer verified-athlete-jwt" },
       body: {
         athlete_id: "victim-athlete",
@@ -291,6 +296,12 @@ console.log("\n──── Executable athlete-facing messaging route ───�
   test("ended assignment cannot send", ended.statusCode === 403 && ended.writes.length === 0);
   const missing = await callAthleteMessages({ method: "GET", status: null });
   test("unassigned athlete cannot select another coach thread", missing.statusCode === 403 && missing.writes.length === 0);
+  const photo = await callAthleteMessages({ photo: PHOTO_MESSAGE });
+  test("an athlete gets photo links only for a message in their own coach thread, whatever ids are sent", photo.statusCode === 200 && Array.isArray(photo.body.photos) && photo.writes.length === 0);
+  const otherPhoto = await callAthleteMessages({ photo: "7c000000-0000-4000-8000-000000000002" });
+  test("a message from someone else's thread is not found", otherPhoto.statusCode === 404 && !otherPhoto.body.photos);
+  const pausedPhoto = await callAthleteMessages({ photo: PHOTO_MESSAGE, status: "paused" }), nobodyPhoto = await callAthleteMessages({ photo: PHOTO_MESSAGE, status: null });
+  test("without an active assignment no photo link is given", pausedPhoto.statusCode === 403 && nobodyPhoto.statusCode === 403);
   const overlong = await callAthleteMessages({ method: "POST", body: "x".repeat(4001) });
   test("athlete route enforces the shared 4000-character limit", overlong.statusCode === 400 && overlong.writes.length === 0);
   const unresolved = await callAthleteMessages({ method: "GET", assignmentFailure: true });

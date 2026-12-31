@@ -50,6 +50,7 @@ import anonymousHandoffHandler from "../../lib/server/anonymousHandoffEndpoint.j
 import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
 import { makeBusinessHandler } from "../../lib/server/business/endpoint.js";
 import { makeCoachingBillingHandler, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
+import { makeAccountReader } from "../../lib/server/business/accounts.js";
 import { sendEmail as sendTransactionalEmail } from "../../lib/server/signupNotifications.js";
 import { fuelAnalyzeMealHandler, fuelMealsHandler } from "../../lib/server/fuelEndpoint.js";
 // Beta analytics aggregation (admin_analytics action). Folded into this
@@ -61,6 +62,7 @@ import {
 
 import { deriveActivitySyncStatus } from "../../lib/server/activitySyncStatus.js";
 import { linkLateReports } from "../../lib/server/linkLateReports.js";
+import { findExtraReport, readableExtraReports } from "../../lib/server/extraWorkouts.js";
 
 /* ──────────────────── Coach Dashboard imports ─────────────────────────
  * Consolidated from the former api/coach-dashboard.js (removed to stay
@@ -155,7 +157,7 @@ import { makeEngagement } from "../../lib/server/engagement/endpoint.js";
 import { isTestAccount } from "../../lib/server/engagement/engine.js";
 import { makeCoachStudioHandler } from "../../lib/server/coachStudio/endpoint.js";
 import { requireAiConsent as requireAssessmentAiConsent } from "../../lib/server/aiConsent.js";
-import { sanitizeLibraryItem, shapeLibraryRow, workoutInputFromTemplate } from "../../lib/server/coachWorkoutLibrary.js";
+import { shapeRecentStrength, sanitizeLibraryItem, shapeLibraryRow, workoutInputFromTemplate } from "../../lib/server/coachWorkoutLibrary.js";
 import { mapIntervals, normalizeIntervalLaps, toActivityRow, buildRecognitionFromRow, RECOGNITION_VERSION, isCurrentRecognitionVersion } from "../../lib/server/wearable/normalizer.js";
 import { resolveDuplicates, mapProviderError, isIntervalsEnabled } from "../../lib/server/wearable/providers.js";
 import {
@@ -3510,20 +3512,26 @@ async function actionCoachingDashboardReports(request, response) {
     const ids = athleteIds.map(enc).join(",");
     const executionResult = await sbCoachRead(
       `workout_execution_records?user_id=in.(${ids})&updated_at=gte.${enc(since)}` +
-        `&select=user_id,${REPORT_EXECUTION_COLUMNS.join(",")}&order=updated_at.desc&limit=500`
+        `&select=id,user_id,imported_activity_id,${REPORT_EXECUTION_COLUMNS.join(",")}&order=updated_at.desc&limit=500`
     );
     if (!executionResult.ok) return sendJson(response, 503, { error: "Reports are unavailable right now." });
-    const executions = executionResult.rows;
-    const sessionIds = [...new Set(executions.map(row => row.training_session_id).filter(Boolean).map(String))];
-    const [sessions, names, reviews] = await Promise.all([
+    const sessionIds = [...new Set(executionResult.rows.map(row => row.training_session_id).filter(Boolean).map(String))];
+    // Workouts nobody planned are reports too: they are listed under the activity they describe.
+    const extraIds = executionResult.rows.filter(row => !row.training_session_id && row.imported_activity_id).map(row => String(row.imported_activity_id));
+    const [planned, extraActivities, names, reviews] = await Promise.all([
       sessionIds.length
         ? sbSelect(`training_sessions?id=in.(${sessionIds.map(enc).join(",")})&user_id=in.(${ids})` +
             `&select=id,user_id,session_date,title,session_type,duration_minutes,distance_km,target_rpe`)
+        : Promise.resolve([]),
+      extraIds.length
+        ? sbSelect(`activities?id=in.(${extraIds.map(enc).join(",")})&user_id=in.(${ids})&select=id,user_id,sport_type,activity_type,start_date,timezone,raw_data`)
         : Promise.resolve([]),
       sbSelect(`profiles?id=in.(${ids})&select=id,full_name`),
       sbSelect(`coach_attention_reviews?coach_id=eq.${enc(user.id)}&athlete_id=in.(${ids})` +
         `&alert_key=like.${enc(WORKOUT_REVIEW_PREFIX + "*")}&select=athlete_id,alert_key,reviewed_at`)
     ]);
+    const { executions, headings } = readableExtraReports(executionResult.rows, extraActivities);
+    const sessions = [...planned, ...headings.values()];
     const nameOf = new Map(names.map(row => [String(row.id), row.full_name]));
     const athletes = athleteIds.map(id => ({
       id,
@@ -3585,7 +3593,8 @@ async function actionCoachingDashboardReportRespond(request, response) {
       `training_sessions?id=eq.${enc(sessionId)}&user_id=eq.${enc(athleteId)}` +
         `&select=id,session_date,title,session_type&limit=1`
     );
-    const session = sessionRows[0];
+    const extra = sessionRows[0] ? null : await findExtraReport(athleteId, sessionId);
+    const session = sessionRows[0] || (extra && extra.heading);
     if (!session) return sendJson(response, 404, { error: "That workout was not found for this athlete." });
 
     let sent = false;
@@ -3676,6 +3685,10 @@ async function actionCoachingDashboardReportScreenshots(request, response) {
         `&select=screenshot_paths&limit=1`
     );
     if (!rows.ok) return sendJson(response, 200, { screenshots: [], unavailable: true });
+    if (!rows.rows[0]) {
+      const extra = await findExtraReport(athleteId, sessionId);
+      if (extra) rows.rows[0] = extra.report;
+    }
     const paths = (rows.rows[0] && Array.isArray(rows.rows[0].screenshot_paths) ? rows.rows[0].screenshot_paths : [])
       .filter(path => isOwnScreenshotPath(path, athleteId, sessionId));
     const screenshots = await signScreenshots(url, key, paths);
@@ -4363,7 +4376,8 @@ const handleBusiness = makeBusinessHandler({
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
   getUser: getStudioUser,
-  rpc: (fn, args) => coachStudioDb.rpc(fn, args)
+  rpc: (fn, args) => coachStudioDb.rpc(fn, args),
+  accounts: makeAccountReader(() => ({ url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY }))
 });
 
 const LIBRARY_SETUP_MESSAGE = "The workout library is not set up yet. Run the structured-workouts migration in Supabase.";
@@ -4382,7 +4396,19 @@ async function actionCoachingLibraryList(request, response) {
   }
   // A missing table is reported honestly, never shown as an empty library.
   if (!found.ok) return sendJson(response, 200, { items: [], unavailable: true, message: LIBRARY_SETUP_MESSAGE });
-  return sendJson(response, 200, { items: found.rows.map(shapeLibraryRow).filter(Boolean) });
+  const recent = await recentStrengthSessions(user.id, request.query && request.query.athlete_id);
+  return sendJson(response, 200, { items: found.rows.map(shapeLibraryRow).filter(Boolean), ...(recent ? { recent } : {}) });
+}
+
+// The last different strength sessions written for one of this coach's athletes, to start the next one from.
+async function recentStrengthSessions(coachId, athleteId) {
+  if (!athleteId) return null;
+  const assignments = await loadActiveAssignments(coachId);
+  if (!canCoachAccessAthlete(assignments, coachId, athleteId)) return null;
+  const found = await sbCoachRead(
+    `training_sessions?user_id=eq.${enc(athleteId)}&strength=not.is.null&select=id,session_date,title,notes,strength&order=session_date.desc&limit=30`
+  );
+  return found.ok ? shapeRecentStrength(found.rows) : null;
 }
 
 async function actionCoachingLibrarySave(request, response) {
@@ -4598,6 +4624,12 @@ async function actionAthleteMessages(request, response) {
     if (request.method === "GET" && request.query && request.query.peek === "1") {
       const counts = await coachMessageStore().unread({ coachId: resolved.coachId, athleteId: user.id, toRole: "athlete" });
       return sendJson(response, 200, { unread: counts.total, read_state: counts.supported });
+    }
+    // ?photo=<message id> returns new links for that message's photos; the ones in a thread run out.
+    if (request.method === "GET" && request.query && request.query.photo) {
+      response.setHeader("Cache-Control", "private, no-store");
+      const out = await coachMessageStore().photoLinks(resolved.coachId, user.id, String(request.query.photo));
+      return out.ok ? sendJson(response, 200, { photos: out.photos }) : sendJson(response, out.status, { error: out.error });
     }
     const thread = await loadCoachMessageThread(resolved.coachId, user.id, true, "athlete");
     return sendJson(response, 200, { thread });

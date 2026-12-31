@@ -879,7 +879,7 @@
     });
     var body = h("div");
     if (tab === "overview") body = profileOverview(a, reload);
-    else if (tab === "training") body = profileTraining(a, reload);
+    else if (tab === "training") body = profileTraining(a, reload, route.extra);
     else if (tab === "relationship") body = profileRelationship(a, reload);
     else if (tab === "progress") body = profileProgress(a);
     else body = profileSubscription(a, reload);
@@ -1021,10 +1021,10 @@
       r.modification_reason ? h("div", { class: "cs-small" }, "Modified: " + r.modification_reason) : null,
       r.notes ? h("div", { class: "cs-note-box", style: "margin-top:6px" }, r.notes) : null);
   }
-  function profileTraining(a, reload) {
+  function profileTraining(a, reload, from) {
     var programme = h("div", { class: "cst-host" });
     if (global.AthlevoStudioTraining) {
-      global.AthlevoStudioTraining.mount(programme, { athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, athletes: function () { return api("athletes").then(function (d) { return d.athletes; }); }, weekCache: function () { return pageCache.map; } });
+      global.AthlevoStudioTraining.mount(programme, { from: /^\d{4}-\d{2}-\d{2}$/.test(from || "") ? from : null, athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, athletes: function () { return api("athletes").then(function (d) { return d.athletes; }); }, weekCache: function () { return pageCache.map; } });
     } else {
       programme.appendChild(h("p", { class: "cs-sub" }, "The training editor could not be loaded. Refresh the page."));
     }
@@ -1110,12 +1110,13 @@
     if (!b) return null;
     var r = b.renewal, sub = b.subscription, mtrial = b.manual_trial;
     var rows = [["Billing", billingTag(b)], b.detail ? ["Status", b.detail] : null,
-      admin ? ["Billing method", b.method === "whop" ? "Automatic (Whop)" : b.state === "unpaid" || b.state === "trial" ? "None yet" : "Manual (GCash, bank transfer)"] : null,
+      admin ? ["Billing method", b.state === "unpaid" || b.state === "trial" || b.method === "none" ? "None yet" : b.method === "whop" ? "Automatic (Whop)" : "Manual (GCash, bank transfer)"] : null,
+      admin && b.checkout ? ["Unfinished checkout", "Card page opened " + fmtDate(b.checkout.opened_on, true) + ", not paid. It does not change how they pay."] : null,
       admin && sub ? ["Whop subscription", sub.status + " · " + (TIER_LABEL[sub.tier] || sub.tier) + " · " + sub.billing_period + (sub.price_cents ? " · " + peso(sub.price_cents) : "")] : null,
       admin && mtrial ? ["Manual trial", fmtDate(mtrial.period_start, true) + " to " + fmtDate(mtrial.period_end, true)] : null,
       admin && r ? ["Whop link", (r.authorized ? "Authorised · first charge " + fmtDate(r.first_charge_at, true) : "Sent, not yet authorised · first charge would be " + fmtDate(r.first_charge_at, true)) + " · " + (r.athlete_chooses && !r.authorized ? "athlete chooses weekly, monthly or 3 months" : peso(r.price_cents) + " " + r.billing_period)] : null];
     // Renewal links are for clients with a recorded manual period (running or ended).
-    var canRenew = admin && (b.method === "manual" || b.state === "manual") && (b.state === "manual" || b.state === "expired" || (b.state === "trial" && mtrial)) && !sub && !(r && r.authorized);
+    var canRenew = admin && (b.state === "manual" || (b.method === "manual" && !b.whop_mode)) && (b.state === "manual" || b.state === "expired" || (b.state === "trial" && mtrial)) && !sub && !(r && r.authorized);
     var canStartTrial = admin && !sub && !mtrial && (b.state === "unpaid" || b.state === "manual_pending");
     var canExtendTrial = admin && mtrial && mtrial.running && !(r && r.authorized);
     return h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Billing"),
@@ -1328,7 +1329,7 @@
         item.appendChild(h("div", { class: "cs-action-tools" },
           !r.reviewed ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function () { try { await post("report_review", { athlete_id: r.athlete_id, training_session_id: r.training_session_id }); toast("Marked reviewed"); router(); } catch (e) { toast(e.message); } } }, "Mark reviewed") : null,
           r.is_my_athlete ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { replyBox.hidden = false; reply.focus(); } }, "Reply") : null,
-          h("a", { class: "cs-btn cs-btn-sm", href: "#/athlete/" + r.athlete_id + "/training" }, "Open workout and screenshots")));
+          h("a", { class: "cs-btn cs-btn-sm", href: "#/athlete/" + r.athlete_id + "/training" + (r.date ? "/" + r.date : "") }, "Open workout and screenshots")));
         append(item, retentionUi() && retentionUi().acks(r, router));
         item.appendChild(replyBox);
       }

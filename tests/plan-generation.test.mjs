@@ -307,7 +307,7 @@ section("4c. A usable saved free plan requires an upgrade");
   t("active current plan with a saved session is treated as usable",
     blocked.code === 402 && blocked.body.code === "FREE_PLAN_ACTIVE");
   t("the blocked response carries the exact athlete-facing title",
-    blocked.body.title === "Your free training plan is already active.");
+    blocked.body.title === "Your training plan is already active." && !/upgrade/i.test(blocked.body.error));
   t("the blocked response offers upgrade and current-plan actions",
     blocked.body.action === "upgrade" &&
     blocked.body.secondary_action === "viewPlan");
@@ -576,15 +576,12 @@ section("14. Client surfaces the server's real message");
   // (commit 079b5f2); internal entitlement keys (free/performance/elite)
   // are unaffected and still checked elsewhere (see pricing-tiers.test.mjs).
   t("used free-plan state has the exact title and body",
-    /Your free training plan is already active\./.test(c) &&
-    /Upgrade to Athlevo Pro for ongoing plan changes, adaptive coaching, and deeper analysis\./.test(c));
-  t("used free-plan state offers both required actions",
-    /Upgrade to Athlevo Pro/.test(c) &&
+    /Your training plan is already active\./.test(c) &&
+    /You can keep following the plan you have\./.test(c));
+  t("used free-plan state offers the current plan and sells nothing",
+    !/Upgrade to Athlevo Pro/.test(c) &&
     /View My Current Plan/.test(c) &&
-    // Upgrade routes through the canonical contextual paywall (comparison +
-    // checkout), not straight to an external checkout link — see
-    // js/accessGuard.js PAYWALL_CONTEXTS["plan-limit"].
-    /AthlevoAccessGuard\.openPaywall\('plan-limit'\)/.test(c) &&
+    !/openPaywall\('plan-limit'\)/.test(c) &&
     /AthlevoPlan\.viewCurrentPlan\(\)/.test(c));
   t("View My Current Plan revalidates before opening Train",
     /async function viewCurrentPlan\(\)[\s\S]*await hasPlan\(\)[\s\S]*stored === true[\s\S]*enterTrain\(\)[\s\S]*await start\(\)/.test(c));

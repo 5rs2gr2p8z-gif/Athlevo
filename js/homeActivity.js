@@ -115,14 +115,17 @@
     return t.getFullYear() + "-" + pad(t.getMonth() + 1) + "-" + pad(t.getDate());
   }
 
-  function whenLabel(iso, now) {
+  // A workout the athlete typed in has a day but no known time.
+  function isTyped(a) { return String((a && a.source) || "").toLowerCase() === "manual"; }
+  function whenLabel(iso, now, dayOnly) {
     var t = new Date(iso || ""); if (isNaN(t.getTime())) return "";
     var n = new Date(now || Date.now());
     var day0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
     var time = t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-    if (t.getTime() >= day0) return "Today, " + time;
-    if (t.getTime() >= day0 - 86400000) return "Yesterday, " + time;
-    return t.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ", " + time;
+    if (dayOnly) time = "";
+    if (t.getTime() >= day0) return "Today" + (time && ", " + time);
+    if (t.getTime() >= day0 - 86400000) return "Yesterday" + (time && ", " + time);
+    return t.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + (time && ", " + time);
   }
 
   function relative(ts, now) {
@@ -188,9 +191,9 @@
     var src = SOURCE_LABEL[String(a.source || "").toLowerCase()] || "your watch";
     var day = dayKeyOf(a.start_date) || "";
     return '<button type="button" class="ha-row" onclick="AthlevoHomeActivity.open(\'' + esc(day) + '\',\'' + esc(String(a.id).replace(/[^A-Za-z0-9_-]/g, "")) + '\')">' +
-      '<span class="ha-row-top"><span class="ha-name">' + esc(title) + '</span><span class="ha-when">' + esc(whenLabel(a.start_date, now)) + '</span></span>' +
+      '<span class="ha-row-top"><span class="ha-name">' + esc(title) + '</span><span class="ha-when">' + esc(whenLabel(a.start_date, now, isTyped(a))) + '</span></span>' +
       (metrics.length ? '<span class="ha-metrics">' + metrics.map(function (m) { return '<span><b>' + esc(m.v) + '</b><small>' + esc(m.k) + '</small></span>'; }).join("") + '</span>' : '<span class="ha-metrics ha-metrics-empty">No distance or time was recorded</span>') +
-      '<span class="ha-tags"><span class="ha-tag ha-tag-import">Imported from ' + esc(src) + '</span>' +
+      '<span class="ha-tags"><span class="ha-tag ha-tag-import">' + (isTyped(a) ? "Added by you" : "Imported from " + esc(src)) + '</span>' +
       '<span class="ha-tag ha-tag-' + esc(report.key) + '">' + esc(report.text) + '</span></span>' +
       '</button>';
   }

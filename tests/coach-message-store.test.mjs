@@ -186,5 +186,42 @@ t("live notes never carry message text", !/jsonb_build_object\([^;]*body/.test(s
   busy = true; t("a busy sign-in service does not sign the coach out", (await ask("t2", { op: "inbox" })).status === 503);
 }
 
+/* ── a new link for a photo that is opened later ── */
+{
+  const A = "5a000000-0000-4000-8000-0000000000aa", GONE = "6b000000-0000-4000-8000-000000000003", M2 = "7c000000-0000-4000-8000-000000000002";
+  const file = (who, n) => ({ path: `${D}/${who}/photo_00000${n}.jpg`, type: "image/jpeg" });
+  const rows = [
+    { id: M1, coach_id: D, athlete_id: MINE, attachments: [file(MINE, 1), file(MINE, 2), file(THEIRS, 3)] },
+    { id: M2, coach_id: E, athlete_id: THEIRS, attachments: [{ path: `${E}/${THEIRS}/photo_000009.jpg`, type: "image/jpeg" }] }
+  ];
+  let who = D, wrote = 0, signed = [];
+  const h3 = makeCoachStudioHandler({ env: {}, getUser: async () => ({ id: who }), sbWrite: async () => { wrote += 1; return { ok: true, rows: [] }; },
+    storage: { signDownloads: async list => { signed.push(...list); return Object.fromEntries(list.filter(p => !p.includes("photo_000002")).map(p => [p, "https://s/" + p + "?token=new"])); } },
+    sbRead: async p => {
+      if (p.startsWith("profiles?id=eq.")) return { ok: true, rows: [{ id: who, role: who === A ? "admin" : "coach" }] };
+      if (p.startsWith("coach_athlete_assignments")) return { ok: true, rows: [
+        { coach_id: D, athlete_id: MINE, status: "active", permission_level: "read_write" },
+        { coach_id: E, athlete_id: THEIRS, status: "active", permission_level: "read_write" },
+        { coach_id: D, athlete_id: GONE, status: "ended", permission_level: "read_write" }
+      ].filter(r => (!/coach_id=eq\./.test(p) || p.includes(`coach_id=eq.${r.coach_id}`)) && (!p.includes("status=eq.active") || r.status === "active")) };
+      if (p.startsWith("profiles?")) return { ok: true, rows: [D, E, MINE, THEIRS].map(id => ({ id, full_name: "N" })) };
+      if (p.startsWith("coach_messages?id=eq.")) return { ok: true, rows: rows.filter(r => p.includes(`id=eq.${r.id}`) && p.includes(`coach_id=eq.${r.coach_id}`) && p.includes(`athlete_id=eq.${r.athlete_id}`)) };
+      return { ok: true, rows: [] };
+    } });
+  const ask = q => new Promise(done => h3({ method: "GET", headers: { authorization: "Bearer " + who }, query: { op: "message_photos", ...q } }, { setHeader() {}, status: c => ({ json: b => done({ status: c, body: b }) }) }));
+  const good = await ask({ athlete_id: MINE, message_id: M1 });
+  t("the assigned coach gets new links, in the order the message shows them", good.status === 200 && good.body.photos.length === 3 && good.body.photos[0].includes("photo_000001"), good);
+  t("a missing file, and a file outside this conversation, give no link", good.body.photos[1] === null && good.body.photos[2] === null && !signed.some(p => p.includes(THEIRS)));
+  t("opening a photo marks nothing as read", wrote === 0);
+  signed = [];
+  const refused = [await ask({ athlete_id: THEIRS, message_id: M2 }), await ask({ athlete_id: THEIRS, coach_id: E, message_id: M2 }), await ask({ athlete_id: GONE, message_id: M1 })];
+  t("another coach's athlete and an ended assignment are refused", refused.every(r => r.status === 403), refused);
+  t("a message id from another conversation is not found", (await ask({ athlete_id: MINE, message_id: M2 })).status === 404 && (await ask({ athlete_id: MINE, message_id: "x),or=(id.not.is.null" })).status === 400);
+  t("a refused request never makes a link", signed.length === 0);
+  who = A;
+  const byAdmin = await ask({ athlete_id: THEIRS, coach_id: E, message_id: M2 });
+  t("an admin can open a photo in a coach's conversation", byAdmin.body.photos?.[0]?.includes("photo_000009"), byAdmin);
+}
+
 console.log(`coach-message-store: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

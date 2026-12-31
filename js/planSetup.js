@@ -569,10 +569,10 @@
                 ok: false,
                 code: freePlanActive ? "FREE_PLAN_ACTIVE" : (data.code || "PLAN_FAILED"),
                 title: freePlanActive
-                  ? "Your free training plan is already active."
+                  ? "Your training plan is already active."
                   : data.title,
                 message: freePlanActive
-                  ? "Upgrade to Athlevo Pro for ongoing plan changes, adaptive coaching, and deeper analysis."
+                  ? "You can keep following the plan you have."
                   : data.error,
                 action: data.action || "retry",
                 secondaryAction: freePlanActive
@@ -661,10 +661,10 @@
 
     const freePlanActive = outcome.code === "FREE_PLAN_ACTIVE";
     const title = freePlanActive
-      ? "Your free training plan is already active."
+      ? "Your training plan is already active."
       : (outcome.title || "That didn't finish.");
     const message = freePlanActive
-      ? "Upgrade to Athlevo Pro for ongoing plan changes, adaptive coaching, and deeper analysis."
+      ? "You can keep following the plan you have."
       : (outcome.message ||
         "We couldn't create your plan just now. Please try again.");
 
@@ -673,16 +673,13 @@
       checkAgain: { label: "Check for my plan", onclick: "AthlevoPlan.recheckPlan()" },
       signIn: { label: "Sign in", onclick: "AthlevoPlan.notNow()" },
       completeProfile: { label: "Complete my profile", onclick: "AthlevoPlan.start()" },
-      upgrade: { label: "Upgrade to Athlevo Pro", onclick: "AthlevoAccessGuard.openPaywall('plan-limit')" },
       viewPlan: { label: "View My Current Plan", onclick: "AthlevoPlan.viewCurrentPlan()" }
     };
     // A timeout may still be completing server-side; offer to look rather than
     // to regenerate, so the athlete never races their own in-flight request.
     if (outcome.code === "PLAN_TIMEOUT") outcome.action = "checkAgain";
-    const primary = ACTIONS[outcome.action] || ACTIONS.retry;
-    const secondary = freePlanActive
-      ? ACTIONS.viewPlan
-      : { label: "Back to Train", onclick: "AthlevoPlan.notNow()" };
+    const primary = freePlanActive ? ACTIONS.viewPlan : ACTIONS[outcome.action] || ACTIONS.retry;
+    const secondary = { label: "Back to Train", onclick: "AthlevoPlan.notNow()" };
 
     mount.innerHTML = `
       <div class="pg-wrap">

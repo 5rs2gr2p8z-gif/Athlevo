@@ -108,8 +108,8 @@
     "sha256": "42c3f7156d322a807ac711ddcf6909a0e17622cd8ff3663443fa2aee868e80c0"
   },
   "js/analyticsRegistry.js": {
-    "v": 86,
-    "sha256": "5c50f5dc2451393ed5b5cb040f580cb183d7f2de3fd2ca79a62b67b500b4d1ab"
+    "v": 87,
+    "sha256": "e4fcd139188554769d8e5fc1964fbf5106580399b9df6d71c3b00230500bb69f"
   },
   "js/metaPixel.js": {
     "v": 71,
@@ -176,8 +176,8 @@
     "sha256": "3dcf4ccabedd61bf0e17e4edb61620fd5699c4afefc009d2e89c37b40e71deaf"
   },
   "js/dailyBrief.js": {
-    "v": 77,
-    "sha256": "d683d083a412f5c36aa8389c730432398ccf27ef6ffa996559fea3e07feba58a"
+    "v": 78,
+    "sha256": "5e0a6d703275126ae8db35841408453f16649b0d68c7264d2950be9387cd5f6c"
   },
   "js/renderCoachResponse.js": {
     "v": 68,
@@ -188,8 +188,8 @@
     "sha256": "86f5e3afd127c1f2fc0a0678dd126d0a6d64e100648bde4ee81e8440a0fbebae"
   },
   "js/coach.js": {
-    "v": 84,
-    "sha256": "c813ba543a9d7db6ae2bdb9858e35b91ed1e55eb04dbe4b4ab971cc7ef52186c"
+    "v": 85,
+    "sha256": "be746cc22d555f0a0096dfa378cfc0d2d2171326a381e1c4e0b6fba2c4dc9afb"
   },
   "js/anonymousCoach.js": {
     "v": 2,
@@ -203,9 +203,13 @@
     "v": 1,
     "sha256": "a49f20e20b502575ff312f47ce2f32e679217d55c56580d2ad8b47a2ec0d3523"
   },
+  "js/photoViewer.js": {
+    "v": 1,
+    "sha256": "5b31d01dd9631895f3ecc0d8b56eff51b8b43e5080476bb42bc9d99af6065be5"
+  },
   "js/train.js": {
-    "v": 90,
-    "sha256": "6d04c4e1518a500282f269fa02799278f5cf312bbd0101e272b908c79316c04f"
+    "v": 94,
+    "sha256": "07d7d109bff8263fae408f29ccab0783c9b9a96f924fdd399beb281bb24e86fe"
   },
   "js/buildWeekPlan.js": {
     "v": 1,
@@ -228,8 +232,8 @@
     "sha256": "20259fa2e934c76aa1d80aba5ef65053c235e4b9e018772185c593d5b1101ff9"
   },
   "js/trainCalendar.js": {
-    "v": 117,
-    "sha256": "34d55f58cbe4f0cb688307cb6f5839e889a444eb88da116cd64c5de6ede6b68b"
+    "v": 119,
+    "sha256": "73cdd97ab7a471ea4e5b1a6ff9d10af37c70de3d3ba324bab87ad73ea2c63800"
   },
   "js/homeWorkouts.js": {
     "v": 10,
@@ -240,8 +244,8 @@
     "sha256": "5a1f2c62e1e1a2c645c1418516963856880c6207c6c736031f681b85caadb4ee"
   },
   "js/homeActivity.js": {
-    "v": 6,
-    "sha256": "cf08b083677c8c325dc1d02b94bf886dd259752ab07d9d1930fb14d513881896"
+    "v": 7,
+    "sha256": "e5fd407808b31903511112809e587582418d6e1cd99f1cca3b4c909aa752ec35"
   },
   "js/assessmentView.js": {
     "v": 1,
@@ -251,9 +255,13 @@
     "v": 2,
     "sha256": "9ae288038d57743b062560bc62d5e85f9400ef452c9d7d3e8dda12662f698acf"
   },
+  "js/appTour.js": {
+    "v": 6,
+    "sha256": "76c138fda4bfbe3c23d590b6b5f1167d0d5733ff5dc5f90698794896dd3c647a"
+  },
   "js/athleteAssessment.js": {
-    "v": 3,
-    "sha256": "c47dd4f82570dfd46527b1947d2ceb066cf106b61eaf5f3c0785baef1739dd22"
+    "v": 4,
+    "sha256": "ad2f75bc3ecce9db4a6191dfbf91798c9f6974858790f5d054d416ee80d57b21"
   },
   "js/coachInvites.js": {
     "v": 2,
@@ -264,8 +272,8 @@
     "sha256": "1a412e6a1face29fd11b6d09625750897487810df5993a12028dc8571c376cf2"
   },
   "js/athleteMode.js": {
-    "v": 94,
-    "sha256": "5d43bf14a3f14f984de1220495998d7f800ba5054132f49b63e6e04566f02839"
+    "v": 95,
+    "sha256": "da010e1388c61572611a94c96b08b886f050a703651fdefb5f75c8529e854704"
   },
   "js/authRouteGuard.js": {
     "v": 1,
@@ -276,24 +284,24 @@
     "sha256": "49aef169f67b13b008f7ea745c7fdaf14f2d22cfebb41a24ce3edbf450b8b0f3"
   },
   "js/strengthWorkout.js": {
-    "v": 2,
-    "sha256": "9600095bf88442d2021632354d2be2f0b228540d7fd527c03c3982fcf6ca69b8"
+    "v": 3,
+    "sha256": "65d5a109771c76a62c1afc32cb9b85717a84de8d29414a64dbea0ba613dfb1a4"
   },
   "js/coachWorkoutBuilder.js": {
     "v": 2,
     "sha256": "f0465ddefb32ad503c56562993cd53481d5e550cfbedb15e0bbe3d9f3bc740db"
   },
   "js/strengthText.js": {
-    "v": 1,
-    "sha256": "9c2af361a2755da67891dd827a2cf65abc03fcf015c02bc9f7c638d6ccf2a6ba"
+    "v": 2,
+    "sha256": "ecff226ff29857334621a1ddf426db03ecd912541eb529bf191095c19bf9f060"
   },
   "js/coachStrengthBuilder.js": {
-    "v": 2,
-    "sha256": "477edef0c3c2b66d981bb86f1eb9d4cfd32fdefa46a059b85a2c749b879a5172"
+    "v": 4,
+    "sha256": "52b3d78f72a1a4c6c5886b345cfc4bb2d8eb5f970f55fb6876048cecd4221c2b"
   },
   "js/coachPlanTools.js": {
-    "v": 2,
-    "sha256": "7acf69596b0cca62403d984f6b288add2b4fee0e72b4333579345283470cfcc5"
+    "v": 3,
+    "sha256": "e3edf20a968f9971c01c8a969ab8fa6bed0e46e621c336c716c38146401d6091"
   },
   "js/coachDashboard.js": {
     "v": 79,
@@ -304,8 +312,8 @@
     "sha256": "8ff7aff82562eea88bded857cdab2d474bb5b74db0f1b3578126cfd4528c0d35"
   },
   "js/coachMode.js": {
-    "v": 47,
-    "sha256": "2111b7a1a1e54f16373eb53bb5194e65b55718b961d6595c29ebc1e04e972576"
+    "v": 48,
+    "sha256": "3d996f75256711924ab97163d677413db9e0c348d0614a12d6c8c34385e715a0"
   },
   "js/adaptivePlan.js": {
     "v": 79,
@@ -324,8 +332,8 @@
     "sha256": "6717741b2c6b154f5f367080dc6bb921e8cf825e89eb2d4c240b36eb4e9fa219"
   },
   "js/planSetup.js": {
-    "v": 70,
-    "sha256": "6ca3d876dd011b056f2ec47d599f45ebfe07842f05f0cfc8735d15eb3e5ee50f"
+    "v": 71,
+    "sha256": "4ff08cc8cc5d4059809dce2a54d030230c55b3d981e3e09be27fabf8174e9ae3"
   },
   "js/feedback.js": {
     "v": 79,
