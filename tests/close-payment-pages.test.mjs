@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { closeOpenCheckouts, cardChargeState } from "../lib/server/checkoutWatch.js";
+import { makeCoachStudioHandler } from "../lib/server/coachStudio/endpoint.js";
 
 let passed = 0, failed = 0;
 const t = (name, ok, extra) => { if (ok) passed += 1; else { failed += 1; console.error("FAIL " + name, extra ?? ""); } };
@@ -67,8 +68,36 @@ const quiet = async fn => { const e = console.error; console.error = () => {}; t
 }
 {
   const at = f => readFileSync(new URL("../lib/server/" + f, import.meta.url), "utf8").split("\n");
-  const calls = ["whopCoachingEndpoint.js", "coachStudio/endpoint.js", "checkoutWatch.js"].flatMap(f => at(f).filter(l => /await closeOpenCheckouts\(/.test(l)));
-  t("every place that closes pages asks Whop about charges first", calls.length === 3 && calls.every(l => /=== "clear"/.test(l)), calls);
+  const all = ["whopCoachingEndpoint.js", "coachStudio/endpoint.js", "coachStudio/trials.js", "checkoutWatch.js"].flatMap(f => at(f).filter(l => /await closeOpenCheckouts\(/.test(l)));
+  // An unused renewal link is withdrawn on purpose, and only if the page really closed. All others ask Whop first.
+  const renewal = all.filter(l => /kinds: "renewal"/.test(l)), others = all.filter(l => !renewal.includes(l) && !/card\.whop/.test(l)), trials = at("coachStudio/trials.js").join("\n");
+  t("every place that closes pages asks Whop about charges first", others.length === 3 && others.every(l => /=== "clear"/.test(l)), others);
+  t("making a renewal link stops unless Whop is clear", trials.indexOf('if (charge !== "clear") return') > 0 && trials.indexOf('if (charge !== "clear") return') < trials.indexOf("await closeOpenCheckouts("));
+}
+{
+  // An administrator records a payment made by hand, through the real handler.
+  const DAY = "2026-12-31", run = async (sub, { deleteStatus } = {}) => {
+    const log = [], done = [], rows = sub ? [{ id: "s1", athlete_id: A, checkout_ref: ref(1), whop_checkout_config_id: "ch_1", whop_membership_id: null, created_at: new Date().toISOString(), ...sub }] : [];
+    const sbRead = async q => {
+      if (q.startsWith("profiles?")) return { ok: true, rows: [{ id: "admin", role: "admin", full_name: "Admin", email: "admin@example.test" }] };
+      if (!q.startsWith("coaching_subscriptions?")) return { ok: true, rows: [] };
+      return { ok: true, rows: rows.filter(r => (!/kind=in\.\(([^)]*)\)/.test(q) || /kind=in\.\(([^)]*)\)/.exec(q)[1].split(",").includes(r.kind)) && (!/whop_membership_id=is\.null/.test(q) || !r.whop_membership_id) && (!/status=eq\.pending_checkout/.test(q) || r.status === "pending_checkout")) };
+    };
+    const sbWrite = async (q, m, body) => { log.push([q.split("?")[0], m, body]); return { ok: true, rows: [{ id: "new", ...body }] }; };
+    const whop = { listPayments: async () => ({ data: [], page_info: {} }), getCheckoutConfiguration: async () => ({ metadata: { athlevo_checkout_ref: ref(1) } }),
+      deleteCheckoutConfiguration: async c => { if (deleteStatus) { const e = new Error("x"); e.status = deleteStatus; throw e; } done.push(c); } };
+    const h = makeCoachStudioHandler({ sbRead, sbWrite, whop, getUser: async () => ({ id: "admin" }), env: { ATHLEVO_ENV: "staging", WHOP_COACHING_API_KEY: "x" } });
+    const res = { code: 0, setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, end() { return this; } };
+    await quiet(() => h({ method: "POST", headers: { authorization: "Bearer t" }, query: {}, body: { op: "enrollment_save", athlete_id: A, tier: "coaching", billing_period: "monthly", price_cents: 199900, period_start: DAY, period_end: "2027-01-30" } }, res));
+    return { code: res.code, body: res.body, closed: done, saved: log.some(l => l[0] === "coaching_enrollments" && l[1] === "POST"), canceled: log.some(l => l[0] === "coaching_subscriptions" && l[2].status === "canceled") };
+  };
+  const link = { kind: "renewal", status: "pending_checkout", renewal_first_charge_at: "2027-01-10T00:00:00Z", renewal_authorized_at: null };
+  let r = await run(link); t("an unused renewal link is withdrawn and the payment saved", r.code === 200 && r.saved && r.canceled && r.closed.length === 1, r);
+  r = await run(link, { deleteStatus: 500 }); t("if the link's page stays open, nothing is saved and the link is not marked withdrawn", r.code === 502 && !r.saved && !r.canceled, r);
+  r = await run({ ...link, renewal_authorized_at: "2026-12-30T00:00:00Z", whop_membership_id: "mem_1" }); t("a client who saved a card is refused, and nothing is closed", r.code === 409 && !r.saved && !r.closed.length, r);
+  r = await run({ kind: "direct", status: "active", whop_membership_id: "mem_1", current_period_end: "2027-01-10T00:00:00Z" }); t("an active subscription charging inside the period is refused, and nothing is closed", r.code === 409 && !r.saved && !r.closed.length, r);
+  r = await run({ kind: "direct", status: "active", whop_membership_id: "mem_1", current_period_end: "2027-03-01T00:00:00Z" }); t("an active subscription charging later is left alone", r.code === 200 && r.saved && !r.closed.length && !r.canceled, r);
+  r = await run({ kind: "direct", status: "pending_checkout" }); t("an unpaid card page is closed after the payment is saved", r.code === 200 && r.saved && r.closed.length === 1, r);
 }
 console.log(`close-payment-pages: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
