@@ -2003,8 +2003,8 @@ const weekEnd =
         allowed: false,
         feature: "additional_plan_generation",
         code: "FREE_PLAN_ACTIVE",
-        title: "Your free training plan is already active.",
-        error: "You've used your one free plan generation. Upgrade to Athlevo Performance for ongoing plan changes.",
+        title: "Your training plan is already active.",
+        error: "You can keep following the plan you have.",
         action: "upgrade",
         secondaryAction: "viewPlan",
         period: "lifetime"
@@ -2016,8 +2016,8 @@ const weekEnd =
         allowed: false,
         feature: "additional_plan_generation",
         code: "FREE_PLAN_ACTIVE",
-        title: "Your free training plan is already active.",
-        error: "Upgrade to Athlevo Performance for ongoing plan changes, adaptive coaching, and deeper analysis.",
+        title: "Your training plan is already active.",
+        error: "You can keep following the plan you have.",
         action: "upgrade",
         secondaryAction: "viewPlan",
         period: "lifetime"

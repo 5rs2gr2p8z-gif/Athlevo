@@ -73,8 +73,8 @@ section("3. Plan-limit upgrade stays contextual (no invented counter)");
 {
   t("a plan-limit PAYWALL_CONTEXTS entry exists",
     /"plan-limit":\s*Object\.freeze\(\{/.test(guardSrc));
-  t("the used-free-plan CTA routes into the canonical paywall, not straight to checkout",
-    /onclick: "AthlevoAccessGuard\.openPaywall\('plan-limit'\)"/.test(planSetupSrc));
+  t("the used-plan state sells nothing: no paywall button, no upgrade text",
+    !/openPaywall\('plan-limit'\)/.test(planSetupSrc) && !/Upgrade to Athlevo/.test(planSetupSrc));
   t("no new regeneration counter was introduced",
     !/regenerationCount|regen_count|adjustmentsUsed|adjustments_used/i.test(planSetupSrc));
 }
