@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { closeOpenCheckouts, cardChargeState } from "../lib/server/checkoutWatch.js";
+import { handleCoachingWebhook } from "../lib/server/whopCoachingEndpoint.js";
 import { makeCoachStudioHandler } from "../lib/server/coachStudio/endpoint.js";
 
 let passed = 0, failed = 0;
@@ -98,6 +99,22 @@ const quiet = async fn => { const e = console.error; console.error = () => {}; t
   r = await run({ kind: "direct", status: "active", whop_membership_id: "mem_1", current_period_end: "2027-01-10T00:00:00Z" }); t("an active subscription charging inside the period is refused, and nothing is closed", r.code === 409 && !r.saved && !r.closed.length, r);
   r = await run({ kind: "direct", status: "active", whop_membership_id: "mem_1", current_period_end: "2027-03-01T00:00:00Z" }); t("an active subscription charging later is left alone", r.code === 200 && r.saved && !r.closed.length && !r.canceled, r);
   r = await run({ kind: "direct", status: "pending_checkout" }); t("an unpaid card page is closed after the payment is saved", r.code === 200 && r.saved && r.closed.length === 1, r);
+}
+{
+  // Whop says a card was saved for a renewal link. Was that link withdrawn a moment ago?
+  const run = async (sub, m = {}) => {
+    const mails = [], db = { configured: true, adminUser: async () => ({ email: "a@example.test" }), write: async () => ({ ok: true, rows: [{}] }), rpc: async () => ({ ok: true }),
+      read: async q => ({ ok: true, rows: /^coaching_subscriptions\?checkout_ref=/.test(q) && ["status", "kind"].every(k => !new RegExp(`${k}=eq\\.`).test(q) || value(q, k) === "eq." + sub[k]) && (!/renewal_authorized_at=is\.null/.test(q) || !sub.renewal_authorized_at) && (!/first_paid_at=is\.null/.test(q) || !sub.first_paid_at) ? [sub] : [] }) };
+    const membership = { id: "mem_9", status: "trialing", cancel_at_period_end: false, metadata: { athlevo_checkout_ref: ref(1) }, ...m };
+    const r = await quiet(() => handleCoachingWebhook({ event: { type: "membership.activated", data: membership }, webhookId: "w1", db, whop: { getMembership: async () => membership },
+      env: { ATHLEVO_ENV: "staging", WHOP_COACHING_API_KEY: "x", RESEND_API_KEY: "x", CHECKOUT_ALERT_EMAIL: "owner@example.test" }, sendEmail: async x => { mails.push(JSON.stringify(x)); return { ok: true }; } }));
+    return { code: r && r[0], mails };
+  };
+  const gone = { id: "s1", athlete_id: A, kind: "renewal", status: "canceled", billing_period: "monthly", renewal_first_charge_at: "2027-01-10T00:00:00Z", renewal_authorized_at: null, first_paid_at: null };
+  let r = await run(gone); t("a card saved on a withdrawn link alerts the owner, with the charge date", r.code === 200 && r.mails.length === 1 && /already withdrawn/.test(r.mails[0]) && /2027-01-10/.test(r.mails[0]), r);
+  r = await run({ ...gone, status: "pending_checkout" }); t("a card saved on an open link is normal: no alert", r.code === 200 && !r.mails.length, r);
+  r = await run({ ...gone, renewal_authorized_at: "2026-12-30T00:00:00Z" }); t("a client who cancelled by themself: no alert", !r.mails.length, r);
+  r = await run(gone, { status: "canceled" }); t("a membership that has ended: no alert", !r.mails.length, r);
 }
 console.log(`close-payment-pages: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -195,7 +195,7 @@ section("Webhook routing");
   t("the ledger key is Whop's webhook-id (retries dedupe)", applied && applied[1].p_event.webhook_id === "msg_coach_1");
   t("the checkout reference is passed through", applied && applied[1].p_event.membership.checkout_ref === REF);
   t("no card data reaches the database", applied && !JSON.stringify(applied[1]).includes("4242"));
-  t("the legacy Pro tables are not touched", !log1.rest.some(x => /subscriptions\?|subscription_events|pending_whop/.test(x[1] || "")));
+  t("the legacy Pro tables are not touched", !log1.rest.some(x => /(^|\/)subscriptions\?|subscription_events|pending_whop/.test(x[1] || "")));
 
   // An old Pro-plan event: no Athlevo reference, no coaching variants configured.
   const log2 = fakeSupabase();
