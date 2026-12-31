@@ -100,4 +100,11 @@ await test("each payment counts for the coach of that day, and the totals are th
   assert.equal(of(null).gross_cents, 50000); assert.equal(r.total.gross_cents, 199900 + 223888 + 50000);
   const dec = run("2026-12-01", "2026-12-31"), h = dec.rows.find(x => x.coach_id === HEAD); assert.deepEqual([h.ended, h.kept, h.left, h.waiting], [2, 1, 1, 0]);
 });
+await test("an older payment from before anyone was assigned is never given to a coach; a new one is", async () => {
+  const events = [pay(23, "2026-12-17", 199800), pay(23, "2027-01-17", 199900), pay(24, "2027-01-02", 459900)], assignments = [asg(406, 23, NEWC, "2026-12-26T09:00:00Z"), asg(407, 24, NEWC, "2027-01-05T09:00:00Z")];
+  const run = (from, to) => buildByCoach({ periods: [], events, assignments, placedIds: new Set(), names: new Map([[NEWC, "New"]]), coachIds: [NEWC], from, to, today: "2027-01-25" }).rows;
+  const dec = run("2026-12-01", "2026-12-31"), jan = run("2027-01-01", "2027-01-25");
+  assert.deepEqual([dec.find(x => x.coach_id === NEWC).gross_cents, dec.find(x => !x.coach_id).gross_cents], [0, 199800]);
+  assert.equal(jan.find(x => x.coach_id === NEWC).gross_cents, 199900 + 459900); assert.ok(!jan.some(x => !x.coach_id));
+});
 console.log(`\n${passed} passed`);

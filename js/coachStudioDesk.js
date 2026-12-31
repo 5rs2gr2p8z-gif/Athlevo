@@ -141,7 +141,7 @@
       append(main, rangeBar([]));
       var d = await t.get("coaches", { from: r.from, to: r.to }), who = function (x) { return x.name || "No coach recorded"; };
       append(main, t.card("Athletes today", [t.tableOf(["Coach", "Assigned", "Paying", "MRR"], d.rows.map(function (x) { return [who(x), x.coach_id ? x.assigned : "\u2014", x.paying, peso(x.mrr_cents)]; }).concat([["All", "", d.total.paying, peso(d.total.mrr_cents)]]), ""),
-        h("p", { class: "cs-def" }, "Assigned also counts sign-ups who have not paid. \u201cNo coach recorded\u201d are clients without an app account.")]));
+        h("p", { class: "cs-def" }, "Assigned also counts sign-ups who have not paid. \u201cNo coach recorded\u201d are clients without an app account, and payments from before December 31, 2026 made before a coach was assigned.")]));
       append(main, t.card("Revenue by coach", [h("p", { class: "cs-small" }, fmtDate(d.range.from, true) + " to " + fmtDate(d.range.to, true) + ". Each payment counts for the coach the athlete had on the day it was paid."),
         t.tableOf(["Coach", "New clients", "Payments", "Cash collected", "Tax in it", "Refunds", "After tax and refunds"], d.rows.concat([Object.assign({ name: "All" }, d.total)]).map(function (x) { return [who(x), x.new_clients, x.payments, peso(x.gross_cents), peso(x.tax_cents), peso(x.refunds_cents), peso(x.net_cents)]; }), "")]));
       append(main, t.card("Renewals and retention by coach", [t.tableOf(["Coach", "Renewals", "Paid at renewal", "Plans that ended", "Renewed", "Left", "Still deciding", "Kept"], d.rows.concat([Object.assign({ name: "All" }, d.total)]).map(function (x) { return [who(x), x.renewals, peso(x.renewed_cents), x.ended, x.kept, x.left, x.waiting, pct(x.kept, x.ended)]; }), ""),
