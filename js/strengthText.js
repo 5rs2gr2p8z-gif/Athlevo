@@ -7,6 +7,7 @@
  *   parse(text)   → { title, strength: { exercises, notes? }, asNotes: [lines kept as notes],
  *                     sessions: number of sessions the text seems to hold }
  *   format(value) → text that parses back to the same programme
+ *   split(text)   → one { title, label, week, weekday, strength } per session, for a pasted week or block
  *
  * Understands, one exercise per line:
  *   Back squat 4x6 @ 60kg, rest 2 min          3x10 Push-ups
@@ -37,6 +38,13 @@
   var TOGETHER = /super\s?set|tri-?set|giant set|circuit|\brounds?\b/i;
   var SENTENCE = /^(rest|keep|take|focus|aim|try|make|do|don't|dont|stay|remember|repeat|then|if|when|use|avoid|stop|no|it|this|these|between|start|finish)\b/i;
   var SESSION = /^(?:day|session|workout)\s*(?:\d{1,2}|[a-e])\b/i;
+
+  var DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+  var WEEKDAY = /^(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b\s*(?=$|[:\-(,.|]|\d)/i;
+  var WEEK = /^week\s*(\d{1,2})\b/i;
+  function bare(raw) { return raw.trim().replace(/^#{1,6}\s*/, "").replace(/^(?:[-*\u2022\u25aa\u25e6\u00b7\u25cf])\s+/, ""); }
+  // "Day 1: Lower body", "Session B", "Monday - Lower body": a line that starts a new session.
+  function startsSession(line) { return (SESSION.test(line) || WEEKDAY.test(line)) && !/\d\s*x\s*\d/i.test(line); }
 
   function trimEdges(s) {
     s = String(s || "").replace(/\s+/g, " ").replace(/\(\s*\)|\[\s*\]/g, "").trim();
@@ -225,7 +233,7 @@
       line = line.replace(/^([A-Ha-h])\s?([1-9])\s*[.):\-]?\s+(?=\S)/, function (m, a, b) { label = a.toUpperCase() + b; return ""; });
       if (!label) line = line.replace(/^[A-H][.)]\s+(?=[A-Za-z\d])/, "");
 
-      if (SESSION.test(line) && !/\d\s*x\s*\d/i.test(line)) {
+      if (startsSession(line)) {
         settle(); sessions += 1;
         if (!title && !out.length) title = trimEdges(line); else startSection(line);
         return;
@@ -344,6 +352,39 @@
     return { title: title.slice(0, 120), strength: strength, asNotes: asNotes, sessions: Math.max(1, sessions) };
   }
 
+  // A pasted week or block, one piece per session. Lines above the first heading stay with the first
+  // session, unless they hold exercises of their own. Weeks count from 0, weekday 0 is Monday.
+  function split(text) {
+    var parts = [], intro = [], week = null, firstWeek = null, current = null;
+    normalize(text).split("\n").forEach(function (raw) {
+      var line = bare(raw), wk = !/\d\s*x\s*\d/i.test(line) && WEEK.exec(line);
+      if (wk) {
+        if (firstWeek == null) firstWeek = Number(wk[1]);
+        week = Math.max(0, Number(wk[1]) - firstWeek);
+        line = trimEdges(line.slice(wk[0].length));
+        if (!startsSession(line)) { current = null; if (line) intro.push(line); return; }
+      }
+      if (startsSession(line)) {
+        var day = WEEKDAY.exec(line), label = (day || SESSION.exec(line))[0].trim();
+        current = { label: label, title: trimEdges(line.slice(label.length).replace(/^[\s).\]]+/, "")).slice(0, 120), week: week || 0,
+          weekday: day ? DAYS.indexOf(day[1].slice(0, 3).toLowerCase()) : null, lines: [] };
+        parts.push(current);
+        return;
+      }
+      (current ? current.lines : intro).push(raw);
+    });
+    var before = intro.join("\n").trim();
+    if (before && parts.length) {
+      if (parse(before).strength.exercises.length) parts.unshift({ label: "", title: "", week: 0, weekday: null, lines: intro });
+      else parts[0].intro = before.replace(/\s*\n\s*/g, ". ");
+    }
+    return parts.map(function (p) {
+      var read = parse(p.lines.join("\n")), notes = [p.intro, read.strength.notes].filter(Boolean).join("\n");
+      if (notes) read.strength.notes = notes;
+      return { title: p.title || read.title || (p.weekday == null ? p.label : "") || "Strength", label: p.label, week: p.week, weekday: p.weekday, strength: read.strength };
+    });
+  }
+
   function format(value) {
     var lines = [], section = "";
     ((value && value.exercises) || []).forEach(function (e) {
@@ -367,5 +408,5 @@
     return lines.join("\n");
   }
 
-  root.AthlevoStrengthText = { parse: parse, format: format };
+  root.AthlevoStrengthText = { parse: parse, format: format, split: split };
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : this);

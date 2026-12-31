@@ -202,7 +202,7 @@ a { color: inherit; }
 .cs-modal-head h2 { margin: 0; font-size: 17px; }
 .cs-modal-body { padding: 8px 18px 18px; }
 .cs-toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 50; font-weight: 500; box-shadow: var(--shadow); }
-.cs-note-box { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.cs-note-box { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; white-space: pre-wrap; }
 .cs-safety { background: var(--red-soft); color: #7d1a1e; border: 1px solid #f2d0d2; border-radius: 10px; padding: 10px 12px; font-size: 13px; }
 .cs-def { font-size: 12px; color: var(--ink3); margin-top: 6px; }
 .cs-placeholder { max-width: 640px; }
@@ -273,6 +273,9 @@ body:has(#athlevoEnvBanner) .cs-sidebar { height: calc(100vh - 20px); }
 .cst-overlay { position: fixed; inset: 0; background: rgba(20, 20, 20, .45); display: flex; justify-content: center; align-items: flex-start; padding: 4vh 12px; z-index: 60; overflow: auto; }
 .cst-dialog { background: #fff; border-radius: 14px; width: min(760px, 100%); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
 .cst-dialog-head { display: flex; justify-content: space-between; align-items: center; }
+.cst-split { display: grid; gap: 10px; }
+.cst-split-row { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(0, 1.3fr); gap: 8px; border: 1px solid var(--line, #e5e5e5); border-radius: 12px; padding: 10px; }
+.cst-split-row > p { grid-column: 1 / -1; margin: 0; }
 .cst-dialog-head h2 { margin: 0; font-size: 18px; }
 .cst-dialog textarea { width: 100%; min-height: 60px; }
 .cst-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
@@ -280,6 +283,7 @@ body:has(#athlevoEnvBanner) .cs-sidebar { height: calc(100vh - 20px); }
 .cst-danger { color: var(--red); }
 .cst-report { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); }
 .cst-report h3 { margin: 0 0 6px; font-size: 14px; }
+.cst-report dd { white-space: pre-line; }
 .cst-report.is-safety { border-color: var(--red); }
 .cst-safety { color: var(--red); font-weight: 650; margin: 0 0 6px; }
 .cst-shots { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
@@ -559,7 +563,7 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
   .cs-field input:not([type=checkbox]), .cs-field select { min-height: 46px; }
   .cs-field { font-size: 13px; }
   .cs-link { min-height: 44px; font-size: 14px; }
-  .csp-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 14px; background: none; font-size: 22px; line-height: 1; letter-spacing: -1px; color: var(--ink); cursor: pointer; }
+  .csp-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 14px; background: none; font-size: 22px; line-height: 1; letter-spacing: -1px; padding: 0; white-space: nowrap; color: var(--ink); cursor: pointer; }
   .csp-icon svg { width: 22px; height: 22px; }
   .cs-top-actions .csp-icon { background: #fff; border-radius: 50%; }
   .csp-icon:active, .csp-item:active, .csp-tile:active, .csp-quick-btn:active, .csp-choice:active, .cst-pmain:active { background: var(--card); }
