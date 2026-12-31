@@ -256,6 +256,24 @@
         disable_session_recording: true,
         mask_all_text: true,
         mask_all_element_attributes: true,
+        // Last check before anything leaves: addresses without sign-in codes or tokens, and no answers about injuries.
+        before_send: function (ev) {
+          try {
+            var tidy = function (o) {
+              if (!o) return;
+              Object.keys(o).forEach(function (k) {
+                var v = o[k];
+                if (k === 'injury_reported' || ((k === 'answer_id' || k === 'answer_type' || k === 'primary_limiter') && /injur|pain|health/i.test(String(v) + String(o.question_id || '')))) { delete o[k]; return; }
+                if (typeof v !== 'string' || !/^https?:\/\//i.test(v)) return;
+                var u = new URL(v), keep = [];
+                u.searchParams.forEach(function (val, name) { if (/^(utm_[a-z]+|fbclid|gclid)$/.test(name)) keep.push(encodeURIComponent(name) + '=' + encodeURIComponent(val)); });
+                o[k] = u.origin + u.pathname + (keep.length ? '?' + keep.join('&') : '');
+              });
+            };
+            if (ev) { tidy(ev.properties); tidy(ev.$set); tidy(ev.$set_once); if (ev.properties) { tidy(ev.properties.$set); tidy(ev.properties.$set_once); } }
+          } catch (e) { return null; }
+          return ev;
+        },
     })
   }
 </script>
