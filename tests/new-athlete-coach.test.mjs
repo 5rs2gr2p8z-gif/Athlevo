@@ -72,7 +72,7 @@ await test("a card checkout names the new coach for new people and the last coac
   assert.equal(await coachForCheckout({ read: db({ coach_studio_settings: [] }).read, athleteId: ATH, fallback: OTHER }), OTHER);
 });
 await test("Whop's payment message places the new athlete, and is still accepted when placing fails", async () => {
-  const env = { ATHLEVO_ENV: "staging", WHOP_ENVIRONMENT: "sandbox", WHOP_COACHING_API_KEY: "test", SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "x" };
+  const env = { ATHLEVO_ENV: "staging", WHOP_ENVIRONMENT: "sandbox", WHOP_COACHING_API_KEY: "test", WHOP_COACHING_VARIANT_PLAN: "plan_a", WHOP_COACHING_VARIANT_GUIDED: "plan_b", WHOP_COACHING_VARIANT_WEEKLY: "plan_c", WHOP_COACHING_VARIANT_MONTHLY: "plan_d", WHOP_COACHING_VARIANT_QUARTERLY: "plan_e", WHOP_COACHING_BILLING_ENABLED: "true", APP_URL: "https://staging.athlevo.test", SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "x" };
   const event = { type: "payment.succeeded", data: { id: "pay_1", membership_id: "mem_1", total: { amount: "2238.88", currency: "php" } } };
   for (const broken of [false, true]) {
     const d = db({ coaching_subscriptions: [sub({ whop_membership_id: "mem_1" })] }, (k, p) => broken && p.startsWith("coach_studio_settings")), applied = [];
