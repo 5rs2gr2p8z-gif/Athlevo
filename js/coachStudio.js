@@ -1595,6 +1595,20 @@
     append(clear(main), [tiles, billing, table]);
   }
 
+  function newCoachCard(boot) {
+    var rule = boot.new_athlete_coach, staff = (boot.staff || []).map(function (p) { return { key: p.id, label: p.name }; });
+    var pick = select((rule ? [] : [{ key: "", label: "Not chosen" }]).concat(staff), rule ? rule.coach_id : "", { class: "cs-input", "aria-label": "New athletes go to" });
+    var err = h("p", { class: "cs-error" });
+    var save = h("button", { class: "cs-btn cs-btn-primary", type: "button", disabled: boot.schema_ready ? null : true, onclick: async function () {
+      err.textContent = "";
+      if (!pick.value || (rule && pick.value === rule.coach_id)) { toast("Nothing changed"); return; }
+      save.disabled = true;
+      try { await post("new_coach_save", { coach_id: pick.value }); toast("New athletes go to " + pick.options[pick.selectedIndex].text); router(); } catch (ex) { err.textContent = ex.message; save.disabled = false; }
+    } }, "Save");
+    return h("div", { class: "cs-card cs-card-pad", style: "margin-bottom:16px" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "New athletes"),
+      field("New athletes go to", pick), h("p", { class: "cs-sub" }, "Used when someone enrolls for the first time, by card or GCash, for any plan length or a free trial. Athletes already enrolled, renewals and coaches you chose by hand stay as they are." + (rule ? " In force since " + fmtDateTime(rule.since) + "." : "")), err, save);
+  }
+
   async function pageSettings(main) {
     setTitle("Settings");
     clear(main);
@@ -1622,6 +1636,7 @@
       try { await post("settings_save", { settings: changed }); toast("Settings saved"); router(); } catch (ex) { err.textContent = ex.message; }
     });
     var auditBox = h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Audit trail")), h("div", { class: "cs-empty" }, "Loading…"));
+    append(main, newCoachCard(boot));
     append(main, h("div", { class: "cs-grid cs-two" }, h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Attention thresholds"), form), auditBox));
     try {
       var a = await api("audit");
