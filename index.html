@@ -252,6 +252,10 @@
         api_host: 'https://us.i.posthog.com',
         defaults: '2026-05-30',
         person_profiles: 'identified_only', // or 'always' to create profiles for anonymous users as well
+        // Athletes write about pain, sleep and health here: count what is used, never record the screen or its words.
+        disable_session_recording: true,
+        mask_all_text: true,
+        mask_all_element_attributes: true,
     })
   }
 </script>
