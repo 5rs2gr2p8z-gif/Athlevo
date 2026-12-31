@@ -6,6 +6,7 @@ process.env.SUPABASE_URL = "https://db.test"; process.env.SUPABASE_SERVICE_ROLE_
 import { activityDay, readExtraWorkout, isSameWorkout, manualActivityRow, readableExtraReports, saveExtraWorkout, removeExtraWorkout, absorbTypedEntries } from "../lib/server/extraWorkouts.js";
 import { buildExecutionRow } from "../lib/server/executionRecords.js";
 import { buildReportInbox } from "../lib/server/workoutReports.js";
+import { makeEngagement } from "../lib/server/engagement/endpoint.js";
 
 let passed = 0, failed = 0;
 const t = (name, ok, extra) => { if (ok) passed += 1; else { failed += 1; console.error("FAIL " + name, extra ?? ""); } };
@@ -92,6 +93,21 @@ const watch = (n, more) => ({ id: uid(n), user_id: U, source: "intervals", exter
   const mine = inbox.items.find(i => i.session_id === uid(1));
   t("the coach sees it, named as not in the plan, with pain first", mine && inbox.items[0] === mine && mine.title === "Run, not in the plan" && mine.date === "2026-12-29" && mine.safety && inbox.total === 2, inbox.items);
   t("it is never in the list of planned workouts", headings.size === 1 && !db.training_sessions.some(s => s.id === uid(1)));
+}
+// The coach's one-tap answer reaches the athlete, as it does for a planned workout.
+{
+  fresh({ workout_acknowledgments: [], coach_athlete_assignments: [{ coach_id: OTHER, athlete_id: U, status: "active" }], profiles: [{ id: OTHER, full_name: "Coach" }, { id: U }] }); await save({});
+  const rows = path => { const [table, qs] = path.split("?"); return (db[table] || []).filter(r => [...new URLSearchParams(qs)].every(([k, v]) =>
+    v === "is.null" ? r[k] == null : v === "not.is.null" ? r[k] != null : v.startsWith("eq.") ? String(r[k]) === v.slice(3) : v.startsWith("in.(") ? v.slice(4, -1).split(",").includes(String(r[k])) : true)); };
+  const eng = makeEngagement({ now: () => "2026-12-30T10:00:00Z", rpc: async () => null, getUser: async id => ({ id }),
+    sbRead: async path => ({ ok: true, rows: /offset=[1-9]/.test(path) ? [] : rows(path) }),
+    sbWrite: async (path, method, row) => { if (method === "POST") db[path.split("?")[0]].push({ id: "a1", created_at: row.updated_at, seen_at: null, ...row }); return { ok: true, rows: [row] }; } });
+  const { recordReview } = eng.coachOps({ scopeAthleteIds: async () => [U], audit: async () => {} });
+  t("a review of an unplanned report is recorded", (await recordReview({ userId: OTHER }, U, uid(1), "great_work")).recorded === true && db.workout_acknowledgments.length === 1);
+  t("not for another athlete, and not without a report", !(await recordReview({ userId: U }, OTHER, uid(1), "great_work")).recorded && !(await recordReview({ userId: OTHER }, U, uid(7), "great_work")).recorded && db.workout_acknowledgments.length === 1);
+  let home; await eng.athlete({ method: "GET", headers: { authorization: "Bearer " + U }, query: {} }, { setHeader() {}, status() { return this; }, json(b) { home = b; } });
+  const seen = home && home.reviews && home.reviews[0];
+  t("the athlete sees which workout it was and the coach's words", Boolean(seen && seen.title === "Run, not in the plan" && seen.date === "2026-12-29" && seen.text && seen.new && seen.coach_name === "Coach"), home && home.reviews || home);
 }
 console.log(`extra-workouts: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
