@@ -18,6 +18,10 @@
  *          load: { type: "none"|"bodyweight"|"kg"|"percent_1rm"|"rpe", value?: number },
  *          rest_seconds?: 0-1800, tempo?: "3-1-1", notes?: "Coach instructions" } ] }
  *
+ *  An exercise can have a weight AND a target effort. The load holds one of them; the effort then
+ *  opens the exercise's notes ("RPE 7. Slow down"), so every app version ever shipped shows it.
+ *  splitRpe / withRpe read and write it; nothing else should parse it.
+ *
  *  Prescription only. What the athlete actually did is logged later against
  *  workout_execution_records.actual_performance, shaped as
  *    { v: 1, exercises: [ { id, sets: [ { reps, load_kg, rpe } ] } ] }
@@ -70,6 +74,52 @@
     if (type === "percent_1rm" && (v < 1 || v > 150)) return { ok: false, error: "% of 1RM must be between 1 and 150." };
     if (type === "rpe" && (v < 1 || v > 10)) return { ok: false, error: "RPE must be between 1 and 10." };
     return { ok: true, value: { type: type, value: Math.round(v * 100) / 100 } };
+  }
+
+  var EFFORT = "\\d{1,2}(?:\\.\\d)?(?:\\s*-\\s*\\d{1,2}(?:\\.\\d)?)?";
+  var EFFORT_NOTE = new RegExp("(^|[.,;]\\s*)@?\\s*rpe\\s*[:=]?\\s*(" + EFFORT + ")\\s*(?=$|[.,;](?!\\d))", "i");
+  function cleanRpe(v) {
+    var s = clean(v, 12).replace(/^rpe\s*/i, "").replace(/\s+/g, "").replace(/[\u2010-\u2015]/g, "-");
+    if (!new RegExp("^" + EFFORT + "$").test(s)) return null;
+    return s.split("-").every(function (n) { return Number(n) >= 1 && Number(n) <= 10; }) ? s : null;
+  }
+  // "RPE 7. Slow down" → { rpe: "7", notes: "Slow down" }
+  function splitRpe(notes) {
+    var s = clean(notes, 600), m = EFFORT_NOTE.exec(s), rpe = m && cleanRpe(m[2]);
+    if (!rpe) return { rpe: "", notes: s };
+    var before = s.slice(0, m.index).trim(), after = s.slice(m.index + m[0].length).replace(/^[\s.,;]+/, "").trim();
+    return { rpe: rpe, notes: before && after ? before.replace(/\.$/, "") + ". " + after : before || after };
+  }
+  function withRpe(rpe, notes) {
+    var n = clean(notes, 600);
+    return rpe ? "RPE " + rpe + (n ? ". " + n : "") : n;
+  }
+
+  /* What the athlete actually lifted travels in their report as its own line of the notes
+   * ("Lifted: Back squat 62.5 kg, Hip thrust 80 kg"), so every coach screen that shows a report
+   * shows it, and editing the report puts the numbers back in their boxes. */
+  function loadedExercises(value) {
+    var seen = {};
+    return ((value && value.exercises) || []).filter(function (e) {
+      var t = e.load && e.load.type, k = String(e.name || "").toLowerCase();
+      if (t !== "kg" && t !== "percent_1rm" && t !== "rpe" && !(t !== "bodyweight" && splitRpe(e.notes).rpe)) return false;
+      if (seen[k]) return false;
+      return (seen[k] = true);
+    });
+  }
+  function joinLifted(items, notes) {
+    var list = (items || []).filter(function (i) { return num(i.kg) > 0; }).map(function (i) { return clean(i.name, 80) + " " + num(i.kg) + " kg"; });
+    return [list.length ? "Lifted: " + list.join(", ") : "", String(notes || "").trim()].filter(Boolean).join("\n");
+  }
+  function splitLifted(notes, value) {
+    var s = String(notes || ""), m = /^Lifted: ([^\n]*)(?:\n|$)/.exec(s), kg = {};
+    if (!m) return { kg: kg, notes: s };
+    loadedExercises(value).forEach(function (e) {
+      var at = (", " + m[1]).indexOf(", " + clean(e.name, 80) + " ");
+      var n = at >= 0 && /^(\d+(?:\.\d+)?) kg/.exec(m[1].slice(at + clean(e.name, 80).length + 1));
+      if (n) kg[e.id] = Number(n[1]);
+    });
+    return { kg: kg, notes: s.slice(m[0].length) };
   }
 
   function validateReps(raw) {
@@ -194,15 +244,16 @@
       if (together) html += '<p class="st-together">Do these back to back, then repeat</p>';
       html += '<ol class="st-list' + (together ? ' st-list--together' : '') + '">';
       b.exercises.forEach(function (e) {
-        var l = loadText(e.load);
+        var l = loadText(e.load), effort = splitRpe(e.notes);
         var details = (l ? '<span class="st-rx"><b>' + esc(l) + '</b></span>' : '') +
+          (effort.rpe ? '<span class="st-rx">RPE <b>' + esc(effort.rpe) + '</b></span>' : '') +
           (e.rest_seconds != null ? '<span class="st-rx">rest <b>' + esc(fmtRest(e.rest_seconds)) + '</b></span>' : '') +
           (e.tempo ? '<span class="st-rx">tempo <b>' + esc(e.tempo) + '</b></span>' : '');
         html += '<li class="st-ex"><div class="st-ex-head"><span class="st-ex-name">' +
           (e.group ? '<span class="st-ex-group">' + esc(e.group) + '</span> ' : '') + esc(e.name) + '</span>' +
           '<span class="st-ex-sets">' + esc(setsReps(e)) + '</span></div>' +
           (details ? '<div class="st-ex-rx">' + details + '</div>' : '') +
-          (e.notes ? '<div class="st-ex-note">' + esc(e.notes) + '</div>' : '') + '</li>';
+          (effort.notes ? '<div class="st-ex-note">' + esc(effort.notes) + '</div>' : '') + '</li>';
       });
       html += '</ol>';
     });
@@ -225,7 +276,7 @@
   var api = {
     VERSION: VERSION, LOAD_TYPES: LOAD_TYPES, MAX_EXERCISES: MAX_EXERCISES, COMMON_EXERCISES: COMMON_EXERCISES,
     validate: validate, totalSets: totalSets, estimateMinutes: estimateMinutes, toLines: toLines,
-    summaryLine: summaryLine, renderHtml: renderHtml, previewHtml: previewHtml, setsReps: setsReps, loadText: loadText, fmtRest: fmtRest, emptyExercise: emptyExercise
+    summaryLine: summaryLine, renderHtml: renderHtml, previewHtml: previewHtml, setsReps: setsReps, loadText: loadText, fmtRest: fmtRest, cleanRpe: cleanRpe, splitRpe: splitRpe, withRpe: withRpe, loadedExercises: loadedExercises, joinLifted: joinLifted, splitLifted: splitLifted, emptyExercise: emptyExercise
   };
   root.AthlevoStrengthWorkout = api;
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : this);

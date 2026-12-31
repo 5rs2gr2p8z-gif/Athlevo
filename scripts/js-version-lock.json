@@ -208,8 +208,8 @@
     "sha256": "5b31d01dd9631895f3ecc0d8b56eff51b8b43e5080476bb42bc9d99af6065be5"
   },
   "js/train.js": {
-    "v": 93,
-    "sha256": "468dfe904a5597c5b9cb6c9fa408b5fc55aa56c5b573e94d2ffafebbb45880bf"
+    "v": 94,
+    "sha256": "07d7d109bff8263fae408f29ccab0783c9b9a96f924fdd399beb281bb24e86fe"
   },
   "js/buildWeekPlan.js": {
     "v": 1,
@@ -284,24 +284,24 @@
     "sha256": "49aef169f67b13b008f7ea745c7fdaf14f2d22cfebb41a24ce3edbf450b8b0f3"
   },
   "js/strengthWorkout.js": {
-    "v": 2,
-    "sha256": "9600095bf88442d2021632354d2be2f0b228540d7fd527c03c3982fcf6ca69b8"
+    "v": 3,
+    "sha256": "65d5a109771c76a62c1afc32cb9b85717a84de8d29414a64dbea0ba613dfb1a4"
   },
   "js/coachWorkoutBuilder.js": {
     "v": 2,
     "sha256": "f0465ddefb32ad503c56562993cd53481d5e550cfbedb15e0bbe3d9f3bc740db"
   },
   "js/strengthText.js": {
-    "v": 1,
-    "sha256": "9c2af361a2755da67891dd827a2cf65abc03fcf015c02bc9f7c638d6ccf2a6ba"
+    "v": 2,
+    "sha256": "ecff226ff29857334621a1ddf426db03ecd912541eb529bf191095c19bf9f060"
   },
   "js/coachStrengthBuilder.js": {
-    "v": 2,
-    "sha256": "477edef0c3c2b66d981bb86f1eb9d4cfd32fdefa46a059b85a2c749b879a5172"
+    "v": 4,
+    "sha256": "52b3d78f72a1a4c6c5886b345cfc4bb2d8eb5f970f55fb6876048cecd4221c2b"
   },
   "js/coachPlanTools.js": {
-    "v": 2,
-    "sha256": "7acf69596b0cca62403d984f6b288add2b4fee0e72b4333579345283470cfcc5"
+    "v": 3,
+    "sha256": "e3edf20a968f9971c01c8a969ab8fa6bed0e46e621c336c716c38146401d6091"
   },
   "js/coachDashboard.js": {
     "v": 79,
