@@ -65,3 +65,11 @@ h2 { font-size: 17px; margin: 0 0 10px; }
 .cb-steps span.on { background: var(--ink); }
 .cb-modal { position: fixed; inset: 0; background: rgba(20,20,22,.45); display: grid; place-items: center; padding: 18px; z-index: 10; }
 .cb-modal .cb-card { max-width: 440px; width: 100%; margin: 0; }
+
+/* Free trial or paid coaching: the one that is open is filled in. */
+.cb-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
+.cb-side { display: block; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #d4d4cf; color: var(--ink); text-decoration: none; text-align: center; }
+.cb-side b { display: block; font-size: 15px; }
+.cb-side span { font-size: 13px; }
+.cb-side.is-on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.cb-side:focus-visible { outline: 3px solid #8ab4f8; outline-offset: 2px; }
