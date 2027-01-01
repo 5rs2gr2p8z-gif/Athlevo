@@ -43,7 +43,7 @@ const cara = await pay("Cara Santos", "2026-11-20", 5000), old = await pay("Dan 
 
 await test("every new operation is closed to everyone but the founder", async () => {
   for (const [who, code] of [[null, 401], [ADMIN2, 403], [ANA, 403], [COACH, 403]]) {
-    for (const op of ["review", "retention", "targets", "meta"]) assert.equal((await call(who, "GET", op)).status, code);
+    for (const op of ["review", "retention", "renewals", "targets", "meta"]) assert.equal((await call(who, "GET", op)).status, code);
     for (const op of ["review_answer", "review_period", "merge_clients", "whop_held", "targets_set", "meta_sync", "meta_decide", "lead_from_account", "lead_follow"]) assert.equal((await call(who, "POST", op, {})).status, code);
   }
   for (const t of ["biz_reviews", "biz_whop_held", "biz_targets"]) for (const role of ["anon", "authenticated"]) assert.equal((await rows("select has_table_privilege($1,$2,'select') x", [role, "public." + t]))[0].x, false);
@@ -53,6 +53,18 @@ await test("a payment without dates is asked about, with its usual length only a
   const r = await review(), c = r.dates.find(x => x.id === cara), o = r.dates.find(x => x.id === old);
   assert.deepEqual([c.usually, c.recent, o.usually, o.recent], [1, true, 3, false]);
   assert.equal((await rows("select count(*)::int n from biz_periods where client_key like 'n:%'"))[0].n, 0, "nothing is filled in by itself");
+});
+
+await test("renewals: answers are kept without changing anyone's billing", async () => {
+  const at = async () => { const x = await get("renewals"); assert.equal(x.status, 200, JSON.stringify(x.body)); return x.body; }, r = await at(), ana = r.groups.expiring.find(x => x.name === "Ana Reyes") || r.groups.later.find(x => x.name === "Ana Reyes");
+  assert.ok(ana, JSON.stringify(r.counts)); assert.ok(!Object.values(r.groups).flat().some(x => x.name === "Tria Lee"), "a trial is no renewal");
+  const key = "contact:" + ana.key.slice(8);
+  assert.equal((await post("review_answer", { key, answer: "renewal_price" })).status, 400);
+  assert.equal((await post("review_answer", { key, answer: "correct" })).status, 200);
+  assert.ok(Object.values((await at()).groups).flat().find(x => x.key === ana.key).contacted_on);
+  assert.equal((await post("review_answer", { key, answer: "not_known" })).status, 200);
+  assert.equal(Object.values((await at()).groups).flat().find(x => x.key === ana.key).contacted_on, null);
+  assert.equal(await billing(), before);
 });
 
 await test("the founder's dates are recorded; impossible ones, and dates for a client with an account, are refused", async () => {
