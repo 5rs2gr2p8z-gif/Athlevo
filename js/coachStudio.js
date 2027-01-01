@@ -70,7 +70,7 @@
   }
   function peso(cents) {
     if (cents == null) return "—";
-    return "₱" + (Number(cents) / 100).toLocaleString("en-PH", { maximumFractionDigits: 0 });
+    return "₱" + (Number(cents) / 100).toLocaleString("en-PH", Number(cents) % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
   }
   function pct(v) { return v == null ? "—" : Math.round(v * 100) + "%"; }
   function initials(name) {

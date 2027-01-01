@@ -160,9 +160,9 @@
       }
       draw();
       append(main, body);
-      append(main, t.card("By coach", [t.tableOf(["Coach", "Expired", "Expiring", "Renewed", "Auto", "Later", "90-day renewals", "Paid", "Kept"], d.by_coach.concat([Object.assign({ coach_id: "all", name: "All" }, d.total)]).map(function (c) {
-        return [c.name || "None recorded", c.expired, c.expiring, c.renewed, c.automatic, c.later, c.renewals, peso(c.renewed_cents), c.ended ? pct(c.kept, c.ended) + " (" + c.kept + " of " + c.ended + ")" : "\u2014"]; }), ""),
-        h("p", { class: "cs-def" }, "90-day renewals and Paid: every renewal since " + fmtDate(d.rate_from, true) + " and the money received for it. Kept: plans that ended since " + fmtDate(d.rate_from, true) + " and were followed by another within three weeks. " + many(d.total.waiting, "plan") + " still inside those three weeks " + (d.total.waiting === 1 ? "is" : "are") + " left out. Each plan counts for the coach the client had when it ended. \u201cNone recorded\u201d are mostly clients without an Athlevo account. No commission is calculated.")]));
+      append(main, t.card("By coach", [t.tableOf(["Coach", "Expired", "Expiring", "Renewed", "Auto", "Later", "90-day renewals", "Paid", "Came back", "Recovered", "Kept"], d.by_coach.concat([Object.assign({ coach_id: "all", name: "All" }, d.total)]).map(function (c) {
+        return [c.name || "None recorded", c.expired, c.expiring, c.renewed, c.automatic, c.later, c.renewals, peso(c.renewed_cents), c.reactivations, peso(c.reactivated_cents), c.ended ? pct(c.kept, c.ended) + " (" + c.kept + " of " + c.ended + ")" : "\u2014"]; }), ""),
+        h("p", { class: "cs-def" }, "90-day renewals and Paid: every renewal since " + fmtDate(d.rate_from, true) + " and the money received for it. Came back and Recovered: clients who paid again more than three weeks after their last plan, and that money. Kept: plans that ended since " + fmtDate(d.rate_from, true) + " and were followed by another within three weeks. " + many(d.total.waiting, "plan") + " still inside those three weeks " + (d.total.waiting === 1 ? "is" : "are") + " left out. Each plan counts for the coach the client had when it ended. \u201cNone recorded\u201d are mostly clients without an Athlevo account. No commission is calculated.")]));
     }
 
     async function retention(main) {
@@ -182,13 +182,13 @@
 
     /* ── Coaches ── */
     var share = function (bp) { return String(bp / 100) + "%"; };
-    var WHAT = { first: "First enrollment", renewal: "Renewal", returned: "Came back", undated: "Payment, plan dates missing", refund: "Refund" };
+    var WHAT = { first: "First enrollment", renewal: "Renewal", reactivation: "Reactivation", returned: "Came back to a new coach", undated: "Payment, plan dates missing", refund: "Refund" };
     function rateModal(d, c, now) {
       var f = {};
       form("Commission for " + c.name, function () {
         f.percent = input("text", now ? now.percent_bp / 100 : "", { inputmode: "decimal" }); f.from = input("date", d.range.today, { min: d.rates_from });
         f.fees = input("checkbox", ""); f.fees.checked = Boolean(now && now.after_fees);
-        return [h("p", { class: "cs-small" }, "The share of every renewal paid by " + c.name + "\u2019s athletes. A first enrollment, or a trial that becomes paid, earns nothing. It holds from the day you choose. What was earned before that day keeps its old rate. Enter 0 to stop."),
+        return [h("p", { class: "cs-small" }, "The share of every renewal and reactivation paid by " + c.name + "\u2019s athletes. A first enrollment, or a trial that becomes paid, earns nothing. It holds from the day you choose. What was earned before that day keeps its old rate. Enter 0 to stop."),
           h("div", { class: "cs-row" }, field("Percentage", f.percent), field("From", f.from)), h("label", { class: "bz-check" }, f.fees, h("span", null, "Take off card fees first"))];
       }, "Save rate", async function () {
         if (!f.percent.value.trim()) throw new Error("Enter a percentage.");
@@ -212,11 +212,11 @@
       var rate = function (x) { var own = d.rates.filter(function (r) { return r.coach_id === x.coach_id; }), now = own.filter(function (r) { return r.from <= d.range.today; }).pop(), next = own.filter(function (r) { return r.from > d.range.today; })[0];
         return { now: now, text: (now ? share(now.percent_bp) + (now.after_fees ? " after card fees" : "") + " since " + fmtDate(now.from, true) : "No rate set") + (next ? ", " + share(next.percent_bp) + " from " + fmtDate(next.from, true) : "") }; };
       var money = function (c) { return peso(c, true); }, s = d.statements;
-      return t.card("Commission on renewals", [h("p", { class: "cs-small" }, fmtDate(d.range.from, true) + " to " + fmtDate(d.range.to, true) + ". Worked out from the rates you set. Nothing is paid automatically."),
-        t.tableOf(["Coach", "Rate today", "Renewals paid", "Commission", ""], list.map(function (x) { var r = rate(x); return [x.name, r.text, money(x.commission_base_cents), money(x.commission_cents), btn(r.now ? "Change rate" : "Set rate", function () { rateModal(d, x, r.now); })]; }), "No coaches yet."),
-        h("p", { class: "cs-def" }, "Renewals paid is the full amount received, before card fees, for plans that followed the one before within three weeks. First enrollments, trials, failed payments and clients who came back after a longer gap earn nothing. A refund takes back what its payment earned." + (waiting ? " " + many(waiting, "card payment") + " still " + (waiting === 1 ? "waits" : "wait") + " for Whop\u2019s fee, so the amount may go down slightly." : "")),
+      return t.card("Commission on renewals and reactivations", [h("p", { class: "cs-small" }, fmtDate(d.range.from, true) + " to " + fmtDate(d.range.to, true) + ". Worked out from the rates you set. Nothing is paid automatically."),
+        t.tableOf(["Coach", "Rate today", "Payments that count", "From renewals", "From reactivations", "Commission", ""], list.map(function (x) { var r = rate(x); return [x.name, r.text, money(x.commission_base_cents), money(x.renewal_commission_cents), money(x.reactivation_commission_cents), money(x.commission_cents), btn(r.now ? "Change rate" : "Set rate", function () { rateModal(d, x, r.now); })]; }), "No coaches yet."),
+        h("p", { class: "cs-def" }, "Payments that count is the full amount received, before card fees. A renewal follows the plan before it within three weeks. A reactivation is an athlete who paid under this coach before and came back after a longer time, however long. First enrollments, trials that become paid and failed payments earn nothing. A refund takes back what its payment earned." + (waiting ? " " + many(waiting, "card payment") + " still " + (waiting === 1 ? "waits" : "wait") + " for Whop\u2019s fee, so the amount may go down slightly." : "")),
         h("h3", { class: "cs-section-title" }, "Month by month"), h("p", { class: "cs-small" }, "Every month, whichever dates are chosen above. Approve a month once it is over, pay the coach yourself, then mark it as paid. Fixed monthly pay is not included."),
-        t.tableOf(["Month", "Coach", "Renewals", "Earned", "To approve", "Approved, not paid", "Paid", ""], s.map(function (x) { return [month(x.month), x.name, x.renewals, money(x.earned_cents), money(x.open_cents), money(x.approved_cents), money(x.paid_cents), h("div", { class: "cs-action-tools" }, settleButtons(x, d.range.today))]; }), "No commission earned yet.")]);
+        t.tableOf(["Month", "Coach", "Renewals", "Reactivations", "Earned", "To approve", "Approved, not paid", "Paid", ""], s.map(function (x) { return [month(x.month), x.name, x.renewals + " (" + money(x.renewal_cents) + ")", x.reactivations + " (" + money(x.reactivation_cents) + ")", money(x.earned_cents), money(x.open_cents), money(x.approved_cents), money(x.paid_cents), h("div", { class: "cs-action-tools" }, settleButtons(x, d.range.today))]; }), "No commission earned yet.")]);
     }
     async function coaches(main, rangeBar, current) {
       var r = current();
@@ -227,8 +227,8 @@
       append(main, t.card("Revenue by coach", [h("p", { class: "cs-small" }, fmtDate(d.range.from, true) + " to " + fmtDate(d.range.to, true) + ". Each payment counts for the coach the athlete had on the day it was paid."),
         t.tableOf(["Coach", "New clients", "Payments", "Cash collected", "Tax in it", "Refunds", "After tax and refunds"], d.rows.concat([Object.assign({ name: "All" }, d.total)]).map(function (x) { return [who(x), x.new_clients, x.payments, peso(x.gross_cents), peso(x.tax_cents), peso(x.refunds_cents), peso(x.net_cents)]; }), "")]));
       append(main, commissionCard(d));
-      append(main, t.card("Renewals and retention by coach", [t.tableOf(["Coach", "Renewals", "Paid at renewal", "Plans that ended", "Renewed", "Left", "Still deciding", "Kept"], d.rows.concat([Object.assign({ name: "All" }, d.total)]).map(function (x) { return [who(x), x.renewals, peso(x.renewed_cents), x.ended, x.kept, x.left, x.waiting, pct(x.kept, x.ended)]; }), ""),
-        h("p", { class: "cs-def" }, "A plan counts as renewed when the client is in paid coaching again within three weeks of its last day. \u201cStill deciding\u201d are inside those three weeks and are not in the rate.")]));
+      append(main, t.card("Renewals and retention by coach", [t.tableOf(["Coach", "Renewals", "Paid at renewal", "Reactivations", "Recovered revenue", "Plans that ended", "Renewed", "Left", "Still deciding", "Kept"], d.rows.concat([Object.assign({ name: "All" }, d.total)]).map(function (x) { return [who(x), x.renewals, peso(x.renewed_cents), x.reactivations, peso(x.reactivated_cents), x.ended, x.kept, x.left, x.waiting, pct(x.kept, x.ended)]; }), ""),
+        h("p", { class: "cs-def" }, "A plan counts as renewed when the client is in paid coaching again within three weeks of its last day. \u201cStill deciding\u201d are inside those three weeks and are not in the rate. A reactivation is a client who paid again after a longer time. It counts as recovered revenue and does not change the rate.")]));
       append(main, t.card("Payments behind these figures", d.rows.filter(function (x) { return x.clients.length; }).map(function (x) { return h("details", { class: "bz-fold" }, h("summary", null, who(x) + ": " + many(x.clients.length, "entry", "entries")), t.tableOf(["Date", "Client", "Type", "Amount", "Commission"], x.clients.map(function (c) { return [fmtDate(c.on, true), c.name, WHAT[c.what] || c.kind.charAt(0).toUpperCase() + c.kind.slice(1), peso(c.amount_cents, true), c.commission_cents == null ? "\u2014" : peso(c.commission_cents, true)]; }), "")); })));
       append(main, h("p", { class: "cs-small cs-muted" }, "Nothing is paid to a coach from here."));
     }

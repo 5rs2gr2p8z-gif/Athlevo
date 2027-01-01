@@ -1975,6 +1975,15 @@ async function actionReanalyze(request, response, cid) {
 
 function enc(v) { return encodeURIComponent(String(v)); }
 
+/** A refused read looks like "nothing found" to the app, so it must at least be seen. Table and code only, no ids. */
+async function noteRefused(path, r) {
+  // A table that is not set up yet, and the one column that is asked for with a second read behind it.
+  if (r.status === 404 || /[,=]profile_photo_url/.test(path)) return;
+  let code = null;
+  try { code = ((await r.json()) || {}).code || null; } catch {}
+  console.error(`[db] read refused: ${String(path).split("?")[0]} ${r.status}${code ? " " + code : ""}`);
+}
+
 async function sbSelect(path) {
   try {
     const url = process.env.SUPABASE_URL;
@@ -1982,7 +1991,7 @@ async function sbSelect(path) {
     const r = await fetch(`${url}/rest/v1/${path}`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` }
     });
-    if (!r.ok) return [];
+    if (!r.ok) { await noteRefused(path, r); return []; }
     const data = await r.json();
     return Array.isArray(data) ? data : [];
   } catch { return []; }
@@ -2021,7 +2030,7 @@ async function sbCoachRead(path) {
     const r = await fetch(`${url}/rest/v1/${path}`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` }
     });
-    if (!r.ok) return { ok: false, status: r.status, rows: [] };
+    if (!r.ok) { await noteRefused(path, r); return { ok: false, status: r.status, rows: [] }; }
     const data = await r.json();
     return { ok: true, status: r.status, rows: Array.isArray(data) ? data : [] };
   } catch {

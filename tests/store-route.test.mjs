@@ -99,7 +99,7 @@ section("2. Catalog data");
 section("3. No invented commercial claims");
 {
   const blob = catalogSrc + storeHtml + storefrontSrc;
-  const PRICES = ["₱599", "₱1,999", "₱4,599", "₱670.88", "₱2,238.88", "₱5,150.88"];
+  const PRICES = ["₱670.88", "₱2,238.88", "₱5,150.88"];
   const withoutConfirmedPrice = PRICES.reduce((acc, price) => acc.split(price).join(""), blob);
   t("no prices, currency, or fake discounts beyond the confirmed catalog prices (js/offerCatalog.js)",
     !/\$\d|₱\d|€\d|£\d|was\s*₱|sale price|\bfees?\b/i.test(withoutConfirmedPrice) &&
@@ -108,7 +108,7 @@ section("3. No invented commercial claims");
     !/\d\s*%\s*(off|discount)/i.test(storefrontSrc) && !/₱\s*\d/.test(storefrontSrc) && !/\b(jcir|partner)\b/i.test(catalogSrc + storeHtml + storefrontSrc));
   const dataOf = (slug) => JSON.stringify(catalog.getProduct(slug));
   t("each price lives only in the generated offers block; the storefront hard-codes none",
-    PRICES.every(price => catalogSrc.split(price).length - 1 === 1 && dataOf("athlevo-coaching").includes(price)) && !storefrontSrc.includes("₱"));
+    PRICES.every(price => !catalogSrc.replace(/\/\/ BEGIN GENERATED OFFERS[\s\S]*?\/\/ END GENERATED OFFERS/, "").includes(price) && dataOf("athlevo-coaching").includes(price)) && !storefrontSrc.includes("₱"));
   t("the private alternatives and the earlier public prices are published nowhere on the store",
     !/₱999|4,998|1,998|2,500|5,000|12,000|1-on-1|Personalized Training Plan/.test(catalogSrc + storeHtml + storefrontSrc + offerHtml("athlevo-coaching")));
   t("the discontinued VIP price (₱7,998) and the legacy Guided price (₱2,997) are published nowhere on the store",
@@ -308,8 +308,8 @@ section("4c. Shared storefront copy");
   t("FAQs make no intake, coach-review, delivery, support, or pricing commitments",
     !/\b(intake|coach\w*|reviews?|reviewed|personaliz\w*|block|check-?ins?|messag\w*|support|respon\w*|within|business days?|refunds?|price|cost|free)\b|\b\d+[- ]?(hours?|days?|weeks?)\b|\b(same|next)[- ]day\b|24\/7/i.test(
       catalog.faqs.map(f => f.answer).join(" ")));
-  t("the first FAQ states the three prices, the tax and the trial",
-    /₱599 a week, ₱1,999 a month, or ₱4,599 for 3 months, plus 12% tax/.test(catalog.getFaqs()[0].answer) && /7-day free trial/.test(catalog.getFaqs()[0].answer));
+  t("the first FAQ states the three prices and the trial",
+    /₱670\.88 a week, ₱2,238\.88 a month, or ₱5,150\.88 for 3 months\./.test(catalog.getFaqs()[0].answer) && /7-day free trial/.test(catalog.getFaqs()[0].answer));
 }
 
 section("4e. Search copy for /programs (\"online running coach in the Philippines\")");
@@ -469,13 +469,13 @@ section("4e. The offer page follows js/offerCatalog.js (owner-confirmed 2026-12-
   t("name, description and inclusions are the catalog's, word for word",
     product.name === tier.name && page.description === tier.tagline && page.overview.intro === tier.tagline &&
     JSON.stringify(page.overview.includes) === JSON.stringify(tier.includes) && JSON.stringify(page.pricing.includes) === JSON.stringify(tier.includes));
-  t("the three prices and their totals with tax are the catalog's, and monthly is selected first",
+  t("the three prices are the catalog's, each the full amount, and monthly is selected first",
     Object.keys(page.prices).join() === "weekly,monthly,quarterly" && page.price === page.prices.monthly && page.defaultPeriod === "monthly" &&
     Object.keys(page.prices).every(k => page.prices[k].amount === tier.prices[k].display && page.prices[k].period === tier.prices[k].per &&
       page.prices[k].total === money.pesoExact(money.withTax(tier.prices[k].cents))) &&
     (pre.html.match(/<button[^>]*aria-checked="true"[^>]*>Monthly/g) || []).length === 2 && (pre.html.match(/aria-checked="true"/g) || []).length === 2);
-  t("the prerendered page holds the prices, inclusions, steps, quotes, a three-way billing choice and the total with tax",
-    pre.holdsContent && ["₱599/week", "₱1,999/month", "₱4,599/3 months", "Plus 12% tax: ₱2,238.88/month in total"].every(x => pre.text.includes(x)) &&
+  t("the prerendered page holds the prices, inclusions, steps, quotes, and a three-way billing choice",
+    pre.holdsContent && ["₱670.88/week", "₱2,238.88/month", "₱5,150.88/3 months"].every(x => pre.text.includes(x)) &&
     (pre.html.match(/class="billing-option[ "]/g) || []).length === 6 && /role="radiogroup"/.test(pre.html));
   t("no form, card or code field, and no coach named", pre.inputs === 0 && !/<(form|textarea|select)\b/i.test(pre.html) && !("coach" in page) && !/id="coach"|Meet the Coach/.test(pre.html));
   t("search descriptions stay within a snippet", catalog.products.every(p => catalog.seo(p.slug).description.length <= 200));

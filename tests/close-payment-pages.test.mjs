@@ -77,7 +77,7 @@ const quiet = async fn => { const e = console.error; console.error = () => {}; t
   const all = ["whopCoachingEndpoint.js", "coachStudio/endpoint.js", "coachStudio/trials.js", "checkoutWatch.js"].flatMap(f => at(f).filter(l => /await closeOpenCheckouts\(/.test(l)));
   // An unused renewal link is withdrawn on purpose, and only if the page really closed. All others ask Whop first.
   const renewal = all.filter(l => /kinds: "renewal"/.test(l)), others = all.filter(l => !renewal.includes(l) && !/card\.whop/.test(l)), trials = at("coachStudio/trials.js").join("\n");
-  t("every place that closes pages asks Whop about charges first", others.length === 3 && others.every(l => /=== "clear"/.test(l)), others);
+  t("every place that closes pages asks Whop about charges first", others.length === 4 && others.every(l => /=== "clear"/.test(l)), others);
   t("making a renewal link stops unless Whop is clear", trials.indexOf('if (charge !== "clear") return') > 0 && trials.indexOf('if (charge !== "clear") return') < trials.indexOf("await closeOpenCheckouts("));
 }
 {
