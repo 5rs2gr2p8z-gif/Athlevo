@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { placeNewAthlete, placeQuietly, placeWaiting, coachForCheckout, relinkSubscriptions, linkOpenCheckout, releaseOpenCheckout, parseRule } from "../lib/server/newAthleteCoach.js";
 import { handleCoachingWebhook } from "../lib/server/whopCoachingEndpoint.js";
-import { buildByCoach } from "../lib/server/business/byCoach.js";
+import { buildByCoach, parseRates, rateOn } from "../lib/server/business/byCoach.js";
 let passed = 0, seq = 500;
 const test = async (n, f) => { await f(); passed++; console.log("  ok  " + n); };
 const id = n => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
@@ -117,5 +117,25 @@ await test("an older payment from before anyone was assigned is never given to a
   const dec = run("2026-12-01", "2026-12-31"), jan = run("2027-01-01", "2027-01-25");
   assert.deepEqual([dec.find(x => x.coach_id === NEWC).gross_cents, dec.find(x => !x.coach_id).gross_cents], [0, 199800]);
   assert.equal(jan.find(x => x.coach_id === NEWC).gross_cents, 199900 + 459900); assert.ok(!jan.some(x => !x.coach_id));
+});
+const rate = (coach_id, percent_bp, from, after_fees = false) => ({ coach_id, percent_bp, from, after_fees });
+await test("commission follows the rate of that day, after tax and refunds, and never goes to nobody", async () => {
+  const events = [pay(30, "2027-01-02", 223888, { tax_cents: 23988 }), pay(30, "2027-01-12"), pay(30, "2027-01-20", -50000, { kind: "refund" }), pay(0, "2027-01-04", 50000), pay(31, "2027-01-05")];
+  const assignments = [asg(410, 30, NEWC, "2027-01-01T00:00:00Z"), asg(411, 31, HEAD, "2027-01-01T00:00:00Z")];
+  const run = rates => buildByCoach({ periods: [], events, assignments, placedIds: new Set(), names: new Map([[HEAD, "Head"], [NEWC, "New"]]), coachIds: [HEAD, NEWC], rates: parseRates({ rates }), from: "2027-01-01", to: "2027-01-31", today: "2027-01-31" });
+  const r = run([rate(NEWC, 3000, "2027-01-10"), rate(NEWC, 2000, "2026-12-31")]), of = c => r.rows.find(x => x.coach_id === c);
+  assert.equal(of(NEWC).commission_cents, 199900 * 0.2 + 199900 * 0.3 - 50000 * 0.3, "a new rate leaves earlier payments at the old one");
+  assert.deepEqual([of(HEAD).commission_cents, of(HEAD).no_rate_cents, of(null).commission_cents], [0, 199900, 0]);
+  assert.equal(r.total.commission_cents, of(NEWC).commission_cents); assert.equal(r.total.gross_cents, run([]).total.gross_cents); assert.equal(run([]).total.commission_cents, 0);
+  assert.equal(run([rate(NEWC, 2000, "2026-12-31"), rate(NEWC, 0, "2027-01-10")]).total.commission_cents, 39980, "0 stops it");
+});
+await test("card fees come off first only when chosen, and a fee that is not known yet is said", async () => {
+  const events = [pay(32, "2027-01-02", 199900, { source: "whop", fee_cents: 15400 }), pay(32, "2027-01-09", 199900, { source: "whop", fee_cents: null }), pay(32, "2027-01-10", 199900, { source: "manual", fee_cents: null })];
+  const run = after => buildByCoach({ periods: [], events, assignments: [asg(412, 32, NEWC, "2027-01-01T00:00:00Z")], placedIds: new Set(), names: new Map(), coachIds: [NEWC], rates: [rate(NEWC, 5000, "2026-12-31", after)], from: "2027-01-01", to: "2027-01-31", today: "2027-01-31" }).total;
+  assert.deepEqual([run(false).commission_cents, run(false).fees_waiting], [299850, 0]); assert.deepEqual([run(true).commission_cents, run(true).fees_waiting], [292150, 1]);
+});
+await test("a damaged or too early rate counts as none", async () => {
+  assert.deepEqual(parseRates({ rates: [rate(NEWC, 2000, "2026-12-01"), rate(NEWC, 20000, "2027-01-01"), rate(NEWC, "20", "2027-01-01"), rate("", 20, "2027-01-01"), null] }), []);
+  assert.deepEqual([parseRates(null), parseRates({}), rateOn([rate(NEWC, 100, "2027-02-01")], NEWC, "2027-01-31")], [[], [], null]);
 });
 console.log(`\n${passed} passed`);

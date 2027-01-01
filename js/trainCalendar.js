@@ -1090,6 +1090,11 @@
 
   function isStrengthPlan(s) { return !!(s && s.strength && Array.isArray(s.strength.exercises) && s.strength.exercises.length); }
 
+  /* The line shown when the coach wrote no purpose. Lifting is never called easy. */
+  function standardIntent(s, zm) {
+    return isStrengthPlan(s) || /strength/i.test(String(s && (s.session_type || s.title) || "")) ? "Strength work to support your running." : zm.intent;
+  }
+
   /* A short, scannable preview of a strength workout: the first few exercises with sets, reps and load. */
   function strengthSummaryHtml(st) {
     var ST = window.AthlevoStrengthWorkout;
@@ -1102,7 +1107,7 @@
     var zm = PW_ZONES[zoneKey] || PW_ZONES.easy;
     var typeLabel = (typeof formatSessionType === "function" && formatSessionType(s.session_type)) || zm.label;
     var title = (s.title && String(s.title).trim()) || typeLabel;
-    var intentText = (s.description && String(s.description).trim()) || zm.intent;
+    var intentText = (s.description && String(s.description).trim()) || standardIntent(s, zm);
     var sameName = title.toLowerCase().replace(/[^a-z0-9]/g, "") === String(typeLabel).toLowerCase().replace(/[^a-z0-9]/g, "");
     var headline = sameName ? intentText : title;
     var subline = sameName ? "" : intentText;
@@ -2052,7 +2057,7 @@
     var zm = PW_ZONES[zoneKey] || PW_ZONES.easy;
     var typeLabel = (typeof formatSessionType === "function" && formatSessionType(s.session_type)) || zm.label;
     var title = (s.title && String(s.title).trim()) || typeLabel;
-    var intentText = (s.description && String(s.description).trim()) || zm.intent;
+    var intentText = (s.description && String(s.description).trim()) || standardIntent(s, zm);
     var sameName = title.toLowerCase().replace(/[^a-z0-9]/g, "") === String(typeLabel).toLowerCase().replace(/[^a-z0-9]/g, "");
     var headline = sameName ? intentText : title;
     var subline = sameName ? "" : intentText;

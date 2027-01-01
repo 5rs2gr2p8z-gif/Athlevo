@@ -181,6 +181,27 @@
     }
 
     /* ── Coaches ── */
+    var share = function (bp) { return String(bp / 100) + "%"; };
+    function rateModal(d, c, now) {
+      var f = {};
+      form("Commission for " + c.name, function () {
+        f.percent = input("text", now ? now.percent_bp / 100 : "", { inputmode: "decimal" }); f.from = input("date", d.range.today, { min: d.rates_from });
+        f.fees = input("checkbox", ""); f.fees.checked = Boolean(now && now.after_fees);
+        return [h("p", { class: "cs-small" }, "The share of every coaching payment credited to " + c.name + ", after tax and refunds. It holds from the day you choose. What was earned before that day keeps its old rate. Enter 0 to stop."),
+          h("div", { class: "cs-row" }, field("Percentage", f.percent), field("From", f.from)), h("label", { class: "bz-check" }, f.fees, h("span", null, "Take off card fees first"))];
+      }, "Save rate", async function () {
+        if (!f.percent.value.trim()) throw new Error("Enter a percentage.");
+        await t.send("commission_set", { coach_id: c.coach_id, percent: f.percent.value.trim(), from: f.from.value, after_fees: f.fees.checked }); t.ctx.toast("Saved"); refresh();
+      });
+    }
+    function commissionCard(d) {
+      var list = d.rows.filter(function (x) { return x.coach_id; }), waiting = d.total.fees_waiting;
+      var rate = function (x) { var own = d.rates.filter(function (r) { return r.coach_id === x.coach_id; }), now = own.filter(function (r) { return r.from <= d.range.today; }).pop(), next = own.filter(function (r) { return r.from > d.range.today; })[0];
+        return { now: now, text: (now ? share(now.percent_bp) + (now.after_fees ? " after card fees" : "") + " since " + fmtDate(now.from, true) : "No rate set") + (next ? ", " + share(next.percent_bp) + " from " + fmtDate(next.from, true) : "") }; };
+      return t.card("Commission by coach", [h("p", { class: "cs-small" }, fmtDate(d.range.from, true) + " to " + fmtDate(d.range.to, true) + ". Worked out from the rates you set. Nothing is paid automatically."),
+        t.tableOf(["Coach", "Rate today", "Counted", "Commission", ""], list.map(function (x) { var r = rate(x); return [x.name, r.text, peso(x.commission_base_cents), peso(x.commission_cents), btn(r.now ? "Change rate" : "Set rate", function () { rateModal(d, x, r.now); })]; }), "No coaches yet."),
+        h("p", { class: "cs-def" }, "Counted is coaching money received from December 31, 2026 on, less tax and refunds, on days that had a rate. Payments with no coach recorded never earn commission. A refund lowers the month it is given back in." + (waiting ? " " + many(waiting, "card payment") + " still " + (waiting === 1 ? "waits" : "wait") + " for Whop\u2019s fee, so the amount may go down slightly." : ""))]);
+    }
     async function coaches(main, rangeBar, current) {
       var r = current();
       append(main, rangeBar([]));
@@ -189,10 +210,11 @@
         h("p", { class: "cs-def" }, "Assigned also counts sign-ups who have not paid. \u201cNo coach recorded\u201d are clients without an app account, and payments from before December 31, 2026 made before a coach was assigned.")]));
       append(main, t.card("Revenue by coach", [h("p", { class: "cs-small" }, fmtDate(d.range.from, true) + " to " + fmtDate(d.range.to, true) + ". Each payment counts for the coach the athlete had on the day it was paid."),
         t.tableOf(["Coach", "New clients", "Payments", "Cash collected", "Tax in it", "Refunds", "After tax and refunds"], d.rows.concat([Object.assign({ name: "All" }, d.total)]).map(function (x) { return [who(x), x.new_clients, x.payments, peso(x.gross_cents), peso(x.tax_cents), peso(x.refunds_cents), peso(x.net_cents)]; }), "")]));
+      append(main, commissionCard(d));
       append(main, t.card("Renewals and retention by coach", [t.tableOf(["Coach", "Renewals", "Paid at renewal", "Plans that ended", "Renewed", "Left", "Still deciding", "Kept"], d.rows.concat([Object.assign({ name: "All" }, d.total)]).map(function (x) { return [who(x), x.renewals, peso(x.renewed_cents), x.ended, x.kept, x.left, x.waiting, pct(x.kept, x.ended)]; }), ""),
         h("p", { class: "cs-def" }, "A plan counts as renewed when the client is in paid coaching again within three weeks of its last day. \u201cStill deciding\u201d are inside those three weeks and are not in the rate.")]));
       append(main, t.card("Payments behind these figures", d.rows.filter(function (x) { return x.clients.length; }).map(function (x) { return h("details", { class: "bz-fold" }, h("summary", null, who(x) + ": " + many(x.clients.length, "entry", "entries")), t.tableOf(["Date", "Client", "Type", "Amount"], x.clients.map(function (c) { return [fmtDate(c.on, true), c.name, c.kind.charAt(0).toUpperCase() + c.kind.slice(1), peso(c.amount_cents, true)]; }), "")); })));
-      append(main, h("p", { class: "cs-small cs-muted" }, "These figures are for you to read. Athlevo does not calculate or pay commission."));
+      append(main, h("p", { class: "cs-small cs-muted" }, "These figures are for you to read. Nothing is paid to a coach from here."));
     }
 
     /* ── Targets ── */
