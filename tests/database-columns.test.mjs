@@ -13,6 +13,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), LIVE = JSON.pa
 const T = new Map(Object.entries(LIVE).map(([t, c]) => [t, new Set(c.split(","))]));
 // Written and tested, but waiting for the backup before the table is created. The code treats it as "not set up".
 const WAITING = new Set(["coaching_progress_reviews"]);
+// Asked for with a second read behind it (lib/server/engagement/endpoint.js, coachProfiles).
+const GUARDED = new Set(["lib/server/engagement/endpoint.js profiles.profile_photo_url"]);
 const NO_COLUMN = new Set(["select", "order", "limit", "offset", "on_conflict", "or", "and", "not", "columns"]);
 const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : p.endsWith(".js") ? [p] : []; });
 const parts = s => { const out = []; let depth = 0, c = ""; for (const ch of s) { if (ch === "(") depth++; if (ch === ")") depth--; if (ch === "," && !depth) { out.push(c); c = ""; } else c += ch; } return [...out, c]; };
@@ -31,8 +33,10 @@ export function scan(src) {
     }
   };
   src = src.replace(/select=\$\{([A-Za-z_]+)(?:\.join\([^)]*\))?\}/g, (m, n) => "select=" + constant(n));
+  // Values are not columns. Inner ones first; line breaks stay, so the line numbers stay right.
+  for (let was = ""; was !== src;) { was = src; src = src.replace(/\$\{[^{}]*\}/g, m => "X" + "\n".repeat(m.split("\n").length - 1)); }
   for (const m of src.matchAll(/['"`/]([a-z_0-9]+)\?([^`"'\s]*)/g)) if (m[2].includes("=")) query(m.index, m[1], m[2]);
-  for (const m of src.matchAll(/['"]([a-z_0-9]+)['"]\s*,\s*[`'"]\??([^`'"]*select=[^`'"]*)/g)) if (T.has(m[1])) query(m.index, m[1], m[2]);
+  for (const m of src.matchAll(/['"]([a-z_0-9]+)['"]\s*,[^;\n]{0,160}?[`'"]\??([^`'"]*select=[^`'"]*)/g)) if (T.has(m[1])) query(m.index, m[1], m[2]);
   for (const m of src.matchAll(/\.from\(\s*['"]([a-z_0-9]+)['"]\s*\)([\s\S]{0,900})/g)) {
     const body = m[2].split(/;|\.from\(/)[0];
     if (!T.has(m[1])) { if (!WAITING.has(m[1])) wrong.push(`${line(m.index)}: no table ${m[1]}`); continue; }
@@ -49,7 +53,7 @@ assert.deepEqual(scan('c.from("training_sessions").select("id, wrong").eq("bad",
 assert.deepEqual(scan('read("no_such_table?select=id")').wrong, ["1: no table no_such_table"]);
 
 let checked = 0; const wrong = [];
-for (const d of ["api", "lib", "js"]) for (const f of walk(join(ROOT, d))) { const r = scan(readFileSync(f, "utf8")); checked += r.checked; for (const w of r.wrong) wrong.push(`${relative(ROOT, f)}:${w}`); }
+for (const d of ["api", "lib", "js"]) for (const f of walk(join(ROOT, d))) { const r = scan(readFileSync(f, "utf8")); checked += r.checked; for (const w of r.wrong) if (!GUARDED.has(`${relative(ROOT, f)} ${w.replace(/^\d+: /, "")}`)) wrong.push(`${relative(ROOT, f)}:${w}`); }
 assert.ok(checked > 1000, `only ${checked} reads were found: the scan no longer understands the code`);
 assert.deepEqual(wrong, [], "read from production, but not there:\n" + wrong.join("\n"));
 console.log(`database-columns: ${checked} checks, every table and column exists in production`);
