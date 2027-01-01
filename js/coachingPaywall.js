@@ -8,8 +8,10 @@
  * coached athletes, coaches and admins never see it (athlevo_self_serve_trial_state).
  *
  * The prices, tax, first billing date and terms come from the server (op=offer), the same
- * disclosure the checkout uses. "Start My 7-Day Free Trial" opens /trial?offer=coaching, which
- * confirms the terms and opens Whop's checkout. While automated billing is off it opens Athlevo's
+ * disclosure the checkout uses. Two separate buttons, each with what is paid today and when the next
+ * charge is: "Start My 7-Day Free Trial" opens /trial?offer=coaching and "Start Paid Coaching Now"
+ * opens /join, both for the billing period chosen here. Those pages confirm the terms and open Whop's
+ * checkout. While automated billing is off it opens Athlevo's
  * Messenger instead, where the team starts the trial by hand.
  *
  * The two private options (the training plan and 1-on-1 coaching) are never shown here.
@@ -32,7 +34,10 @@
     "Full Athlevo app experience"
   ];
 
-  var state = null; // { offer, period, userId, onDone, mode, returnScreen, tabbar }
+  var CHOICE_KEY = "athlevo_offer_choice"; // written by js/coachingBilling.js: what someone picked on /join or /trial
+  var CHOICE_DAYS = 14;
+
+  var state = null; // { offer, paid, wanted, period, userId, onDone, mode, returnScreen, tabbar }
 
   // Never in the Google Play / iOS app: store rules, and the listing promises no purchases inside the app.
   function on() {
@@ -63,14 +68,31 @@
     return root.supabaseClient || null;
   }
 
-  function fetchOffer() {
+  // What this person already chose on the checkout pages before signing up in the app: { kind, period } or null.
+  function earlierChoice() {
+    try {
+      var c = JSON.parse(localStorage.getItem(CHOICE_KEY) || "null");
+      if (c && (c.kind === "paid" || c.kind === "trial") && Date.now() - Number(c.at) < CHOICE_DAYS * 86400000) return c;
+    } catch (e) {}
+    return null;
+  }
+
+  // The trial offer, and with it the paid one. Without the paid one the page still works: it then only shows the trial.
+  function fetchOffers() {
+    return Promise.all([fetchOffer(), fetchOffer("direct").catch(function () { return null; })]).then(function (r) {
+      var paid = r[1];
+      return { offer: r[0], paid: paid && paid.eligible === true && paid.checkout_enabled === true && paid.offers ? paid : null };
+    });
+  }
+
+  function fetchOffer(kind) {
     var c = client();
     var tokenP = c && c.auth ? c.auth.getSession().then(function (r) {
       return r && r.data && r.data.session ? r.data.session.access_token : null;
     }).catch(function () { return null; }) : Promise.resolve(null);
     return tokenP.then(function (token) {
       var headers = token ? { Authorization: "Bearer " + token } : {};
-      return fetch(API, { headers: headers, cache: "no-store" });
+      return fetch(API + (kind ? "&kind=" + kind : ""), { headers: headers, cache: "no-store" });
     }).then(function (res) {
       if (!res.ok) throw new Error("offer " + res.status);
       return res.json();
@@ -106,6 +128,12 @@
     return line.slice(0, 120);
   }
 
+  function paidFor(period) {
+    var list = (state && state.paid && state.paid.offers) || [];
+    for (var i = 0; i < list.length; i += 1) if (list[i].period === period && list[i].disclosure) return list[i];
+    return null;
+  }
+
   function offerFor(period) {
     var list = (state && state.offer && state.offer.offers) || [];
     for (var i = 0; i < list.length; i += 1) if (list[i].period === period) return list[i];
@@ -129,6 +157,24 @@
     return "₱0 today. Free for " + d.trial_label + ", then " + d.total_display + o.per + (tax ? " including " + pct + " tax (" + o.display +
       " + " + tax + ")" : d.tax_note ? ", plus any applicable taxes" : "") + ", first charged on " + d.first_billing_date_display + ". Renews automatically " +
       every + " until you cancel. Cancel any time in the app before " + d.first_billing_date_display + " and you pay nothing.";
+  }
+
+  function everyText(period, d) {
+    return d.test_cycle ? d.period_phrase : ({ weekly: "every week", monthly: "every month", quarterly: "every 3 months" }[period] || d.period_phrase);
+  }
+  // One line inside each button: what is paid today, and the next charge.
+  function trialLine(o) {
+    var d = o && o.disclosure;
+    return d ? "₱0 today. First charge " + d.total_display + " on " + d.first_billing_date_display : "";
+  }
+  function paidLine(o) {
+    var d = o && o.disclosure;
+    return d ? d.due_today_display + " today. Next charge " + d.next_billing_date_display : "";
+  }
+  function paidText(o) {
+    var d = o && o.disclosure;
+    return d ? "Paid coaching: " + d.due_today_display + (d.tax_display ? " including tax" : d.tax_note ? ", plus any applicable taxes," : "") + " is charged today, then the same amount " +
+      everyText(o.period, d) + " from " + d.next_billing_date_display + " until you cancel. There is no free trial with this option." : "";
   }
 
   /* ───────────── render ───────────── */
@@ -197,15 +243,29 @@
 
     var chosen = offerFor(state.period);
     var open = state.offer.checkout_enabled === true;
-    var cta = el("button", "pw-cta", "Start My 7-Day Free Trial");
-    cta.type = "button";
-    cta.addEventListener("click", function () { start(chosen, open); });
-    host.appendChild(cta);
+    var paid = open && chosen ? paidFor(chosen.period) : null;
+    function button(label, line, go) {
+      var b = el("button", "pw-cta");
+      b.type = "button";
+      b.appendChild(el("span", "pw-cta-label", label));
+      if (line) b.appendChild(el("span", "pw-cta-line", line));
+      b.addEventListener("click", go);
+      return b;
+    }
+    var cta = button("Start My 7-Day Free Trial", open ? trialLine(chosen) : "", function () { start(chosen, open); });
+    if (paid) {
+      host.appendChild(el("h2", "pw-how", "How do you want to start?"));
+      var pay = button("Start Paid Coaching Now", paidLine(paid), function () { startPaid(paid); });
+      // Someone who already chose paid coaching finds it first.
+      if (state.wanted === "paid") { cta.className += " is-second"; host.appendChild(pay); host.appendChild(cta); }
+      else { pay.className += " is-second"; host.appendChild(cta); host.appendChild(pay); }
+    } else host.appendChild(cta);
 
-    var fine = el("p", "pw-fine", open ? disclosureText(chosen)
+    var fine = el("p", "pw-fine", open ? (paid ? "Free trial: " : "") + disclosureText(chosen)
       : "Opens Athlevo's Messenger, where our team starts your 7-day free trial. Nothing is charged in the app.");
     fine.setAttribute("aria-live", "polite");
     host.appendChild(fine);
+    if (paid) host.appendChild(el("p", "pw-fine", paidText(paid)));
     if (open && chosen && chosen.disclosure && chosen.disclosure.test_cycle) {
       host.appendChild(el("p", "pw-fine", "Staging test: shortened trial and billing period, Whop sandbox."));
     }
@@ -214,6 +274,12 @@
     free.type = "button";
     free.addEventListener("click", function () { track("paywall_dismissed", { mode: state.mode }); close(); });
     host.appendChild(free);
+  }
+
+  function startPaid(paid) {
+    track("paywall_paid_started", { period: paid.period, mode: state.mode });
+    if (state.userId) markSeen(state.userId);
+    root.location.assign("/join?period=" + encodeURIComponent(paid.period));
   }
 
   function start(chosen, open) {
@@ -257,6 +323,14 @@
     if (typeof root.showScreen === "function") root.showScreen(s.returnScreen || "screen-today");
   }
 
+  function useEarlierChoice() {
+    var c = earlierChoice();
+    if (!c) return;
+    state.wanted = c.kind;
+    var o = offerFor(c.period);
+    if (o && o.period === c.period) state.period = c.period;
+  }
+
   function staff(profile) { return Boolean(profile && (profile.role === "coach" || profile.role === "admin")); }
 
   /**
@@ -268,7 +342,8 @@
     if (!on() || !userId || staff(profile) || hasSeen(userId)) return done();
     var settled = false;
     var timer = setTimeout(function () { if (!settled) { settled = true; done(); } }, 6000);
-    fetchOffer().then(function (offer) {
+    fetchOffers().then(function (both) {
+      var offer = both.offer;
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -276,7 +351,8 @@
         if (offer && offer.trial_state && offer.trial_state !== "unavailable") markSeen(userId);
         return done();
       }
-      state = { offer: offer, period: offer.default_period || "monthly", userId: userId, profile: profile, onDone: onDone, mode: "welcome" };
+      state = { offer: offer, paid: both.paid, period: offer.default_period || "monthly", userId: userId, profile: profile, onDone: onDone, mode: "welcome" };
+      useEarlierChoice();
       show();
     }).catch(function () { if (!settled) { settled = true; clearTimeout(timer); done(); } });
   }
@@ -285,15 +361,17 @@
   function open(profile, fallback) {
     var fb = function () { if (typeof fallback === "function") fallback(); };
     if (!on() || staff(profile)) return fb();
-    fetchOffer().then(function (offer) {
+    fetchOffers().then(function (both) {
+      var offer = both.offer;
       if (!offer || offer.eligible !== true || !offer.offers || !offer.offers.length) return fb();
       var active = document.querySelector(".screen.active");
       var bar = document.getElementById("tabbar");
       state = {
-        offer: offer, period: offer.default_period || "monthly", profile: profile, mode: "browse",
+        offer: offer, paid: both.paid, period: offer.default_period || "monthly", profile: profile, mode: "browse",
         returnScreen: active && active.id !== SCREEN_ID ? active.id : "screen-today",
         tabbar: bar ? bar.style.display : ""
       };
+      useEarlierChoice();
       show();
     }).catch(fb);
   }
@@ -317,6 +395,9 @@
     hasSeen: hasSeen,
     _quarterlySavings: quarterlySavings,
     _disclosureText: disclosureText,
+    _trialLine: trialLine,
+    _paidLine: paidLine,
+    _paidText: paidText,
     _goalSummary: goalSummary
   };
 })(typeof window !== "undefined" ? window : globalThis);
