@@ -1,0 +1,128 @@
+/*
+ * Athlevo Coach Studio: "Draft a plan" (window.AthlevoPlanDraft).
+ *
+ * Shows the Training Engine's draft for one athlete (lib/server/trainingEngine.js): what to clear up first, what is
+ * missing, why the plan looks like this, and the weeks. Saving puts the workouts in the calendar as DRAFTS. The athlete
+ * sees nothing until the coach publishes, and nothing here can publish.
+ *
+ *   AthlevoPlanDraft.open({ api(action, { method, body }) → { ok, status, body }, toast, athleteId, athleteName, today, onSaved(weekStart) })
+ */
+(function (root) {
+  "use strict";
+  var doc = root.document;
+  function h(tag, attrs) {
+    var el = doc.createElement(tag), a = attrs || {};
+    Object.keys(a).forEach(function (k) {
+      var v = a[k];
+      if (v == null || v === false) return;
+      if (k === "class") el.className = v;
+      else if (k.slice(0, 2) === "on" && typeof v === "function") el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    });
+    for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+  function add(el, c) {
+    if (c == null || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { add(el, x); }); return; }
+    el.appendChild(typeof c === "string" || typeof c === "number" ? doc.createTextNode(String(c)) : c);
+  }
+  function addDays(key, n) { var d = new Date(key + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function dayText(key) { return new Date(key + "T00:00:00Z").toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" }); }
+  function readable(text) { return String(text || "").replace(/\d{4}-\d{2}-\d{2}/g, dayText); }
+  function hours(min) { var H = Math.floor(min / 60), m = min % 60; return H ? H + " h" + (m ? " " + m + " min" : "") : m + " min"; }
+  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+  function open(o) {
+    var first = String(o.athleteName || "this athlete").split(" ")[0];
+    var monday = addDays(o.today, ((8 - new Date(o.today + "T00:00:00Z").getUTCDay()) % 7) || 7);
+    var want = { weeks: 4, startOn: monday, strength: 2, days: null }, draft = null, turn = 0, saving = false;
+    var body = h("div", { class: "cpd-body" }), foot = h("div", { class: "cpd-foot" }), err = h("p", { class: "cs-error", role: "alert" });
+    var dialog = h("div", { class: "cst-dialog cpd" }, h("div", { class: "cst-dialog-head" }, h("h2", null, "Draft a plan for " + first),
+      h("button", { class: "cs-btn cs-btn-ghost cs-btn-sm", type: "button", "aria-label": "Close", onclick: close }, "✕")), body, err, foot);
+    var overlay = h("div", { class: "cst-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Draft a plan for " + first, onclick: function (e) { if (e.target === overlay) close(); } }, dialog);
+    function close() { if (saving) return; overlay.remove(); doc.removeEventListener("keydown", onKey); }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    doc.addEventListener("keydown", onKey);
+    doc.body.appendChild(overlay);
+
+    function send(more) { return o.api("copy", { method: "POST", body: Object.assign({ athlete_id: o.athleteId, mode: "engine", options: want }, more) }); }
+    async function load() {
+      var mine = ++turn;
+      err.textContent = "";
+      body.classList.add("is-busy");
+      if (!draft) { body.textContent = ""; add(body, h("p", { class: "cs-sub", role: "status" }, "Reading " + first + "'s record…")); }
+      var r = await send({ preview: true });
+      if (mine !== turn) return;
+      body.classList.remove("is-busy");
+      if (!r.ok || !r.body || !r.body.draft) {
+        err.textContent = (r.body && r.body.error) || "The draft could not be made.";
+        foot.textContent = ""; add(foot, h("button", { type: "button", class: "cs-btn", onclick: load }, "Try again")); return;
+      }
+      draft = r.body.draft; show();
+    }
+    function choice(label, value, options, set) {
+      var s = h("select", { class: "cs-input", "aria-label": label, onchange: function (e) { set(e.target.value); load(); } }, options.map(function (x) { return h("option", { value: x[0], selected: String(x[0]) === String(value) }, x[1]); }));
+      return h("label", { class: "cpd-field" }, h("span", null, label), s);
+    }
+    function list(title, items, cls) {
+      return items.length ? h("section", { class: "cpd-sec " + (cls || "") }, h("h3", null, title), h("ul", null, items.map(function (x) {
+        return typeof x === "string" ? h("li", null, readable(x)) : h("li", null, h("b", null, readable(x.text)), x.effect ? " " + readable(x.effect) : null);
+      }))) : null;
+    }
+    function show() {
+      var d = draft, top = body.scrollTop, stop = d.flags.filter(function (x) { return x.level === "stop"; }), other = d.flags.filter(function (x) { return x.level !== "stop"; });
+      var days = h("div", { class: "cpd-days", role: "group", "aria-label": "Running days" }, DAYS.map(function (n, i) {
+        var on = d.options.days.indexOf(i + 1) >= 0;
+        return h("button", { type: "button", "aria-pressed": on ? "true" : "false", onclick: function () {
+          var next = on ? d.options.days.filter(function (x) { return x !== i + 1; }) : d.options.days.concat(i + 1);
+          if (next.length < 2 || next.length > 6) { err.textContent = next.length < 2 ? "Keep at least two running days." : "Keep at least one rest day."; return; }
+          want.days = next; load();
+        } }, n);
+      }));
+      var starts = [[o.today, "Today"], [addDays(o.today, 1), "Tomorrow"], [monday, "Monday, " + dayText(monday)]].filter(function (x, i, all) { return i < 2 ? x[0] !== monday : true; });
+      body.textContent = "";
+      add(body, [
+        h("p", { class: "cs-sub" }, "A first draft from " + first + "'s answers and recent runs. Nothing is sent: you check it, change it, and publish."),
+        list("Clear this up first", stop, "is-stop"),
+        h("div", { class: "cpd-opts" }, choice("Weeks", want.weeks, [[1, "1 week"], [2, "2 weeks"], [3, "3 weeks"], [4, "4 weeks"]], function (v) { want.weeks = Number(v); }),
+          choice("Starts", want.startOn, starts, function (v) { want.startOn = v; }),
+          choice("Strength", want.strength, [[0, "None"], [1, "Once a week"], [2, "Twice a week"]], function (v) { want.strength = Number(v); })),
+        h("div", { class: "cpd-field" }, h("span", null, "Running days"), days),
+        list("Worth a look", other),
+        list("Ask " + first, d.missing),
+        list("Why it looks like this", d.reasons),
+        d.weeks.map(function (w, i) {
+          return h("section", { class: "cpd-week" }, h("h3", null, "Week " + (i + 1) + " · from " + dayText(w.start), h("span", null, w.phase_label + (w.lighter ? ", lighter" : "") + (w.minutes ? " · " + hours(w.minutes) + " of running" : ""))),
+            w.sessions.length ? w.sessions.map(function (s) {
+              return h("div", { class: "cpd-row is-" + s.kind }, h("b", null, s.day), h("div", null, h("span", { class: "cpd-title" }, s.title + (s.minutes ? " · " + s.minutes + " min" : "")), h("span", { class: "cst-sub" }, s.detail)));
+            }) : h("p", { class: "cs-sub" }, "Nothing this week."));
+        })]);
+      body.scrollTop = top;
+      var count = d.weeks.reduce(function (n, w) { return n + w.sessions.length; }, 0);
+      foot.textContent = "";
+      add(foot, [h("span", { class: "cs-sub" }, first + " cannot see drafts."), h("button", { type: "button", class: "cs-btn cs-btn-primary", disabled: !count, onclick: function () { save(false); } }, "Save " + count + " drafts")]);
+    }
+    async function save(append) {
+      if (saving) return;
+      saving = true; err.textContent = "";
+      var button = foot.querySelector(".cs-btn-primary");
+      if (button) { button.disabled = true; button.textContent = "Saving…"; }
+      var r = await send(append ? { confirm_append: true } : {}), b = r.body || {};
+      saving = false;
+      if (b.needs_confirm) {
+        foot.textContent = "";
+        add(foot, [h("span", null, h("b", null, b.existing_count + (b.existing_count === 1 ? " workout is" : " workouts are") + " already on these days."), " The drafts would be added next to them."),
+          h("button", { type: "button", class: "cs-btn", onclick: show }, "Back"), h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { save(true); } }, "Add them anyway")]);
+        return;
+      }
+      if (!r.ok) { show(); err.textContent = b.error || "The drafts could not be saved. Look at the calendar before you try again."; return; }
+      var start = draft.weeks[0].start;
+      close();
+      if (o.toast) o.toast(b.created + " drafts saved." + (b.failed || b.skipped_full ? " " + (b.failed + b.skipped_full) + " could not be saved." : "") + " Check them, then publish.", b.failed || b.skipped_full ? "error" : undefined);
+      if (o.onSaved) o.onSaved(start);
+    }
+    load();
+  }
+  root.AthlevoPlanDraft = { open: open };
+})(window);
