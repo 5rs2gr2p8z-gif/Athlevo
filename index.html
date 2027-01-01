@@ -13739,7 +13739,7 @@ setTimeout(function () {
 <script src="js/trendsAnalytics.js?v=86"></script>
 <script src="js/trainingState.js?v=1"></script>
 <script src="js/trainingStatus.js?v=3"></script>
-<script src="js/socialAuth.js?v=75"></script>
+<script src="js/socialAuth.js?v=76"></script>
 <script src="js/analyticsRegistry.js?v=87"></script>
 <script src="js/metaPixel.js?v=71"></script>
 <script src="js/analytics.js?v=78"></script>
@@ -13747,7 +13747,7 @@ setTimeout(function () {
 <script src="js/notifications.js?v=3"></script>
 <script src="js/betaDashboard.js?v=67"></script>
 <script src="js/activation.js?v=68"></script>
-<script src="js/onboardingConnect.js?v=73"></script>
+<script src="js/onboardingConnect.js?v=74"></script>
 <script src="js/productionVerify.js?v=67"></script>
 <script src="js/sheet.js?v=3"></script>
 <script src="js/athlevoScore.js?v=85"></script>
@@ -13781,7 +13781,7 @@ setTimeout(function () {
 <script src="js/homeActivity.js?v=7"></script>
 <script src="js/assessmentView.js?v=1"></script>
 <script src="js/athleteIntro.js?v=2"></script>
-<script src="js/appTour.js?v=6"></script>
+<script src="js/appTour.js?v=7"></script>
 <script src="js/athleteAssessment.js?v=4"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
@@ -13806,7 +13806,7 @@ setTimeout(function () {
 <script src="js/morningCheckIn.js?v=72"></script>
 <script src="js/workoutAnalysis.js?v=68"></script>
 <script src="js/legal.js?v=68"></script>
-<script src="js/onboarding.js?v=82"></script>
+<script src="js/onboarding.js?v=83"></script>
 <script src="js/diagnostic.js?v=12"></script>
 <script src="js/diagnosticSalesEngine.js?v=12"></script>
 <script src="js/diagnosticUI.js?v=12"></script>
@@ -14185,6 +14185,8 @@ setTimeout(function () {
     if (!pendingAuthProblem) return;
     const problem = pendingAuthProblem;
     pendingAuthProblem = null;
+    // Already signed in: this is an old Google return page replayed by the Back button, not a failed sign-in.
+    if (athlevoSessionUserId) return;
     trackCategoricalFailure("signup_failed", {
       stage: "registration",
       failure_category: problem.failureCategory || "unknown",

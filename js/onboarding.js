@@ -522,6 +522,45 @@ async function obUser() {
 
 /* ─────────────────────── prefill from an existing profile ───────────── */
 
+/*
+ * Answers without a column of their own are kept in coach_notes as "Label: answer." The same list writes them and
+ * reads them back, so an athlete who returns continues where they stopped and no answer is stored twice.
+ * The preferred long run day stays last: the athlete's own free note follows it.
+ */
+const OB_NOTE_LABELS = [
+  ["Birthday", "birthday"], ["Level", "status"], ["Can jog non-stop", "jogNonstop"], ["Longest run so far", "longestRun"],
+  ["Hills nearby", "inclines"], ["Safe roads", "safeRoads"], ["Shoes", "shoes"], ["3–6 month goal", "primaryGoal"],
+  ["Why it matters", "goalWhy"], ["Usually falls off due to", "fallOff"], ["Consistency over intensity", "consistency"],
+  ["Heard about us via", "hearAbout"], ["Preferred long run day", "longRun"]
+];
+const OB_NOTE_READ = Object.assign(Object.fromEntries(OB_NOTE_LABELS), { "Training status": "status" });   // older profiles
+
+function obReadNotes(value) {
+  const out = {}, notes = obClean(value);
+  if (!notes) return out;
+  const free = [];
+  // ["before", label, text, label, text, ...]
+  const parts = notes.split(new RegExp(`(?:^|\\s+)(${Object.keys(OB_NOTE_READ).join("|")}): `));
+  if (obClean(parts[0])) free.push(parts[0].trim());
+  for (let i = 1; i < parts.length; i += 2) {
+    const key = OB_NOTE_READ[parts[i]];
+    let text = parts[i + 1].trim();
+    // A choice ends at its full stop, and what follows is the athlete's own note. Typed answers may hold full stops.
+    const field = F[key];
+    if (field.type !== "text" && field.type !== "textarea") {
+      const end = text.indexOf(".");
+      if (end >= 0) { const rest = text.slice(end + 1).trim(); if (rest) free.push(rest); text = text.slice(0, end); }
+    }
+    text = text.replace(/\.$/, "").trim();
+    // Written more than once by an earlier version: the newest answer comes first.
+    if (!text || out[key] != null) continue;
+    if (key === "longRun") { const day = WEEK_DAYS.find(w => w.toLowerCase() === text.toLowerCase()); if (day) out.longRun = day; }
+    else out[key] = text;
+  }
+  if (free.length) out.notes = free.join(" ");
+  return out;
+}
+
 function obPrefillFromProfile(profile) {
   const d = {};
   if (!profile) return d;
@@ -575,24 +614,7 @@ function obPrefillFromProfile(profile) {
       d.customDistance = profile.goal;
     }
   }
-  const notes = obClean(profile.coach_notes);
-  if (notes) {
-    const statusMatch = notes.match(/Training status:\s*([^.]+)\./i);
-    if (statusMatch) d.status = statusMatch[1].trim();
-    const longMatch = notes.match(/Preferred long run day:\s*([^.]+)\./i);
-    if (longMatch) {
-      const day = WEEK_DAYS.find(
-        w => w.toLowerCase() === longMatch[1].trim().toLowerCase()
-      );
-      if (day) d.longRun = day;
-    }
-    // Strip the structured prefixes to recover the athlete's free note.
-    const free = notes
-      .replace(/Training status:\s*[^.]+\.\s*/i, "")
-      .replace(/Preferred long run day:\s*[^.]+\.\s*/i, "")
-      .trim();
-    if (free) d.notes = free;
-  }
+  Object.assign(d, obReadNotes(profile.coach_notes));
 
   return d;
 }
@@ -732,19 +754,9 @@ function obBuildUpdates() {
   // Training status + preferred long run day fold into coach_notes,
   // which the coaching context already reads.
   const noteParts = [];
-  if (d.birthday) noteParts.push(`Birthday: ${obClean(d.birthday)}.`);
-  if (d.status) noteParts.push(`Level: ${d.status}.`);
-  if (d.jogNonstop) noteParts.push(`Can jog non-stop: ${obClean(d.jogNonstop)}.`);
-  if (d.longestRun) noteParts.push(`Longest run so far: ${obClean(d.longestRun)}.`);
-  if (d.inclines) noteParts.push(`Hills nearby: ${d.inclines}.`);
-  if (d.safeRoads) noteParts.push(`Safe roads: ${d.safeRoads}.`);
-  if (d.shoes) noteParts.push(`Shoes: ${obClean(d.shoes)}.`);
-  if (d.primaryGoal) noteParts.push(`3–6 month goal: ${obClean(d.primaryGoal)}.`);
-  if (d.goalWhy) noteParts.push(`Why it matters: ${obClean(d.goalWhy)}.`);
-  if (d.fallOff) noteParts.push(`Usually falls off due to: ${d.fallOff}.`);
-  if (d.consistency) noteParts.push(`Consistency over intensity: ${d.consistency}.`);
-  if (d.hearAbout) noteParts.push(`Heard about us via: ${d.hearAbout}.`);
-  if (d.longRun) noteParts.push(`Preferred long run day: ${d.longRun}.`);
+  OB_NOTE_LABELS.forEach(([label, key]) => {
+    if (d[key]) noteParts.push(`${label}: ${obClean(d[key])}.`);
+  });
   const free = obClean(d.notes);
   if (free) noteParts.push(free);
   updates.coach_notes = noteParts.length ? noteParts.join(" ") : null;
@@ -998,6 +1010,7 @@ function obApplyChrome(index) {
 
   const back = document.getElementById("ob2Back");
   if (back) back.disabled = index === 0;
+  obHoldSystemBack(index);
 
   const cont = document.getElementById("ob2Continue");
   if (cont) {
@@ -1853,6 +1866,7 @@ async function obFinish() {
     }
   } catch (e) {}
 
+  obReleaseSystemBack();
   if (await obOfferIfUnpaid()) return;
 
   // The Athlevo Coaching paywall (js/coachingPaywall.js): once, for athletes who may start a free
@@ -1863,19 +1877,18 @@ async function obFinish() {
     await new Promise(resolve => window.AthlevoCoachingOffer.afterOnboarding(obProfile && obProfile.id, obProfile, resolve));
   }
 
-  const tabbar = document.getElementById("tabbar");
-  if (tabbar) tabbar.style.display = "flex";
-
-  try {
-    await AthlevoBrain.refreshAthleteUI();
-  } catch (error) {
+  // The next step opens at once: reading the training data can take several seconds and goes on behind it.
+  const refreshed = Promise.resolve().then(() => AthlevoBrain.refreshAthleteUI()).catch(error => {
     console.error("Could not refresh athlete UI after onboarding:", error);
-  }
+  });
 
   if (window.AthlevoConnect && typeof window.AthlevoConnect.start === "function") {
     try { await window.AthlevoConnect.start(); return; }
     catch (e) { console.warn("Training-data setup failed:", e); }
   }
+  await refreshed;
+  const tabbar = document.getElementById("tabbar");
+  if (tabbar) tabbar.style.display = "flex";
   showScreen("screen-today");
 }
 
@@ -2509,6 +2522,47 @@ function obContinueDispatch() {
   }
 }
 
+/*
+ * The phone's own Back button goes to the previous question, like the one on the page. Before, it left the
+ * sign-up: in a browser it replayed Google's old return page, in the Android app it closed the app.
+ * Every question adds one history entry, and the entries are taken away again when the questions are done.
+ */
+let obHeldEntries = 0;
+let obReleasing = false;
+
+function obHoldSystemBack(index) {
+  if (_obCurrentFlow !== "athlete" || obHeldEntries >= index) return;
+  if (window.AthlevoRuntime && window.AthlevoRuntime.isNative && window.AthlevoRuntime.isNative()) return;
+  try { history.pushState({ athlevoNav: "question" }, ""); obHeldEntries += 1; } catch (e) {}
+}
+
+function obQuestionsOpen() {
+  const screen = document.getElementById("screen-onboard");
+  return Boolean(_obCurrentFlow === "athlete" && screen && screen.classList.contains("active"));
+}
+
+function obReleaseSystemBack() {
+  const n = obHeldEntries;
+  obHeldEntries = 0;
+  if (!n) return;
+  obReleasing = true;
+  try { history.go(-n); } catch (e) { obReleasing = false; }
+}
+
+function obOnPopState() {
+  if (obReleasing) { obReleasing = false; return; }
+  if (!obHeldEntries) return;
+  obHeldEntries -= 1;
+  if (obQuestionsOpen() && obMode === "screen") obBackDispatch();
+}
+
+function obOnNativeBack(event) {
+  if (event.defaultPrevented || !obQuestionsOpen()) return;
+  if (obMode === "screen" && obStepIndex === 0 && !obBusy) return;   // first question: Back leaves, as before
+  event.preventDefault();
+  if (obMode === "screen") obBackDispatch();
+}
+
 function obBackDispatch() {
   if (_obCurrentFlow === "coach") {
     obCoachBack();
@@ -2862,6 +2916,8 @@ function setupOnboardingInterface() {
   if (cont) cont.addEventListener("click", obContinueDispatch);
   if (back) back.addEventListener("click", obBackDispatch);
   obInstallGesture();
+  window.addEventListener("popstate", obOnPopState);
+  window.addEventListener("athlevo:native-back", obOnNativeBack);
 }
 
 window.startOnboarding = startAthlevoOnboarding;

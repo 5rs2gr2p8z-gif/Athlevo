@@ -78,12 +78,12 @@ section("1b. The branded transition (handoff) answers the next question before t
                            connect.indexOf("function stepConnectGarmin"));
   t("names the sync partner AND reassures it's secure", /our secure sync partner/.test(fn));
   t("promises an automatic return to Athlevo", /right back to Athlevo automatically/i.test(fn));
-  t("explains they may create a free account", /create one free/i.test(fn));
+  t("explains they may create a free account", /create a free account/i.test(fn));
   t("shows the 3-step tracker", /Connect training account/.test(fn) &&
     /Authorize sync/.test(fn) && /Return to Athlevo/.test(fn));
   t("the primary button performs the real redirect via authorize()",
     /onclick="AthlevoConnect\.authorize\(\)"/.test(fn));
-  t("offers a Back path (no dead end)", /AthlevoConnect\.next\('account'\)/.test(fn));
+  t("offers a Back path (no dead end)", /AthlevoConnect\.next\(.intro.\)/.test(fn));
 }
 
 /* ══════════ PART 2 — return states ═════════════════════════════════ */

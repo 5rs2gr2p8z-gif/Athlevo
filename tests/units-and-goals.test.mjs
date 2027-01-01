@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 const src = readFileSync("./js/onboarding.js","utf8");
 const store = new Map();
 const sandbox = { console, localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
-  document:{getElementById:()=>null,querySelectorAll:()=>[]}, window:{}, supabaseClient:{} };
+  document:{getElementById:()=>null,querySelectorAll:()=>[]}, window:{ addEventListener() {},}, supabaseClient:{} };
 const api = new Function(...Object.keys(sandbox), src + "; return {obNormalizeDistance,OB_CONVERT,obUnits,obSetUnits,obApplyUnits,obVisibleFields};")(...Object.values(sandbox));
 let p=0,f=0; const t=(n,c,e)=>{c?(p++,console.log("PASS — "+n)):(f++,console.log("FAIL — "+n+(e?"  ["+e+"]":"")))};
 

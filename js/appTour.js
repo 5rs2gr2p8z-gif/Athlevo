@@ -164,6 +164,7 @@
     clearInterval(state.timer); clearInterval(state.watch); unpad();
     document.removeEventListener("keydown", keys, true);
     document.removeEventListener("click", pressed, true);
+    root.removeEventListener("athlevo:native-back", phoneBack);
     var done = state.onClose, back = state.back, step = state.list[state.i].key;
     el.remove(); el = null; state = null;
     if (finished) { memory("done", "1"); memory("step", "0"); }
@@ -181,6 +182,12 @@
     if (!f.length) return;
     var at = f.indexOf(document.activeElement);
     ev.preventDefault(); f[(at + (ev.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  }
+  // The Android Back button goes one step back. Before, it closed the app in the middle of the tour.
+  function phoneBack(ev) {
+    if (!el || el.hidden || ev.defaultPrevented) return;
+    ev.preventDefault();
+    if (state.i) show(state.i - 1); else close(false);
   }
   // The athlete pressed the real button: it does its own work, the tour only moves on.
   function pressed(ev) {
@@ -216,6 +223,7 @@
     });
     document.addEventListener("keydown", keys, true);
     document.addEventListener("click", pressed, true);
+    root.addEventListener("athlevo:native-back", phoneBack);
     document.body.appendChild(el);
     state.timer = setInterval(function () { if (el && !el.hidden) place(); }, 250);
     track("app_tour_started", { again: memory("done") === "1" });
