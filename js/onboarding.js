@@ -1640,6 +1640,7 @@ function obFinaleHtml(model) {
     </section>
     <section class="ob2-welcome ob2-reveal">${welcome}
       <span class="ob2-wl-sign">Coach Dean</span>
+      <span class="ob2-wl-role">Founder, Athlevo</span>
     </section>
     <section class="ob2-ahead ob2-reveal">
       <span class="ob2-eyebrow">What\u2019s ahead</span>
