@@ -4,6 +4,7 @@
  */
 (function (global) {
   "use strict";
+  var picked = { group: "expired", coach: "" }; // the chosen renewals; kept while the page is redrawn
   var asked = 0; // when Meta was last asked by itself; kept while the page is redrawn
   function create(t) {
     var h = t.h, append = t.append, select = t.select, field = t.field, btn = t.btn, peso = t.peso, fmtDate = t.fmtDate, many = t.many, form = t.ctx.modals.form;
@@ -117,12 +118,56 @@
         h("p", { class: "cs-small cs-muted" }, "Second and third plans count those that ended " + fmtDate(d.baseline.ended.from) + " to " + fmtDate(d.baseline.ended.to) + " in the first column, so everyone had three weeks to renew. Workouts, visits and messages cover only the " + S.linked + " of " + S.clients + " paying clients in " + month(d.baseline.month) + " who have an Athlevo account. " + (S.app.tracked_from ? "App visits are recorded from " + fmtDate(S.app.tracked_from, true) + ". " : "App visits are not recorded yet. ") + "A last message that needed no answer still counts as without a reply."),
         why.length ? h("details", { class: "bx-quiet" }, h("summary", null, "Why some figures are missing"), h("ul", { class: "cs-small" }, why.map(function (y) { return h("li", null, y); }))) : null]);
     }
+    /* ── Renewals ── */
+    var GROUP = { expired: ["Expired", "Ended, no renewal recorded"], expiring: ["Expiring", "Ending within 14 days"], renewed: ["Renewed", "Renewed in the last 30 days"], automatic: ["Automatic", "Renews automatically"], later: ["Later", "Ends later"], decided: ["Not renewing", "Not renewing or paused"] };
+    var NOTE = {
+      expired: "The paid time is over and no new payment or decision is recorded. They may have paid without it being recorded, or still be deciding, so this does not mean they left.",
+      expiring: "Paid by hand, so they renew only when they pay again.", renewed: "Paid for a next plan, and it does not end within 14 days.",
+      automatic: "Their card on Whop is charged by itself. Nothing to ask for unless a payment fails.", later: "Paid by hand, with more than 14 days left.", decided: "A decision is recorded." };
+    function messageModal(x) {
+      var area = h("textarea", { rows: "9", "aria-label": "Message" }); area.value = x.draft;
+      form("Message for " + x.name, function () { return [h("p", { class: "cs-small" }, "A draft to change as you like. Nothing is sent from here: copy it into your chat with them."), area]; }, "Copy message", async function () {
+        try { await navigator.clipboard.writeText(area.value); } catch (e) { area.select(); throw new Error("Your browser did not allow copying. Select the text and copy it yourself."); }
+        t.ctx.toast("Copied. Mark them as contacted once you have sent it.");
+      });
+    }
+    async function renewals(main) {
+      var d = await t.get("renewals"), all = function (x) { return picked.coach === "" || (x.coach_id || "none") === picked.coach; };
+      if (!d.groups[picked.group]) picked.group = "expired";
+      var body = h("div"), filter = select([{ key: "", label: "All coaches" }].concat(d.by_coach.map(function (c) { return { key: c.coach_id || "none", label: c.name || "No coach recorded" }; })), picked.coach, { "aria-label": "Coach", onchange: function (e) { picked.coach = e.target.value; draw(); } });
+      function when(x) {
+        return picked.group === "expired" ? "Ended " + fmtDate(x.ends, true) + ", " + many(-x.days, "day") + " ago" : picked.group === "automatic" ? (x.days < 0 ? "Charge was due " : "Next charge about ") + fmtDate(x.ends, true)
+          : picked.group === "renewed" ? "Renewed " + fmtDate(x.renewed_on, true) + ", paid until " + fmtDate(x.ends, true) : (x.days < 0 ? "Ended " : "Ends ") + fmtDate(x.ends, true) + (x.days >= 0 && picked.group !== "decided" ? ", " + (x.days ? "in " + many(x.days, "day") : "today") : "");
+      }
+      function line(x) {
+        var tools = [x.draft ? btn("Message draft", function () { messageModal(x); }) : null,
+          (picked.group === "expired" || picked.group === "expiring") ? (x.contacted_on ? doing("Undo contacted", answer("contact:" + x.key.slice(8), "not_known"), "Updated") : doing("Mark as contacted", answer("contact:" + x.key.slice(8), "correct"), "Marked as contacted")) : null,
+          (picked.group === "expired" || picked.group === "expiring") ? btn(x.agreed_cents ? "Change price" : "Enter price", function () { priceModal(x); }) : null,
+          // With an account the decision belongs on their Subscription tab, where the coach sees it too.
+          (picked.group === "expired" || picked.group === "expiring") && !x.athlete_id ? doing("Not renewing", answer("leaving:" + x.key.slice(8), "correct"), "Saved") : null,
+          x.decision_here ? doing("Undo", answer("leaving:" + x.key.slice(8), "not_known"), "Updated") : null].filter(Boolean);
+        return h("li", { class: "bz-wait", style: "flex-wrap:wrap" }, h("div", { style: "flex:1 1 240px" }, h("b", null, x.athlete_id ? h("a", { href: "#/athlete/" + x.athlete_id + "/subscription" }, x.name) : x.name), " ", x.payment_failed ? t.pill("Card payment failed", "red") : null, x.pain ? t.pill("Reported pain: ask about that first", "red") : null, x.contacted_on ? t.pill("Contacted " + fmtDate(x.contacted_on), "green") : null, x.decision ? t.pill(x.decision === "paused" ? "Paused" : "Not renewing", "gray") : null,
+          h("div", { class: "cs-small" }, [when(x), (x.price_cents == null ? "No price" : peso(x.price_cents)) + " for " + (LENGTH[x.billing_period] || "a custom plan").toLowerCase(), x.agreed_cents ? "next plan " + peso(x.agreed_cents) : null, many(x.plans, "plan") + " so far", x.coach_name || "No coach recorded", x.athlete_id ? null : "no Athlevo account"].filter(Boolean).join(" \u00b7 "))), h("div", { class: "cs-action-tools" }, tools));
+      }
+      function draw() {
+        var rows = d.groups[picked.group].filter(all), list = h("ul", { class: "cs-list" }), shown = 0, more = btn("Show more", add);
+        function add() { append(list, rows.slice(shown, shown + 25).map(line)); shown += 25; more.hidden = shown >= rows.length; }
+        add();
+        t.clear(body);
+        append(body, [h("div", { class: "cs-action-tools", role: "group", "aria-label": "Renewal status", style: "flex-wrap:wrap;margin-bottom:14px" }, Object.keys(GROUP).map(function (g) {
+          var b = btn(GROUP[g][0] + " (" + d.groups[g].filter(all).length + ")", function () { picked.group = g; draw(); }, g === picked.group ? "cs-btn-primary" : ""); b.setAttribute("aria-pressed", String(g === picked.group)); return b; }).concat([filter])),
+          t.card(GROUP[picked.group][1] + " (" + rows.length + ")", [h("p", { class: "cs-small" }, NOTE[picked.group]), rows.length ? list : t.empty("Nobody here."), more, picked.group === "expired" && d.older ? h("p", { class: "cs-def" }, many(d.older, "client") + " whose plan ended more than " + d.follow_up_days + " days ago " + (d.older === 1 ? "is" : "are") + " not listed.") : null])]);
+      }
+      draw();
+      append(main, body);
+      append(main, t.card("By coach", [t.tableOf(["Coach", "Expired", "Expiring", "Renewed", "Auto", "Later", "90-day renewals", "Paid", "Kept"], d.by_coach.concat([Object.assign({ coach_id: "all", name: "All" }, d.total)]).map(function (c) {
+        return [c.name || "None recorded", c.expired, c.expiring, c.renewed, c.automatic, c.later, c.renewals, peso(c.renewed_cents), c.ended ? pct(c.kept, c.ended) + " (" + c.kept + " of " + c.ended + ")" : "\u2014"]; }), ""),
+        h("p", { class: "cs-def" }, "90-day renewals and Paid: every renewal since " + fmtDate(d.rate_from, true) + " and the money received for it. Kept: plans that ended since " + fmtDate(d.rate_from, true) + " and were followed by another within three weeks. " + many(d.total.waiting, "plan") + " still inside those three weeks " + (d.total.waiting === 1 ? "is" : "are") + " left out. Each plan counts for the coach the client had when it ended. \u201cNone recorded\u201d are mostly clients without an Athlevo account. No commission is calculated.")]));
+    }
+
     async function retention(main) {
       var d = await t.get("retention"), est = d.renewal.estimated, tag = function () { return est ? t.pill("Estimated", "amber") : t.pill("Actual", "green"); };
       if (!d.counted_from) return append(main, t.empty("Add payments first: retention is worked out from them."));
-      append(main, t.card("Coming up for renewal", [h("p", { class: "cs-small" }, "Recorded plans that ended in the last three weeks or end within 60 days."), t.tableOf(["Client", "Paid until", "Paid this time", "Renewal price", "Status"], d.coming.map(function (x) {
-        var over = x.ends < d.today;
-        return [x.athlete_id ? h("a", { href: "#/athlete/" + x.athlete_id }, x.name) : x.name, fmtDate(x.ends, true), x.price_cents == null ? "No price" : peso(x.price_cents), x.not_renewing ? "\u2014" : x.agreed_cents ? peso(x.agreed_cents) : btn("Enter price", function () { priceModal(x); }), x.not_renewing ? t.pill("Not renewing", "gray") : over ? t.pill("Ended, no decision", "red") : x.ends <= shift(d.today, 14) ? t.pill("Ends in " + many(Math.round((Date.parse(x.ends) - Date.parse(d.today)) / 864e5), "day"), "amber") : t.pill("Upcoming", "info")]; }), "No recorded plan ends soon.")]));
       append(main, await baseline());
       append(main, plansCard(d.journey));
       var row = function (x) { return [x.label || month(x.month), x.ended, x.renewed, pct(x.renewed, x.ended)]; }, heads = function (a) { return [a, "Plans that ended", "Renewed", "Rate"]; };
@@ -207,7 +252,7 @@
         : ads.ready && (ads.error || ads.stale) ? ["Meta is not updating. ", upto + (ads.error || ""), "#/business/ads"] : !ads.ready && late ? ["Ad spend is behind. ", upto + "Automatic updates are not connected.", "#/business/ads"] : null;
       return say && h("a", { class: "bx-alert", href: say[2] }, h("span", { class: "bx-dot" }), h("span", null, h("b", null, say[0]), say[1]), h("span", { class: "bx-go" }, "Open"));
     }
-    return { review: review, retention: retention, coaches: coaches, targets: targets, metaBar: metaBar, adResults: adResults, adAlert: adAlert, freshen: freshen };
+    return { review: review, retention: retention, renewals: renewals, coaches: coaches, targets: targets, metaBar: metaBar, adResults: adResults, adAlert: adAlert, freshen: freshen };
   }
   global.AthlevoStudioDesk = { create: create };
 })(typeof window !== "undefined" ? window : globalThis);

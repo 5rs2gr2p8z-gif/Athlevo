@@ -12,7 +12,7 @@
     var h = ctx.h, append = ctx.append, clear = ctx.clear, sheet = global.AthlevoBusinessSheet;
     var fmtDate = ctx.fmt.fmtDate, select = ctx.parts.select, field = ctx.parts.field;
     var range = null, imp = null;
-    var TABS = [["", "Dashboard"], ["signups", "Sign-ups"], ["review", "Review"], ["leads", "Sales"], ["retention", "Retention"], ["coaches", "Coaches"], ["payments", "Payments"], ["periods", "Subscriptions"], ["ads", "Advertising"], ["expenses", "Expenses"], ["reports", "Reports"], ["import", "Import"]];
+    var TABS = [["", "Dashboard"], ["signups", "Sign-ups"], ["review", "Review"], ["leads", "Sales"], ["renewals", "Renewals"], ["retention", "Retention"], ["coaches", "Coaches"], ["payments", "Payments"], ["periods", "Subscriptions"], ["ads", "Advertising"], ["expenses", "Expenses"], ["reports", "Reports"], ["import", "Import"]];
     var KIND = { payments: "payments", periods: "periods", ads: "ad_spend", expenses: "expenses" };
     var KIND_LABEL = { payments: "Payments and refunds", periods: "Subscription periods and agreed prices", ad_spend: "Advertising spend" };
     var BASIS = { actual: ["Actual", "green"], historical: ["Historical", "info"], estimated: ["Estimated", "amber"], unavailable: ["Not available", "gray"] };
@@ -562,7 +562,7 @@
     /* ── Review and Retention (js/coachStudioDesk.js) ── */
     function desk() {
       if (!global.AthlevoStudioDesk) throw new Error("This page did not load completely. Refresh to try again.");
-      return global.AthlevoStudioDesk.create({ ctx: ctx, h: h, append: append, select: select, field: field, btn: btn, peso: peso, many: many, pill: pill, card: card, empty: empty, tableOf: tableOf, fmtDate: fmtDate, get: get, send: send });
+      return global.AthlevoStudioDesk.create({ ctx: ctx, h: h, append: append, clear: clear, select: select, field: field, btn: btn, peso: peso, many: many, pill: pill, card: card, empty: empty, tableOf: tableOf, fmtDate: fmtDate, get: get, send: send });
     }
     function linkModal(u, athletes) {
       var who = select([{ key: "", label: "Choose an athlete" }].concat(athletes.map(function (a) { return { key: a.id, label: a.name }; })), "");
@@ -592,7 +592,7 @@
       if (tab === "leads") await pageLeads(body);
       else if (tab === "signups") await signups().page(body);
       else if (KIND[tab]) await pageRecords(body, tab);
-      else await ({ "": pageDashboard, reports: pageReports, import: pageImport, review: function (b) { return desk().review(b, linkModal); }, retention: function (b) { return desk().retention(b); }, coaches: function (b) { return desk().coaches(b, rangeBar, current); } }[tab])(body);
+      else await ({ "": pageDashboard, reports: pageReports, import: pageImport, review: function (b) { return desk().review(b, linkModal); }, renewals: function (b) { return desk().renewals(b); }, retention: function (b) { return desk().retention(b); }, coaches: function (b) { return desk().coaches(b, rangeBar, current); } }[tab])(body);
     }
     return { page: page, reset: function () { imp = null; range = null; if (global.AthlevoStudioLeads) global.AthlevoStudioLeads.reset(); if (global.AthlevoStudioSignups) global.AthlevoStudioSignups.reset(); } };
   }
