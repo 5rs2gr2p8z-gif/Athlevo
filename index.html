@@ -12700,7 +12700,8 @@ async function routeAfterAuth(userId) {
 
   // Home is the authenticated landing. Coach initialises when the athlete
   // opens it (go() → enterCoachScreen), exactly as for any other tab.
-  showScreen(explainingFailure ? "screen-connect" : "screen-today");
+  if (explainingFailure) showScreen("screen-connect");
+  else showScreen("screen-today");
   if (window.AthlevoDiagnosticAcquisition) {
     window.AthlevoDiagnosticAcquisition.markAppEntered();
   }
