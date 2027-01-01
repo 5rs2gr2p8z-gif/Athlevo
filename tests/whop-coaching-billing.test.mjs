@@ -11,7 +11,7 @@
 
 import crypto from "node:crypto";
 import {
-  coachingBillingConfig, checkoutDisclosure, buildCoachingEvent, sanitizePayload, athleteSubscriptionView,
+  coachingBillingConfig, checkoutDisclosure, buildCoachingEvent, sanitizePayload, athleteSubscriptionView, startNowQuote, earliestChargeAt,
   trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms, checkoutOpenFor, renewalDisclosure, renewalCheckoutBody, makeWhopV1Client
 } from "../lib/server/whopCoachingBilling.js";
 import { handleCoachingWebhook, makeCoachingBillingHandler } from "../lib/server/whopCoachingEndpoint.js";
@@ -394,6 +394,40 @@ section("Athlete endpoint: cancel, resume, manage");
   const evil = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor: mockWhop([], { membership: { manage_url: "https://evil.example/whop.com/x" } }) });
   const em = await run(evil, { method: "GET", headers: { authorization: "Bearer tok" }, query: { op: "manage" } });
   t("a manage link that is not on whop.com is never returned", em.code === 502);
+}
+
+section("Start paid coaching now");
+{
+  const trial = o => Object.assign({ id: "sub_n", athlete_id: "ath_n", kind: "trial", tier: "coaching", billing_period: "monthly", price_cents: 199900, status: "trialing", whop_membership_id: "mem_N", trial_ends_at: new Date(NOW + 5 * DAY).toISOString(), first_paid_at: null, cancel_at_period_end: false }, o);
+  const AT = "2026-12-19T00:00:00.000Z";
+  const go = async (sub, body, over = {}, extra = {}) => {
+    const log = [], sent = [], db = mockDb({ users: { tok: { id: "ath_n", email: "n@test" } }, mode: "whop_managed", sub, ...extra });
+    let end = sub.trial_ends_at;
+    const whop = { getMembership: async id => ({ id, status: "trialing", plan: { id: "plan_sbx_MONTH" }, current_period_end: end, cancel_at_period_end: false }), getPlan: async () => ({ renewal_price: 1999 }),
+      setNextCharge: async (id, iso) => { log.push([id, iso]); end = iso; return { id, status: "trialing", current_period_end: iso }; }, ...over };
+    if (extra.manual) { const read = db.read; db.read = async p => p.startsWith("coaching_enrollments") ? { ok: true, rows: [{ id: 1 }] } : read(p); }
+    const h = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor: () => whop, sendEmail: async m => { sent.push(m); return "sent"; } });
+    return { r: await run(h, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start_now", ...body } }), log, sent, db };
+  };
+  const q = startNowQuote(trial(), NOW), yes = { accepted_terms: true, first_charge_at: q.first_charge_at, total_cents: q.total_cents };
+  t("the first charge is the next 8:00 AM in the Philippines", q.first_charge_at === AT && /December 19, 2026/.test(q.first_charge_display) && /8:00/.test(q.first_charge_display), q.first_charge_display);
+  t("never less than an hour away", new Date(earliestChargeAt(Date.parse("2026-12-18T23:30:00Z"))).toISOString() === "2026-12-20T00:00:00.000Z");
+  t("the amount is the one this subscription was sold for", startNowQuote(trial({ price_cents: 223888 }), NOW).total_cents === 223888 && q.total_cents === 199900);
+  t("only for a running free trial", [{ status: "active", first_paid_at: AT }, { status: "canceling", cancel_at_period_end: true }, { kind: "direct" }, { kind: "renewal" }, { whop_membership_id: null }, { trial_ends_at: AT }].every(o => startNowQuote(trial(o), NOW) === null));
+  const ok = await go(trial(), yes);
+  const events = ok.db.calls.filter(x => x[0] === "athlevo_apply_whop_coaching_event").map(x => x[1].p_event);
+  t("the same subscription is moved, once", ok.r.code === 200 && ok.log.length === 1 && ok.log[0][0] === "mem_N" && ok.log[0][1] === AT, JSON.stringify(ok.r.body));
+  t("...what was agreed is on record first, with no payment", events.length === 2 && events[0].payload.step === "agreed" && events[0].payload.agreed.total_cents === 199900 && events.every(e => e.payment === null));
+  t("...the new trial end is saved, and one email names amount, date and how to cancel", ok.db.calls.some(x => x[0] === "write" && x[3].trial_ends_at === AT && x[3].first_charge_reminder_sent_at) && ok.sent.length === 1 && /1,999/.test(ok.sent[0].text) && /December 19/.test(ok.sent[0].text) && /subscription/.test(ok.sent[0].text));
+  const bad = [await go(trial(), { ...yes, accepted_terms: false }), await go(trial(), { ...yes, total_cents: 223888 }), await go(trial(), { ...yes, first_charge_at: "2026-12-20T00:00:00.000Z" }),
+    await go(trial({ status: "active", first_paid_at: AT }), yes), await go(trial(), yes, {}, { mode: "legacy_manual" }), await go(trial(), yes, {}, { manual: true }),
+    await go(trial(), yes, { getPlan: async () => ({ renewal_price: 2238.88 }) }), await go(trial(), yes, { getMembership: async id => ({ id, status: "active", plan: { id: "p" } }) })];
+  t("no agreement, other amount or date, already paying, paid by hand, or Whop disagrees: nothing moves", bad.every(x => x.r.code >= 400 && !x.log.length && !x.sent.length), bad.map(x => x.r.code).join());
+  const no = await go(trial(), yes, { setNextCharge: async () => { const e = new Error("x"); e.status = 403; throw e; } });
+  t("if Whop refuses, the trial continues and the athlete is told so", no.r.code === 502 && /trial continues/.test(no.r.body.error) && !no.sent.length && !no.db.calls.some(x => x[0] === "write"));
+  let held = null;
+  const lost = await go(trial(), yes, { setNextCharge: async (id, iso) => { held = iso; throw new Error("timeout"); }, getMembership: async id => ({ id, status: "trialing", plan: { id: "p" }, current_period_end: held || trial().trial_ends_at }) });
+  t("if the answer is lost but Whop did move it, that is what is recorded", lost.r.code === 200 && lost.sent.length === 1);
 }
 
 section("Subscription view: cancellation timing");

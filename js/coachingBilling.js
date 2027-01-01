@@ -887,6 +887,11 @@
     ]));
     if (sub.payment_problem) main.appendChild(h("div", { class: "cb-alert cb-alert-bad" }, "Payment problem: " + sub.payment_problem + " Update your payment method below and Whop will retry."));
     if (!sub.live) main.appendChild(h("div", { class: "cb-alert cb-alert-warn" }, "Your coaching subscription has ended. You keep the free Athlevo app and all of your training history."));
+    if (sub.start_now) main.appendChild(h("div", { class: "cb-card" }, [
+      h("h2", null, "Ready to commit?"),
+      h("p", null, "Start your paid coaching now instead of waiting for your trial to end. Your coach, plan and training history stay exactly as they are."),
+      h("button", { class: "cb-btn", type: "button", onclick: function () { confirmStartNow(sub.start_now); } }, "Start paid coaching now")
+    ]));
     var err = h("p", { class: "cb-error", role: "alert" });
     var actions = h("div", { class: "cb-row" });
     if (sub.live) actions.appendChild(h("button", { class: "cb-btn cb-btn-ghost", type: "button", onclick: async function (ev) {
@@ -902,6 +907,39 @@
     main.appendChild(err);
     main.appendChild(h("p", { class: "cb-note", style: "margin-top:16px" }, "Payments are processed by Whop. Athlevo never stores your card details."));
     main.appendChild(h("a", { class: "cb-btn cb-btn-ghost", style: "margin-top:8px", href: "/" }, "Back to the app"));
+  }
+
+  function confirmStartNow(q) {
+    var err = h("p", { class: "cb-error", role: "alert" });
+    var agree = h("input", { type: "checkbox", id: "cb-now-agree" });
+    var yes = h("button", { class: "cb-btn", type: "button", disabled: true }, "Confirm " + q.total_display);
+    var no = h("button", { class: "cb-btn cb-btn-ghost", type: "button" }, "Keep my free trial");
+    var modal = h("div", { class: "cb-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "cb-now-title" }, h("div", { class: "cb-card" }, [
+      h("h2", { id: "cb-now-title" }, "Start paid coaching now"),
+      h("dl", { class: "cb-key" }, [
+        h("dt", null, "Amount"), h("dd", null, h("b", null, q.total_display)),
+        h("dt", null, "First charge"), h("dd", null, q.first_charge_display),
+        h("dt", null, "Then"), h("dd", null, cap(q.period_phrase) + ", until you cancel")
+      ]),
+      h("p", { class: "cb-note" }, "This is the earliest time our payment provider allows. It replaces the charge planned for " + q.was_display + ", so you are charged once. Your coaching continues without a break."),
+      h("label", { class: "cb-check", for: "cb-now-agree" }, [agree, h("span", null, "I agree that my saved card is charged " + q.total_display + " on " + q.first_charge_display + ", and " + q.period_phrase + " after that until I cancel.")]),
+      err, h("div", { class: "cb-row" }, [yes, no])
+    ]));
+    agree.addEventListener("change", function () { yes.disabled = !agree.checked; });
+    no.addEventListener("click", function () { modal.remove(); });
+    yes.addEventListener("click", async function () {
+      yes.disabled = true; no.disabled = true; err.textContent = "";
+      try {
+        var r = await call("start_now", "POST", { accepted_terms: true, first_charge_at: q.first_charge_at, total_cents: q.total_cents });
+        modal.remove(); await subscriptionPage();
+        $("cb-main").insertBefore(h("div", { class: "cb-alert cb-alert-ok", role: "status" }, "Confirmed. " + r.total_display + " will be charged on " + r.first_charge_display + "."), $("cb-main").children[1] || null);
+      } catch (e) {
+        if (e.body && e.body.start_now) { modal.remove(); confirmStartNow(e.body.start_now); return; }
+        err.textContent = e.message; no.disabled = false; yes.disabled = !agree.checked;
+      }
+    });
+    document.body.appendChild(modal);
+    no.focus();
   }
 
   function confirmCancel(sub) {

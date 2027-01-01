@@ -7016,6 +7016,11 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
   </div>
   <div class="settings-spacer"></div>
 
+  <!-- Website only, and only for athletes billed by card (js/coachingPaywall.js settingsRow). -->
+  <button class="rowlink" id="coachingSubscriptionRow" type="button" hidden onclick="location.href='/subscription'">
+    <div><b>Your coaching subscription</b><small>Next charge, payment method, start or cancel.</small></div><span class="arr">→</span>
+  </button>
+
   <!-- Connections / Training Data
        Canonical mount for the training-data provider card (moved here from
        the You screen so Settings > Connections is the one place athletes
@@ -9573,6 +9578,7 @@ function openSettings() {
   syncSettingsProfilePhoto();
   renderSettingsPlanStatus();
   try { renderNotifSettings(); } catch (e) {}
+  try { AthlevoCoachingOffer.settingsRow(); } catch (e) {}
   document.querySelectorAll('.screen').forEach(function(s){ s.classList.remove('active'); });
   var settings = document.getElementById('screen-settings');
   if (settings) { settings.classList.add('active'); settings.scrollTop = 0; }
@@ -13799,7 +13805,7 @@ setTimeout(function () {
 <script src="js/adaptivePlan.js?v=79"></script>
 <script src="js/accessGuard.js?v=82"></script>
 <script src="js/programsScreen.js?v=4"></script>
-<script src="js/coachingPaywall.js?v=5"></script>
+<script src="js/coachingPaywall.js?v=6"></script>
 <script src="js/planSetup.js?v=71"></script>
 <script src="js/feedback.js?v=79"></script>
 <script src="js/readiness.js?v=79"></script>
