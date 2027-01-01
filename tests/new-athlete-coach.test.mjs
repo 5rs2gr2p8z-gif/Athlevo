@@ -70,6 +70,9 @@ await test("a card checkout names the new coach for new people and the last coac
   const fresh = db({ coaching_enrollments: [] }); assert.equal(await coachForCheckout({ read: fresh.read, athleteId: ATH, fallback: null }), NEWC);
   const back = db({ coaching_enrollments: [enr({ created_at: "2026-10-01T00:00:00Z", period_start: "2026-10-01" })] }); assert.equal(await coachForCheckout({ read: back.read, athleteId: ATH, fallback: null }), HEAD);
   assert.equal(await coachForCheckout({ read: db({ coach_studio_settings: [] }).read, athleteId: ATH, fallback: OTHER }), OTHER);
+  assert.equal(await coachForCheckout({ read: fresh.read, rpc: fresh.rpc, athleteId: ATH }), NEWC, "the automatic sign-up list is not a choice");
+  const chosen = db({ coaching_enrollments: [], coach_athlete_assignments: [{ ...auto(), status: "ended" }, { id: id(101), athlete_id: ATH, coach_id: OTHER, status: "active", assigned_at: "2027-01-03T00:00:00Z" }] });
+  assert.equal(await coachForCheckout({ read: chosen.read, rpc: chosen.rpc, athleteId: ATH }), OTHER, "a coach chosen by hand is written on the checkout");
 });
 await test("Whop's payment message places the new athlete, and is still accepted when placing fails", async () => {
   const env = { ATHLEVO_ENV: "staging", WHOP_ENVIRONMENT: "sandbox", WHOP_COACHING_API_KEY: "test", WHOP_COACHING_VARIANT_PLAN: "plan_a", WHOP_COACHING_VARIANT_GUIDED: "plan_b", WHOP_COACHING_VARIANT_WEEKLY: "plan_c", WHOP_COACHING_VARIANT_MONTHLY: "plan_d", WHOP_COACHING_VARIANT_QUARTERLY: "plan_e", WHOP_COACHING_BILLING_ENABLED: "true", APP_URL: "https://staging.athlevo.test", SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "x" };
