@@ -4486,7 +4486,7 @@ async function actionAthleteCoachingMode(request, response) {
     let transition = null;
     if (resolved.mode === "human_coached" && resolved.coachId) {
       const rows = await sbSelect(
-        `profiles?id=eq.${enc(resolved.coachId)}&select=full_name,coaching_title`
+        `profiles?id=eq.${enc(resolved.coachId)}&select=full_name`
       );
       coach = buildSafeCoachProfile(rows[0] || {}, resolved.assignment);
       const tr = await sbSelect(

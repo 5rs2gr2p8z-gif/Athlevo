@@ -117,8 +117,8 @@ test("coached athletes also get no plan card or upgrade button in Settings",
 test("the plan card's hidden attribute really hides it (the class used to override it)", /\.settings-plan-card\[hidden\]\{display:none\}/.test(html));
 test("Home has no separate Coach row; Fuel is marked Beta and You has no Fuel card",
   !/id="homeCoachCard"/.test(html) && /<b>Fuel <span class="beta-tag">Beta<\/span><\/b>/.test(html) && !/id="youFuelEntry"/.test(html));
-test("Coach tab names the coach with a photo: Coach Dean until real coach profiles exist",
-  /function coachIdentity\(\)/.test(am) && /\/\^your\\s\+coach\$\/i\.test\(raw\)\) raw = "Dean"/.test(am) &&
+test("Coach tab names the coach with a photo; an unknown name is never shown as Coach Dean",
+  /function coachIdentity\(\)/.test(am) && !/"Dean"/.test(am) && /label: "Your coach", first: "Your coach", photo: null/.test(am) &&
   /dean: "assets\/store\/coach-dean-chat\.jpg"/.test(am) && /coachAvatarHtml\(who, "am-human-coach-avatar"\)/.test(am));
 test("Coach tab is a chat: name and photo header, boxed bubbles for both sides with times inside, day pills, pill composer with arrow send",
   /\.am-human-coach-head\{[^}]*grid-template-columns:40px minmax\(0,1fr\) 40px/.test(html) &&

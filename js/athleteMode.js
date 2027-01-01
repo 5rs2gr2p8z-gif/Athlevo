@@ -489,8 +489,8 @@
   }
 
   /*
-   * Who the athlete's coach is, for the Coach tab. Until real coach profiles
-   * carry a name and photo, an unnamed coach is Coach Dean. A photo is shown
+   * Who the athlete's coach is, for the Coach tab. A coach whose name did not
+   * arrive is "Your coach" without a photo: never another coach's name. A photo is shown
    * only when we know whose it is (a profile photo URL, or one of the three
    * Athlevo coaches by first name); otherwise initials.
    */
@@ -504,9 +504,9 @@
   function coachIdentity() { return identityOf(_coach && _coach.display_name, _coach && _coach.photo_url); }
   function identityOf(name, url) {
     var raw = name ? String(name).trim() : "";
-    if (!raw || /^your\s+coach$/i.test(raw)) raw = "Dean";
-    raw = raw.replace(/^coach\s+/i, "");
-    var first = raw.split(/\s+/)[0] || "Dean";
+    raw = raw.replace(/^coach(\s+|$)/i, "");
+    if (!raw || /^your\s+coach$/i.test(raw)) return { label: "Your coach", first: "Your coach", photo: null, initials: "C" };
+    var first = raw.split(/\s+/)[0];
     var photo = typeof url === "string" && /^https:\/\//.test(url)
       ? url
       : COACH_PHOTOS[first.toLowerCase()] || null;
