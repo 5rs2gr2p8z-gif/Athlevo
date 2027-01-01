@@ -71,7 +71,7 @@
       }))) : null;
     }
     function show() {
-      var d = draft, top = body.scrollTop, stop = d.flags.filter(function (x) { return x.level === "stop"; }), other = d.flags.filter(function (x) { return x.level !== "stop"; });
+      var d = draft, stop = d.flags.filter(function (x) { return x.level === "stop"; }), other = d.flags.filter(function (x) { return x.level !== "stop"; });
       var days = h("div", { class: "cpd-days", role: "group", "aria-label": "Running days" }, DAYS.map(function (n, i) {
         var on = d.options.days.indexOf(i + 1) >= 0;
         return h("button", { type: "button", "aria-pressed": on ? "true" : "false", onclick: function () {
@@ -80,14 +80,14 @@
           want.days = next; load();
         } }, n);
       }));
-      var starts = [[o.today, "Today"], [addDays(o.today, 1), "Tomorrow"], [monday, "Monday, " + dayText(monday)]].filter(function (x, i, all) { return i < 2 ? x[0] !== monday : true; });
+      var starts = [[o.today, "Today"], [addDays(o.today, 1), "Tomorrow"], [monday, "Mon, " + dayText(monday)]].filter(function (x, i, all) { return i < 2 ? x[0] !== monday : true; });
       body.textContent = "";
       add(body, [
         h("p", { class: "cs-sub" }, "A first draft from " + first + "'s answers and recent runs. Nothing is sent: you check it, change it, and publish."),
         list("Clear this up first", stop, "is-stop"),
         h("div", { class: "cpd-opts" }, choice("Weeks", want.weeks, [[1, "1 week"], [2, "2 weeks"], [3, "3 weeks"], [4, "4 weeks"]], function (v) { want.weeks = Number(v); }),
           choice("Starts", want.startOn, starts, function (v) { want.startOn = v; }),
-          choice("Strength", want.strength, [[0, "None"], [1, "Once a week"], [2, "Twice a week"]], function (v) { want.strength = Number(v); })),
+          choice("Strength", want.strength, [[0, "None"], [1, "1 a week"], [2, "2 a week"]], function (v) { want.strength = Number(v); })),
         h("div", { class: "cpd-field" }, h("span", null, "Running days"), days),
         list("Worth a look", other),
         list("Ask " + first, d.missing),
@@ -98,7 +98,6 @@
               return h("div", { class: "cpd-row is-" + s.kind }, h("b", null, s.day), h("div", null, h("span", { class: "cpd-title" }, s.title + (s.minutes ? " · " + s.minutes + " min" : "")), h("span", { class: "cst-sub" }, s.detail)));
             }) : h("p", { class: "cs-sub" }, "Nothing this week."));
         })]);
-      body.scrollTop = top;
       var count = d.weeks.reduce(function (n, w) { return n + w.sessions.length; }, 0);
       foot.textContent = "";
       add(foot, [h("span", { class: "cs-sub" }, first + " cannot see drafts."), h("button", { type: "button", class: "cs-btn cs-btn-primary", disabled: !count, onclick: function () { save(false); } }, "Save " + count + " drafts")]);

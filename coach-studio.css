@@ -1068,13 +1068,15 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 }
 
 /* Draft a plan (js/coachPlanDraft.js) */
+@media (min-width: 761px) { .cpd { max-height: calc(100vh - 72px); overflow: auto; padding-bottom: 0; } }
 .cpd-body { display: flex; flex-direction: column; gap: 14px; }
 .cpd-body.is-busy { opacity: .55; pointer-events: none; }
 .cpd h3 { margin: 0 0 6px; font-size: 14px; }
 .cpd-sec ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; line-height: 1.45; }
 .cpd-sec.is-stop { border: 1px solid #C0272D; border-radius: 12px; padding: 12px 14px; }
 .cpd-sec.is-stop h3 { color: #C0272D; }
-.cpd-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cpd-opts { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 10px; }
+.cpd-opts .cs-input { width: 100%; padding-left: 10px; padding-right: 4px; }
 .cpd-field { display: grid; gap: 4px; font-size: 13px; }
 .cpd-field > span { color: var(--ink2); }
 .cpd-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
