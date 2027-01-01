@@ -199,7 +199,8 @@ section("OAuth return — provider errors");
 {
   const cases = [
     { q: "?error=server_error", expect: /trouble right now/i },
-    { q: "?error=invalid_request&error_code=bad_oauth_state", expect: /isn't configured for this address/i },
+    { q: "?error=invalid_request&error_code=bad_oauth_state", expect: /did not finish/i },
+    { q: "?error=invalid_request&error_description=redirect_uri+not+allowed", expect: /isn't configured for this address/i },
     { q: "?error=invalid_grant&error_description=otp_expired", expect: /expired/i },
     { q: "?error=unknown_thing", expect: /couldn't complete sign-in/i }
   ];

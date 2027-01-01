@@ -276,7 +276,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
         <div class="cf-platnote">Works with</div>
         <div class="cf-chips">${chips}</div>
         <div class="cf-time">Takes about 2 minutes · optional</div>
-        <button class="cf-btn primary" onclick="AthlevoConnect.continueToAccount()">Connect your watch</button>
+        <button class="cf-btn primary" onclick="AthlevoConnect.continueToHandoff()">Connect your watch</button>
         ${PROFILE_LINK_ENABLED ? `<button class="cf-btn secondary" onclick="AthlevoConnect.next('profileLink')">Share your training profile</button>` : ""}
         <button class="cf-btn secondary" onclick="AthlevoConnect.skipConnection()">Continue without connecting</button>
         <p class="cf-note small">No watch yet? No problem — you can connect one any time from You.</p>
@@ -332,11 +332,11 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
       <div class="cf-step">
         ${progress(2)}
         ${ART.link}
-        <h2 class="cf-title serif">Opening ${esc(serviceName())}, our secure sync partner</h2>
-        <p class="cf-body">In a moment we'll send you to ${esc(serviceName())} to authorize the connection — then bring you <b>right back to Athlevo automatically</b>. Don't have a ${esc(serviceName())} account? You can create one free in a few seconds on the same screen.</p>
+        <h2 class="cf-title serif">Connect through ${esc(serviceName())}</h2>
+        <p class="cf-body">${esc(serviceName())} is our secure sync partner. It receives the workouts from your watch and passes them to Athlevo. Sign in there, or create a free account on the same screen, and you come <b>right back to Athlevo automatically</b>.</p>
         ${handoffTracker(0)}
         <button class="cf-btn primary" onclick="AthlevoConnect.authorize()">Continue to ${esc(serviceName())}</button>
-        <button class="cf-link" onclick="AthlevoConnect.next('account')">Back</button>
+        <button class="cf-link" onclick="AthlevoConnect.next('intro')">Back</button>
         ${skipLink()}
         <p class="cf-note small">Athlevo only ever <b>reads</b> your workouts — never posts, edits or deletes anything.</p>
         ${helpBlock()}
@@ -826,7 +826,11 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
 
     // Step 2 → the branded transition screen shown BEFORE the redirect, so the
     // athlete knows exactly what's about to happen and that they'll come back.
-    continueToHandoff() { go("handoff"); },
+    // The first screen comes straight here: the account screen said the same and was one more stop before connecting.
+    continueToHandoff() {
+      if (!state.wearable) rememberWearable("garmin");
+      go("handoff");
+    },
 
     createAccount() { openExternal(DS().signupUrl); },
     openConnections() { openExternal(DS().connectionsUrl); },

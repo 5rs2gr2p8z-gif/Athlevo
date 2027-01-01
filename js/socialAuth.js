@@ -262,6 +262,13 @@
         message: "Google is having trouble right now. Please try again in a moment."
       };
     }
+    // An old or half-finished return, such as the phone's Back button after signing in.
+    if (/bad_oauth_state|bad_oauth_callback/.test(raw)) {
+      return {
+        failureCategory: "invalid_state",
+        message: "That sign-in did not finish. Please try again."
+      };
+    }
     if (/redirect|invalid_request|bad_oauth/.test(raw)) {
       return {
         failureCategory: "configuration",
