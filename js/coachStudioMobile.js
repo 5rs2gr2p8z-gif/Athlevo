@@ -101,8 +101,10 @@
       return out;
     }
     function subscriptionLine(a) {
-      var e = a.enrollment;
-      if (!e) return { text: "No subscription recorded", tone: "" };
+      var e = a.enrollment, b = a.billing;
+      if (b && a.membership === "free") return { text: "Free app", tone: "" };
+      if (b && a.membership === "trial") return { text: b.label + (b.detail ? " · " + b.detail.replace(/\d{4}-\d{2}-\d{2}/g, function (d) { return F.fmtDate(d); }) : ""), tone: "amber" };
+      if (!e) return { text: b ? b.label : "No subscription recorded", tone: "" };
       var tier = F.TIER_LABEL[e.tier] || "Coaching", d = a.days_to_expiry;
       if (d == null) return { text: tier, tone: "" };
       if (d < 0) return { text: tier + " · expired " + (d === -1 ? "yesterday" : Math.abs(d) + " days ago"), tone: "red" };
@@ -256,7 +258,7 @@
       var search = h("input", { class: "cs-input", type: "search", placeholder: "Search athletes", value: f.q, "aria-label": "Search athletes", autocomplete: "off", enterkeyhint: "search",
         oninput: function (e) { f.q = e.target.value; draw(); } });
       var chips = h("div", { class: "csp-chips", role: "group", "aria-label": "Show" });
-      [["all", "All"], ["attention", "Needs attention"], ["plan", "Plan ends soon"], ["active", "Active"], ["new", "New"], ["renewals", "Renewals"], ["inactive", "Inactive"]].forEach(function (p) {
+      [["all", "All"], ["attention", "Needs attention"], ["noplan", "No plan"], ["plan", "Plan ends soon"], ["active", "Active"], ["new", "New"], ["renewals", "Renewals"], ["inactive", "Inactive"]].forEach(function (p) {
         chips.appendChild(h("button", { type: "button", "aria-pressed": f.status === p[0] ? "true" : "false", onclick: function (e) {
           f.status = p[0];
           Array.prototype.forEach.call(chips.children, function (b) { b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false"); });
@@ -265,14 +267,15 @@
       });
       var more = iconBtn("filter", "More filters", function () {
         var s;
+        var member = P.select(ctx.memberOptions(list), f.member, { class: "cs-input" });
         var tier = P.select([{ key: "", label: "All tiers" }].concat(ctx.opts("tiers")), f.tier, { class: "cs-input" });
         var coach = P.select([{ key: "", label: "All coaches" }].concat(Object.keys(coaches).map(function (k) { return { key: k, label: coaches[k] }; })), f.coach, { class: "cs-input" });
         var race = h("input", { type: "checkbox", checked: f.race ? true : null });
-        s = sheet("Filters", h("div", { class: "cs-form" }, P.field("Tier", tier), admin ? P.field("Coach", coach) : null,
+        s = sheet("Filters", h("div", { class: "cs-form" }, P.field("Membership", member), P.field("Tier", tier), admin ? P.field("Coach", coach) : null,
           h("label", { class: "cs-check" }, race, "Race within 6 weeks"),
-          h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { f.tier = tier.value; f.coach = coach.value; f.race = race.checked; mark(); draw(); s.close(); } }, "Show athletes")));
+          h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { f.member = member.value; f.tier = tier.value; f.coach = coach.value; f.race = race.checked; mark(); draw(); s.close(); } }, "Show athletes")));
       }, "csp-filter");
-      function mark() { more.classList.toggle("is-on", Boolean(f.tier || f.coach || f.race)); }
+      function mark() { more.classList.toggle("is-on", Boolean(f.member || f.tier || f.coach || f.race)); }
       mark();
       append(clear(main), [h("div", { class: "csp-searchbar" }, search, more), chips, count, results]);
       draw();
