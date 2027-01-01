@@ -17,6 +17,12 @@ for (const experience_years of [null, 0, 1, 4, 8]) for (const load of [null, [1,
     drafts++; if (d.problems.length) faults.push(JSON.stringify([experience_years, load, available_days, race, goal, d.problems]));
     d.sessions.forEach(s => { const r = sanitizeCoachWorkoutInput(s.input, {}); if (!r.ok) refused.push(s.title + " " + r.error); else if (s.kind !== "strength" && s.kind !== "race" && Math.abs(r.value.duration_minutes - s.minutes) > 3) refused.push(`${s.title}: shows ${s.minutes}, saves ${r.value.duration_minutes}`); });
   }
+// and whichever days the coach picks
+for (let bits = 1; bits < 128; bits++) for (const load of [[1, 20, 25], [4, 45, 80], [6, 60, 140]]) for (const race of [null, 12, 40, 85]) {
+  const days = [1, 2, 3, 4, 5, 6, 7].filter(d => bits & (1 << (d - 1)));
+  const d = make({ goal: "Marathon", experience_years: 8, race_date: race ? plus(race) : null }, { activities: runs(...load), options: { days } });
+  drafts++; if (d.problems.length) faults.push(JSON.stringify([days, load, race, d.problems]));
+}
 check(`${drafts} drafts keep the Method's limits`, !faults.length, faults.length + " " + faults[0]);
 check("every workout is accepted by the coach's save code, with the minutes shown", !refused.length, refused.length + " " + refused[0]);
 
