@@ -31,6 +31,7 @@ await db.query("insert into public.daily_readiness (user_id, readiness_date, sle
 // ── the queue ──────────────────────────────────────────────────────
 let r = await call(studio, "GET", coach, { op: "queue" });
 assert.equal(r[0], 200); assert.equal(r[1].reviews_ready, true);
+{ const one = await call(studio, "GET", coach, { op: "athlete", athlete_id: ben }); assert.equal(one[1].athlete.reviews_ready, true, "the athlete page offers the review"); }
 const entry = (id, q = r[1]) => q.now.find(x => x.athlete_id === id);
 assert.equal(r[1].now[0].athlete_id, ben, "pain first"); assert.match(entry(ben).draft.text, /achilles/); assert.equal(entry(ben).situation.key, "injury");
 assert.ok(entry(ana).reasons.some(x => x.rule_key === "progress_review_due")); assert.equal(entry(ana).review.state, "due"); assert.equal(entry(ana).context.period_end, "2026-12-20");
@@ -87,6 +88,7 @@ for (const role of ["anon", "authenticated"]) assert.equal((await one("select ha
 // ── without the update, everything else works ──────────────────────
 await db.exec(read(REVIEWS + ".rollback.sql")); studio = studioAt();
 r = await call(studio, "GET", coach, { op: "queue" }); assert.equal(r[0], 200); assert.equal(r[1].reviews_ready, false); assert.ok(entry(ben)); assert.ok(r[1].now.every(x => !x.review));
+{ const one = await call(studio, "GET", coach, { op: "athlete", athlete_id: ben }); assert.equal(one[0], 200); assert.equal(one[1].athlete.reviews_ready, false, "no button that can only fail"); }
 assert.equal((await get(coach))[0], 503); assert.equal((await call(studio, "GET", coach, { op: "renewals" }))[0], 200);
 home = (await call(eng.athlete, "GET", ana))[1]; assert.equal(home.available, true); assert.equal(home.progress_review, null);
 console.log("coaching-queue-db: all passed");

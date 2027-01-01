@@ -1107,7 +1107,7 @@
     var o = a.onboarding;
     var completedWeeks = a.weeks.filter(function (w) { return w.planned && w.completed === w.planned; }).length;
     return h("div", { class: "cs-grid cs-two" },
-      queueUi() ? queueUi().profileCard(a, router) : null,
+      queueUi() && a.reviews_ready ? queueUi().profileCard(a, router) : null,
       h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Training trend (last 5 weeks)"),
         dl([["Weeks with every planned session done", completedWeeks + " of " + a.weeks.length],
           ["Volume, latest week", (a.weeks[a.weeks.length - 1] || {}).km + " km"],
