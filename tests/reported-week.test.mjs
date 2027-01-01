@@ -1,0 +1,21 @@
+/* Seven-day figures: training an athlete reported counts, once, when no synced activity covers it. */
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const src = readFileSync("./js/brain.js", "utf8");
+const at = src.indexOf("function reportedWithoutActivity("), end = src.indexOf("\n}\n", at) + 2;
+const sum = new Function(src.slice(at, end) + "; return reportedWithoutActivity;")();
+const now = new Date(2027, 0, 1, 20), on = (day, x = {}, s = {}) => ({ status: "completed", as_prescribed: true, actual_duration_minutes: null, actual_distance_km: null, imported_activity_id: null, ...x, training_sessions: { session_date: day, session_type: "easy", sport: "run", duration_minutes: 40, distance_km: 6, ...s } });
+const act = (d, type = "Run") => ({ start_date: new Date(2027, 0, d, 7).toISOString(), sport_type: type });
+let n = 0; const t = (name, got, want) => { assert.deepEqual(got, want, name); n += 1; };
+t("done as planned counts as the plan", sum([on("2026-12-30")], [], now), { sessions: 1, minutes: 40, kilometers: 6 });
+t("typed numbers win over the plan", sum([on("2026-12-30", { actual_duration_minutes: 52, actual_distance_km: 8.4 })], [], now), { sessions: 1, minutes: 52, kilometers: 8.4 });
+t("done differently without numbers adds no invented minutes", sum([on("2026-12-30", { status: "modified", as_prescribed: false })], [], now), { sessions: 1, minutes: 0, kilometers: 0 });
+t("skipped counts nothing", sum([on("2026-12-30", { status: "skipped" })], [], now).sessions, 0);
+t("a linked report is not counted twice", sum([on("2026-12-30", { imported_activity_id: "a" })], [], now).sessions, 0);
+t("nor one on a day with a synced run", sum([on("2027-01-01")], [act(1)], now).sessions, 0);
+t("strength next to a synced run still counts, without distance", sum([on("2027-01-01", {}, { session_type: "strength", sport: "strength" })], [act(1)], now), { sessions: 1, minutes: 40, kilometers: 0 });
+t("a ride is time, not running distance", sum([on("2026-12-31", {}, { session_type: "ride", sport: "bike" })], [], now), { sessions: 1, minutes: 40, kilometers: 0 });
+t("seven days, today included, nothing older or later", sum([on("2026-12-25"), on("2026-12-26"), on("2027-01-01"), on("2027-01-02")], [], now).sessions, 2);
+t("nothing readable is nothing", sum(null, null, now), { sessions: 0, minutes: 0, kilometers: 0 });
+assert.match(src, /function resetAthleteUI\(\) \{\n  reportedWeekInput = null;/, "signing out forgets the figures");
+console.log(`reported-week: ${n + 1} passed`);

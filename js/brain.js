@@ -825,6 +825,7 @@ function updateAthleteProfileScreens(profile) {
 }
 
 function resetAthleteUI() {
+  reportedWeekInput = null;
   const setText = (id, value) => {
     const element = document.getElementById(id);
 
@@ -1471,6 +1472,7 @@ async function refreshAthleteUI() {
     const totalActivityCount = await countAthleteActivities();
 
     updateTodayActivityData(activitySummary);
+    showReportedWeek(activities, activitySummary);
     updateTrainActivityData(activities, activitySummary);
     // Trends now use true calendar weeks (js/trends.js, called below via
     // window.refreshTrends). The old rolling-7-day updateTrendsActivityData
@@ -2469,6 +2471,72 @@ async function loadAthleteActivitiesUncached(windowName) {
   return sortActivitiesByStartDesc(visible);
 }
 
+/*
+ * What the athlete reported in the last seven days that no synced activity covers, so that someone without a
+ * watch does not read "0.0 km" after a week of training. A report counts as what was typed in; "done as planned"
+ * without numbers counts as the plan. Never counted twice: a linked report, or one on a day that already has an
+ * activity of the same kind, is left out.
+ */
+function reportedWithoutActivity(reports = [], activities = [], now = new Date()) {
+  const dayKey = value => {
+    const d = new Date(value);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const isStrength = (...words) => /strength|weight|gym/i.test(words.join(" "));
+  const first = new Date(now);
+  first.setDate(now.getDate() - 6);
+  const from = dayKey(first), until = dayKey(now);
+  const recorded = new Set((activities || []).filter(a => a && a.start_date)
+    .map(a => dayKey(a.start_date) + (isStrength(a.sport_type, a.activity_type) ? "|s" : "|e")));
+  const out = { sessions: 0, minutes: 0, kilometers: 0 };
+  for (const report of reports || []) {
+    const s = report && report.training_sessions, day = String((s && s.session_date) || "").slice(0, 10);
+    if (!s || day < from || day > until || report.imported_activity_id) continue;
+    if (!["completed", "modified"].includes(report.status)) continue;
+    const strength = isStrength(s.session_type, s.sport);
+    if (recorded.has(day + (strength ? "|s" : "|e"))) continue;
+    const planned = report.as_prescribed === true;
+    const minutes = Number(report.actual_duration_minutes) || (planned ? Number(s.duration_minutes) || 0 : 0);
+    const run = !strength && !/bike|ride|cycl|swim|cross/i.test(`${s.session_type || ""} ${s.sport || ""}`);
+    out.sessions += 1;
+    out.minutes += minutes;
+    if (run) out.kilometers += Number(report.actual_distance_km) || (planned ? Number(s.distance_km) || 0 : 0);
+  }
+  return out;
+}
+
+// The last figures shown, so a new report can be added without loading the activities again.
+let reportedWeekInput = null;
+if (typeof window.addEventListener === "function") {
+  window.addEventListener("athlevo:workout-reported", () => { showReportedWeek(); });
+}
+async function showReportedWeek(activities, summary) {
+  if (summary) reportedWeekInput = { activities, summary };
+  const input = reportedWeekInput;
+  if (!input) return;
+  try {
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    if (!user) return;
+    const since = new Date();
+    since.setDate(since.getDate() - 7);
+    const { data, error } = await supabaseClient
+      .from("workout_execution_records")
+      .select("status,as_prescribed,actual_duration_minutes,actual_distance_km,imported_activity_id,training_sessions!inner(session_date,session_type,sport,duration_minutes,distance_km)")
+      .eq("user_id", user.id)
+      .gte("training_sessions.session_date", since.toISOString().slice(0, 10));
+    if (error || input !== reportedWeekInput) return;
+    const extra = reportedWithoutActivity(data, input.activities);
+    if (!extra.sessions && !input.added) return;
+    input.added = true;
+    const show = (id, value, unit) => {
+      const element = document.getElementById(id);
+      if (element) element.textContent = value > 0 ? `${value.toFixed(1)} ${unit}` : "—";
+    };
+    show("todaySevenDayDistance", input.summary.sevenDayDistanceKilometers + extra.kilometers, "km");
+    show("todaySevenDayHours", input.summary.sevenDayTrainingHours + extra.minutes / 60, "hrs");
+  } catch (error) { /* the synced figures stay */ }
+}
+
 function buildActivitySummary(activities = []) {
   const validActivities = Array.isArray(activities)
     ? activities.filter(activity => activity?.start_date)
@@ -2588,6 +2656,7 @@ function buildActivitySummary(activities = []) {
 }
 
 window.AthlevoBrain = {
+  showReportedWeek,
   loadAthleteProfile,
   loadAthleteActivities,
   invalidateActivityCache,
