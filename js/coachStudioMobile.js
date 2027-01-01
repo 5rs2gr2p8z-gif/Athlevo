@@ -249,13 +249,14 @@
             h("span", { class: "csp-item-main" },
               h("span", { class: "csp-row-top" }, h("b", null, a.name), F.levelPill(a.attention)),
               h("span", { class: "csp-sub" }, trainingLine(a)),
+              ctx.planNote(a) ? h("span", { class: "csp-sub tone-amber" }, ctx.planNote(a)) : null,
               h("span", { class: "csp-sub" + (sub.tone ? " tone-" + sub.tone : "") }, sub.text)));
         }));
       }
       var search = h("input", { class: "cs-input", type: "search", placeholder: "Search athletes", value: f.q, "aria-label": "Search athletes", autocomplete: "off", enterkeyhint: "search",
         oninput: function (e) { f.q = e.target.value; draw(); } });
       var chips = h("div", { class: "csp-chips", role: "group", "aria-label": "Show" });
-      [["all", "All"], ["attention", "Needs attention"], ["active", "Active"], ["new", "New"], ["renewals", "Renewals"], ["inactive", "Inactive"]].forEach(function (p) {
+      [["all", "All"], ["attention", "Needs attention"], ["plan", "Plan ends soon"], ["active", "Active"], ["new", "New"], ["renewals", "Renewals"], ["inactive", "Inactive"]].forEach(function (p) {
         chips.appendChild(h("button", { type: "button", "aria-pressed": f.status === p[0] ? "true" : "false", onclick: function (e) {
           f.status = p[0];
           Array.prototype.forEach.call(chips.children, function (b) { b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false"); });
@@ -386,9 +387,11 @@
       ctx.setTitle("Reports", iconBtn("refresh", "Refresh", ctx.hardRefresh));
       var filter = ctx.reportFilter(), d = await api("reports", { filter: filter });
       counts.reports = d.counts.unreviewed; ctx.renderNav();
+      var ownBox = ctx.ownSwitch(d.reports);
+      d = Object.assign({}, d, { reports: ctx.own(d.reports) });
       function pick(k) { return function () { ctx.reportFilter(k); reload(); }; }
       append(clear(main), [reportTabs("reports"),
-        segmented([{ label: "To review", count: d.counts.unreviewed, on: filter === "unreviewed", onclick: pick("unreviewed") }, { label: "Reviewed", on: filter === "reviewed", onclick: pick("reviewed") }, { label: "All", on: filter === "all", onclick: pick("all") }], "Show"),
+        segmented([{ label: "To review", count: d.counts.unreviewed, on: filter === "unreviewed", onclick: pick("unreviewed") }, { label: "Reviewed", on: filter === "reviewed", onclick: pick("reviewed") }, { label: "All", on: filter === "all", onclick: pick("all") }], "Show"), ownBox,
         d.reports.length ? h("div", { class: "csp-stack" }, d.reports.map(function (r) {
           var name = h("a", { class: "csp-who", href: "#/athlete/" + r.athlete_id }, avatar(r.athlete_name), h("b", null, r.athlete_name));
           return reportBody(r, h("div", null, ctx.retention && ctx.retention() ? ctx.retention().acks(r, reload) : null, h("div", { class: "csp-buttons" },
@@ -435,8 +438,10 @@
       ctx.schemaNote(d);
       if (people) { counts.actions = d.open_actions; ctx.renderNav(); }
       if (filter === "open") { counts.actions = d.actions.length; ctx.renderNav(); }
+      var ownBox = ctx.ownSwitch(people ? d.now : d.actions);
+      d = people ? Object.assign({}, d, { now: ctx.own(d.now), later: ctx.own(d.later), clear: ctx.own(d.clear) }) : Object.assign({}, d, { actions: ctx.own(d.actions) });
       function pick(k) { return function () { ctx.actionFilter(k); reload(); }; }
-      append(clear(main), [segmented([{ label: "Athletes", count: people ? d.now.length : 0, on: Boolean(people), onclick: pick("athletes") }, { label: "Alerts", count: filter === "open" ? d.actions.length : 0, on: filter === "open", onclick: pick("open") }, { label: "Resolved", on: filter === "resolved", onclick: pick("resolved") }], "Show"),
+      append(clear(main), [segmented([{ label: "Athletes", count: people ? d.now.length : 0, on: Boolean(people), onclick: pick("athletes") }, { label: "Alerts", count: filter === "open" ? d.actions.length : 0, on: filter === "open", onclick: pick("open") }, { label: "Resolved", on: filter === "resolved", onclick: pick("resolved") }], "Show"), ownBox,
         people ? people.queue(d, reload) : d.actions.length ? h("div", { class: "csp-stack" }, d.actions.map(function (a) { return actionCard(a, reload); })) : empty(filter === "open" ? "No open actions" : "Nothing resolved in the last 30 days", "")]);
     }
 

@@ -793,11 +793,24 @@
     if (f.status === "inactive" && ["active", "upcoming"].indexOf(a.enrollment_state) >= 0) return false;
     if (f.status === "new" && !a.newly_enrolled) return false;
     if (f.status === "attention" && ["red", "amber"].indexOf(a.attention.level) < 0) return false;
+    if (f.status === "plan" && !a.plan_ends_soon) return false;
     if (f.status === "renewals" && !(a.days_to_expiry != null && a.days_to_expiry >= -14 && a.days_to_expiry <= 14)) return false;
     if (f.tier && (!a.enrollment || a.enrollment.tier !== f.tier)) return false;
     if (f.coach && a.coach_id !== f.coach) return false;
     if (f.race && !(a.next_race && a.next_race.days <= 42)) return false;
     return true;
+  }
+  function planNote(a) {
+    return !a.plan_ends_soon ? null : a.plan_until && a.plan_until >= todayKey(0) ? "Plan ends " + fmtDate(a.plan_until) : a.plan_until ? "No training after " + fmtDate(a.plan_until) : "No training planned yet";
+  }
+  /* Administrators see every coach's athletes. One switch leaves only their own, on reports and on priority actions.
+     It is offered only when the list really holds athletes of another coach. */
+  var ownOnly = false;
+  function isOwn(x) { return String(x.coach_id || "") === String(state.boot.me.id); }
+  function own(list) { return ownOnly && state.boot.me.role === "admin" ? list.filter(isOwn) : list; }
+  function ownSwitch(all) {
+    if (state.boot.me.role !== "admin" || (!ownOnly && !(all.some(isOwn) && !all.every(isOwn)))) return null;
+    return h("label", { class: "cs-check" }, h("input", { type: "checkbox", checked: ownOnly ? true : null, onchange: function (e) { ownOnly = e.target.checked; router(); } }), "My athletes only");
   }
   async function pageAthletes(main) {
     setTitle("Athletes", [
@@ -819,7 +832,7 @@
       if (!rows.length) { tbody.appendChild(h("tr", null, h("td", { colspan: 9 }, h("div", { class: "cs-empty" }, list.length ? "No athletes match these filters." : "No coached athletes yet. Athletes appear here once they are assigned to a coach or have an enrollment.")))); return; }
       rows.forEach(function (a) {
         tbody.appendChild(h("tr", { class: "is-link", tabindex: 0, onclick: function () { go("athlete/" + a.id); }, onkeydown: function (e) { if (e.key === "Enter") go("athlete/" + a.id); } },
-          h("td", { "data-label": "Athlete" }, h("div", null, h("div", { class: "cs-name" }, a.name), h("div", { class: "cs-sub" }, [a.location, a.primary_sport].filter(Boolean).join(" · ") || ""))),
+          h("td", { "data-label": "Athlete" }, h("div", null, h("div", { class: "cs-name" }, a.name), h("div", { class: "cs-sub" }, [a.location, a.primary_sport].filter(Boolean).join(" · ") || ""), planNote(a) ? h("div", { class: "cs-sub", style: "color:var(--ink)" }, planNote(a)) : null)),
           h("td", { "data-label": "Attention" }, levelPill(a.attention)),
           h("td", { "data-label": "Tier" }, tierTag(a.enrollment)),
           h("td", { "data-label": "Coach" }, a.coach_name || h("span", { class: "cs-sub" }, "Unassigned")),
@@ -833,7 +846,7 @@
     }
     var search = h("input", { class: "cs-input cs-search", type: "search", placeholder: "Search name, email or objective", value: dirFilters.q, "aria-label": "Search athletes", oninput: function (e) { dirFilters.q = e.target.value; draw(); } });
     var seg = h("div", { class: "cs-seg", role: "group", "aria-label": "Status" });
-    [["all", "All"], ["active", "Active"], ["inactive", "Inactive"], ["new", "New"], ["attention", "Needs attention"], ["renewals", "Renewals"]].forEach(function (p) {
+    [["all", "All"], ["active", "Active"], ["inactive", "Inactive"], ["new", "New"], ["attention", "Needs attention"], ["plan", "Plan ends soon"], ["renewals", "Renewals"]].forEach(function (p) {
       seg.appendChild(h("button", { type: "button", "aria-pressed": dirFilters.status === p[0] ? "true" : "false", onclick: function () { dirFilters.status = p[0]; seg.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.textContent === p[1] ? "true" : "false"); }); draw(); } }, p[1]));
     });
     var tierSel = select([{ key: "", label: "All tiers" }].concat(opts("tiers")), dirFilters.tier, { class: "cs-input", "aria-label": "Tier", onchange: function (e) { dirFilters.tier = e.target.value; draw(); } });
@@ -1287,20 +1300,23 @@
     var d = byAthlete ? await api("queue") : await api("actions", { status: actionFilter });
     schemaNote(d);
     if (actionFilter === "open") { counts.actions = d.actions.length; renderNav(); }
+    var ownBox = ownSwitch(byAthlete ? d.now : d.actions);
+    if (byAthlete) d = Object.assign({}, d, { now: own(d.now), later: own(d.later), clear: own(d.clear) });
+    else d = Object.assign({}, d, { actions: own(d.actions) });
     var seg = h("div", { class: "cs-seg", role: "group", "aria-label": "Show" });
     [["athletes", "By athlete"], ["open", "All alerts"], ["resolved", "Resolved (30 days)"]].forEach(function (p) {
       seg.appendChild(h("button", { type: "button", "aria-pressed": actionFilter === p[0] ? "true" : "false", onclick: function () { actionFilter = p[0]; router(); } }, p[1]));
     });
     if (byAthlete) {
       counts.actions = d.open_actions; renderNav();
-      append(clear(main), [h("div", { class: "cs-toolbar" }, seg, h("span", { style: "flex:1" }), h("span", { class: "cs-muted cs-small" }, d.now.length + (d.now.length === 1 ? " athlete needs" : " athletes need") + " you today")), queueUi().queue(d, router)]);
+      append(clear(main), [h("div", { class: "cs-toolbar" }, seg, ownBox, h("span", { style: "flex:1" }), h("span", { class: "cs-muted cs-small" }, d.now.length + (d.now.length === 1 ? " athlete needs" : " athletes need") + " you today")), queueUi().queue(d, router)]);
       return;
     }
     var pri = { urgent: 0, high: 0, medium: 0, low: 0 };
     d.actions.forEach(function (a) { pri[a.priority]++; });
     clear(main);
     append(main, [
-      h("div", { class: "cs-toolbar" }, seg, h("span", { style: "flex:1" }), actionFilter === "open" ? h("span", { class: "cs-muted cs-small" }, pri.urgent + " urgent · " + pri.high + " high · " + pri.medium + " medium · " + pri.low + " low") : null),
+      h("div", { class: "cs-toolbar" }, seg, ownBox, h("span", { style: "flex:1" }), actionFilter === "open" ? h("span", { class: "cs-muted cs-small" }, pri.urgent + " urgent · " + pri.high + " high · " + pri.medium + " medium · " + pri.low + " low") : null),
       h("div", { class: "cs-card" }, d.actions.length ? h("div", { class: "cs-queue" }, d.actions.map(function (a) { return actionItem(a, router); }))
         : h("div", { class: "cs-empty" }, h("b", null, actionFilter === "open" ? "No open actions" : "Nothing resolved in the last 30 days"), "Each signal creates one action, never duplicates. Actions whose condition disappears (a message answered, a renewal recorded) close themselves; pain reports always need a person to resolve them.")),
       h("p", { class: "cs-def" }, "Follow-ups scheduled for a later date are listed after the actions that need attention today.")]);
@@ -1315,7 +1331,8 @@
     [["unreviewed", "Unreviewed (" + d.counts.unreviewed + ")"], ["reviewed", "Reviewed"], ["all", "All (14 days)"]].forEach(function (p) {
       seg.appendChild(h("button", { type: "button", "aria-pressed": reportFilter === p[0] ? "true" : "false", onclick: function () { reportFilter = p[0]; router(); } }, p[1]));
     });
-    var list = h("ul", { class: "cs-list" });
+    var list = h("ul", { class: "cs-list" }), ownBox = ownSwitch(d.reports);
+    d = Object.assign({}, d, { reports: own(d.reports) });
     d.reports.forEach(function (r) {
       var reply = h("textarea", { class: "cs-input", maxlength: 1500, placeholder: "Reply to the athlete (sent as your message)", style: "min-height:60px" });
       var replyBox = h("div", { hidden: true, style: "margin-top:8px" }, reply, h("div", { class: "cs-action-tools" },
@@ -1336,7 +1353,7 @@
       list.appendChild(item);
     });
     clear(main);
-    append(main, [h("div", { class: "cs-toolbar" }, seg, h("span", { style: "flex:1" }), h("span", { class: "cs-muted cs-small" }, d.counts.concerns + " unreviewed with pain, illness or hard-effort signals, listed first")),
+    append(main, [h("div", { class: "cs-toolbar" }, seg, ownBox, h("span", { style: "flex:1" }), h("span", { class: "cs-muted cs-small" }, d.counts.concerns + " unreviewed with pain, illness or hard-effort signals, listed first")),
       h("div", { class: "cs-card" }, d.reports.length ? list : h("div", { class: "cs-empty" }, h("b", null, reportFilter === "unreviewed" ? "Inbox zero" : "No reports"), "Reports appear when athletes mark workouts done, modified or skipped in the app.")),
       h("p", { class: "cs-def" }, "Replies are sent only by the athlete's assigned coach, in their own words. Screenshots attached to a report open with the workout in the athlete's Training tab.")]);
   }
@@ -1788,7 +1805,7 @@
       h: h, append: append, clear: clear, svgIcon: svgIcon, state: state, counts: counts, opts: opts,
       api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function (opts) { router(opts); },
       hardRefresh: hardRefresh, setTitle: setTitle, banner: banner, schemaNote: schemaNote, renderNav: renderNav, inbox: loadInbox,
-      toast: toast, replyToReport: replyToReport, retention: retentionUi, queue: queueUi, dirFilters: dirFilters, athleteMatches: athleteMatches,
+      toast: toast, replyToReport: replyToReport, retention: retentionUi, queue: queueUi, dirFilters: dirFilters, athleteMatches: athleteMatches, planNote: planNote, own: own, ownSwitch: ownSwitch,
       signOut: function () { $("cs-signout").click(); },
       // Training weeks already opened. Lives inside the page cache: same user, same privacy, emptied by every write.
       weekCache: function () { return pageCache.map; },

@@ -46,6 +46,32 @@ async function call(tok, method, query, body) {
   t("responses carry Server-Timing for measurement", /auth;dur=\d+, op;dur=\d+/.test(r.headers["Server-Timing"] || ""));
 }
 
+// Sixty athletes with two months of workouts each. The database hands out at most 1000 rows per answer and says nothing.
+{
+  const N = 60, ids = Array.from({ length: N }, (_, i) => `6b000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`), day = n => new Date(Date.parse("2027-01-01T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+  const sessions = ids.flatMap(u => Array.from({ length: 75 }, (_, i) => ({ id: u + i, user_id: u, session_date: day(i - 30), title: "Run", session_type: "easy", status: "planned", coach_draft: false })));
+  const inList = p => (/=in\.\(([^)]*)\)/.exec(p) || [])[1].split(",").map(decodeURIComponent), made = []; let largest = 0;
+  const big = makeCoachStudioHandler({
+    now: () => "2027-01-01T04:00:00Z", env: { ADMIN_USER_IDS: A }, getUser: async () => ({ id: A, email: "x" }),
+    sbWrite: async (p, m, b) => { if (p.startsWith("coach_studio_actions?")) made.push(...b); return { ok: true, rows: [] }; },
+    sbRead: async p => {
+      let rows = [];
+      if (p.startsWith("profiles?id=eq.")) rows = [{ id: A, role: "admin", full_name: "Admin" }];
+      else if (p.startsWith("coach_athlete_assignments?status=in")) rows = ids.map(athlete_id => ({ athlete_id }));
+      else if (p.startsWith("profiles?id=in")) rows = ids.filter(i => inList(p).includes(i)).map(id => ({ id, full_name: id.slice(-3), email: id + "@x", onboarding_complete: true, created_at: "2026-06-01T00:00:00Z" }));
+      else if (p.startsWith("coach_athlete_assignments?athlete_id=in")) rows = inList(p).map(id => ({ id: "a" + id, coach_id: A, athlete_id: id, status: "active", permission_level: "read_write", assigned_at: "2026-06-01T00:00:00Z" }));
+      else if (p.startsWith("coaching_enrollments?athlete_id=in")) rows = inList(p).map(id => ({ id: "e" + id, athlete_id: id, tier: "coaching", billing_period: "quarterly", period_start: "2026-12-01", period_end: "2027-02-28", status: "active", renewal_status: "upcoming", source: "manual" }));
+      else if (p.startsWith("training_sessions?user_id=in")) { const want = new Set(inList(p)); rows = sessions.filter(s => want.has(s.user_id)).sort((x, y) => x.session_date.localeCompare(y.session_date)); }
+      largest = Math.max(largest, rows.length);
+      return { ok: true, rows: rows.slice(0, 1000) };
+    }
+  });
+  let out; await big({ method: "GET", headers: { authorization: "Bearer t" }, query: { op: "actions" }, body: {} }, { setHeader() {}, status: () => ({ json(p) { out = p; } }) });
+  t("the test really asks for more than one answer can hold", largest > 1000);
+  t("with many athletes nobody is wrongly said to have no coming workouts", out && Array.isArray(out.actions) && !made.some(a => ["no_upcoming_training", "first_plan_due"].includes(a.rule_key)));
+  if (process.env.SHOW) console.log(Object.entries(made.reduce((o, a) => (o[a.rule_key] = (o[a.rule_key] || 0) + 1, o), {})));
+}
+
 const src = readFileSync("./js/coachStudio.js", "utf8");
 t("client cache lives in memory only", !/localStorage|sessionStorage/.test(src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));
 t("messages, unread and searches are never cached", /var CACHEABLE = \{[^}]*\}/.test(src) && !/CACHEABLE = \{[^}]*(thread|unread|inbox|search)/.test(src));

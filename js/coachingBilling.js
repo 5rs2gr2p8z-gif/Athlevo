@@ -921,7 +921,7 @@
         h("dt", null, "First charge"), h("dd", null, q.first_charge_display),
         h("dt", null, "Then"), h("dd", null, cap(q.period_phrase) + ", until you cancel")
       ]),
-      h("p", { class: "cb-note" }, "This is the earliest time our payment provider allows. It replaces " + (q.was_total_display ? "your plan of " + q.was_total_display + " " + q.period_phrase + ", with its first charge" : "the charge") + " planned for " + q.was_display + ", so you are charged once. Your coaching continues without a break."),
+      h("p", { class: "cb-note" }, "This replaces " + (q.was_total_display ? "your plan of " + q.was_total_display + " " + q.period_phrase + ", with its first charge" : "the charge") + " planned for " + q.was_display + ". You are charged once, and your coaching continues without a break."),
       h("label", { class: "cb-check", for: "cb-now-agree" }, [agree, h("span", null, "I agree that my saved card is charged " + q.total_display + " on " + q.first_charge_display + ", and " + q.period_phrase + " after that until I cancel.")]),
       err, h("div", { class: "cb-row" }, [yes, no])
     ]));
