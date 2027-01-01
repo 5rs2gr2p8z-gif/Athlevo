@@ -316,7 +316,28 @@ body:has(#athlevoEnvBanner) .cs-sidebar { height: calc(100vh - 20px); }
 .csm-row { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 12px; cursor: pointer; }
 .csm-row:hover { background: var(--card); }
 .csm-row.is-active { background: var(--blue-soft); }
-.csm-row.is-unread .csm-row-sub { color: var(--ink); font-weight: 600; }
+.csm-row.is-unread .csm-row-sub { color: var(--ink); font-weight: 700; }
+.csm-row-top b { font-weight: 550; }
+.csm-row.is-unread .csm-row-top b { font-weight: 800; }
+.csm-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); flex: none; display: inline-block; }
+/* Read or unread by hand: the ⋯ button, and on phones the label under a swiped row. */
+.csm-item { position: relative; overflow: hidden; }
+.csm-item .csm-row { position: relative; background: var(--paper); touch-action: pan-y; transition: transform .14s ease-out; }
+.csm-item .csm-row:hover { background: var(--card); }
+.csm-item .csm-row.is-active { background: var(--blue-soft); }
+.csm-row-more { position: absolute; right: 8px; bottom: 6px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--card); color: var(--ink2); cursor: pointer; opacity: 0; }
+.csm-item:hover .csm-row-more, .csm-row-more:focus-visible { opacity: 1; }
+.csm-row-more:hover { background: var(--gray-soft); }
+.csm-item:hover .cs-count, .csm-item:hover .csm-dot { margin-right: 30px; }
+.csm-swipe { display: none; }
+.csm-item.is-swiping .csm-swipe { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 20px; background: var(--gray-soft); color: var(--ink2); font-weight: 700; font-size: 14px; }
+.csm-item.is-swiping.is-left .csm-swipe { justify-content: flex-end; }
+.csm-item.is-swiping.is-far .csm-swipe { background: #1d5fd1; color: #fff; }
+.csm-item.is-swiping .csm-row { transition: none; }
+.csm-filters { display: flex; gap: 6px; padding: 0 10px 10px; }
+.csm-filter { border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink2); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.csm-filter[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.csm-filter-n { margin-left: 6px; font-variant-numeric: tabular-nums; opacity: .8; }
 .csm-row .cs-count { background: var(--red); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 1px 7px; }
 .csm-avatar { width: 34px; height: 34px; font-size: 13px; flex: none; }
 .csm-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -763,9 +784,13 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
   .csm-list { background: #fff; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; flex: none; }
   .csm-list:has(.csm-skel) { background: none; border: 0; display: grid; gap: 8px; }
   .csm-skel, .csm-head-wait { display: flex; }
-  .csm-row { padding: 12px 16px; min-height: 68px; }
+  .csm-row { padding: 12px 16px; min-height: 68px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .csm-row-more { display: none; } /* swipe, or press and hold */
+  .csm-item:hover .cs-count, .csm-item:hover .csm-dot { margin-right: 0; }
+  .csm-filters { padding: 0 0 12px; }
+  .csm-filter { min-height: 44px; padding: 0 16px; font-size: 14px; }
   .csm-avatar { width: 42px; height: 42px; font-size: 15px; }
-  .csm-row-top b { font-size: 16px; font-weight: 650; }
+  .csm-row-top b { font-size: 16px; }
   .csm-row-sub { font-size: 14px; }
   .csm-tag { font-size: 12px; }
   .csm-head-main { min-height: 44px; display: flex; flex-direction: column; justify-content: center; }

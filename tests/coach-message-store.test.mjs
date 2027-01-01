@@ -26,7 +26,7 @@ function make(history, more) {
   };
   const answer = (op, p) => {
     if (srv.fail) throw Object.assign(new Error("no"), { status: srv.fail });
-    if (op === "inbox") return { unread: 0, threads: Object.keys(srv.history).map(who => ({ coach_id: ME, athlete_id: who, athlete_name: who, coach_name: "Coach", is_mine: true, active: true, can_send: true, unread: srv.unread[who] || 0, last: srv.history[who].length ? (({ body, sender_role, created_at }) => ({ body, sender_role, created_at }))(srv.history[who].at(-1)) : null })) };
+    if (op === "inbox") return { unread: 0, threads: Object.keys(srv.history).map(who => ({ coach_id: ME, athlete_id: who, athlete_name: who, coach_name: "Coach", is_mine: true, active: true, can_send: true, unread: srv.unread[who] || 0, marked_unread: Boolean(srv.marked && srv.marked[who]), last: srv.history[who].length ? (({ body, sender_role, created_at }) => ({ body, sender_role, created_at }))(srv.history[who].at(-1)) : null })) };
     if (op === "threads") return { threads: p.athlete_ids.split(",").map(w => page(w)) };
     return page(p.athlete_id, p.before);
   };
@@ -49,6 +49,45 @@ const many = (who, n) => Array.from({ length: n }, (_, i) => msg(who, i + 1));
   store.open(a); store.close(a); store.open(b); store.close(b); store.open(a);
   held.reverse().forEach(f => f()); await tick(5);
   t("slow answers land in the conversation they were asked for", a.messages.every(m => m.body.startsWith("ana")) && b.messages.every(m => m.body.startsWith("ben")) && a.messages.length === 5 && b.messages.length === 5);
+}
+/* ── marked as read or unread by hand ── */
+{
+  const { srv, posts, store, badges } = make({ ana: many("ana", 3), ben: many("ben", 3) });
+  const seen = []; store.on(x => seen.push(x));
+  await store.loadInbox(); const a = store.conv("ana"), rowOf = c => store.row(c);
+  await store.open(a); store.close(a);
+  const done = store.mark(a, true);
+  t("marking shows at once: the row and the badge", rowOf(a).marked_unread === true && badges.at(-1) === 1);
+  await done;
+  t("one small save, naming only the athlete", posts.length === 1 && posts[0].op === "message_mark" && posts[0].p.unread === true && posts[0].p.athlete_id === "ana" && !("up_to" in posts[0].p));
+  srv.marked = { ana: true }; await store.loadInbox();
+  t("the mark is still there after the list is loaded again", rowOf(a).marked_unread && badges.at(-1) === 1);
+  t("loading ahead does not clear it", (await store.warm(), rowOf(a).marked_unread) && posts.length === 1);
+  await store.refresh(a, { mark: true }); t("a refresh in the background does not clear it", rowOf(a).marked_unread && posts.length === 1);
+  srv.hold = true; const list = store.loadInbox(); srv.hold = false;
+  store.open(a); t("opening clears it at once", !rowOf(a).marked_unread && badges.at(-1) === 0);
+  await tick(10); t("and saves that", posts.at(-1).p.unread === false && posts.at(-1).p.up_to === null);
+  void list;
+}
+{
+  const { srv, posts, held, store, badges } = make({ ana: many("ana", 3) });
+  srv.unread = { ana: 2 }; await store.loadInbox(); const a = store.conv("ana");
+  await store.mark(a, false);
+  t("marking as read without opening: count gone, read up to what was listed", badges.at(-1) === 0 && posts[0].p.unread === false && posts[0].p.up_to === srv.history.ana.at(-1).created_at);
+  srv.hold = true; const old = store.loadInbox(); await store.mark(a, true); held.splice(0).forEach(f => f()); await old; srv.hold = false;
+  t("an older list answer cannot undo a mark", store.row(a).marked_unread && badges.at(-1) === 1);
+  srv.fail = 503; let said = null; await store.mark(a, false).catch(e => { said = e; });
+  t("a refused change goes back and says so", said && store.row(a).marked_unread && badges.at(-1) === 1); srv.fail = null;
+  await store.open(a); await tick(10); await store.send(a, "hello");
+  t("needs reply ends when the coach answers", !store.needsReply(store.row(a)));
+  srv.fail = 500; srv.history.ana.push(msg("ana", 9000)); srv.fail = null; await store.refresh(a, { mark: true }); await store.loadInbox();
+  t("and returns when the athlete writes again", store.needsReply(store.row(a)));
+  srv.fail = 500; await store.send(a, "lost"); t("a reply that was not sent does not count", store.needsReply(store.row(a)));
+}
+{
+  const { srv, posts, store } = make({ ana: many("ana", 3) });
+  srv.marked = { ana: true }; const a = store.conv("ana"); store.open(a); await store.loadInbox(); await tick(10);
+  t("opened from a link before the list arrived: the mark is cleared", posts.length === 1 && posts[0].p.unread === false && !store.row(a).marked_unread);
 }
 {
   const { srv, calls, store, badges } = make({ ana: many("ana", 75), ben: many("ben", 3) });
@@ -155,6 +194,40 @@ t("reacting to another coach's athlete is refused", (await call("POST", { op: "m
 t("only the six reactions are accepted", (await call("POST", { op: "message_react", athlete_id: MINE, message_id: M1, emoji: "<b>" })).status === 400 && !writes.length);
 await call("POST", { op: "message_react", athlete_id: MINE, message_id: M1, emoji: "🔥" });
 t("a reaction changes only the coach's own column in the coach's own conversation", JSON.stringify(writes[0].body) === '{"coach_reaction":"🔥"}' && writes[0].p.includes(`coach_id=eq.${D}`) && writes[0].p.includes(`athlete_id=eq.${MINE}`));
+{
+  // Two coaches of the same athlete, and the settings table as the database keeps it.
+  const kept = new Map(), log = [], people = { D, E }; let who = D, broken = false;
+  const h3 = makeCoachStudioHandler({ env: {}, storage: null, getUser: async () => ({ id: who }),
+    sbRead: async p => {
+      if (p.startsWith("coach_studio_settings?key=like.")) { const start = decodeURIComponent(p.split("like.")[1].split("&")[0]).replace("*", ""); return broken ? { ok: false, rows: [] } : { ok: true, rows: [...kept].filter(([k]) => k.startsWith(start)).map(([, value]) => ({ value })) }; }
+      if (p.startsWith("rpc/")) return { ok: true, rows: [{ coach_id: who, athlete_id: MINE, body: "hi", sender_role: "athlete", created_at: "2026-12-01T00:00:00Z", unread: 0 }] };
+      if (p.startsWith("profiles?id=eq.")) return { ok: true, rows: [{ id: who, role: "coach", full_name: "Coach" }] };
+      if (p.startsWith("coach_athlete_assignments?coach_id")) return { ok: true, rows: [{ coach_id: who, athlete_id: MINE, status: "active", permission_level: "read_write" }] };
+      return { ok: true, rows: [] };
+    },
+    sbWrite: async (p, method, b) => { log.push({ p, method, b });
+      if (p.startsWith("coach_studio_settings")) { if (method === "DELETE") kept.delete(p.split("key=eq.")[1]); else for (const x of b) kept.set(x.key, x.value); return { ok: true, rows: [] }; }
+      return { ok: true, rows: [{ id: M1, sender_role: "coach", body: "x", created_at: "2026-12-01T00:00:00Z" }] }; } });
+  const ask = async (as, method, data) => { who = people[as]; let out; await h3({ method, headers: { authorization: "Bearer " + as }, query: method === "GET" ? data : {}, body: method === "POST" ? data : {} }, { setHeader() {}, status: c => ({ json: b => { out = { status: c, body: b }; } }) }); return out; };
+  const mark = (as, more) => ask(as, "POST", { op: "message_mark", athlete_id: MINE, unread: true, ...more });
+  let m = await mark("D");
+  t("marking as unread is saved and never touches a message or its read receipt", m.status === 200 && kept.size === 1 && !log.some(x => x.p.startsWith("coach_messages")));
+  t("the saved key fits the database's rule", [...kept.keys()].every(k => /^[a-z][a-z0-9_]{1,60}$/.test(k)));
+  await mark("D"); t("marking twice keeps one mark", kept.size === 1);
+  const mine = await ask("D", "GET", { op: "inbox" }), other = await ask("E", "GET", { op: "inbox" });
+  t("the coach sees it on any device, counted once", mine.body.threads[0].marked_unread === true && mine.body.unread === 1 && (await ask("D", "GET", { op: "unread" })).body.unread === 1);
+  t("the badge says how many messages really arrived", (await ask("D", "GET", { op: "unread" })).body.messages === 0);
+  t("another coach of the same athlete does not", other.body.threads[0].marked_unread === false && other.body.unread === 0);
+  await mark("E", { unread: false }); t("and cannot clear it", kept.size === 1);
+  t("an athlete of someone else is refused", (await mark("D", { athlete_id: THEIRS })).status === 403 && kept.size === 1);
+  t("only true or false is accepted", (await mark("D", { unread: "yes" })).status === 400 && (await mark("D", { unread: false, up_to: "x),or=(1" })).status === 400 && kept.size === 1);
+  broken = true; const still = await ask("D", "GET", { op: "inbox" }); t("the inbox opens even when marks cannot be read", still.status === 200 && still.body.threads.length === 1); broken = false;
+  log.length = 0; await mark("D", { unread: false, up_to: "2026-12-01T00:00:00.123456+00:00" });
+  const sent = log.find(x => x.p.startsWith("coach_messages"));
+  t("marking as read clears the mark and reads this coach's conversation, only up to what was listed", kept.size === 0 && sent.method === "PATCH" && sent.p.includes(`coach_id=eq.${D}`) && sent.p.includes("sender_role=eq.athlete") && sent.p.includes("created_at=lte."));
+  await mark("D"); await mark("E"); await ask("D", "POST", { op: "message_send", athlete_id: MINE, body: "On it", brief: true });
+  t("answering clears the coach's own mark only", kept.size === 1 && [...kept.values()][0].coach_id === E);
+}
 paths = []; await call("GET", { op: "thread", athlete_id: MINE, before: "2026-12-01T00:00:00Z_x),or=(id.not.is.null" });
 t("a made-up page marker is ignored", !paths.some(p => p.includes("not.is.null")));
 rich = false; r = await call("GET", { op: "thread", athlete_id: MINE });
