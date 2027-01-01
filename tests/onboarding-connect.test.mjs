@@ -413,7 +413,7 @@ section("A refused connection: explained once, and not covered by Home");
   await w.api.useOtherAccount();
   t("choosing it signs out once and ends the set-up", out === 1 && !w.api.isActive() && !w.api.hasFailed());
   const page = readFileSync("./index.html", "utf8");
-  t("start-up brings the explanation back instead of Home", page.includes('showScreen(explainingFailure ? "screen-connect" : "screen-today");'));
+  t("start-up brings the explanation back instead of Home", /if \(explainingFailure\) showScreen\("screen-connect"\);\s+else showScreen\("screen-today"\);/.test(page));
   const tail = page.slice(page.indexOf('} else if (state === "cancelled") {'), page.indexOf("window.handleIntervalsResult = handleIntervalsResult"));
   t("a refusal or a cancellation is not repeated on the next opening", tail.split("forgetSavedReturn();").length === 3 && tail.indexOf("__athlevoOAuthReturn.reason") < tail.lastIndexOf("forgetSavedReturn();"));
 }
