@@ -748,7 +748,6 @@
         : h("div", { class: "cs-empty" }, h("b", null, "Nothing needs intervention right now"), "New pain reports, missed training, renewals and other signals appear here automatically."));
     var dist = h("div", { class: "cs-grid" },
       distributionCard("Active athletes by tier", m.tier_distribution.value, TIER_LABEL),
-      coachCard(m.coach_distribution.value),
       h("div", { class: "cs-card cs-card-pad" },
         h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Attention"),
         h("div", { class: "cs-bars" }, ["red", "amber", "green", "gray"].map(function (l) {
@@ -762,7 +761,7 @@
       quickTile("Reports to review", m.unreviewed_reports.value || 0, "#/reports", false),
       quickTile("Priority actions", d.open_actions || 0, "#/actions", (m.urgent.value || 0) > 0));
     clear(main);
-    append(main, [quick, k, h("div", { class: "cs-grid cs-two", style: "margin-top:16px" }, queue, dist)]);
+    append(main, [quick, k, h("div", { class: "cs-grid cs-two", style: "margin-top:16px" }, queue, dist), h("div", { style: "margin-top:16px" }, coachCard(m.coach_distribution.value))]);
   }
   function quickTile(label, n, href, alert) {
     return h("a", { class: "cs-quick-tile" + (alert ? " is-alert" : ""), href: href },
