@@ -133,7 +133,7 @@
    * or reading a message must not throw the other pages away. After a message is sent the pages
    * stay readable and refresh behind the scenes; a photo link or a reaction changes none of them.
    */
-  var QUIET_WRITES = { message_send: "refresh", message_upload: "keep", message_react: "keep" };
+  var QUIET_WRITES = { message_send: "refresh", message_upload: "keep", message_react: "keep", message_mark: "keep" };
   var CACHEABLE = { overview: 1, athletes: 1, athlete: 1, actions: 1, reports: 1, checkins: 1, renewals: 1, onboarding: 1, analytics: 1, engagement: 1, athlete_engagement: 1 };
   var REVALIDATE_AFTER_MS = 4000;
   var pageCache = { user: null, map: {} };
@@ -1766,14 +1766,17 @@
 
   // Unread athlete messages: the nav badge, the tab title and (when allowed) a desktop alert.
   // The alert never shows message text, so nothing private appears on a locked or shared screen.
-  function setUnread(n) {
-    var prev = counts.messages || 0;
+  // n includes conversations marked as unread by hand; only `arrived` (real messages) raises an alert.
+  function setUnread(n, arrived) {
+    var prev = counts.messages || 0, before = setUnread.arrived || 0;
+    if (arrived == null) arrived = n;
+    setUnread.arrived = arrived;
     counts.messages = n;
     if (n !== prev) { renderNav(); appBadge(n); }
     doc.title = doc.title.replace(/^\(\d+\) /, "");
     if (n > 0) doc.title = "(" + n + ") " + doc.title;
-    if (n > prev && doc.hidden && !state.pushOn && global.Notification && global.Notification.permission === "granted") {
-      try { new global.Notification("Athlevo Coach Studio", { body: n === 1 ? "1 unread athlete message" : n + " unread athlete messages", tag: "cs-unread" }); } catch (e) {}
+    if (arrived > before && doc.hidden && !state.pushOn && global.Notification && global.Notification.permission === "granted") {
+      try { new global.Notification("Athlevo Coach Studio", { body: arrived === 1 ? "1 unread athlete message" : arrived + " unread athlete messages", tag: "cs-unread" }); } catch (e) {}
     }
   }
   // The number on the Home Screen icon, once Coach Studio is installed.
@@ -1786,14 +1789,14 @@
     // Also while the tab is in the background: the channel keeps working there.
     pollUnread.turn = (pollUnread.turn || 0) + 1;
     var covered = state.store && state.store.isLoaded() && ((looking() && state.messages) || (live.on && pollUnread.turn % 4)); // every fourth turn asks anyway, as a safety net
-    try { if (state.boot && !covered) setUnread((await api("unread")).unread || 0); } catch (e) {}
+    try { if (state.boot && !covered) { var u = await api("unread"); setUnread(u.unread || 0, u.messages); } } catch (e) {}
     clearTimeout(pollUnread._t);
     pollUnread._t = setTimeout(pollUnread, 30000);
   }
 
   /* ─────────────────────────────── phone ─────────────────────────────── */
   function resetForSignOut() {
-    clearTimeout(rewarm._t); stopMessages(); clearPageCache(); appBadge(0);
+    clearTimeout(rewarm._t); stopMessages(); clearPageCache(); appBadge(0); setUnread.arrived = 0;
     $("cs-password").value = "";
     state.boot = null; state.route = null; state.trainingView = null; scrollMemory = {}; hops = 0;
     Object.keys(counts).forEach(function (k) { delete counts[k]; });
