@@ -129,7 +129,7 @@ section("Endpoints (mocked Supabase)");
       if (url.includes("training_sessions?id=")) return json(sessionRows.map(r => ({ ...r, user_id: "athlete-1" })));
       if (url.includes("workout_execution_records?user_id=in.")) return json([{ user_id: "athlete-1", ...execution({ updated_at: new Date().toISOString() }) }]);
       if (url.includes("profiles?id=in.")) return json([{ id: "athlete-1", full_name: "Adi Reyes" }]);
-      if (url.includes("profiles?id=eq.coach-1&select=full_name")) return json([{ full_name: "Dean", coaching_title: "Coach" }]);
+      if (url.includes("profiles?id=eq.coach-1&select=full_name")) return json([{ full_name: "Dean" }]);
       if (url.includes("coaching_transitions")) return json([]);
       if (url.includes("coach_attention_reviews?on_conflict")) return reviewFails ? json({ message: "fail" }, 500) : new Response(null, { status: 201 });
       if (url.includes("coach_attention_reviews?")) return json([{ athlete_id: "athlete-1", alert_key: "workout:s9", reviewed_at: "2026-12-10T00:00:00Z" }]);
