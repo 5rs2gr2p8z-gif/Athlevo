@@ -134,6 +134,7 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
       error && (error.code || error.name || error.message) || fallback || ""
     ).toLowerCase();
     if (/cancel|denied/.test(value)) return "cancelled";
+    if (/already_linked/.test(value)) return "existing_account";
     if (/state|expired|missing/.test(value)) return "invalid_state";
     if (/401|auth|session|reconnect/.test(value)) return "auth";
     if (/403|permission|forbidden/.test(value)) return "permission";
@@ -518,10 +519,11 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
           <h2 class="cf-title serif">That account is already in use</h2>
           <p class="cf-body">This ${esc(serviceName())} account is already connected to a different Athlevo account. For your security we won't move it automatically.</p>
           <ol class="cf-guide">
-            <li>Sign in to your <b>other Athlevo account</b> and disconnect it there, or</li>
-            <li>Use a <b>different ${esc(serviceName())} account</b> for this one</li>
+            <li>If you already use Athlevo with another email, <b>sign in there</b>. Your training and your coach are in that account.</li>
+            <li>To use this account instead, disconnect ${esc(serviceName())} in the other one first.</li>
           </ol>
-          <button class="cf-btn primary" onclick="AthlevoConnect.retryConnect()">Try a different account</button>
+          <button class="cf-btn primary" onclick="AthlevoConnect.useOtherAccount()">Sign in to my other account</button>
+          <button class="cf-btn secondary" onclick="AthlevoConnect.retryConnect()">Try a different ${esc(serviceName())} account</button>
           <button class="cf-link" onclick="AthlevoConnect.skipConnection()">Continue without my history for now</button>
           ${helpBlock()}
         </div>`);
@@ -909,6 +911,16 @@ try { (typeof window !== "undefined" ? window : globalThis).__ATHLEVO_CONNECT_TR
       A().track("sync_failed", { reason: reason || "connect_failed" });
       trackConnectionFailure("provider_callback", { code: reason });
       stepConnectFailed(reason, message);
+    },
+
+    // They already have an Athlevo account: sign out of this one, so the sign-in screen opens.
+    async useOtherAccount() {
+      stopDetection();
+      markActive(false);
+      state.failed = false;
+      state.failureTracked = false;
+      state.running = false;
+      if (typeof root.doLogout === "function") await root.doLogout();
     },
 
     retryConnect() {

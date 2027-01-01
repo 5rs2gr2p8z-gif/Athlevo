@@ -401,5 +401,22 @@ section("No developer surface anywhere in the wizard");
     !/\b(OAuth|API|endpoint|token|null|undefined)\b/i.test(ui), ui.slice(0, 120));
 }
 
+section("A refused connection: explained once, and not covered by Home");
+{
+  let out = 0; const w = makeWorld(pipeline({ count: 0 })); w.g.doLogout = async () => { out += 1; };
+  await w.api.start();
+  w.api.showConnectFailure("already_linked", "This account is already connected to another Athlevo account.");
+  t("the screen says it is in use", /already in use/.test(w.dom.html));
+  t("it offers the other Athlevo account", /useOtherAccount\(\)/.test(w.dom.html) && /Sign in to my other account/.test(w.dom.html));
+  t("start-up knows that something is being explained", w.api.isActive() && w.api.hasFailed());
+  t("the reason is recorded as an existing account", JSON.stringify(w.g.AthlevoAnalytics.buffer).includes('"existing_account"'));
+  await w.api.useOtherAccount();
+  t("choosing it signs out once and ends the set-up", out === 1 && !w.api.isActive() && !w.api.hasFailed());
+  const page = readFileSync("./index.html", "utf8");
+  t("start-up brings the explanation back instead of Home", page.includes('showScreen(explainingFailure ? "screen-connect" : "screen-today");'));
+  const tail = page.slice(page.indexOf('} else if (state === "cancelled") {'), page.indexOf("window.handleIntervalsResult = handleIntervalsResult"));
+  t("a refusal or a cancellation is not repeated on the next opening", tail.split("forgetSavedReturn();").length === 3 && tail.indexOf("__athlevoOAuthReturn.reason") < tail.lastIndexOf("forgetSavedReturn();"));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
