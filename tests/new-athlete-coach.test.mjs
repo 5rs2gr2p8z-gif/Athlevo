@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { placeNewAthlete, placeQuietly, placeWaiting, coachForCheckout, relinkSubscriptions, linkOpenCheckout, releaseOpenCheckout, parseRule } from "../lib/server/newAthleteCoach.js";
 import { handleCoachingWebhook } from "../lib/server/whopCoachingEndpoint.js";
 import { buildByCoach, parseRates, rateOn } from "../lib/server/business/byCoach.js";
+import { buildStatements, parseSettled, settle } from "../lib/server/business/commission.js";
+import { addDays } from "../lib/server/business/dates.js";
 let passed = 0, seq = 500;
 const test = async (n, f) => { await f(); passed++; console.log("  ok  " + n); };
 const id = n => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
@@ -122,20 +124,67 @@ await test("an older payment from before anyone was assigned is never given to a
   assert.equal(jan.find(x => x.coach_id === NEWC).gross_cents, 199900 + 459900); assert.ok(!jan.some(x => !x.coach_id));
 });
 const rate = (coach_id, percent_bp, from, after_fees = false) => ({ coach_id, percent_bp, from, after_fees });
-await test("commission follows the rate of that day, after tax and refunds, and never goes to nobody", async () => {
-  const events = [pay(30, "2027-01-02", 223888, { tax_cents: 23988 }), pay(30, "2027-01-12"), pay(30, "2027-01-20", -50000, { kind: "refund" }), pay(0, "2027-01-04", 50000), pay(31, "2027-01-05")];
-  const assignments = [asg(410, 30, NEWC, "2027-01-01T00:00:00Z"), asg(411, 31, HEAD, "2027-01-01T00:00:00Z")];
-  const run = rates => buildByCoach({ periods: [], events, assignments, placedIds: new Set(), names: new Map([[HEAD, "Head"], [NEWC, "New"]]), coachIds: [HEAD, NEWC], rates: parseRates({ rates }), from: "2027-01-01", to: "2027-01-31", today: "2027-01-31" });
-  const r = run([rate(NEWC, 3000, "2027-01-10"), rate(NEWC, 2000, "2026-12-31")]), of = c => r.rows.find(x => x.coach_id === c);
-  assert.equal(of(NEWC).commission_cents, 199900 * 0.2 + 199900 * 0.3 - 50000 * 0.3, "a new rate leaves earlier payments at the old one");
-  assert.deepEqual([of(HEAD).commission_cents, of(HEAD).no_rate_cents, of(null).commission_cents], [0, 199900, 0]);
-  assert.equal(r.total.commission_cents, of(NEWC).commission_cents); assert.equal(r.total.gross_cents, run([]).total.gross_cents); assert.equal(run([]).total.commission_cents, 0);
-  assert.equal(run([rate(NEWC, 2000, "2026-12-31"), rate(NEWC, 0, "2027-01-10")]).total.commission_cents, 39980, "0 stops it");
+const commission = ({ events, periods, assignments, rates, settled = [], today = "2027-08-15" }) => {
+  const r = buildByCoach({ periods, events, assignments, placedIds: new Set(), names: new Map([[HEAD, "Head"], [NEWC, "New"]]), coachIds: [HEAD, NEWC], rates: parseRates({ rates }), from: "2027-01-01", to: today, today });
+  return { ...r, of: c => r.rows.find(x => x.coach_id === c), statements: buildStatements({ lines: r.lines, settled, names: new Map([[NEWC, "New"]]), today }) };
+};
+const TWENTY = [rate(NEWC, 2000, "2027-01-01")], IAN = n => asg(500 + n, n, NEWC, "2026-12-31T10:00:00Z");
+await test("the first 3-month payment earns nothing; the April 1 renewal at 4,599 earns 919.80", async () => {
+  // As recorded for a converted trial: the plan of the trial week, cut short, and the plan that was paid.
+  const periods = [per(40, "2027-01-01", "2027-01-08", { price_cents: 459900, status: "ended" }), per(40, "2027-01-01", "2027-04-01", { price_cents: 459900 }), per(40, "2027-04-01", "2027-06-30", { price_cents: 459900 })], events = [pay(40, "2027-01-01", 459900), pay(40, "2027-04-01", 459900)];
+  const r = commission({ events, periods, assignments: [IAN(40)], rates: TWENTY });
+  assert.equal(r.of(NEWC).commission_cents, 91980); assert.deepEqual(r.statements.map(s => [s.month, s.earned_cents, s.open_cents, s.renewals]), [["2027-04", 91980, 91980, 1]]);
+  const early = commission({ events, periods: periods.slice(0, 2), assignments: [IAN(40)], rates: TWENTY }); assert.equal(early.of(NEWC).commission_cents, 0); assert.equal(early.lines.get(events[1].id).what, "undated", "not counted until its plan is recorded, and said");
 });
-await test("card fees come off first only when chosen, and a fee that is not known yet is said", async () => {
-  const events = [pay(32, "2027-01-02", 199900, { source: "whop", fee_cents: 15400 }), pay(32, "2027-01-09", 199900, { source: "whop", fee_cents: null }), pay(32, "2027-01-10", 199900, { source: "manual", fee_cents: null })];
-  const run = after => buildByCoach({ periods: [], events, assignments: [asg(412, 32, NEWC, "2027-01-01T00:00:00Z")], placedIds: new Set(), names: new Map(), coachIds: [NEWC], rates: [rate(NEWC, 5000, "2026-12-31", after)], from: "2027-01-01", to: "2027-01-31", today: "2027-01-31" }).total;
-  assert.deepEqual([run(false).commission_cents, run(false).fees_waiting], [299850, 0]); assert.deepEqual([run(true).commission_cents, run(true).fees_waiting], [292150, 1]);
+await test("a trial that became paid is a first enrollment, also when the trial is recorded as a plan", async () => {
+  const r = commission({ events: [pay(41, "2027-01-01", 223888)], periods: [per(41, "2026-12-30", "2027-01-01"), per(41, "2027-01-01", "2027-01-31", { price_cents: 223888 })], assignments: [IAN(41)], rates: TWENTY });
+  assert.equal(r.of(NEWC).commission_cents, 0); assert.equal(r.statements.length, 0);
+});
+await test("weekly, monthly, 3-month and older prices, card or GCash: each later payment earns on what was received, rounded to centavos", async () => {
+  const two = (n, len, cents, x = {}) => ({ periods: [per(n, "2027-02-01", addDays("2027-02-01", len), { price_cents: cents }), per(n, addDays("2027-02-01", len), addDays("2027-02-01", 2 * len), { price_cents: cents })], events: [pay(n, "2027-02-01", cents, x), pay(n, addDays("2027-02-01", len), cents, x)] });
+  for (const [n, len, cents, want, x] of [[42, 7, 59900, 11980, { source: "whop", fee_cents: 4000 }], [43, 30, 199900, 39980, { source: "manual" }], [44, 90, 459900, 91980, { source: "whop", fee_cents: null }], [45, 30, 149933, 29987, { source: "import" }]])
+    assert.equal(commission({ ...two(n, len, cents, x), assignments: [IAN(n)], rates: TWENTY }).of(NEWC).commission_cents, want, String(cents));
+  const paidLess = { periods: [per(46, "2027-02-01", "2027-03-03"), per(46, "2027-03-03", "2027-04-02")], events: [pay(46, "2027-02-01"), pay(46, "2027-03-03", 150000)] };
+  assert.equal(commission({ ...paidLess, assignments: [IAN(46)], rates: TWENTY }).of(NEWC).commission_cents, 30000, "the amount received, not the price");
+});
+await test("a client from before the rate earns from the next renewal; another coach's athletes, walk-ins and the time before never do", async () => {
+  const periods = [per(47, "2026-12-26", "2027-01-22"), per(47, "2027-01-22", "2027-02-21"), per(48, "2026-12-01", "2026-12-31"), per(48, "2026-12-31", "2027-01-30")];
+  const events = [pay(47, "2026-12-17", 199800), pay(47, "2027-01-22"), pay(48, "2026-12-01"), pay(48, "2026-12-31"), pay(0, "2027-01-04", 50000)];
+  assert.equal(commission({ events, periods, assignments: [IAN(47), IAN(48)], rates: TWENTY }).of(NEWC).commission_cents, 39980, "December 31 was before the rate");
+  const other = commission({ events, periods, assignments: [asg(600, 47, HEAD, "2026-12-26T00:00:00Z")], rates: TWENTY }); assert.equal(other.total.commission_cents, 0);
+});
+await test("paying the first plan in parts, or again after a long break, is no renewal", async () => {
+  const parts = commission({ events: [pay(49, "2027-02-01", 100000), pay(49, "2027-02-08", 99900)], periods: [per(49, "2027-02-01", "2027-03-03")], assignments: [IAN(49)], rates: TWENTY }); assert.equal(parts.of(NEWC).commission_cents, 0);
+  const back = commission({ events: [pay(49, "2027-02-01"), pay(49, "2027-05-01")], periods: [per(49, "2027-02-01", "2027-03-03"), per(49, "2027-05-01", "2027-05-31")], assignments: [IAN(49)], rates: TWENTY }); assert.equal(back.of(NEWC).commission_cents, 0); assert.ok([...back.lines.values()].some(l => l.what === "returned"));
+});
+await test("a refund takes back what its own payment earned, from the coach who earned it, and never more", async () => {
+  const periods = [per(50, "2027-02-01", "2027-03-03"), per(50, "2027-03-03", "2027-04-02")], base = [pay(50, "2027-02-01", 199900, { reference: "p1" }), pay(50, "2027-03-03", 199933, { reference: "p2" })], back = (on, c, reference) => pay(50, on, -c, { kind: "refund", reference });
+  const run = (extra, assignments = [IAN(50)]) => commission({ events: [...base, ...extra], periods, assignments, rates: [...TWENTY, rate(NEWC, 5000, "2027-03-20")] });
+  assert.equal(run([back("2027-03-25", 199933, "p2")]).of(NEWC).commission_cents, 0, "at the rate it was earned with");
+  assert.equal(run([back("2027-03-25", 199900, "p1")]).of(NEWC).commission_cents, 39987, "the first payment earned nothing, so nothing is taken back");
+  assert.equal(run([back("2027-03-10", 66600, "p2"), back("2027-03-11", 133333, "p2")]).of(NEWC).commission_cents, 0, "in parts"); assert.equal(run([back("2027-03-10", 199933, "p2"), back("2027-03-11", 199933, "p2")]).of(NEWC).commission_cents, 0);
+  const moved = run([back("2027-04-10", 199933, "p2")], [{ ...IAN(50), status: "ended" }, asg(601, 50, HEAD, "2027-04-05T00:00:00Z")]); assert.equal(moved.of(NEWC).commission_cents, 0); assert.equal(moved.of(HEAD).commission_cents, 0);
+});
+await test("a new rate never changes what was earned before it, 0 stops it, and card fees come off only when chosen", async () => {
+  const periods = [per(51, "2027-01-02", "2027-02-01"), per(51, "2027-02-01", "2027-03-03"), per(51, "2027-03-03", "2027-04-02")], events = ["2027-01-02", "2027-02-01", "2027-03-03"].map(on => pay(51, on, 199900, { source: "whop", fee_cents: on < "2027-03" ? 15400 : null }));
+  const run = rates => commission({ events, periods, assignments: [IAN(51)], rates }).of(NEWC);
+  assert.equal(run([...TWENTY, rate(NEWC, 3000, "2027-03-01")]).commission_cents, 39980 + 59970); assert.equal(run([...TWENTY, rate(NEWC, 0, "2027-03-01")]).commission_cents, 39980);
+  assert.deepEqual([run(TWENTY).commission_cents, run(TWENTY).fees_waiting], [79960, 0]); const net = run([rate(NEWC, 2000, "2027-01-01", true)]); assert.deepEqual([net.commission_cents, net.fees_waiting], [36900 + 39980, 1]);
+});
+await test("earned, approved and paid stay apart; a month is approved once, when it is over; later changes show as a difference", async () => {
+  const periods = [per(52, "2027-02-01", "2027-03-03"), per(52, "2027-03-03", "2027-04-02")], events = [pay(52, "2027-02-01", 199900, { reference: "a" }), pay(52, "2027-03-03", 199900, { reference: "b" })], n = { i: 0 };
+  let settled = [];
+  const view = (extra = [], today = "2027-04-05") => commission({ events: [...events, ...extra], periods, assignments: [IAN(52)], rates: TWENTY, settled, today }).statements;
+  const go = (action, x = {}, today = "2027-04-05", extra = []) => { const r = settle({ settled, statements: view(extra, today), action, coach_id: NEWC, month: "2027-03", userId: HEAD, nowIso: today + "T00:00:00Z", today, newId: () => "s" + ++n.i, ...x }); if (r.settled) settled = parseSettled({ settlements: r.settled }); return r; };
+  assert.match(go("approve", { cents: 39980 }, "2027-03-20").error, /once it is over/); assert.equal(go("approve", { cents: 39979 }).status, 409);
+  assert.ok(go("approve", { cents: 39980 }).settled); assert.match(go("approve", { cents: 0 }).error, /nothing to approve/);
+  const nums = s => [s.earned_cents, s.open_cents, s.approved_cents, s.paid_cents]; assert.deepEqual(nums(view()[0]), [39980, 0, 39980, 0]);
+  assert.match(go("paid", { settlement_id: "s1", paid_on: "2027-05-01" }).error, /today or earlier/); go("paid", { settlement_id: "s1", paid_on: "2027-04-05" }); assert.deepEqual(nums(view()[0]), [39980, 0, 0, 39980]);
+  assert.ok(go("undo", { settlement_id: "s1" }).error, "paid is not undone by accident");
+  const refund = [pay(52, "2027-04-03", -199900, { kind: "refund", reference: "b" })]; assert.deepEqual(view(refund, "2027-05-02").map(s => [s.month, ...nums(s)]), [["2027-04", -39980, -39980, 0, 0], ["2027-03", 39980, 0, 0, 39980]]);
+  events.pop(); assert.deepEqual(nums(view()[0]), [0, -39980, 0, 39980], "a payment that was removed after it was approved"); events.push(pay(52, "2027-03-03"));
+  go("unpaid", { settlement_id: "s1" }); go("undo", { settlement_id: "s1" }); assert.equal(settled.length, 0);
+  assert.equal(parseSettled({ settlements: [{ id: "x", coach_id: NEWC, month: "2027-03", cents: 5, approved_at: "x", items: [{ id: "a", cents: 4 }] }] }).length, 0);
 });
 await test("a damaged or too early rate counts as none", async () => {
   assert.deepEqual(parseRates({ rates: [rate(NEWC, 2000, "2026-12-01"), rate(NEWC, 20000, "2027-01-01"), rate(NEWC, "20", "2027-01-01"), rate("", 20, "2027-01-01"), null] }), []);
