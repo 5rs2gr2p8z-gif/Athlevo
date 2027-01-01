@@ -202,7 +202,7 @@
     },
     {
       question: "How do I start?",
-      answer: "Tap Start Your Free Trial to message the Athlevo team. We set up your 7-day free trial and your coach with you."
+      answer: "Choose weekly, monthly, or every 3 months, then tap Start Your Free Trial. You create your Athlevo account and see the first charge and its date before you save a card. If you would rather start paying today, choose Start Paid Coaching."
     }
   ];
 
@@ -291,12 +291,12 @@
         // No coach profile on purpose: the page does not name or imply a coach.
         getStarted: {
           steps: [
-            "Tap Start Your Free Trial and message the Athlevo team.",
+            "Choose how often you pay, then start your 7-day free trial or paid coaching.",
             "Create your Athlevo account and tell us about your fitness, goals, and schedule.",
             "Your coach builds your personalized running and strength training.",
             "Train, report your sessions, and get weekly check-ins and adjustments."
           ],
-          notice: "Message the Athlevo team to start your 7-day free trial"
+          notice: "Start with a 7-day free trial"
         }
       },
       related: []

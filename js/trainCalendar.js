@@ -252,8 +252,9 @@
   }
 
   function monthText(monday) {
-    const mid = addDays(monday, 3);
-    return MONTHS[mid.getMonth()] + " " + mid.getFullYear();
+    // A week in two months names both, so the selected day is never under the wrong month.
+    const sunday = addDays(monday, 6), first = MONTHS[monday.getMonth()], last = MONTHS[sunday.getMonth()];
+    return (first === last ? last : first.slice(0, 3) + " \u2013 " + last.slice(0, 3)) + " " + sunday.getFullYear();
   }
 
   function weekDaysHtml(monday) {
