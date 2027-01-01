@@ -204,6 +204,7 @@
           h("button", { class: "cs-btn cs-btn-sm", type: "button", "aria-label": "Next week", onclick: function () { load(addDays(wk.week_start, 7)); } }, "›"),
           mondayOf(today) !== wk.week_start ? h("button", { class: "cs-btn cs-btn-sm cs-btn-ghost", type: "button", onclick: function () { load(today); } }, "This week") : null),
         canWrite ? h("div", { class: "cst-tools" },
+          canDraft() ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: draftPlan }, "Draft a plan") : null,
           root.AthlevoStrengthTemplates ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { templates(); } }, "Strength templates") : null,
           root.AthlevoCoachPlanTools ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () {
             copyWeek();
@@ -428,6 +429,7 @@
     function weekSheet() {
       var drafts = st.data.training_week.sessions.filter(function (s) { return !s.published; }).length;
       opts.sheet("This week", [
+        canDraft() ? { label: "Draft a plan", sub: "1 to 4 weeks from their record, for you to check", onclick: draftPlan } : null,
         root.AthlevoStrengthTemplates ? { label: "Strength templates", sub: "Write, reuse and assign saved sessions", onclick: function () { templates(); } } : null,
         root.AthlevoCoachPlanTools ? { label: "Copy week", sub: "Onto a later week, as drafts", onclick: copyWeek } : null,
         drafts ? { label: "Publish " + drafts + (drafts > 1 ? " drafts" : " draft"), onclick: function () { publish(st.week, false); } } : null,
@@ -471,6 +473,11 @@
     async function otherAthletes() {
       var all = await Promise.resolve(typeof opts.athletes === "function" ? opts.athletes() : []).catch(function () { return []; });
       return (all || []).filter(function (a) { return a.can_write && a.id !== st.athleteId; }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    }
+    function canDraft() { return Boolean(st.data && st.data.plan_draft_enabled && root.AthlevoPlanDraft); }
+    function draftPlan() {
+      root.AthlevoPlanDraft.open({ api: api, toast: toast, athleteId: st.athleteId, athleteName: st.name, today: localToday(),
+        onSaved: function (start) { Object.keys(weeks()).forEach(function (k) { if (k.indexOf("week " + st.athleteId + " ") === 0) delete weeks()[k]; }); load(start); if (opts.onChanged) opts.onChanged(); } });
     }
     async function copyWeek() {
       var today = st.data.today_key || localToday(), others = await otherAthletes();
