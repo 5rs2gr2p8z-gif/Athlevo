@@ -1,6 +1,6 @@
 // Which coach a newly enrolled athlete gets, and what each coach's athletes brought in. No database, no network.
 import assert from "node:assert/strict";
-import { placeNewAthlete, placeQuietly, placeWaiting, coachForCheckout, relinkSubscriptions, parseRule } from "../lib/server/newAthleteCoach.js";
+import { placeNewAthlete, placeQuietly, placeWaiting, coachForCheckout, relinkSubscriptions, linkOpenCheckout, releaseOpenCheckout, parseRule } from "../lib/server/newAthleteCoach.js";
 import { handleCoachingWebhook } from "../lib/server/whopCoachingEndpoint.js";
 import { buildByCoach } from "../lib/server/business/byCoach.js";
 let passed = 0, seq = 500;
@@ -14,8 +14,8 @@ function db(over = {}, fail = () => false) {
     coaching_enrollments: [enr()], coach_athlete_assignments: [auto()], coaching_subscriptions: [], biz_ledger: [], coach_studio_audit_log: [], ...over };
   const writes = [];
   const pick = path => { const [t, qs = ""] = path.split("?"); let rows = T[t]; assert.ok(rows, t);
-    for (const [k, v] of new URLSearchParams(qs)) { if (["select", "order", "limit", "on_conflict"].includes(k)) continue; const [, op, x] = /^(eq|in|is|gte|lt)\.(.*)$/s.exec(v);
-      rows = rows.filter(r => op === "eq" ? String(r[k]) === x : op === "in" ? x.slice(1, -1).split(",").includes(String(r[k])) : op === "is" ? r[k] == null : op === "gte" ? String(r[k]) >= x : String(r[k]) < x); }
+    for (const [k, v] of new URLSearchParams(qs)) { if (["select", "order", "limit", "on_conflict"].includes(k)) continue; const [, op, x] = /^(eq|in|is|gte|lt|not\.is)\.(.*)$/s.exec(v);
+      rows = rows.filter(r => op === "eq" ? String(r[k]) === x : op === "in" ? x.slice(1, -1).split(",").includes(String(r[k])) : op === "is" ? r[k] == null : op === "not.is" ? r[k] != null : op === "gte" ? String(r[k]) >= x : String(r[k]) < x); }
     return { t, rows }; };
   const read = async p => { if (fail("read", p)) return { ok: false, status: 500, rows: [] }; return { ok: true, status: 200, rows: structuredClone(pick(p).rows) }; };
   const write = async (p, m, b) => { writes.push([m, p, b]); if (fail("write", p, m)) return { ok: false, status: 500, rows: [] };
@@ -84,6 +84,17 @@ await test("Whop's payment message places the new athlete, and is still accepted
 await test("changing the coach by hand takes the card subscription along", async () => {
   const d = db({ coaching_subscriptions: [sub()] }); await relinkSubscriptions({ write: d.write, athleteId: ATH, fromIds: [id(100)], to: { id: id(301), coach_id: OTHER } });
   assert.deepEqual([d.T.coaching_subscriptions[0].assignment_id, d.T.coaching_subscriptions[0].coach_id], [id(301), OTHER]);
+});
+await test("a coach chosen before paying is named on the open checkout only, and a payment by hand lets it go", async () => {
+  const open = { kind: "direct", status: "pending_checkout", whop_membership_id: null };
+  const d = db({ coaching_subscriptions: [sub({ ...open, assignment_id: null, coach_id: NEWC }), sub({ id: id(201), kind: "renewal", status: "pending_checkout", whop_membership_id: null }), sub({ id: id(202), whop_membership_id: "mem_1" })] });
+  const [a, renewal, live] = d.T.coaching_subscriptions;
+  await linkOpenCheckout({ write: d.write, athleteId: ATH, to: { id: id(301), coach_id: HEAD } });
+  assert.deepEqual([a.assignment_id, a.coach_id], [id(301), HEAD]);
+  assert.deepEqual([renewal.assignment_id, live.assignment_id], [id(100), id(100)], "a renewal link and a paid subscription are not touched");
+  await releaseOpenCheckout({ write: d.write, athleteId: ATH });
+  assert.deepEqual([a.assignment_id, a.coach_id, renewal.assignment_id, live.assignment_id], [null, HEAD, id(100), id(100)]);
+  const bad = db({}, k => k === "write"); await assert.rejects(linkOpenCheckout({ write: bad.write, athleteId: ATH, to: { id: id(1), coach_id: HEAD } }));
 });
 
 const per = (n, s, e, x = {}) => ({ id: id(++seq), origin: "enrollment", client_key: "a:" + id(n), athlete_id: id(n), client_name: "Client " + n, tier: "coaching", billing_period: "monthly", price_cents: 199900, period_start: s, period_end: e, status: "active", is_trial: false, created_at: s + "T00:00:00Z", ...x });
