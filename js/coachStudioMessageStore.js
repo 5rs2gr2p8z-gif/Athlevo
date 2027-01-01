@@ -18,6 +18,8 @@
  *
  *   lane() -> { run(name, fn), enter(), leave() }
  *   create({ api, post, me, onUnread, lane, liveSince }) -> store
+ *     onUnread(count, messages): count includes conversations marked as unread by hand, messages does not.
+ *     A mark is this coach's own note. The server keeps it; the athlete's read receipt is never changed.
  *     liveSince() is when the live channel last connected, 0 without it. Since then every change is
  *     reported, so a conversation loaded after it does not have to be asked for again on opening.
  *     api(op, params) and post(op, payload) are Coach Studio's own authenticated calls.
@@ -71,7 +73,8 @@
     var me = String(opts.me.id);
     var convs = {};         // key -> conversation
     var threads = [];       // inbox rows, newest first
-    var loaded = false, dead = false, unread = -1;
+    var loaded = false, dead = false, unread = -1, arrived = -1;
+    var marks = {};         // key -> what was just marked here, until an inbox asked for afterwards says the same
     var listeners = [];
     var inboxCall = null, inboxAgain = false;
 
@@ -106,15 +109,18 @@
 
     /* ── inbox ── */
     function publish() {
-      var n = threads.reduce(function (sum, t) { return sum + (t.is_mine ? t.unread : 0); }, 0);
-      if (n !== unread) { unread = n; if (opts.onUnread) opts.onUnread(n); }
+      var n = 0, real = 0;
+      threads.forEach(function (t) { if (t.is_mine) { real += t.unread; n += t.unread || (t.marked_unread ? 1 : 0); } });
+      if (n !== unread || real !== arrived) { unread = n; arrived = real; if (opts.onUnread) opts.onUnread(n, real); }
       emit("inbox");
     }
-    function applyInbox(d) {
+    function applyInbox(d, startedAt) {
       threads = (d.threads || []).map(function (t) {
         var c = convs[key(t.coach_id, t.athlete_id)];
         // Already on screen here: an answer from a moment earlier must not bring the count back.
         if (c && t.unread && t.last && c.seenAt && Date.parse(t.last.created_at) <= Date.parse(c.seenAt)) t.unread = 0;
+        var mark = marks[key(t.coach_id, t.athlete_id)];
+        if (mark && mark.at >= startedAt) t.marked_unread = mark.on;
         return t;
       });
       loaded = true;
@@ -122,12 +128,15 @@
       threads.forEach(function (t) { keep[key(t.coach_id, t.athlete_id)] = true; });
       Object.keys(convs).forEach(function (k) { if (!keep[k] && !convs[k].active) delete convs[k]; });
       publish();
+      // Opened from a link before the list was here: opening it still clears the mark.
+      Object.keys(convs).forEach(function (k) { var c = convs[k]; if (c.blind) { c.blind = false; if (c.active) unmark(c); } });
     }
     // One request at a time; asking again while one is running runs exactly one more afterwards.
     function loadInbox() {
       if (inboxCall) { inboxAgain = true; return inboxCall; }
+      var startedAt = Date.now();
       inboxCall = opts.api("inbox").then(function (d) {
-        if (!dead) applyInbox(d);
+        if (!dead) applyInbox(d, startedAt);
         return d;
       }).finally(function () {
         inboxCall = null;
@@ -244,10 +253,44 @@
     function open(c) {
       c.active = true; c.used = Date.now();
       var t = row(c.key);
+      if (loaded) unmark(c); else c.blind = true;
       if (c.loaded && !c.error && !(t && t.unread) && (Date.now() - c.at < JUST_NOW_MS || current(c))) return Promise.resolve();
       return refresh(c, { mark: true });
     }
     function close(c) { c.active = false; c.used = Date.now(); }
+
+    /* ── marked as read or unread by hand ── */
+    // Shows at once; goes back if the server refuses. In the order asked, and never before an opening that is still on its way.
+    function mark(c, on) {
+      var t = row(c.key);
+      if (!t || !t.is_mine || !t.last) return Promise.resolve();
+      var was = { marked: Boolean(t.marked_unread), unread: t.unread, seenAt: c.seenAt }, mine = marks[c.key] = { on: on, at: Infinity };
+      t.marked_unread = on;
+      if (!on && t.unread) { t.unread = 0; if (t.last.created_at > c.seenAt) c.seenAt = t.last.created_at; }
+      publish();
+      var before = Promise.all([c.marking, c.call && c.call.mark ? c.call.promise : null].map(function (p) { return Promise.resolve(p).catch(function () {}); }));
+      var run = before.then(function () {
+        return opts.post("message_mark", on ? { athlete_id: c.athlete_id, unread: true } : { athlete_id: c.athlete_id, unread: false, up_to: was.unread ? t.last.created_at : null });
+      }).then(function () { mine.at = Date.now(); }, function (e) {
+        if (marks[c.key] === mine) {
+          delete marks[c.key];
+          var now = row(c.key);
+          if (now && !dead) { now.marked_unread = was.marked; if (!on && was.unread) { c.seenAt = was.seenAt; now.unread = was.unread; } publish(); }
+        }
+        throw e;
+      });
+      c.marking = run;
+      return run;
+    }
+    // Opening it, or answering it, settles the mark. If that cannot be saved the mark is simply still there.
+    function unmark(c) { var t = row(c.key); if (t && t.marked_unread) mark(c, false).catch(function () {}); }
+    // The athlete wrote last. A reply that could not be sent does not count as one.
+    function needsReply(t) {
+      if (!t.is_mine || !t.can_send || !t.last) return false;
+      var c = convs[key(t.coach_id, t.athlete_id)], last = c && c.messages[c.messages.length - 1];
+      if (last && last.local === "failed") { var saved = newest(c); return Boolean(saved && saved.sender_role === "athlete"); }
+      return t.last.sender_role === "athlete";
+    }
 
     // New links for one message's photos, in order.
     function photoLinks(c, id) {
@@ -318,11 +361,15 @@
         return opts.post("message_send", { athlete_id: c.athlete_id, body: m.photo_only ? "" : m.body, attachments: m.files || [], reply_to: m.reply_to ? m.reply_to.id : null, client_id: m.id, brief: true }).then(function (out) {
           if (dead) return;
           merge(c, [out.message], Date.now());
-          touchRow(c); emit("inbox"); emit("conv", c);
+          touchRow(c);
+          var t = row(c.key);
+          if (t && t.marked_unread) { t.marked_unread = false; marks[c.key] = { on: false, at: Date.now() }; publish(); } // the server did the same
+          else emit("inbox");
+          emit("conv", c);
         }, function (e) {
           if (dead) return;
           m.local = "failed"; m.problem = e.message;
-          emit("conv", c);
+          emit("inbox"); emit("conv", c);
         });
       });
       c.queue = run.catch(function () {});
@@ -378,6 +425,7 @@
       me: me, conv: conv, setDraft: setDraft, info: info, row: function (c) { return row(c.key); }, find: find,
       threads: function () { return threads; }, isLoaded: function () { return loaded; }, unread: function () { return Math.max(0, unread); },
       loadInbox: loadInbox, open: open, close: close, refresh: refresh, older: older, photoLinks: photoLinks, behind: behind, prefetch: prefetch, warm: warm,
+      mark: mark, unmark: unmark, needsReply: needsReply, view: { filter: "all" },
       send: send, retry: retry, discard: discard, react: react, changed: changed, stale: stale,
       on: function (fn) { listeners.push(fn); return function () { listeners = listeners.filter(function (x) { return x !== fn; }); }; },
       destroy: function () { dead = true; clearTimeout(noteTimer); listeners = []; convs = {}; threads = []; }

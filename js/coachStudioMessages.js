@@ -95,7 +95,9 @@
     var listBox = h("div", { class: "csm-list", role: "list" });
     var pane = h("section", { class: "csm-pane" });
     var search = h("input", { class: "cs-input csm-search", type: "search", placeholder: "Search names or message text", "aria-label": "Search messages" });
-    var root = h("div", { class: "csm" }, h("aside", { class: "csm-side" }, search, listBox), pane);
+    var FILTERS = [["all", "All"], ["unread", "Unread"], ["reply", "Needs Reply"]];
+    var filterBox = h("div", { class: "csm-filters", role: "group", "aria-label": "Show conversations" });
+    var root = h("div", { class: "csm" }, h("aside", { class: "csm-side" }, search, filterBox, listBox), pane);
     clear(el).appendChild(root);
     function phone() { return Boolean(global.matchMedia && global.matchMedia("(max-width: 760px)").matches); }
 
@@ -134,12 +136,72 @@
       drawList();
     });
 
+    function isUnread(t) { return Boolean(t.unread || t.marked_unread); }
+    function canMark(t) { return Boolean(t && t.is_mine && t.active && t.last); }
+    function wanted(t, name) { return name === "unread" ? t.is_mine && isUnread(t) : name === "reply" ? store.needsReply(t) : true; }
+    // Marking the conversation on screen leaves it: staying there would mean reading it again.
+    function markRow(t, on) {
+      var c = store.conv(t.athlete_id, t.coach_id);
+      if (on && current && current.c === c) opts.go("messages");
+      store.mark(c, on).catch(function (e) { if (opts.toast) opts.toast(e.message); });
+    }
+    function rowMenu(t, from) {
+      closeMenu();
+      if (!canMark(t)) return;
+      var on = !isUnread(t);
+      popMenu("Conversation with " + t.athlete_name, [h("button", { type: "button", class: "csm-menu-item", onclick: function () { closeMenu(true); markRow(t, on); } }, on ? "Mark as unread" : "Mark as read")], from);
+    }
+    // Phones: swipe a conversation sideways, or press and hold it. Computers: right-click, or the ⋯ button.
+    function rowGestures(wrap, t) {
+      if (!canMark(t)) return;
+      var row = wrap.querySelector(".csm-row"), start = null, hold = null, swallow = 0;
+      function stop() { clearTimeout(hold); if (start) { row.style.transform = ""; wrap.classList.remove("is-swiping", "is-far", "is-left"); } start = null; }
+      wrap.addEventListener("contextmenu", function (e) { e.preventDefault(); if (start) swallow = Date.now(); stop(); if (!openMenu) rowMenu(t, row); });
+      wrap.addEventListener("touchstart", function (e) {
+        stop();
+        var x = e.touches[0].clientX;
+        if (e.touches.length !== 1 || x < 24 || x > global.innerWidth - 24) return; // the edges belong to the phone's own back gesture
+        start = { x: x, y: e.touches[0].clientY, dx: 0, side: null };
+        hold = setTimeout(function () { stop(); swallow = Date.now(); rowMenu(t, row); }, 500);
+      }, { passive: true });
+      wrap.addEventListener("touchmove", function (e) {
+        if (!start) return;
+        var dx = e.touches[0].clientX - start.x, dy = e.touches[0].clientY - start.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > 10) { clearTimeout(hold); if (start.side == null) start.side = Math.abs(dx) > Math.abs(dy) * 1.4; }
+        if (!start.side) return;
+        if (e.cancelable) e.preventDefault();
+        start.dx = Math.max(-110, Math.min(dx, 110));
+        row.style.transform = "translateX(" + start.dx + "px)";
+        wrap.classList.add("is-swiping"); wrap.classList.toggle("is-left", start.dx < 0); wrap.classList.toggle("is-far", Math.abs(start.dx) > 70);
+      }, { passive: false });
+      wrap.addEventListener("touchend", function (e) {
+        var side = start && start.side, far = side && Math.abs(start.dx) > 70;
+        if (side || Date.now() - swallow < 700) { if (e.cancelable) e.preventDefault(); } // not a tap
+        stop();
+        if (far) markRow(t, !isUnread(t));
+      });
+      wrap.addEventListener("touchcancel", stop);
+    }
+    function drawFilters() {
+      var all = store.threads(), sig = JSON.stringify([store.view.filter, FILTERS.map(function (f) { return all.filter(function (t) { return wanted(t, f[0]); }).length; })]);
+      if (filterBox.sig === sig) return;
+      filterBox.sig = sig;
+      if (!filterBox.firstChild) FILTERS.forEach(function (f) {
+        filterBox.appendChild(h("button", { type: "button", class: "csm-filter", "data-filter": f[0], onclick: function () { store.view.filter = f[0]; drawList(); listBox.scrollTop = 0; } }));
+      });
+      FILTERS.forEach(function (f, i) {
+        var b = filterBox.childNodes[i], n = f[0] === "all" ? 0 : all.filter(function (t) { return wanted(t, f[0]); }).length;
+        b.setAttribute("aria-pressed", String(store.view.filter === f[0]));
+        add(clear(b), [f[1], n ? h("span", { class: "csm-filter-n" }, String(n)) : null]);
+      });
+    }
+
     function listRow(t, c, active, draft) {
       var resting = null;
       function rest() { clearTimeout(resting); resting = setTimeout(function () { if (!dead) store.prefetch([store.conv(t.athlete_id, t.coach_id)], "row"); }, 80); }
       function pass() { clearTimeout(resting); }
-      return h("div", { role: "listitem" }, h("button", {
-        type: "button", class: "csm-row" + (active ? " is-active" : "") + (t.unread ? " is-unread" : ""), "aria-current": active ? "true" : null,
+      var fresh = isUnread(t), wrap = h("div", { role: "listitem", class: "csm-item" }, canMark(t) ? h("span", { class: "csm-swipe", "aria-hidden": "true" }, fresh ? "Read" : "Unread") : null, h("button", {
+        type: "button", class: "csm-row" + (active ? " is-active" : "") + (fresh ? " is-unread" : ""), "aria-current": active ? "true" : null,
         onclick: function () { pass(); show(t.athlete_id, t.coach_id); }, onpointerenter: rest, onpointerleave: pass, onpointerdown: pass, onfocus: rest, onblur: pass
       },
         h("span", { class: "cs-avatar csm-avatar" }, initials(t.athlete_name)),
@@ -148,7 +210,11 @@
           draft ? h("span", { class: "csm-row-sub" }, h("em", { class: "csm-draft" }, "Draft: "), draft)
             : h("span", { class: "csm-row-sub" }, t.last ? (t.last.sender_role === "coach" ? (t.is_mine ? "You: " : t.coach_name + ": ") : "") + t.last.body : "No messages yet"),
           !t.is_mine ? h("span", { class: "csm-tag" }, "Coach: " + t.coach_name + " · view only") : (!t.active ? h("span", { class: "csm-tag" }, "Not currently assigned") : null)),
-        t.unread ? h("span", { class: "cs-count", "aria-label": t.unread + " unread" }, String(t.unread)) : null));
+        t.unread ? h("span", { class: "cs-count", "aria-label": t.unread + " unread" }, String(t.unread))
+          : t.marked_unread ? h("span", { class: "csm-dot", role: "img", "aria-label": "Marked as unread" }) : null),
+        canMark(t) ? h("button", { type: "button", class: "csm-row-more", "aria-label": "Options for " + t.athlete_name, "aria-haspopup": "menu", onclick: function (e) { rowMenu(t, e.currentTarget); } }, "⋯") : null);
+      rowGestures(wrap, t);
+      return wrap;
     }
     function hitRow(m) {
       return h("div", { role: "listitem" }, h("button", { type: "button", class: "csm-row csm-hit", onclick: function () { show(m.athlete_id, m.coach_id, m.id); } },
@@ -162,15 +228,17 @@
         sync(listBox, rowsMade, [0, 1, 2, 3, 4, 5].map(function (i) { return ["skel" + i, "", function () { return h("div", { class: "csp-skel-row csm-skel" }); }]; }));
         return;
       }
-      var f = filter.toLowerCase(), all = store.threads(), items = [];
+      drawFilters();
+      var f = filter.toLowerCase(), all = store.threads(), items = [], view = store.view.filter;
       all.forEach(function (t) {
         if (f && t.athlete_name.toLowerCase().indexOf(f) < 0 && t.coach_name.toLowerCase().indexOf(f) < 0) return;
         var k = t.coach_id + ":" + t.athlete_id, active = Boolean(current && current.c.key === k), p = panels[k];
+        if (!active && !wanted(t, view)) return; // the one being read stays in the list
         var draft = !active && p ? p.c.draft.trim().replace(/\s+/g, " ").slice(0, 80) : "";
         items.push([k, JSON.stringify([t, active, draft, t.last ? when(t.last.created_at) : ""]), function () { return listRow(t, k, active, draft); }]);
       });
-      if (!items.length && !(results && results.length)) items.push(["empty", String(Boolean(all.length)), function () {
-        return h("div", { class: "cs-empty" }, all.length ? "No conversations match." : "No athletes to message yet. Conversations appear here once an athlete is assigned to you.");
+      if (!items.length && !(results && results.length)) items.push(["empty", view + Boolean(f) + Boolean(all.length), function () {
+        return h("div", { class: "cs-empty" }, all.length && !f && view !== "all" ? (view === "unread" ? "No unread conversations." : "Nobody is waiting for your reply.") : all.length ? "No conversations match." : "No athletes to message yet. Conversations appear here once an athlete is assigned to you.");
       }]);
       if (results && filter.length >= 2) {
         items.push(["sep", filter + results.length, function () { return h("div", { class: "csm-sep" }, results.length ? "Messages containing “" + filter + "”" : "No messages contain “" + filter + "”"); }]);
@@ -303,7 +371,13 @@
           h("div", { class: "cs-sub" }, data.coach.is_me ? "Your conversation" : "Conversation with " + data.coach.name + " (view only)")),
         h("div", { class: "csm-head-tools" },
           h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id); } }, "Profile"),
-          h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id + "/training"); } }, "Training"))]);
+          h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { opts.go("athlete/" + data.athlete.id + "/training"); } }, "Training"),
+          data.coach.is_me ? h("button", { type: "button", class: "cs-btn cs-btn-sm csm-head-more", "aria-label": "Conversation options", "aria-haspopup": "menu", onclick: function (e) {
+            var from = e.currentTarget, t = store.row(p.c);
+            closeMenu();
+            if (!canMark(t)) { if (opts.toast) opts.toast("There is nothing to mark here yet."); return; }
+            popMenu("Conversation options", [h("button", { type: "button", class: "csm-menu-item", onclick: function () { closeMenu(); markRow(t, true); } }, "Mark as unread")], from);
+          } }, "⋯") : null)]);
     }
     // The composer is made once and then left alone, so a draft is never redrawn away.
     function drawFoot(p, data) {
@@ -385,13 +459,16 @@
       closeMenu();
       var c = p.c, m = store.find(c, id), data = store.info(c);
       if (!m || m.local || !data || !data.replies || !data.can_send) return;
-      var node = h("div", { class: "csm-menu", role: "dialog", "aria-label": "Reply or react" },
+      popMenu("Reply or react", [
         h("div", { class: "csm-menu-faces" }, REACTIONS.map(function (face) {
           return h("button", { type: "button", "aria-pressed": m.coach_reaction === face ? "true" : "false", "aria-label": (m.coach_reaction === face ? "Remove reaction " : "React ") + face,
             onclick: function () { closeMenu(true); store.react(c, id, face).catch(function (e) { if (opts.toast) opts.toast(e.message); }); } }, face);
         })),
         h("button", { type: "button", class: "csm-menu-item", onclick: function () { closeMenu(); startReply(p, id); } }, "Reply"),
-        m.photo_only || !(global.navigator.clipboard) ? null : h("button", { type: "button", class: "csm-menu-item", onclick: function () { closeMenu(true); global.navigator.clipboard.writeText(m.body).then(function () { if (opts.toast) opts.toast("Copied"); }, function () {}); } }, "Copy text"));
+        m.photo_only || !(global.navigator.clipboard) ? null : h("button", { type: "button", class: "csm-menu-item", onclick: function () { closeMenu(true); global.navigator.clipboard.writeText(m.body).then(function () { if (opts.toast) opts.toast("Copied"); }, function () {}); } }, "Copy text")], from);
+    }
+    function popMenu(label, parts, from) {
+      var node = h("div", { class: "csm-menu", role: "dialog", "aria-label": label }, parts);
       root.appendChild(node);
       var box = from.getBoundingClientRect(), w = node.offsetWidth, tall = node.offsetHeight;
       node.style.left = Math.max(8, Math.min(box.left + box.width / 2 - w / 2, global.innerWidth - w - 8)) + "px";
@@ -476,6 +553,7 @@
         if (!touchDevice() && p.input) p.input.focus({ preventScroll: true });
         spare();
       }
+      else store.unmark(c); // already on screen, marked from another device
       if (String(global.location.hash).replace(/^#\/?/, "") !== path) opts.go(path);
       if (messageId) reveal(current, messageId);
     }

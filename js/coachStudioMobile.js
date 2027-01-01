@@ -205,11 +205,11 @@
         var unreadTile = tiles.firstChild;
         unreadTile.firstChild.textContent = String(inbox.unread || 0);
         unreadTile.classList.toggle("is-alert", inbox.unread > 0);
-        var rows = (inbox.threads || []).filter(function (t) { return t.unread; }).slice(0, 3);
+        var rows = (inbox.threads || []).filter(function (t) { return t.is_mine && (t.unread || t.marked_unread); }).slice(0, 3);
         if (!rows.length) return;
         append(unreadSlot, section("Unread messages", link("#/messages", "All messages"), h("div", { class: "csp-card csp-list" }, rows.map(function (t) {
           return h("a", { class: "csp-item", href: "#/" + messagePath({ id: t.athlete_id, coach_id: t.coach_id }) }, avatar(t.athlete_name),
-            h("span", { class: "csp-item-main" }, h("span", { class: "csp-row-top" }, h("b", null, t.athlete_name), h("span", { class: "cs-count" }, String(t.unread))),
+            h("span", { class: "csp-item-main" }, h("span", { class: "csp-row-top" }, h("b", null, t.athlete_name), t.unread ? h("span", { class: "cs-count" }, String(t.unread)) : h("span", { class: "csm-dot", role: "img", "aria-label": "Marked as unread" })),
               h("span", { class: "csp-ellipsis" }, t.last ? t.last.body : "")));
         }))));
       }).catch(function () {});
