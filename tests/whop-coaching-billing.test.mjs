@@ -88,14 +88,14 @@ section("Disclosure before payment authorization");
   t("Plan is ₱999/month", d.price_cents === 99900 && /999/.test(d.price_display) && /month/.test(d.price_display));
   t("Guided is ₱1,998/month", checkoutDisclosure("guided", NOW).price_cents === 199800);
   const g = checkoutDisclosure("guided", NOW);
-  t("tax and total match what Whop charged on staging", d.tax_cents === 11988 && d.total_display === "₱1,118.88" && g.tax_cents === 23976 && g.total_display === "₱2,237.76");
-  t("terms state the total, the base price and the tax", /₱1,118\.88 \(₱999 plus ₱119\.88 tax\) is charged automatically/.test(d.terms.join(" ")));
-  t("the three Athlevo Coaching options disclose their own price, tax, total and period",
-    [["weekly", 59900, "₱670.88", /every 7 days/], ["monthly", 199900, "₱2,238.88", /every 30 days/], ["quarterly", 459900, "₱5,150.88", /every 90 days/]].every(([p, c, total, every]) => {
+  t("the total is the price: nothing is added to it", d.tax_cents === 0 && d.total_display === "₱999" && !d.tax_display && g.tax_cents === 0 && g.total_display === "₱1,998");
+  t("terms state the amount charged, and call no part of it VAT or 12% tax", /Unless you cancel, ₱999 .*is charged automatically/.test(d.terms.join(" ")) && !/VAT|12%/.test(d.terms.join(" ")));
+  t("the three Athlevo Coaching options disclose their own full price and period",
+    [["weekly", 67088, "₱670.88", /every 7 days/], ["monthly", 223888, "₱2,238.88", /every 30 days/], ["quarterly", 515088, "₱5,150.88", /every 90 days/]].every(([p, c, total, every]) => {
       const x = checkoutDisclosure("coaching", NOW, undefined, p);
       return x && x.price_cents === c && x.total_display === total && every.test(x.terms.join(" ")) && x.first_billing_date === new Date(NOW + 7 * DAY).toISOString();
     }));
-  t("the private 1-on-1 option is ₱4,998/month, ₱5,597.76 with tax", checkoutDisclosure("performance", NOW).total_display === "₱5,597.76");
+  t("the private 1-on-1 option is ₱4,998/month", checkoutDisclosure("performance", NOW).total_display === "₱4,998");
   t("a period that is not sold has no disclosure", checkoutDisclosure("performance", NOW, undefined, "weekly") === null && checkoutDisclosure("coaching", NOW, undefined, "yearly") === null);
   {
     const prodT = billingTerms({ ATHLEVO_ENV: "production", WHOP_COACHING_TEST_TRIAL_DAYS: "1", WHOP_COACHING_TEST_PERIOD_DAYS: "1" });
@@ -115,7 +115,7 @@ section("Disclosure before payment authorization");
   t("states how to cancel, and what cancelling does", /Cancel any time from Subscription/.test(text) && /never charged/.test(text) && /end of the 30-day period you paid for/.test(text));
   t("states that Whop, not Athlevo, holds the card", /Athlevo never sees or stores your card/.test(text));
   const mail = trialReminderEmail({ to: "a@test", name: "Ana Reyes", tier: "guided", trialEndsAt: d.trial_ends_at, appUrl: "https://staging.athlevo.test" });
-  t("reminder email names the charge, the date and how to cancel", /1,998/.test(mail.text) && /2,237\.76/.test(mail.text) && /2,237\.76/.test(mail.html) && mail.text.includes(d.first_billing_date_display) && /Cancel subscription/.test(mail.text));
+  t("reminder email names the charge, the date and how to cancel", /1,998/.test(mail.text) && /1,998/.test(mail.html) && mail.text.includes(d.first_billing_date_display) && /Cancel subscription/.test(mail.text));
   t("reminder email escapes names", !trialReminderEmail({ to: "a@test", name: "<b>x</b>", tier: "plan", trialEndsAt: d.trial_ends_at }).html.includes("<b>x</b>"));
 }
 
@@ -493,8 +493,8 @@ section("Billing state and renewals");
   t("after a manual trial: no additional trial, nothing today, trial unchanged", ad.after_trial && ad.due_today_cents === 0 && ad.terms.some(x => /no additional free trial/i.test(x)) && /Free trial until/.test(ad.paid_until_label) && /Dec.*30/.test(ad.first_billing_date_display));
   t("Coach Studio shows Whop dates on the Manila calendar", /2026-12-24/.test(late.detail));
   const d = renewalDisclosure({ tier: "guided", period: "monthly", priceCents: 199800, firstChargeAt: "2027-01-09T16:00:00Z", paidUntil: "2027-01-09" });
-  t("renewal terms: agreed price plus 12% tax, no trial, first charge after the paid period",
-    d.total_cents === 223776 && d.terms.some(x => /no free trial/i.test(x)) && /Jan/.test(d.first_billing_date_display) && /paid until/i.test(d.terms[0]));
+  t("renewal terms: the agreed price and nothing on top, no trial, first charge after the paid period",
+    d.total_cents === 199800 && d.terms.some(x => /no free trial/i.test(x)) && /Jan/.test(d.first_billing_date_display) && /paid until/i.test(d.terms[0]));
   const body = renewalCheckoutBody({ cfg: { productId: "prod_X", deployment: "staging", accountId: null }, terms: { periodDays: 30 },
     sub: { price_cents: 199800, tier: "guided", billing_period: "monthly", checkout_ref: REF, renewal_first_charge_at: "2027-01-09T16:00:00Z" }, returnUrl: "https://x/trial/complete", nowMs: Date.parse("2026-12-23T03:00:00Z") });
   t("renewal checkout: nothing due today, hidden plan at the agreed price, no trial, starting on the first charge date, linked by reference",

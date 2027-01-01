@@ -470,12 +470,18 @@ await test("the Athlevo Coaching update changes no existing row, and is safe to 
   assert.equal((await one(`select count(*)::int as n from public.coaching_subscriptions where billing_period <> 'monthly'`)).n, 0);
 });
 await test("database prices are js/offerCatalog.js's, and nothing else is for sale", async () => {
+  // 20270102000100 waits for the verified backup in production; until then the server writes the catalog's price on a new row.
+  const PRICES = read("db/whop-billing/20270102000100_coaching_prices.sql"), before = await everyWhopRow();
+  await db.exec(PRICES); await db.exec(PRICES);
+  assert.equal(await everyWhopRow(), before, "no existing subscription changes its price");
   const box = {}; box.globalThis = box;
   vm.runInNewContext(read("js/offerCatalog.js"), box);
   for (const tier of box.AthlevoOffers.tiers) for (const period of ["weekly", "monthly", "quarterly", "yearly"]) {
     const want = (tier.selling || []).includes(period) ? tier.prices[period].cents : null;
     assert.equal((await one(`select public.athlevo_coaching_price_cents($1, $2) as c`, [tier.key, period])).c, want, tier.key + ":" + period);
   }
+  await db.exec(read("db/whop-billing/20270102000100_coaching_prices.rollback.sql"));
+  assert.equal((await one(`select public.athlevo_coaching_price_cents('coaching', 'monthly') as c`)).c, 199900, "the undo brings the earlier price back");
 });
 await test("existing athletes still cannot redeem any invitation", async () => {
   for (const t of ["coaching", "plan", "performance"]) assert.equal((await pick(await invite(t), L1, t, "monthly")).state, "legacy_account");

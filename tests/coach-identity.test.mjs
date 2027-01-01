@@ -28,7 +28,8 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role";
 const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 
 async function call(action, { method = "GET", body = {}, assignments = converted, profilesDown = false } = {}) {
-  const calls = [];
+  const calls = [], errors = [], log = console.error;
+  console.error = (...a) => errors.push(a.join(" "));
   globalThis.fetch = async (input, init = {}) => {
     const url = decodeURIComponent(String(input)), m = init.method || "GET";
     calls.push({ url, m, body: init.body ? JSON.parse(init.body) : null });
@@ -45,8 +46,8 @@ async function call(action, { method = "GET", body = {}, assignments = converted
   };
   const out = {};
   const response = { setHeader() {}, status(c) { out.status = c; return this; }, json(v) { out.body = v; return v; } };
-  await providerHandler({ method, query: { action }, headers: { authorization: "Bearer jwt" }, body }, response);
-  return { ...out, calls };
+  try { await providerHandler({ method, query: { action }, headers: { authorization: "Bearer jwt" }, body }, response); } finally { console.error = log; }
+  return { ...out, calls, errors };
 }
 const shown = r => identityOf(r.body.coach && r.body.coach.display_name, r.body.coach && r.body.coach.photo_url);
 
@@ -54,7 +55,8 @@ const ian = shown(await call("athlete_coaching_mode"));
 test("after a trial is converted the Coach tab shows the coach who was assigned, with their own photo", ian.label === "Coach Ian" && /christian/.test(ian.photo));
 const dean = shown(await call("athlete_coaching_mode", { assignments: [row("a1", DEAN, "active", "2027-01-01T07:15:00Z")] }));
 test("an athlete kept with Coach Dean still sees Coach Dean", dean.label === "Coach Dean" && /coach-dean/.test(dean.photo));
-const lost = shown(await call("athlete_coaching_mode", { profilesDown: true }));
+const down = await call("athlete_coaching_mode", { profilesDown: true }), lost = shown(down);
+test("a refused read is written to the error log with the table only, no ids", down.errors.some(x => /^\[db\] read refused: profiles 500/.test(x)) && !down.errors.some(x => x.includes(IAN) || x.includes(ATHLETE)));
 test("a name that did not arrive is 'Your coach' without a photo, never another coach", lost.label === "Your coach" && lost.photo === null);
 test("no name, an empty name and a bare title are all 'Your coach'", [null, "", "  ", "Your coach", "Coach"].every(n => identityOf(n).label === "Your coach"));
 test("no coach is written into the app as the default", !/["']Dean["']/.test(am));

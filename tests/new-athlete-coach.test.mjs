@@ -65,8 +65,21 @@ await test("no rule, a broken rule or someone who is no coach: nothing moves", a
 await test("a failure never leaves an athlete without a coach, never stops a payment, and is repaired later", async () => {
   let broken = true; const d = db({}, (k, p, m) => broken && k === "write" && m === "PATCH" && p.startsWith("coach_athlete"));
   assert.equal((await placeQuietly({ ...d, athleteId: ATH, env: {}, nowMs: NOW })).state, "failed"); assert.deepEqual(d.live(), [HEAD, NEWC]);
-  broken = false; assert.deepEqual(await placeWaiting({ ...d, env: {}, nowMs: NOW }), { checked: 1, placed: 1, failed: 0 }); assert.deepEqual(d.live(), [NEWC]);
+  broken = false; assert.deepEqual(await placeWaiting({ ...d, env: {}, nowMs: NOW }), { checked: 1, placed: 1, failed: 0, problems: [] }); assert.deepEqual(d.live(), [NEWC]);
   const r = db({}, k => k === "read"); assert.equal((await placeQuietly({ ...r, athleteId: ATH })).state, "failed"); assert.equal(r.writes.length, 0);
+});
+await test("the daily check names everyone in coaching who does not have exactly one coach, whichever way they enrolled", async () => {
+  const check = (over, fail, env = {}) => placeWaiting({ ...db(over, fail), env, nowMs: NOW });
+  const at = (coach_id, n, x = {}) => ({ id: id(n), athlete_id: ATH, coach_id, status: "active", assigned_at: "2027-01-01T00:00:00Z", ...x });
+  const run = { coaching_enrollments: [enr({ status: "active", period_end: "2027-02-02" })] };
+  for (const source of ["whop", "manual", "trial"]) assert.deepEqual((await check({ coaching_enrollments: [enr({ status: "active", period_end: "2027-02-02", source })] })).problems, [], source);
+  assert.deepEqual((await check({ ...run, coach_athlete_assignments: [at(OTHER, 101)] })).problems, [], "a coach chosen by hand is fine");
+  assert.match((await check({ ...run, coach_athlete_assignments: [at(OTHER, 101, { status: "ended" })] })).problems[0].why, /No coach/);
+  assert.match((await check({ ...run, coach_athlete_assignments: [at(OTHER, 101), at(HEAD, 102)] })).problems[0].why, /2 coaches/);
+  assert.deepEqual((await check({ coaching_enrollments: [enr({ status: "ended", period_end: "2027-01-03" })], coach_athlete_assignments: [at(OTHER, 101, { status: "ended" })] })).problems, [], "coaching that is over needs no coach");
+  assert.deepEqual((await check(run, (k, p, m) => k === "write" && m === "POST" && p.startsWith("coach_athlete"))).problems.map(x => x.athleteId), [ATH]);
+  assert.match((await check({ ...run, profiles: [{ id: HEAD, role: "admin" }, { id: NEWC, role: "athlete" }] })).problems[0].why, /cannot open Coach Studio/);
+  assert.equal((await check(run, (k, p) => k === "read" && p.startsWith("coaching_enrollments"))).problems[0].athleteId, null);
 });
 await test("a card checkout names the new coach for new people and the last coach for returning ones", async () => {
   const fresh = db({ coaching_enrollments: [] }); assert.equal(await coachForCheckout({ read: fresh.read, athleteId: ATH, fallback: null }), NEWC);
@@ -150,9 +163,31 @@ await test("a client from before the rate earns from the next renewal; another c
   assert.equal(commission({ events, periods, assignments: [IAN(47), IAN(48)], rates: TWENTY }).of(NEWC).commission_cents, 39980, "December 31 was before the rate");
   const other = commission({ events, periods, assignments: [asg(600, 47, HEAD, "2026-12-26T00:00:00Z")], rates: TWENTY }); assert.equal(other.total.commission_cents, 0);
 });
-await test("paying the first plan in parts, or again after a long break, is no renewal", async () => {
+await test("paying the first plan in parts is no renewal", async () => {
   const parts = commission({ events: [pay(49, "2027-02-01", 100000), pay(49, "2027-02-08", 99900)], periods: [per(49, "2027-02-01", "2027-03-03")], assignments: [IAN(49)], rates: TWENTY }); assert.equal(parts.of(NEWC).commission_cents, 0);
-  const back = commission({ events: [pay(49, "2027-02-01"), pay(49, "2027-05-01")], periods: [per(49, "2027-02-01", "2027-03-03"), per(49, "2027-05-01", "2027-05-31")], assignments: [IAN(49)], rates: TWENTY }); assert.equal(back.of(NEWC).commission_cents, 0); assert.ok([...back.lines.values()].some(l => l.what === "returned"));
+});
+await test("an athlete who comes back to the same coach earns them 20% however long they were away, kept apart from renewals", async () => {
+  const gone = (n, first, again, x = {}) => ({ periods: [per(n, first, addDays(first, 30)), per(n, again, addDays(again, 30), { price_cents: 223888 })], events: [pay(n, first), pay(n, again, 223888, { source: "whop", fee_cents: 16930, reference: "again" + n, ...x })] });
+  for (const again of ["2027-03-26", "2027-05-01", "2027-08-01"]) {
+    const r = commission({ ...gone(49, "2027-02-01", again), assignments: [IAN(49)], rates: TWENTY }), c = r.of(NEWC);
+    assert.deepEqual([c.commission_cents, c.reactivation_commission_cents, c.renewal_commission_cents, c.reactivations, c.reactivated_cents, c.renewals], [44778, 44778, 0, 1, 223888, 0], again);
+    assert.deepEqual(r.statements.map(s => [s.month, s.earned_cents, s.renewals, s.reactivations, s.reactivation_cents]), [[again.slice(0, 7), 44778, 0, 1, 44778]]);
+  }
+  const near = commission({ ...gone(49, "2027-02-01", "2027-03-24"), assignments: [IAN(49)], rates: TWENTY }).of(NEWC); assert.deepEqual([near.renewals, near.reactivations, near.renewal_commission_cents], [1, 0, 44778], "three weeks is still a renewal");
+  const a = gone(49, "2027-02-01", "2027-05-01"), next = { periods: [...a.periods, per(49, "2027-05-31", "2027-06-30", { price_cents: 223888 })], events: [...a.events, pay(49, "2027-05-31", 223888)] };
+  const both = commission({ ...next, assignments: [IAN(49)], rates: TWENTY }).of(NEWC); assert.deepEqual([both.renewal_commission_cents, both.reactivation_commission_cents, both.commission_cents], [44778, 44778, 89556]);
+  const back = commission({ periods: a.periods, events: [...a.events, pay(49, "2027-05-04", -223888, { kind: "refund", reference: "again49" })], assignments: [IAN(49)], rates: TWENTY }); assert.equal(back.of(NEWC).commission_cents, 0); assert.equal(back.of(NEWC).reactivation_commission_cents, 0);
+  const parts = gone(49, "2027-02-01", "2027-05-01", { amount_cents: 100000 }); parts.events.push(pay(49, "2027-05-08", 123888));
+  const two = commission({ ...parts, assignments: [IAN(49)], rates: TWENTY }).of(NEWC); assert.deepEqual([two.reactivations, two.commission_cents], [1, 44778], "paid in two parts is one athlete back");
+});
+await test("coming back to a different coach is a first enrollment for that coach; the coach they had while paying still counts", async () => {
+  const periods = [per(53, "2027-02-01", "2027-03-03"), per(53, "2027-05-01", "2027-05-31")], events = [pay(53, "2027-02-01"), pay(53, "2027-05-01")];
+  const moved = commission({ periods, events, assignments: [{ ...asg(700, 53, HEAD, "2027-01-15T00:00:00Z"), status: "ended" }, asg(701, 53, NEWC, "2027-04-20T00:00:00Z")], rates: TWENTY });
+  assert.deepEqual([moved.of(NEWC).commission_cents, moved.of(NEWC).reactivations], [0, 1], "recovered revenue, no commission"); assert.equal(moved.lines.get(events[1].id).what, "returned");
+  const during = commission({ periods, events, assignments: [{ ...asg(700, 53, HEAD, "2027-01-15T00:00:00Z"), status: "ended" }, asg(701, 53, NEWC, "2027-02-10T00:00:00Z")], rates: TWENTY });
+  assert.equal(during.of(NEWC).commission_cents, 39980, "this coach was coaching them when the plan they paid for ended");
+  const old = commission({ periods: [per(54, "2026-09-01", "2026-10-01"), per(54, "2027-02-01", "2027-03-03")], events: [pay(54, "2026-09-01"), pay(54, "2027-02-01")], assignments: [asg(702, 54, NEWC, "2027-01-31T00:00:00Z")], rates: TWENTY });
+  assert.equal(old.of(NEWC).commission_cents, 0, "a client from before this coach's time who starts with them now");
 });
 await test("a refund takes back what its own payment earned, from the coach who earned it, and never more", async () => {
   const periods = [per(50, "2027-02-01", "2027-03-03"), per(50, "2027-03-03", "2027-04-02")], base = [pay(50, "2027-02-01", 199900, { reference: "p1" }), pay(50, "2027-03-03", 199933, { reference: "p2" })], back = (on, c, reference) => pay(50, on, -c, { kind: "refund", reference });

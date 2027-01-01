@@ -108,7 +108,7 @@ section("2. Wording");
     "Training built around your fitness, your schedule and your race goal.",
     "Running coaches and a strength and conditioning coach, working on one team.",
     "Coach support with regular reviews, assessments and adjustments as you train.",
-    "Athlevo Coaching is ₱1,999/month, or ₱599/week.",
+    "Athlevo Coaching is ₱2,238.88/month, or ₱670.88/week.",
     "Dean Castro",
     "Dean is a competitive runner and the founder of Athlevo Coaching. He has coached more than 300 runners online, with training built around each runner's fitness, schedule and race goal.",
     "USATF Level 1 coach", "STRYD Certified Running Coach",
