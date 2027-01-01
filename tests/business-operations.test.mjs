@@ -43,8 +43,8 @@ const cara = await pay("Cara Santos", "2026-11-20", 5000), old = await pay("Dan 
 
 await test("every new operation is closed to everyone but the founder", async () => {
   for (const [who, code] of [[null, 401], [ADMIN2, 403], [ANA, 403], [COACH, 403]]) {
-    for (const op of ["review", "retention", "renewals", "targets", "meta"]) assert.equal((await call(who, "GET", op)).status, code);
-    for (const op of ["review_answer", "review_period", "merge_clients", "whop_held", "targets_set", "meta_sync", "meta_decide", "lead_from_account", "lead_follow"]) assert.equal((await call(who, "POST", op, {})).status, code);
+    for (const op of ["review", "retention", "renewals", "coaches", "targets", "meta"]) assert.equal((await call(who, "GET", op)).status, code);
+    for (const op of ["review_answer", "review_period", "merge_clients", "whop_held", "targets_set", "commission_set", "meta_sync", "meta_decide", "lead_from_account", "lead_follow"]) assert.equal((await call(who, "POST", op, {})).status, code);
   }
   for (const t of ["biz_reviews", "biz_whop_held", "biz_targets"]) for (const role of ["anon", "authenticated"]) assert.equal((await rows("select has_table_privilege($1,$2,'select') x", [role, "public." + t]))[0].x, false);
 });
@@ -261,6 +261,16 @@ await test("targets hold until a later month has its own, and can be cleared", a
   assert.equal((await get("targets", { month: "2027-02" })).body.targets.mrr.value, 9000000); assert.equal((await d()).rows[0].target.value, 5000000);
   await post("targets_set", { month: "2027-03", values: {} }); assert.equal((await get("targets", { month: "2027-04" })).body.targets.mrr, null);
   assert.equal((await post("targets_set", { month: "2027-01", values: { mrr: "-5" } })).status, 400);
+});
+
+await test("commission: only a clear rate for a real coach is kept, old rates stay, and nobody is billed or paid", async () => {
+  const was = await billing(), good = { coach_id: COACH, percent: "20", from: "2026-12-31" }, rates = async () => { const r = await get("coaches", { from: "2026-12-01", to: "2026-12-24" }); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.rates; };
+  assert.deepEqual(await rates(), [], "no rate is suggested");
+  for (const b of [{ percent: "" }, { percent: "-5" }, { percent: "101" }, { percent: "20%" }, { from: "2026-12-30" }, { from: "" }, { from: "2029-01-01" }, { coach_id: ANA }, { coach_id: "x" }]) assert.equal((await post("commission_set", { ...good, ...b })).status, 400, JSON.stringify(b));
+  assert.deepEqual(await rates(), []);
+  for (const b of [good, { ...good, percent: "12.5", from: "2027-02-01", after_fees: true }, { ...good, percent: "25" }]) { const r = await post("commission_set", b); assert.equal(r.status, 200, JSON.stringify(r.body)); }
+  assert.deepEqual((await rates()).map(r => [r.percent_bp, r.from, r.after_fees]), [[2500, "2026-12-31", false], [1250, "2027-02-01", true]]);
+  assert.equal(await billing(), was); assert.equal((await rows("select count(*)::int n from biz_audit_log where action='commission_rate_set'"))[0].n, 3);
 });
 
 await test("retention: renewed within three weeks, too recent to tell, and cohorts only once they are old enough", async () => {

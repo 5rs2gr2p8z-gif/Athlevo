@@ -52,6 +52,7 @@ export function postgrest(db) {
     }
     return { sql: out.length ? " where " + out.join(" and ") : "", args };
   };
+  const upsert = (qs, keys) => { const on = new URLSearchParams(qs).get("on_conflict"); return on ? ` on conflict (${id(on)}) do update set ${keys.filter(k => k !== on).map(k => `${id(k)} = excluded.${id(k)}`).join(",")}` : ""; };
   const fail = e => ({ ok: false, status: e.code === "42P01" ? 404 : 400, rows: [], error: e.message });
   const json = v => JSON.parse(JSON.stringify(v, (k, x) => typeof x === "bigint" ? Number(x) : x));
   const run = async (sql, args) => json((await db.query(`with q as (${sql}) select to_jsonb(q) j from q`, args)).rows.map(r => r.j));
@@ -64,9 +65,10 @@ export function postgrest(db) {
       try { return { ok: true, status: 200, rows: (await db.query(`select to_jsonb(q) j from (select ${cols} from public.${id(table)}${w.sql}${order} limit ${limit} offset ${Number(p.get("offset") || 0)}) q`, w.args)).rows.map(r => r.j) }; } catch (e) { return fail(e); }
     },
     async sbWrite(path, method, body) {
+      if (Array.isArray(body) && body.length === 1) body = body[0];
       const [table, qs = ""] = path.split("?"), keys = Object.keys(body || {}), vals = keys.map(k => body[k] && typeof body[k] === "object" ? JSON.stringify(body[k]) : body[k]);
       try {
-        if (method === "POST") return { ok: true, status: 201, rows: await run(`insert into public.${id(table)} (${keys.map(id).join(",")}) values (${keys.map((_, i) => "$" + (i + 1)).join(",")}) returning *`, vals) };
+        if (method === "POST") return { ok: true, status: 201, rows: await run(`insert into public.${id(table)} (${keys.map(id).join(",")}) values (${keys.map((_, i) => "$" + (i + 1)).join(",")})${upsert(qs, keys)} returning *`, vals) };
         const w = where(new URLSearchParams(qs));
         if (method === "DELETE") return { ok: true, status: 200, rows: await run(`delete from public.${id(table)}${w.sql} returning *`, w.args) };
         const shifted = w.sql.replace(/\$(\d+)/g, (m, n) => "$" + (Number(n) + vals.length));
