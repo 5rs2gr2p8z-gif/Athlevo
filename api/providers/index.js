@@ -153,7 +153,8 @@ import {
   withoutPublishColumns
 } from "../../lib/server/coachTraining.js";
 import { resolveAthletePaces } from "../../lib/server/coachPaces.js";
-import { draftTrainingPlan } from "../../lib/server/trainingEngine.js";
+import { draftTrainingPlan, trainingLevel } from "../../lib/server/trainingEngine.js";
+import { reviewTrainingWeek } from "../../lib/server/trainingReview.js";
 import { dedupeActivities } from "../../lib/server/assessmentReport.js";
 import { deploymentEnvironment } from "../../lib/server/environmentGuard.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
@@ -4103,6 +4104,19 @@ async function loadEngineInput(athleteId, today, options) {
   };
 }
 
+/* The last seven days and suggested changes (lib/server/trainingReview.js). Reads only: the coach applies a change
+ * through the normal workout edit, with its own checks. */
+async function loadTrainingReview(athleteId, today) {
+  const who = enc(athleteId), input = await loadEngineInput(athleteId, today, {});
+  if (!input) return null;
+  const sessions = await sbCoachRead(`training_sessions?user_id=eq.${who}&session_date=gte.${enc(addDateDays(today, -7))}&session_date=lte.${enc(addDateDays(today, 7))}&select=*&order=session_date.asc&limit=100`);
+  if (!sessions.ok) return null;
+  const ids = sessions.rows.map(s => s.id);
+  const executions = ids.length ? await sbCoachRead(`workout_execution_records?user_id=eq.${who}&training_session_id=in.(${ids.map(enc).join(",")})&select=training_session_id,status,actual_rpe,actual_duration_minutes,overall_feeling,pain_present,pain_location,pain_severity,completed_at,updated_at&limit=100`) : { ok: true, rows: [] };
+  if (!executions.ok) return null;
+  return reviewTrainingWeek({ today, sessions: sessions.rows, executions: executions.rows, activities: input.activities, readiness: input.readiness, level: trainingLevel(input), raceDate: input.profile.race_date });
+}
+
 /*
  * Duplicate a workout, or copy a whole week, onto other dates and/or other athletes. Copies are
  * always DRAFTS (the coach reviews, then publishes). mode "engine" drafts the next weeks from the athlete's record
@@ -4193,6 +4207,10 @@ async function actionCoachingDashboardCopy(request, response) {
       if (!mayDraftPlans(profile)) return sendJson(response, 403, { error: "Draft plans are not available for your account yet." });
       if (targetIds.length !== 1 || targetIds[0] !== String(sourceAthleteId)) return sendJson(response, 400, { error: "A draft plan is made for one athlete." });
       const manilaToday = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+      if (body.review === true) {
+        const review = await loadTrainingReview(sourceAthleteId, manilaToday);
+        return review ? sendJson(response, 200, { review }) : sendJson(response, 503, { error: "Their week could not be read. Please try again." });
+      }
       const input = await loadEngineInput(sourceAthleteId, manilaToday, body.options && typeof body.options === "object" ? body.options : {});
       if (!input) return sendJson(response, 503, { error: "Their record could not be read, so no plan was drafted. Please try again." });
       const draft = draftTrainingPlan(input);

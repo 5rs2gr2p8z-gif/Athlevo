@@ -5,6 +5,10 @@
  * missing, why the plan looks like this, and the weeks. Saving puts the workouts in the calendar as DRAFTS. The athlete
  * sees nothing until the coach publishes, and nothing here can publish.
  *
+ * "Review the week" shows the last seven days and suggested changes for the next seven (lib/server/trainingReview.js).
+ * The coach applies each change, or not; a change goes through the same save as an edit by hand.
+ *
+ *   AthlevoPlanDraft.review({ api, toast, athleteId, athleteName, onChanged(date), onOpen(date, sessionId) })
  *   AthlevoPlanDraft.open({ api(action, { method, body }) → { ok, status, body }, toast, athleteId, athleteName, today, onSaved(weekStart) })
  */
 (function (root) {
@@ -123,5 +127,40 @@
     }
     load();
   }
-  root.AthlevoPlanDraft = { open: open };
+  function review(o) {
+    var first = String(o.athleteName || "this athlete").split(" ")[0], busy = false, changed = null;
+    var body = h("div", { class: "cpd-body" }, h("p", { class: "cs-sub", role: "status" }, "Reading " + first + "'s week…")), err = h("p", { class: "cs-error", role: "alert" });
+    var title = "Review " + first + "'s week";
+    var overlay = h("div", { class: "cst-overlay", role: "dialog", "aria-modal": "true", "aria-label": title, onclick: function (e) { if (e.target === overlay) close(); } },
+      h("div", { class: "cst-dialog cpd" }, h("div", { class: "cst-dialog-head" }, h("h2", null, title), h("button", { class: "cs-btn cs-btn-ghost cs-btn-sm", type: "button", "aria-label": "Close", onclick: close }, "✕")), body, err));
+    function close() { if (busy) return; overlay.remove(); doc.removeEventListener("keydown", onKey); if (changed && o.onChanged) o.onChanged(changed); }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    doc.addEventListener("keydown", onKey);
+    doc.body.appendChild(overlay);
+    function card(c) {
+      var state = h("span", { class: "cst-sub" }, c.workout ? (c.published ? first + " sees this change at once." : "Still a draft after this.") : "The details are written as text, so change them yourself.");
+      var go = c.workout ? h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: async function () {
+        if (busy) return;
+        busy = true; err.textContent = ""; go.disabled = true; go.textContent = "Saving…";
+        var r = await o.api("workout", { method: "PATCH", body: { athlete_id: o.athleteId, session_id: c.session_id, workout: c.workout, publish: false } });
+        busy = false;
+        if (!r.ok) { go.disabled = false; go.textContent = "Apply"; err.textContent = (r.body && r.body.error) || "The change was not saved."; return; }
+        changed = changed || c.date; go.remove(); open.remove(); state.textContent = "✓ Changed";
+      } }, "Apply") : null;
+      var open = h("button", { type: "button", class: "cs-btn", onclick: function () { if (busy) return; close(); o.onOpen(c.date, c.session_id); } }, "Open workout");
+      return h("div", { class: "cpd-change" }, h("b", null, new Date(c.date + "T00:00:00Z").toLocaleDateString("en", { weekday: "short", timeZone: "UTC" }) + ", " + dayText(c.date)),
+        h("div", { class: "cpd-from" }, c.before), h("div", { class: "cpd-to" }, "→ " + c.after), h("p", null, c.reason), h("div", { class: "cpd-act" }, state, open, go));
+    }
+    (async function () {
+      var r = await o.api("copy", { method: "POST", body: { athlete_id: o.athleteId, mode: "engine", review: true } });
+      body.textContent = "";
+      if (!r.ok || !r.body || !r.body.review) { err.textContent = (r.body && r.body.error) || "The week could not be read."; return; }
+      var v = r.body.review;
+      add(body, [h("section", { class: "cpd-sec" + (v.verdict === "pain" ? " is-stop" : "") }, h("h3", null, v.headline)),
+        h("section", { class: "cpd-sec" }, h("h3", null, dayText(v.from) + " to " + dayText(v.to)), h("ul", null, v.facts.map(function (f) { return h("li", null, f); }))),
+        v.changes.length ? h("section", { class: "cpd-sec" }, h("h3", null, "Suggested changes"), v.changes.map(card)) : null,
+        h("p", { class: "cs-sub" }, "These are suggestions from simple rules. You know " + first + " better. Nothing changes until you apply it.")]);
+    })();
+  }
+  root.AthlevoPlanDraft = { open: open, review: review };
 })(window);
