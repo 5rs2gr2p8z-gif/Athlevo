@@ -38,7 +38,7 @@
     if (!catalogLoading) {
       catalogLoading = new Promise(function (resolve) {
         var tag = root.document.createElement("script");
-        tag.src = "js/storeCatalog.js?v=2";
+        tag.src = "js/storeCatalog.js?v=3";
         tag.onload = resolve;
         tag.onerror = resolve;
         root.document.head.appendChild(tag);

@@ -10,7 +10,11 @@
  *
  * Owner-confirmed structure, 2026-12-20. One public service, Athlevo Coaching (tier "coaching"),
  * the same coaching whichever way it is billed. Monthly is the default selection:
- *   ₱599/week · ₱1,999/month · ₱4,599/3 months
+ *   ₱670.88/week · ₱2,238.88/month · ₱5,150.88/3 months   (owner decision, 2027-01-02)
+ * These are final prices. They cover payment processing and running costs; no part of them is a tax, so
+ * never describe a part of them as tax or VAT, and never show the earlier, lower price with something added.
+ * ₱599, ₱1,999 and ₱4,599 (sold until then) are in LEGACY: whoever subscribed at one keeps paying it.
+ * A new price also needs new Whop plans: see COACHING_PLANS in lib/server/whopCoachingBilling.js.
  * Two private alternatives, offered by a coach and never shown on public pages or an ordinary checkout:
  *   Personalized Training Plan  ₱999/month    (tier "plan", for a price objection)
  *   Dedicated 1-on-1 Coaching   ₱4,998/month  (tier "performance", on request)
@@ -44,8 +48,9 @@
 
   var DAY_MS = 86400000;
 
+  // Whole pesos as "₱999"; anything with centavos in full, so ₱2,238.88 is never shown as ₱2,239.
   function peso(cents) {
-    return "₱" + (cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 });
+    return cents % 100 ? pesoExact(cents) : "₱" + (cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 });
   }
 
   // Sales tax quoted on top of every Athlevo Coaching price. 0 since 2026-12-29: Whop's "collects and
@@ -124,9 +129,9 @@
         "Full Athlevo app access"
       ],
       prices: {
-        weekly: { productId: "ATHLEVO_COACHING_V2_WEEKLY", cents: 59900 },
-        monthly: { productId: "ATHLEVO_COACHING_V2_MONTHLY", cents: 199900 },
-        quarterly: { productId: "ATHLEVO_COACHING_V2_QUARTERLY", cents: 459900 }
+        weekly: { productId: "ATHLEVO_COACHING_V2_WEEKLY", cents: 67088 },
+        monthly: { productId: "ATHLEVO_COACHING_V2_MONTHLY", cents: 223888 },
+        quarterly: { productId: "ATHLEVO_COACHING_V2_QUARTERLY", cents: 515088 }
       }
     },
     {
@@ -170,6 +175,18 @@
       key: "vip_7998", productId: "ATHLEVO_ELITE_MONTHLY", tier: "performance", period: "monthly", cents: 799800,
       name: "VIP Coaching (discontinued)", productName: "Athlevo VIP Coaching", note: "VIP Coaching (earlier Elite Coaching) at ₱7,998 a month. Closed to new sales; existing members keep their arrangement.",
       discontinued: true, acceptedForCheckoutsWithoutPrice: true
+    },
+    {
+      key: "coaching_599", productId: "ATHLEVO_COACHING_V2_WEEKLY", tier: "coaching", period: "weekly", cents: 59900,
+      name: "Athlevo Coaching (earlier ₱599)", note: "Athlevo Coaching at ₱599 a week, sold until 2027-01-02."
+    },
+    {
+      key: "coaching_1999", productId: "ATHLEVO_COACHING_V2_MONTHLY", tier: "coaching", period: "monthly", cents: 199900,
+      name: "Athlevo Coaching (earlier ₱1,999)", note: "Athlevo Coaching at ₱1,999 a month, sold until 2027-01-02."
+    },
+    {
+      key: "coaching_4599", productId: "ATHLEVO_COACHING_V2_QUARTERLY", tier: "coaching", period: "quarterly", cents: 459900,
+      name: "Athlevo Coaching (earlier ₱4,599)", note: "Athlevo Coaching at ₱4,599 for 3 months, sold until 2027-01-02."
     }
   ];
 
@@ -257,7 +274,7 @@
   }
 
   var catalog = {
-    version: "2026-12-20",
+    version: "2027-01-02",
     currency: "PHP",
     periods: PERIODS,
     tiers: TIERS,

@@ -16,17 +16,24 @@ const O = globalThis.AthlevoOffers;
 let pass = 0, fail = 0;
 const t = (name, ok, detail) => { if (ok) { pass++; console.log("PASS — " + name); } else { fail++; console.log("FAIL — " + name + (detail ? "  [" + detail + "]" : "")); } };
 
-// 1. The owner-confirmed structure (2026-12-20): one public service, two private alternatives, and
+// 1. The owner-confirmed structure (2026-12-20, prices of 2027-01-02): one public service, two private alternatives, and
 //    the earlier tiers kept for the athletes already on them.
 const C = O.byTier.coaching;
-t("Athlevo Coaching is the only public offer: ₱599/week, ₱1,999/month, ₱4,599/3 months, monthly first",
+t("Athlevo Coaching is the only public offer: ₱670.88/week, ₱2,238.88/month, ₱5,150.88/3 months, monthly first",
   O.tiers.filter(x => x.public).map(x => x.key).join() === "coaching" && O.publicTier === C && C.name === "Athlevo Coaching" && C.defaultPeriod === "monthly" &&
-  Object.values(C.prices).map(p => p.display + p.per).join(" | ") === "₱599/week | ₱1,999/month | ₱4,599/3 months" && C.selling.join() === "weekly,monthly,quarterly");
+  Object.values(C.prices).map(p => p.display + p.per).join(" | ") === "₱670.88/week | ₱2,238.88/month | ₱5,150.88/3 months" && C.selling.join() === "weekly,monthly,quarterly");
 t("it includes exactly the eight confirmed things (nutrition guidance added by the owner, 2026-12-25)", JSON.stringify(C.includes) === JSON.stringify([
   "Personalized running and strength training", "Progressive programming based on your fitness, goals, and schedule",
   "Weekly check-ins and training adjustments", "Coach guidance and feedback", "General sports nutrition and fueling guidance", "Coaching calls", "Structured race preparation", "Full Athlevo app access"]));
-t("12% tax on top gives the confirmed totals",
-  [59900, 199900, 459900, 99900, 499800].map(c => O.pesoExact(O.withTax(c))).join(" ") === "₱670.88 ₱2,238.88 ₱5,150.88 ₱1,118.88 ₱5,597.76");
+t("the price is the total: nothing is added to it, and centavos are never rounded away",
+  O.taxPercent === 0 && Object.values(C.prices).every(p => O.withTax(p.cents) === p.cents && O.peso(p.cents) === O.pesoExact(p.cents)) && O.peso(99900) === "₱999");
+t("the prices sold before stay known as earlier prices of the same option, and are never on sale",
+  [["WEEKLY", 59900, 67088], ["MONTHLY", 199900, 223888], ["QUARTERLY", 459900, 515088]].every(([k, was, now]) =>
+    O.knownPrices("ATHLEVO_COACHING_V2_" + k).join() === [now, was].join() && O.classifyPayment("ATHLEVO_COACHING_V2_" + k, was).legacy && !O.classifyPayment("ATHLEVO_COACHING_V2_" + k, now).legacy));
+t("no page, email or server file calls a part of the price VAT or 12% tax",
+  ["js/landingContent.js", "js/storeCatalog.js", "content/webinar.mjs", "store.html", "store-pages/athlevo-coaching.html", "webinar.html", "index.html", "trial.html", "subscription.html"].every(f => !/\bVAT\b|12% tax|tax included/i.test(readFileSync(f, "utf8"))));
+t("no page still shows an earlier price",
+  ["js/landingContent.js", "js/storeCatalog.js", "content/webinar.mjs", "store.html", "store-pages/athlevo-coaching.html", "webinar.html", "index.html"].every(f => !/₱\s?(599|1,999|4,599)\b|"price": "(599|1999|4599)"/.test(readFileSync(f, "utf8"))));
 t("the private alternatives are ₱999 and ₱4,998 a month, monthly only, and not public",
   [["plan", "Personalized Training Plan", 99900], ["performance", "Dedicated 1-on-1 Coaching", 499800]].every(([k, n, c]) =>
     O.byTier[k].privateName === n && O.byTier[k].prices.monthly.cents === c && O.byTier[k].selling.join() === "monthly" && !O.byTier[k].public));
@@ -69,14 +76,14 @@ vm.runInNewContext(storeSrc, sb);
 const store = sb.AthlevoStoreCatalog;
 t("the store shows one offer, with its name and three prices, and names no private price",
   store.products.length === 1 && store.products[0].slug === "athlevo-coaching" && store.products[0].name === C.name &&
-  Object.keys(C.prices).every(p => store.products[0].page.prices[p].amount === C.prices[p].display) && store.products[0].page.price.amount === "₱1,999" &&
+  Object.keys(C.prices).every(p => store.products[0].page.prices[p].amount === C.prices[p].display) && store.products[0].page.price.amount === "₱2,238.88" &&
   !/₱999|4,998|1-on-1|Personalized Training Plan/.test(storeSrc));
 
 // 5. athlevo.org landing
 const landing = readFileSync("js/landingContent.js", "utf8");
 const index = readFileSync("index.html", "utf8");
 t("the landing shows Athlevo Coaching with the catalog's prices and inclusions, and no other tier or price",
-  landing.includes(`name: "${C.name}"`) && landing.includes('price: "₱1,999/month"') && landing.includes("₱599/week · ₱4,599/3 months, plus 12% tax") &&
+  landing.includes(`name: "${C.name}"`) && landing.includes('price: "₱2,238.88/month"') && landing.includes("₱670.88/week · ₱5,150.88/3 months.") &&
   C.includes.every(line => landing.includes(`"${line}"`)) && !/Athlevo (Plan|Guided|Performance|Elite)|₱999|1,998|4,998|7,998|2,997/.test(landing));
 t("the homepage's search data lists the three public prices only",
   Object.values(C.prices).every(p => index.includes(`"price": "${p.cents / 100}", "priceCurrency": "PHP"`)) && !/"price": "(999|1998|4998|7998)"/.test(index));

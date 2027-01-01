@@ -206,7 +206,7 @@
     }
   ];
 
-  // BEGIN GENERATED OFFERS from js/offerCatalog.js (catalog 2026-12-20) by scripts/sync-offer-catalog.mjs.
+  // BEGIN GENERATED OFFERS from js/offerCatalog.js (catalog 2027-01-02) by scripts/sync-offer-catalog.mjs.
   // Do not edit by hand: change js/offerCatalog.js and run node scripts/build-store-pages.mjs.
   var OFFERS = {
     "coaching": {
@@ -227,21 +227,21 @@
       "prices": {
         "weekly": {
           "label": "Weekly",
-          "amount": "₱599",
+          "amount": "₱670.88",
           "period": "/week",
-          "total": "₱599"
+          "total": "₱670.88"
         },
         "monthly": {
           "label": "Monthly",
-          "amount": "₱1,999",
+          "amount": "₱2,238.88",
           "period": "/month",
-          "total": "₱1,999"
+          "total": "₱2,238.88"
         },
         "quarterly": {
           "label": "3 months",
-          "amount": "₱4,599",
+          "amount": "₱5,150.88",
           "period": "/3 months",
-          "total": "₱4,599"
+          "total": "₱5,150.88"
         }
       }
     }
