@@ -10372,6 +10372,7 @@ function providerFailureCategory(error) {
   const value = String(error && (error.code || error.name || error.message) || "")
     .toLowerCase();
   if (/cancel|denied/.test(value)) return "cancelled";
+  if (/already_linked/.test(value)) return "existing_account";
   if (/state|expired|missing_code/.test(value)) return "invalid_state";
   if (/401|auth|session|sign in|log in/.test(value)) return "auth";
   if (/403|permission|forbidden/.test(value)) return "permission";
@@ -12663,6 +12664,11 @@ async function routeAfterAuth(userId) {
   }
   if (!routeIsCurrent()) return;
 
+  // A refused connection is explained on the set-up screen. Everything below still loads, but Home must not
+  // open over that explanation.
+  const explainingFailure = Boolean(window.AthlevoConnect && window.AthlevoConnect.isActive() &&
+    window.AthlevoConnect.hasFailed());
+
   // Reveal the athlete capsule before Coach authorization performs async
   // work. Coach Workspace replaces it below when it owns navigation.
   document.getElementById("tabbar").style.display = "flex";
@@ -12688,7 +12694,8 @@ async function routeAfterAuth(userId) {
 
   // Home is the authenticated landing. Coach initialises when the athlete
   // opens it (go() → enterCoachScreen), exactly as for any other tab.
-  showScreen("screen-today");
+  if (explainingFailure) showScreen("screen-connect");
+  else showScreen("screen-today");
   if (window.AthlevoDiagnosticAcquisition) {
     window.AthlevoDiagnosticAcquisition.markAppEntered();
   }
@@ -13747,7 +13754,7 @@ setTimeout(function () {
 <script src="js/notifications.js?v=3"></script>
 <script src="js/betaDashboard.js?v=67"></script>
 <script src="js/activation.js?v=68"></script>
-<script src="js/onboardingConnect.js?v=74"></script>
+<script src="js/onboardingConnect.js?v=75"></script>
 <script src="js/productionVerify.js?v=67"></script>
 <script src="js/sheet.js?v=3"></script>
 <script src="js/athlevoScore.js?v=85"></script>
@@ -14273,6 +14280,11 @@ setTimeout(function () {
     try { sessionStorage.removeItem("athlevo_oauth_return"); } catch (e) {}
     try { delete window.__athlevoOAuthReturn; } catch (e) {}
   }
+  // A refusal is over once it was shown: reopening the app must not show it again. The copy in memory stays
+  // until this page closes, because start-up still reads it to keep other screens out of the way.
+  function forgetSavedReturn() {
+    try { sessionStorage.removeItem("athlevo_oauth_return"); } catch (e) {}
+  }
 
   /*
    * A finalize error is TRANSIENT when the pending row was provably NOT
@@ -14474,6 +14486,7 @@ setTimeout(function () {
         }
       }
     } else if (state === "cancelled") {
+      forgetSavedReturn();
       trackDataConnectionFailure(
         "intervals",
         "cancelled",
@@ -14493,6 +14506,7 @@ setTimeout(function () {
        * to the flow instead.
        */
       const reason = (window.__athlevoOAuthReturn && window.__athlevoOAuthReturn.reason) || "";
+      forgetSavedReturn();
       trackDataConnectionFailure(
         "intervals",
         providerFailureCategory({ code: reason || state }),
