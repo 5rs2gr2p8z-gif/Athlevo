@@ -72,6 +72,7 @@ import { findExtraReport, readableExtraReports } from "../../lib/server/extraWor
 import {
   canAccessCoachDashboard,
   canManageOwnCoachInvites,
+  isAdmin,
   resolveRole
 } from "../../lib/server/coachRoles.js";
 import {
@@ -152,6 +153,9 @@ import {
   withoutPublishColumns
 } from "../../lib/server/coachTraining.js";
 import { resolveAthletePaces } from "../../lib/server/coachPaces.js";
+import { draftTrainingPlan } from "../../lib/server/trainingEngine.js";
+import { dedupeActivities } from "../../lib/server/assessmentReport.js";
+import { deploymentEnvironment } from "../../lib/server/environmentGuard.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
 import { makeEngagement } from "../../lib/server/engagement/endpoint.js";
 import { isTestAccount } from "../../lib/server/engagement/engine.js";
@@ -3317,6 +3321,7 @@ async function actionCoachingDashboardAthlete(request, response) {
     });
     // Tells the screen whether to offer several workouts per day and strength programmes.
     overview.multi_workout_enabled = await multiWorkoutSchemaReady();
+    overview.plan_draft_enabled = mayDraftPlans(profile) && overview.multi_workout_enabled;
     overview.coaching_analytics = buildCoachAnalytics({
       activities: bundle.analyticsActivities,
       sessions: bundle.trainingSessions,
@@ -4070,9 +4075,38 @@ async function multiWorkoutSchemaReady() {
   return ready;
 }
 
+// Draft plans (lib/server/trainingEngine.js): the owner tries them first on the live site, every coach on staging.
+function mayDraftPlans(profile) {
+  return isAdmin(profile) || deploymentEnvironment().name !== "production";
+}
+
+/* The athlete's record as the Training Engine reads it. A read that fails stops the draft: a draft that silently
+ * misses a pain report or recent running would be wrong in the dangerous direction. */
+async function loadEngineInput(athleteId, today, options) {
+  const who = enc(athleteId), since = addDateDays(today, -14);
+  const [profile, activities, readiness, reports, results] = await Promise.all([
+    sbCoachRead(`profiles?id=eq.${who}&select=goal,target_race,race_date,experience_years,weekly_distance,available_days,training_days,date_of_birth,age,injury_history,sleep_hours,stress_level&limit=1`),
+    sbCoachRead(`activities?user_id=eq.${who}&start_date=gte.${enc(addDateDays(today, -125))}&select=source,external_activity_id,start_date,sport_type,activity_type,distance_meters,moving_time_seconds&order=start_date.desc&limit=400`),
+    sbCoachRead(`daily_readiness?user_id=eq.${who}&readiness_date=gte.${enc(since)}&select=readiness_date,pain_present,pain_location,pain_severity&order=readiness_date.desc&limit=20`),
+    sbCoachRead(`workout_execution_records?user_id=eq.${who}&pain_present=is.true&updated_at=gte.${enc(since)}&select=completed_at,updated_at&order=updated_at.desc&limit=1`),
+    sbCoachRead(`race_results?user_id=eq.${who}&select=race_type,race_date,distance_meters,duration_seconds&order=race_date.desc&limit=30`)
+  ]);
+  if (![profile, activities, readiness, reports, results].every(r => r.ok) || !profile.rows[0]) return null;
+  // One run uploaded by a watch and by Strava counts once.
+  const runs = dedupeActivities(activities.rows).filter(a => a.isRun)
+    .map(a => ({ activity_type: "Run", start_date: new Date(a.t).toISOString(), moving_time_seconds: a.min * 60, distance_meters: a.km * 1000 }));
+  const report = reports.rows[0];
+  return {
+    profile: profile.rows[0], activities: runs, readiness: readiness.rows, today, options,
+    painReport: report ? String(report.completed_at || report.updated_at).slice(0, 10) : null,
+    paceSource: resolveAthletePaces({ raceResults: results.rows, activities: activities.rows }).source
+  };
+}
+
 /*
  * Duplicate a workout, or copy a whole week, onto other dates and/or other athletes. Copies are
- * always DRAFTS (the coach reviews, then publishes). mode "template" assigns a saved library workout
+ * always DRAFTS (the coach reviews, then publishes). mode "engine" drafts the next weeks from the athlete's record
+ * (preview: true only shows them) and can never publish. mode "template" assigns a saved library workout
  * instead of an existing one, and only it may publish at once (publish: true). Run structures are re-resolved against the
  * TARGET athlete's own paces. Workouts that would land in the past are skipped and counted.
  */
@@ -4155,8 +4189,20 @@ async function actionCoachingDashboardCopy(request, response) {
       }
       if (!found.rows.length) return sendJson(response, 409, { error: "That week has no workouts to copy." });
       plan = { items, skipped_past: skippedPast };
+    } else if (body.mode === "engine") {
+      if (!mayDraftPlans(profile)) return sendJson(response, 403, { error: "Draft plans are not available for your account yet." });
+      if (targetIds.length !== 1 || targetIds[0] !== String(sourceAthleteId)) return sendJson(response, 400, { error: "A draft plan is made for one athlete." });
+      const manilaToday = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+      const input = await loadEngineInput(sourceAthleteId, manilaToday, body.options && typeof body.options === "object" ? body.options : {});
+      if (!input) return sendJson(response, 503, { error: "Their record could not be read, so no plan was drafted. Please try again." });
+      const draft = draftTrainingPlan(input);
+      if (body.preview === true) {
+        const { sessions, ...view } = draft;
+        return sendJson(response, 200, { draft: { ...view, weeks: draft.weeks.map(w => ({ ...w, sessions: w.sessions.map(({ date, day, kind, minutes, title, input: i }) => ({ date, day, kind, minutes, title, detail: i.description || (i.strength ? i.strength.exercises.map(e => e.name).join(", ") : ""), effort: i.target_rpe || null })) })) } });
+      }
+      plan = { items: draft.sessions.map(s => ({ date: s.date, input: s.input })), skipped_past: 0 };
     } else {
-      return sendJson(response, 400, { error: "mode must be workout, week or template." });
+      return sendJson(response, 400, { error: "mode must be workout, week, template or engine." });
     }
     if (plan.items.length * targetIds.length > 300) {
       return sendJson(response, 400, { error: "That would create more than 300 workouts at once. Copy fewer weeks or athletes." });
