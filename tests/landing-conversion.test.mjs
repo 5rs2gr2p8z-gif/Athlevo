@@ -145,7 +145,7 @@ test("the landing copy and search data carry no Athlevo AI branding, and the FAQ
 test("no fabricated rating/review schema was introduced",
   !/AggregateRating|ratingValue|reviewCount|"@type":\s*"Review"/.test(html));
 test("Organization offer schema: the app is free and only coaching is paid",
-  ["0", "599", "1999", "4599"].every(p => html.includes(`"price": "${p}"`)) &&
+  ["0", "670.88", "2238.88", "5150.88"].every(p => html.includes(`"price": "${p}"`)) &&
   ["999", "1998", "4998", "597"].every(p => !html.includes(`"price": "${p}"`)) && !html.includes(`"price": "7998"`));
 
 console.log("\n──── 16. Accessibility / heading structure ────");
