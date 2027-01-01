@@ -64,6 +64,11 @@ const quiet = async fn => { const e = console.error; console.error = () => {}; t
   t("a finished charge stops it", await state([row(1)], [pay()]) === "paid");
   t("a pending charge stops it", ["pending", "unknown"].includes(await state([row(1)], [pay({ status: "open", substatus: "pending", paid_at: null })])));
   t("an active subscription stops it", await state([row(1), row(2, { status: "active", whop_membership_id: "mem_2" })], []) === "subscribed");
+  // A personal payment link carries no Athlevo reference and Whop leaves the email out: the membership says whose it is.
+  const B = "6b000000-0000-4000-8000-000000000002", bare = { checkout_configuration_id: null, metadata: {}, membership: { id: "mem_b" } };
+  t("another athlete's charge from a personal link does not keep this page open", await state([row(1), row(8, { athlete_id: B, status: "active", whop_membership_id: "mem_b" })], [pay(bare)]) === "clear");
+  t("a charge nobody can be matched to still stops it", await state([row(1)], [pay(bare)]) === "unknown");
+  t("another athlete's charge does not hide this athlete's own", await state([row(1), row(8, { athlete_id: B, status: "active", whop_membership_id: "mem_b" })], [pay(bare), pay({ id: "pay_2" })]) === "paid");
   const s = setup([row(1)]); s.whop.listPayments = async () => { throw new Error("down"); };
   t("Whop not answering stops it", await quiet(() => cardChargeState({ cfg, whop: s.whop, db: s, user: { id: A } })) === "unknown");
 }
