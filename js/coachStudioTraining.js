@@ -108,12 +108,33 @@
     if (!cache["week " + athleteId + " " + w]) readWeek(gw, cache, athleteId, w).catch(function () {});
   }
 
+  function wantedWorkout(hash, athleteId) {
+    var m = /^#\/athlete\/([^/]+)\/training\/(\d{4}-\d{2}-\d{2})\/([\w-]+)$/.exec(String(hash || ""));
+    return m && m[1] === String(athleteId) ? { date: m[2], id: m[3] } : null;
+  }
+
   function mount(el, opts) {
     var st = { week: null, data: null, athleteId: opts.athleteId, name: opts.athleteName || "Athlete" };
     var gw = opts.gateway;
     var toast = opts.toast || function () {};
     var first = String(st.name).split(" ")[0];
     var phone = Boolean(opts.phone && opts.sheet), view = opts.view || {};
+    // "#/athlete/<id>/training/<date>/<workout>": the coach came to see one workout, so it opens by itself, once.
+    // The address loses the workout as it opens: drawing the page again, or going back, does not open it again.
+    var want = wantedWorkout(root.location && root.location.hash, opts.athleteId);
+    if (want && phone) { view.week = mondayOf(want.date); view.day = want.date; }
+    function openWanted(fresh, again) {
+      if (!want || !st.data) return;
+      // A week loaded ahead is drawn before this page is on screen: try once more when it is.
+      if (!el.isConnected) { if (!again) setTimeout(function () { openWanted(fresh, true); }, 60); return; }
+      var s = ((st.data.training_week || {}).sessions || []).filter(function (x) { return String(x.id) === want.id; })[0];
+      var report = s && (st.data.workout_reports || {})[s.id];
+      if (!report && !fresh) return; // an older copy of the week may not have the report yet
+      var here = String(root.location.hash);
+      if (here.slice(-want.id.length - 1) === "/" + want.id) root.history.replaceState(root.history.state, "", here.slice(0, -want.id.length - 1));
+      want = null;
+      if (s) openEditor(s, report, st.data.assignment_permission === "read_write");
+    }
 
     function api(action, o) {
       // The shape js/coachPlanTools.js expects: { ok, status, body }.
@@ -148,11 +169,13 @@
       if (hit) show(hit);
       else if (st.data) el.classList.add("cst-loading");
       else clear(el).appendChild(h("div", { class: "cs-loading" }, "Loading the training week…"));
+      if (hit) openWanted(Date.now() - hit.at < 4000);
       if (hit && Date.now() - hit.at < 4000) return;
       try {
         var fresh = await fetchWeek(w);
         if (turn !== load.turn) return; // the coach already moved to another week
         if (!hit || (hit.json !== fresh.json && !busy() && !el.querySelector("details[open]"))) show(fresh);
+        openWanted(true);
         [7, -7].forEach(function (n) { var k = addDays(w, n); if (!weeks()[weekKey(k)]) fetchWeek(k).catch(function () {}); });
       } catch (e) {
         if (turn !== load.turn) return;
@@ -251,6 +274,7 @@
       var hit = weeks()[weekKey(w)] || (view.last && view.last.week === w ? { data: view.last.data, json: view.last.json, at: 0 } : null);
       st.data = hit ? hit.data : null;
       drawPhone(slide);
+      if (hit) openWanted(Date.now() - hit.at <= 4000);
       if (!hit || Date.now() - hit.at > 4000) {
         try {
           var fresh = await fetchWeek(w);
@@ -258,6 +282,7 @@
           if (st.week !== w || !el.isConnected) return;
           st.data = fresh.data;
           if (!hit || (hit.json !== fresh.json && !busy())) drawPhone();
+          openWanted(true);
         } catch (e) {
           if (st.week !== w) return;
           if (!hit) drawPhone(null, e); else toast("This week could not be refreshed.");
@@ -777,5 +802,5 @@
     return { reload: function () { load(st.week); } };
   }
 
-  root.AthlevoStudioTraining = { mount: mount, preload: preload };
+  root.AthlevoStudioTraining = { mount: mount, preload: preload, wantedWorkout: wantedWorkout };
 })(typeof window !== "undefined" ? window : globalThis);

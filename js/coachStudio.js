@@ -1346,7 +1346,7 @@
         item.appendChild(h("div", { class: "cs-action-tools" },
           !r.reviewed ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: async function () { try { await post("report_review", { athlete_id: r.athlete_id, training_session_id: r.training_session_id }); toast("Marked reviewed"); router(); } catch (e) { toast(e.message); } } }, "Mark reviewed") : null,
           r.is_my_athlete ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { replyBox.hidden = false; reply.focus(); } }, "Reply") : null,
-          h("a", { class: "cs-btn cs-btn-sm", href: "#/athlete/" + r.athlete_id + "/training" + (r.date ? "/" + r.date : "") }, "Open workout and screenshots")));
+          h("a", { class: "cs-btn cs-btn-sm", href: "#/athlete/" + r.athlete_id + "/training" + (r.date ? "/" + r.date + (r.training_session_id ? "/" + r.training_session_id : "") : "") }, "Open workout and screenshots")));
         append(item, retentionUi() && retentionUi().acks(r, router));
         item.appendChild(replyBox);
       }

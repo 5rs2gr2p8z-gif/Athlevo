@@ -401,7 +401,7 @@
               try { await post("report_review", { athlete_id: r.athlete_id, training_session_id: r.training_session_id }); toast("Marked reviewed"); reload(); }
               catch (x) { toast(x.message); b.disabled = false; }
             } }, "Reviewed") : null,
-            h("a", { class: "cs-btn", href: "#/athlete/" + r.athlete_id + "/training/" + r.date }, "Open"))), name);
+            h("a", { class: "cs-btn", href: "#/athlete/" + r.athlete_id + "/training/" + r.date + (r.training_session_id ? "/" + r.training_session_id : "") }, "Open"))), name);
         })) : empty(filter === "unreviewed" ? "All caught up" : "No reports", "Reports from the last 14 days appear here when athletes log a workout.")]);
     }
     async function pageCheckins(main) {
