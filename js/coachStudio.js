@@ -779,13 +779,18 @@
   function coachCard(rows) {
     return h("div", { class: "cs-card" }, h("div", { class: "cs-card-head" }, h("h3", null, "Athletes by coach")),
       rows && rows.length ? h("div", { class: "cs-table-wrap" }, h("table", { class: "cs-table" },
-        h("thead", null, h("tr", null, h("th", null, "Coach"), h("th", null, "Athletes"), h("th", null, "Urgent"), h("th", null, "Attention"), h("th", null, "Open actions"))),
+        h("thead", null, h("tr", null, h("th", null, "Coach"), h("th", null, "Athletes"), h("th", null, "Paying"), h("th", null, "Free trial"), h("th", null, "No plan"), h("th", null, "Urgent"), h("th", null, "Attention"), h("th", null, "Open actions"))),
         h("tbody", null, rows.map(function (r) {
-          return h("tr", null, h("td", { class: "cs-name" }, r.coach_name), h("td", { class: "cs-num" }, String(r.athletes)), h("td", { class: "cs-num" }, String(r.urgent)), h("td", { class: "cs-num" }, String(r.needs_attention)), h("td", { class: "cs-num" }, String(r.open_actions)));
+          return h("tr", null, h("td", { class: "cs-name" }, r.coach_name), h("td", { class: "cs-num" }, String(r.athletes)), h("td", { class: "cs-num" }, String(r.paying || 0)), h("td", { class: "cs-num" }, String(r.trial || 0)), h("td", { class: "cs-num" }, String(r.without_plan || 0)), h("td", { class: "cs-num" }, String(r.urgent)), h("td", { class: "cs-num" }, String(r.needs_attention)), h("td", { class: "cs-num" }, String(r.open_actions)));
         })))) : h("div", { class: "cs-empty" }, "No athletes in scope."));
   }
 
-  var dirFilters = { q: "", status: "all", tier: "", coach: "", race: false };
+  var dirFilters = { q: "", status: "all", tier: "", coach: "", race: false, member: "" };
+  var MEMBER_LABEL = { paying: "Paying", trial: "Free trial", ended: "Plan ended", free: "Free app" };
+  // How many athletes are in each group, for the choices themselves.
+  function memberOptions(list) {
+    return [{ key: "", label: "Everyone" }].concat(Object.keys(MEMBER_LABEL).map(function (k) { return { key: k, label: MEMBER_LABEL[k] + " (" + list.filter(function (a) { return a.membership === k; }).length + ")" }; }));
+  }
   function athleteMatches(a) {
     var f = dirFilters;
     if (f.q && (a.name + " " + (a.email || "") + " " + (a.objective || "")).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
@@ -793,6 +798,8 @@
     if (f.status === "inactive" && ["active", "upcoming"].indexOf(a.enrollment_state) >= 0) return false;
     if (f.status === "new" && !a.newly_enrolled) return false;
     if (f.status === "attention" && ["red", "amber"].indexOf(a.attention.level) < 0) return false;
+    if (f.member && a.membership !== f.member) return false;
+    if (f.status === "noplan" && !a.plan_missing) return false;
     if (f.status === "plan" && !a.plan_ends_soon) return false;
     if (f.status === "renewals" && !(a.days_to_expiry != null && a.days_to_expiry >= -14 && a.days_to_expiry <= 14)) return false;
     if (f.tier && (!a.enrollment || a.enrollment.tier !== f.tier)) return false;
@@ -801,7 +808,7 @@
     return true;
   }
   function planNote(a) {
-    return !a.plan_ends_soon ? null : a.plan_until && a.plan_until >= todayKey(0) ? "Plan ends " + fmtDate(a.plan_until) : a.plan_until ? "No training after " + fmtDate(a.plan_until) : "No training planned yet";
+    return !a.plan_ends_soon && !a.plan_missing ? null : a.plan_until && a.plan_until >= todayKey(0) ? "Plan ends " + fmtDate(a.plan_until) : a.plan_until ? "No training after " + fmtDate(a.plan_until) : "No training planned yet";
   }
   /* Administrators see every coach's athletes. One switch leaves only their own, on reports and on priority actions.
      It is offered only when the list really holds athletes of another coach. */
@@ -846,16 +853,17 @@
     }
     var search = h("input", { class: "cs-input cs-search", type: "search", placeholder: "Search name, email or objective", value: dirFilters.q, "aria-label": "Search athletes", oninput: function (e) { dirFilters.q = e.target.value; draw(); } });
     var seg = h("div", { class: "cs-seg", role: "group", "aria-label": "Status" });
-    [["all", "All"], ["active", "Active"], ["inactive", "Inactive"], ["new", "New"], ["attention", "Needs attention"], ["plan", "Plan ends soon"], ["renewals", "Renewals"]].forEach(function (p) {
+    [["all", "All"], ["active", "Active"], ["inactive", "Inactive"], ["new", "New"], ["attention", "Needs attention"], ["noplan", "No plan"], ["plan", "Plan ends soon"], ["renewals", "Renewals"]].forEach(function (p) {
       seg.appendChild(h("button", { type: "button", "aria-pressed": dirFilters.status === p[0] ? "true" : "false", onclick: function () { dirFilters.status = p[0]; seg.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.textContent === p[1] ? "true" : "false"); }); draw(); } }, p[1]));
     });
     var tierSel = select([{ key: "", label: "All tiers" }].concat(opts("tiers")), dirFilters.tier, { class: "cs-input", "aria-label": "Tier", onchange: function (e) { dirFilters.tier = e.target.value; draw(); } });
     var coachSel = select([{ key: "", label: "All coaches" }].concat(Object.keys(coaches).map(function (k) { return { key: k, label: coaches[k] }; })), dirFilters.coach, { class: "cs-input", "aria-label": "Coach", onchange: function (e) { dirFilters.coach = e.target.value; draw(); } });
+    var memberSel = select(memberOptions(list), dirFilters.member, { class: "cs-input", "aria-label": "Membership", onchange: function (e) { dirFilters.member = e.target.value; draw(); } });
     var race = h("label", { class: "cs-check" }, h("input", { type: "checkbox", checked: dirFilters.race ? true : null, onchange: function (e) { dirFilters.race = e.target.checked; draw(); } }), "Race within 6 weeks");
     clear(main);
     append(main, [
       h("div", { class: "cs-toolbar" }, search, seg),
-      h("div", { class: "cs-toolbar" }, tierSel, state.boot.me.role === "admin" ? coachSel : null, race, h("span", { style: "flex:1" }), countNode),
+      h("div", { class: "cs-toolbar" }, memberSel, tierSel, state.boot.me.role === "admin" ? coachSel : null, race, h("span", { style: "flex:1" }), countNode),
       h("div", { class: "cs-card cs-table-wrap" }, h("table", { class: "cs-table cs-responsive" },
         h("thead", null, h("tr", null, ["Athlete", "Attention", "Tier", "Coach", "Subscription", "Objective", "Next race", "Last report", "Last interaction"].map(function (t) { return h("th", null, t); }))), tbody)),
       h("p", { class: "cs-muted cs-small" }, "* Tier read from a payment record, not yet confirmed as an enrollment.")]);
@@ -1808,7 +1816,7 @@
       h: h, append: append, clear: clear, svgIcon: svgIcon, state: state, counts: counts, opts: opts,
       api: api, post: post, gateway: gateway, token: token, peek: peek, go: go, replace: replaceRoute, router: function (opts) { router(opts); },
       hardRefresh: hardRefresh, setTitle: setTitle, banner: banner, schemaNote: schemaNote, renderNav: renderNav, inbox: loadInbox,
-      toast: toast, replyToReport: replyToReport, retention: retentionUi, queue: queueUi, dirFilters: dirFilters, athleteMatches: athleteMatches, planNote: planNote, own: own, ownSwitch: ownSwitch,
+      toast: toast, replyToReport: replyToReport, retention: retentionUi, queue: queueUi, dirFilters: dirFilters, memberOptions: memberOptions, athleteMatches: athleteMatches, planNote: planNote, own: own, ownSwitch: ownSwitch,
       signOut: function () { $("cs-signout").click(); },
       // Training weeks already opened. Lives inside the page cache: same user, same privacy, emptied by every write.
       weekCache: function () { return pageCache.map; },

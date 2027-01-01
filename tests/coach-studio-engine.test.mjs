@@ -383,6 +383,34 @@ test("coach sees only ACTIVE assignments; writes need read_write", () => {
   assert.equal(canView({ role: "none", userId: "x", assignments: [] }, "a1"), false);
 });
 
+test("free app users, trial athletes and paying athletes are told apart, per coach too", async () => {
+  const { membershipOf, billingState, buildBusinessMetrics } = await import("../lib/server/coachStudio/enrollments.js");
+  const today = d(0), sub = extra => ({ id: "s", created_at: "2026-01-01T00:00:00Z", price_cents: 223888, billing_period: "monthly", ...extra });
+  const group = x => membershipOf(billingState({ today, ...x }));
+  assert.equal(group({ subscriptions: [sub({ status: "trialing", trial_ends_at: d(3) })] }), "trial");
+  assert.equal(group({ subscriptions: [sub({ status: "active", first_paid_at: d(-3) })] }), "paying");
+  assert.equal(group({ enrollments: [{ source: "gcash", status: "active", period_start: d(-3), period_end: d(20) }] }), "paying");
+  assert.equal(group({ enrollments: [{ source: "gcash", status: "active", is_trial: true, period_start: d(-3), period_end: d(4) }] }), "trial");
+  assert.equal(group({ enrollments: [{ source: "gcash", status: "active", period_start: d(-40), period_end: d(-10) }] }), "ended");
+  assert.equal(group({}), "free");
+  assert.equal(group({ subscriptions: [sub({ status: "pending_checkout" })] }), "free", "an opened card page is not a trial");
+  assert.equal(membershipOf(null), null);
+  const person = (id, billing, missing) => ({ id, coach_id: "c1", coach_name: "Coach", enrollment: null, history: [], payments: [], billing, data: { messages: [] },
+    evaluation: { attention: { level: "green" }, candidates: [], onboarding: {}, facts: { plan_missing: missing, enrollment_state: "none" } } });
+  const m = buildBusinessMetrics({ athletes: [person("a", { state: "whop" }, true), person("b", { state: "trial" }, false), person("c", { state: "unpaid" }, false)], payments: [], checkins: [], actions: [], today, settings: {} });
+  const row = m.coach_distribution.value[0];
+  assert.deepEqual([row.athletes, row.paying, row.trial, row.free, row.without_plan], [3, 1, 1, 1, 1]);
+});
+
+test("someone in coaching with nothing published for today or later has no plan", () => {
+  const session = n => ({ id: "x" + n, session_date: d(n), title: "Easy run", workout_type: "easy" });
+  assert.equal(ev(base({ sessions: [] })).facts.plan_missing, true);
+  assert.equal(ev(base({ sessions: [session(-2)] })).facts.plan_missing, true);
+  assert.equal(ev(base({ sessions: [session(0)] })).facts.plan_missing, false);
+  assert.equal(ev(base({ sessions: [], sessionsLoaded: false })).facts.plan_missing, false, "a failed read never accuses a coach");
+  assert.equal(ev(base({ sessions: [], enrollment: null })).facts.plan_missing, false);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
 
