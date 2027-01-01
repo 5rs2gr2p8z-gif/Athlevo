@@ -317,7 +317,7 @@ body:has(#athlevoEnvBanner) .cs-sidebar { height: calc(100vh - 20px); }
 .csm-row:hover { background: var(--card); }
 .csm-row.is-active { background: var(--blue-soft); }
 .csm-row.is-unread .csm-row-sub { color: var(--ink); font-weight: 700; }
-.csm-row-top b { font-weight: 550; }
+.csm-row-top b { font-weight: 500; }
 .csm-row.is-unread .csm-row-top b { font-weight: 800; }
 .csm-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); flex: none; display: inline-block; }
 /* Read or unread by hand: the ⋯ button, and on phones the label under a swiped row. */
