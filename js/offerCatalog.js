@@ -61,7 +61,7 @@
   var TAX_NOTE = "Applicable taxes may be added at checkout.";
 
   // What one payment comes to: whole pesos when no tax is added, exact centavos when it is.
-  function totalText(cents) { return TAX_PERCENT ? pesoExact(cents) : peso(cents); }
+  function totalText(cents) { return TAX_PERCENT || cents % 100 ? pesoExact(cents) : peso(cents); }
 
   // Billing periods. `days` is the access one payment buys.
   var PERIODS = {

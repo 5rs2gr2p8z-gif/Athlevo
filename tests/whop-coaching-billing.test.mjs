@@ -11,7 +11,7 @@
 
 import crypto from "node:crypto";
 import {
-  coachingBillingConfig, checkoutDisclosure, buildCoachingEvent, sanitizePayload, athleteSubscriptionView, startNowQuote, earliestChargeAt,
+  coachingBillingConfig, checkoutDisclosure, buildCoachingEvent, sanitizePayload, athleteSubscriptionView, startNowQuote, earliestChargeAt, offerForVariant,
   trialReminderEmail, newInviteCode, validInviteCode, moneyCents, billingTerms, checkoutOpenFor, renewalDisclosure, renewalCheckoutBody, makeWhopV1Client
 } from "../lib/server/whopCoachingBilling.js";
 import { handleCoachingWebhook, makeCoachingBillingHandler } from "../lib/server/whopCoachingEndpoint.js";
@@ -423,6 +423,28 @@ section("Start paid coaching now");
     await go(trial({ status: "active", first_paid_at: AT }), yes), await go(trial(), yes, {}, { mode: "legacy_manual" }), await go(trial(), yes, {}, { manual: true }),
     await go(trial(), yes, { getPlan: async () => ({ renewal_price: 2238.88 }) }), await go(trial(), yes, { getMembership: async id => ({ id, status: "active", plan: { id: "p" } }) })];
   t("no agreement, other amount or date, already paying, paid by hand, or Whop disagrees: nothing moves", bad.every(x => x.r.code >= 400 && !x.log.length && !x.sent.length), bad.map(x => x.r.code).join());
+  // One athlete accepts another monthly price, on the same subscription.
+  const AG = { ...STAGING, WHOP_COACHING_AGREED_PRICES: JSON.stringify({ sub_n: { plan: "plan_sbx_AGREED", cents: 223888 }, sub_bad: { plan: "x", cents: 5 } }) };
+  const deal = coachingBillingConfig(AG).agreedPrices.sub_n, aq = startNowQuote(trial(), NOW, undefined, deal), ayes = { accepted_terms: true, first_charge_at: aq.first_charge_at, total_cents: aq.total_cents };
+  const goA = async (sub, body, over = {}) => {
+    const log = [], sent = [], db = mockDb({ users: { tok: { id: "ath_n", email: "n@test" } }, mode: "whop_managed", sub }); let end = sub.trial_ends_at, sched = null;
+    const whop = { getMembership: async id => ({ id, status: "trialing", plan: { id: "plan_sbx_MONTH" }, current_period_end: end, scheduled_variant_id: sched }), getPlan: async id => ({ renewal_price: id === "plan_sbx_AGREED" ? 2238.88 : 1999, billing_period: 30, currency: "php" }),
+      setNextCharge: async (id, iso) => { log.push(["date", iso]); end = iso; return { id, status: "trialing", current_period_end: iso }; }, schedulePlan: async (id, plan) => { log.push(["plan", plan]); sched = plan; }, ...over };
+    const h = makeCoachingBillingHandler({ env: AG, db, now: () => NOW, whopFor: () => whop, sendEmail: async m => { sent.push(m); return "sent"; } });
+    return { r: await run(h, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start_now", ...body } }), log, sent, db };
+  };
+  t("an agreed price is offered only to its own subscription, and broken entries are dropped", aq.total_cents === 223888 && /1,999/.test(aq.was_total_display) && !q.was_total_display && !coachingBillingConfig(AG).agreedPrices.sub_bad);
+  t("...with more than a full day's notice", Date.parse(aq.first_charge_at) - NOW > 86400000, aq.first_charge_at);
+  t("...and not again once accepted", startNowQuote(trial({ price_cents: 223888 }), NOW, undefined, deal) === null);
+  t("until it is accepted, the athlete's page shows the price they have", /1,999/.test(athleteSubscriptionView(trial(), NOW, undefined, deal).price_display) && /2,238\.88/.test(athleteSubscriptionView(trial({ price_cents: 223888 }), NOW, undefined, deal).price_display));
+  const a = await goA(trial(), ayes);
+  t("accepted: first the date, then the price, on the same subscription", a.r.code === 200 && a.log.map(x => x[0]).join() === "date,plan" && a.db.calls.some(x => x[0] === "write" && x[3].price_cents === 223888 && x[3].trial_ends_at === aq.first_charge_at), JSON.stringify([a.r, a.log]));
+  t("...the email names the new and the earlier terms, and never calls it a tax", a.sent.length === 1 && /2,238\.88/.test(a.sent[0].text) && /1,999/.test(a.sent[0].text) && !/VAT|tax/i.test(a.sent[0].text));
+  const back = await goA(trial(), ayes, { schedulePlan: async () => { const e = new Error("x"); e.status = 400; throw e; } });
+  t("if Whop refuses the price, the date is put back and nothing is saved", back.r.code === 502 && back.log.length === 2 && back.log[1][1] === new Date(trial().trial_ends_at).toISOString() && !back.sent.length && !back.db.calls.some(x => x[0] === "write"));
+  const badA = [await goA(trial(), { ...ayes, total_cents: 199900 }), await goA(trial(), ayes, { getPlan: async () => ({ renewal_price: 1999, billing_period: 30, currency: "php" }) })];
+  t("the old amount, or a plan with another price, moves nothing", badA.every(x => x.r.code === 409 && !x.log.length));
+  t("Whop's messages keep the agreed price", offerForVariant(coachingBillingConfig(AG), "plan_sbx_AGREED").priceCents === 223888 && offerForVariant(coachingBillingConfig(STAGING), "plan_sbx_AGREED") === null);
   const no = await go(trial(), yes, { setNextCharge: async () => { const e = new Error("x"); e.status = 403; throw e; } });
   t("if Whop refuses, the trial continues and the athlete is told so", no.r.code === 502 && /trial continues/.test(no.r.body.error) && !no.sent.length && !no.db.calls.some(x => x[0] === "write"));
   let held = null;
