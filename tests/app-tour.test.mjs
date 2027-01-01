@@ -20,6 +20,7 @@ t("a practice report stops before anything is read or sent", guard > 0 && guard 
 t("no screenshots can be picked in practice", train.includes("screenshotsAllowed() && session.practice !== true"));
 t("only the tour can open a practice report", (src.match(/practice: true/g) || []).length === 2 && !/practice:\s*true/.test(train));
 t("it can be taken again from the settings", index.includes("AthlevoAppTour.start({ fromStart: true })") && index.indexOf('src="js/appTour.js') > 0 && index.indexOf('src="js/appTour.js') < index.indexOf('src="js/athleteAssessment.js'));
+t("the Android Back button goes one step back instead of closing the app", /function phoneBack[\s\S]{0,200}ev\.preventDefault\(\);\s*if \(state\.i\) show\(state\.i - 1\); else close\(false\);/.test(readFileSync("./js/appTour.js", "utf8")));
 t("the morning check-in waits while the tour runs", index.includes("!(window.AthlevoAppTour && window.AthlevoAppTour.isOpen())"));
 console.log(`app-tour: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
