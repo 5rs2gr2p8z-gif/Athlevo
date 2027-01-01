@@ -44,7 +44,7 @@ const cara = await pay("Cara Santos", "2026-11-20", 5000), old = await pay("Dan 
 await test("every new operation is closed to everyone but the founder", async () => {
   for (const [who, code] of [[null, 401], [ADMIN2, 403], [ANA, 403], [COACH, 403]]) {
     for (const op of ["review", "retention", "renewals", "coaches", "targets", "meta"]) assert.equal((await call(who, "GET", op)).status, code);
-    for (const op of ["review_answer", "review_period", "merge_clients", "whop_held", "targets_set", "commission_set", "meta_sync", "meta_decide", "lead_from_account", "lead_follow"]) assert.equal((await call(who, "POST", op, {})).status, code);
+    for (const op of ["review_answer", "review_period", "merge_clients", "whop_held", "targets_set", "commission_set", "commission_settle", "meta_sync", "meta_decide", "lead_from_account", "lead_follow"]) assert.equal((await call(who, "POST", op, {})).status, code);
   }
   for (const t of ["biz_reviews", "biz_whop_held", "biz_targets"]) for (const role of ["anon", "authenticated"]) assert.equal((await rows("select has_table_privilege($1,$2,'select') x", [role, "public." + t]))[0].x, false);
 });
@@ -271,6 +271,27 @@ await test("commission: only a clear rate for a real coach is kept, old rates st
   for (const b of [good, { ...good, percent: "12.5", from: "2027-02-01", after_fees: true }, { ...good, percent: "25" }]) { const r = await post("commission_set", b); assert.equal(r.status, 200, JSON.stringify(r.body)); }
   assert.deepEqual((await rates()).map(r => [r.percent_bp, r.from, r.after_fees]), [[2500, "2026-12-31", false], [1250, "2027-02-01", true]]);
   assert.equal(await billing(), was); assert.equal((await rows("select count(*)::int n from biz_audit_log where action='commission_rate_set'"))[0].n, 3);
+});
+
+await test("commission: a month is approved and marked as paid only as it stands, each step is logged, and no payment changes", async () => {
+  const D = uid(7); await rows("insert into auth.users(id,email) values ($1,'dina@example.com')", [D]); await rows("insert into public.profiles(id,role,full_name,email) values ($1,'athlete','Dina Roa','dina@example.com')", [D]);
+  await rows("insert into public.coach_athlete_assignments(athlete_id,coach_id,status,assigned_at) values ($1,$2,'active','2027-01-01T00:00:00Z')", [D, COACH]).catch(e => { if (!/duplicate/.test(e.message)) throw e; });
+  await rows("update public.coach_athlete_assignments set coach_id=$2 where athlete_id=$1", [D, COACH]);
+  await enroll(D, "monthly", 199900, "2027-01-05", "2027-02-04"); await enroll(D, "monthly", 199900, "2027-02-04", "2027-03-06");
+  let at = "2027-03-02T04:00:00Z"; const later = makeBusinessHandler({ ...rest, env: base, now: () => at, getUser: async t => ({ id: t.slice(4) }), whop: () => whop, meta: () => meta });
+  const ask = (m, op, b) => call(FOUNDER, m, op, b, later), settleIt = b => ask("POST", "commission_settle", { coach_id: COACH, month: "2027-02", ...b });
+  for (const on of ["2027-01-05", "2027-02-04"]) { const r = await ask("POST", "import", { kind: "payments", rows: [{ client_name: "Dina Roa", client_email: "dina@example.com", date: on, amount: 1999 }], manual: true, expected: 1 }); assert.equal(r.status, 200, JSON.stringify(r.body)); }
+  assert.equal((await ask("POST", "commission_set", { coach_id: COACH, percent: "20", from: "2027-01-01" })).status, 200);
+  const was = await billing(), ledger = JSON.stringify(await rows("select * from public.biz_ledger order by id")), page = async () => { const r = await ask("GET", "coaches", { from: "2027-01-01", to: "2027-02-28" }); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.statements.find(s => s.month === "2027-02" && s.coach_id === COACH); };
+  const s = await page(); assert.ok(s && s.open_cents > 0, JSON.stringify(s)); assert.equal(s.approved_cents, 0);
+  assert.equal((await settleIt({ action: "approve", cents: s.open_cents + 1 })).status, 409); assert.equal((await settleIt({ action: "approve", cents: s.open_cents, month: "2027-03" })).status, 400);
+  assert.equal((await settleIt({ action: "approve", cents: s.open_cents })).status, 200); assert.equal((await settleIt({ action: "approve", cents: s.open_cents })).status, 400, "not twice");
+  const a = await page(); assert.deepEqual([a.open_cents, a.approved_cents, a.paid_cents], [0, s.open_cents, 0]); at = "2027-03-03T04:00:00Z";
+  assert.equal((await settleIt({ action: "paid", settlement_id: a.settlements[0].id, paid_on: "2027-03-03" })).status, 200); const p = await page(); assert.deepEqual([p.approved_cents, p.paid_cents, p.earned_cents], [0, s.open_cents, s.earned_cents]);
+  assert.equal(await billing(), was); assert.equal(JSON.stringify(await rows("select * from public.biz_ledger order by id")), ledger);
+  assert.deepEqual((await rows("select action from biz_audit_log where action in ('commission_approve','commission_paid') order by action")).map(r => r.action), ["commission_approve", "commission_paid"]);
+  await rows("update public.coach_studio_settings set value='{\"settlements\":[{\"id\":\"x\"}]}' where key='coach_commission_settled'"); assert.ok((await ask("GET", "coaches", { from: "2027-01-01", to: "2027-02-28" })).status >= 500, "an unreadable record stops, it is never forgotten"); await rows("delete from public.coach_studio_settings where key='coach_commission_settled'");
+  for (const t of ["coaching_enrollments", "coach_athlete_assignments"]) await rows(`delete from public.${t} where athlete_id=$1`, [D]);
 });
 
 await test("retention: renewed within three weeks, too recent to tell, and cohorts only once they are old enough", async () => {

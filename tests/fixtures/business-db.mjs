@@ -47,7 +47,7 @@ export function postgrest(db) {
       const m = /^(eq|in|is)\.(.*)$/s.exec(v);
       if (!m) throw new Error("unsupported filter " + v);
       if (m[1] === "is") out.push(`${id(k)} is null`);
-      else if (m[1] === "eq") { args.push(m[2]); out.push(`${id(k)}::text = $${args.length}`); }
+      else if (m[1] === "eq") { args.push(m[2]); out.push(/_at$/.test(k) ? `${id(k)} = $${args.length}::timestamptz` : `${id(k)}::text = $${args.length}`); }
       else { args.push(m[2].slice(1, -1).split(",")); out.push(`${id(k)}::text = any($${args.length})`); }
     }
     return { sql: out.length ? " where " + out.join(" and ") : "", args };
