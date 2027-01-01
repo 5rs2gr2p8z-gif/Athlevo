@@ -135,6 +135,21 @@
         h("h3", { class: "cs-section-title" }, "First 180 days, by the price they started on"), t.tableOf(["Starting price", "Average paid", "Clients"], d.value_by_price.map(function (v) { return [v.label, v.value == null ? "Needs " + v.needs + " clients" : peso(v.value), v.clients]; }), "Not enough clients yet.")], t.pill("Estimated", "amber")));
     }
 
+    /* ── Coaches ── */
+    async function coaches(main, rangeBar, current) {
+      var r = current();
+      append(main, rangeBar([]));
+      var d = await t.get("coaches", { from: r.from, to: r.to }), who = function (x) { return x.name || "No coach recorded"; };
+      append(main, t.card("Athletes today", [t.tableOf(["Coach", "Assigned", "Paying", "MRR"], d.rows.map(function (x) { return [who(x), x.coach_id ? x.assigned : "\u2014", x.paying, peso(x.mrr_cents)]; }).concat([["All", "", d.total.paying, peso(d.total.mrr_cents)]]), ""),
+        h("p", { class: "cs-def" }, "Assigned also counts sign-ups who have not paid. \u201cNo coach recorded\u201d are clients without an app account, and payments from before December 31, 2026 made before a coach was assigned.")]));
+      append(main, t.card("Revenue by coach", [h("p", { class: "cs-small" }, fmtDate(d.range.from, true) + " to " + fmtDate(d.range.to, true) + ". Each payment counts for the coach the athlete had on the day it was paid."),
+        t.tableOf(["Coach", "New clients", "Payments", "Cash collected", "Tax in it", "Refunds", "After tax and refunds"], d.rows.concat([Object.assign({ name: "All" }, d.total)]).map(function (x) { return [who(x), x.new_clients, x.payments, peso(x.gross_cents), peso(x.tax_cents), peso(x.refunds_cents), peso(x.net_cents)]; }), "")]));
+      append(main, t.card("Renewals and retention by coach", [t.tableOf(["Coach", "Renewals", "Paid at renewal", "Plans that ended", "Renewed", "Left", "Still deciding", "Kept"], d.rows.concat([Object.assign({ name: "All" }, d.total)]).map(function (x) { return [who(x), x.renewals, peso(x.renewed_cents), x.ended, x.kept, x.left, x.waiting, pct(x.kept, x.ended)]; }), ""),
+        h("p", { class: "cs-def" }, "A plan counts as renewed when the client is in paid coaching again within three weeks of its last day. \u201cStill deciding\u201d are inside those three weeks and are not in the rate.")]));
+      append(main, t.card("Payments behind these figures", d.rows.filter(function (x) { return x.clients.length; }).map(function (x) { return h("details", { class: "bz-fold" }, h("summary", null, who(x) + ": " + many(x.clients.length, "entry", "entries")), t.tableOf(["Date", "Client", "Type", "Amount"], x.clients.map(function (c) { return [fmtDate(c.on, true), c.name, c.kind.charAt(0).toUpperCase() + c.kind.slice(1), peso(c.amount_cents, true)]; }), "")); })));
+      append(main, h("p", { class: "cs-small cs-muted" }, "These figures are for you to read. Athlevo does not calculate or pay commission."));
+    }
+
     /* ── Targets ── */
     async function targetsModal(ym) {
       var now;
@@ -192,7 +207,7 @@
         : ads.ready && (ads.error || ads.stale) ? ["Meta is not updating. ", upto + (ads.error || ""), "#/business/ads"] : !ads.ready && late ? ["Ad spend is behind. ", upto + "Automatic updates are not connected.", "#/business/ads"] : null;
       return say && h("a", { class: "bx-alert", href: say[2] }, h("span", { class: "bx-dot" }), h("span", null, h("b", null, say[0]), say[1]), h("span", { class: "bx-go" }, "Open"));
     }
-    return { review: review, retention: retention, targets: targets, metaBar: metaBar, adResults: adResults, adAlert: adAlert, freshen: freshen };
+    return { review: review, retention: retention, coaches: coaches, targets: targets, metaBar: metaBar, adResults: adResults, adAlert: adAlert, freshen: freshen };
   }
   global.AthlevoStudioDesk = { create: create };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -298,7 +298,17 @@
     }).catch(fb);
   }
 
+  /** Settings, website only: the way to /subscription for an athlete whose coaching is billed to a card. */
+  function settingsRow() {
+    var row = document.getElementById("coachingSubscriptionRow"), rt = root.AthlevoRuntime;
+    if (!row) return;
+    row.hidden = true;
+    if (rt && typeof rt.isNative === "function" && rt.isNative()) return;
+    fetchOffer().then(function (offer) { row.hidden = !(offer && offer.trial_state === "already_subscribed"); }).catch(function () {});
+  }
+
   root.AthlevoCoachingOffer = {
+    settingsRow: settingsRow,
     SCREEN_ID: SCREEN_ID,
     isOn: on,
     afterOnboarding: afterOnboarding,

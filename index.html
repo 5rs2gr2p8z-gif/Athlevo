@@ -252,6 +252,28 @@
         api_host: 'https://us.i.posthog.com',
         defaults: '2026-05-30',
         person_profiles: 'identified_only', // or 'always' to create profiles for anonymous users as well
+        // Athletes write about pain, sleep and health here: count what is used, never record the screen or its words.
+        disable_session_recording: true,
+        mask_all_text: true,
+        mask_all_element_attributes: true,
+        // Last check before anything leaves: addresses without sign-in codes or tokens, and no answers about injuries.
+        before_send: function (ev) {
+          try {
+            var tidy = function (o) {
+              if (!o) return;
+              Object.keys(o).forEach(function (k) {
+                var v = o[k];
+                if (k === 'injury_reported' || ((k === 'answer_id' || k === 'answer_type' || k === 'primary_limiter') && /injur|pain|health/i.test(String(v) + String(o.question_id || '')))) { delete o[k]; return; }
+                if (typeof v !== 'string' || !/^https?:\/\//i.test(v)) return;
+                var u = new URL(v), keep = [];
+                u.searchParams.forEach(function (val, name) { if (/^(utm_[a-z]+|fbclid|gclid)$/.test(name)) keep.push(encodeURIComponent(name) + '=' + encodeURIComponent(val)); });
+                o[k] = u.origin + u.pathname + (keep.length ? '?' + keep.join('&') : '');
+              });
+            };
+            if (ev) { tidy(ev.properties); tidy(ev.$set); tidy(ev.$set_once); if (ev.properties) { tidy(ev.properties.$set); tidy(ev.properties.$set_once); } }
+          } catch (e) { return null; }
+          return ev;
+        },
     })
   }
 </script>
@@ -6994,6 +7016,11 @@ body.athlete-coached .train-empty .primary-btn{display:none!important}
   </div>
   <div class="settings-spacer"></div>
 
+  <!-- Website only, and only for athletes billed by card (js/coachingPaywall.js settingsRow). -->
+  <button class="rowlink" id="coachingSubscriptionRow" type="button" hidden onclick="location.href='/subscription'">
+    <div><b>Your coaching subscription</b><small>Next charge, payment method, start or cancel.</small></div><span class="arr">→</span>
+  </button>
+
   <!-- Connections / Training Data
        Canonical mount for the training-data provider card (moved here from
        the You screen so Settings > Connections is the one place athletes
@@ -9551,6 +9578,7 @@ function openSettings() {
   syncSettingsProfilePhoto();
   renderSettingsPlanStatus();
   try { renderNotifSettings(); } catch (e) {}
+  try { AthlevoCoachingOffer.settingsRow(); } catch (e) {}
   document.querySelectorAll('.screen').forEach(function(s){ s.classList.remove('active'); });
   var settings = document.getElementById('screen-settings');
   if (settings) { settings.classList.add('active'); settings.scrollTop = 0; }
@@ -13763,7 +13791,7 @@ setTimeout(function () {
 <script src="js/athleteAssessment.js?v=4"></script>
 <script src="js/coachInvites.js?v=2"></script>
 <script src="js/messagePush.js?v=1"></script>
-<script src="js/athleteMode.js?v=95"></script>
+<script src="js/athleteMode.js?v=96"></script>
 <script src="js/authRouteGuard.js?v=1"></script>
 <script src="js/structuredWorkout.js?v=2"></script>
 <script src="js/strengthWorkout.js?v=3"></script>
@@ -13777,7 +13805,7 @@ setTimeout(function () {
 <script src="js/adaptivePlan.js?v=79"></script>
 <script src="js/accessGuard.js?v=82"></script>
 <script src="js/programsScreen.js?v=4"></script>
-<script src="js/coachingPaywall.js?v=5"></script>
+<script src="js/coachingPaywall.js?v=6"></script>
 <script src="js/planSetup.js?v=71"></script>
 <script src="js/feedback.js?v=79"></script>
 <script src="js/readiness.js?v=79"></script>

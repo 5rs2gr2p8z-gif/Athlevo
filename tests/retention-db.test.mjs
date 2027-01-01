@@ -128,6 +128,17 @@ await ack(coach, { training_session_id: thr });
 assert.equal(pushed.length, 1, "a second review minutes later waits, to be sent together");
 [, home] = await call(eng.athlete, "GET", ana);
 assert.equal(home.reviews.length, 2); assert.ok(home.reviews.every(x => x.new && x.coach_name === "Coach"));
+// A workout that was not planned: the coach's answer reaches the athlete under the report's own id.
+{
+  const swim = (await db.query("insert into public.activities (user_id, source, sport_type, start_date, moving_time_seconds, raw_data) values ($1,'manual','Swim','2026-12-15T12:00:00Z',1800,$2) returning id", [ana, JSON.stringify({ manual: true, manual_day: "2026-12-15" })])).rows[0].id;
+  const extra = (await db.query("insert into public.workout_execution_records (user_id, imported_activity_id, status, completed_at) values ($1,$2,'completed','2026-12-15T12:00:00Z') returning id", [ana, swim])).rows[0].id;
+  assert.equal((await ack(other, { training_session_id: extra }))[0], 403);
+  r = await ack(coach, { training_session_id: extra }); assert.equal(r[0], 200); assert.equal(r[1].acknowledged, true, "the coach is told it was recorded");
+  const mine = (await call(eng.athlete, "GET", ana))[1].reviews.find(x => x.training_session_id === extra);
+  assert.equal(mine.title, "Swim, not in the plan"); assert.equal(mine.date, "2026-12-15"); assert.ok(mine.text && mine.new);
+  assert.equal((await ack(coach, { training_session_id: swim }))[0], 404, "an activity without a report cannot be reviewed");
+  await db.query("delete from public.workout_acknowledgments where training_session_id=$1", [extra]); await db.query("delete from public.workout_execution_records where id=$1", [extra]); await db.query("delete from public.activities where id=$1", [swim]);
+}
 // A workout that was never reported cannot be "reviewed" for the athlete.
 const unreported = await session(ana, "2026-12-16", "easy");
 r = await ack(coach, { training_session_id: unreported }); assert.equal(r[1].acknowledged, false);

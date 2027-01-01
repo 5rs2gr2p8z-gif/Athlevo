@@ -47,7 +47,7 @@
       return h("li", null, h("button", { type: "button", class: "bs-row" + (brief ? " is-brief" : r.status === "registered" ? " is-plain" : ""), "aria-label": r.name + ", " + STATUS[r.status][0] + ". Open full history", onclick: function () { open(r); } },
         h("span", { class: "bs-who" }, h("b", null, r.name), h("em", null, stamp(r.registered_at)), pill(r)),
         brief ? h("span", { class: "bs-line" }, program(r) + " · " + paid(r) + (r.payment === "paid" ? ", " + method(r.method) : "")) : [
-          cell("Program", program(r), r.coach ? "Coach " + r.coach : "No coach yet"), cell("Payment", paid(r), r.payment === "paid" ? method(r.method) : r.payment === "awaiting" && r.status === "active" ? "Awaiting payment" : null),
+          cell("Program", program(r), r.coach ? (/^coach\b/i.test(r.coach) ? r.coach : "Coach " + r.coach) : "No coach yet"), cell("Payment", paid(r), r.payment === "paid" ? method(r.method) : r.payment === "awaiting" && r.status === "active" ? "Awaiting payment" : null),
           cell("Coaching", dates(r) || "No dates", renews(r)), cell("MRR", mrr(r))]));
     }
 

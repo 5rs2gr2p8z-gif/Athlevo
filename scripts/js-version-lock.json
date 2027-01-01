@@ -272,8 +272,8 @@
     "sha256": "1a412e6a1face29fd11b6d09625750897487810df5993a12028dc8571c376cf2"
   },
   "js/athleteMode.js": {
-    "v": 95,
-    "sha256": "da010e1388c61572611a94c96b08b886f050a703651fdefb5f75c8529e854704"
+    "v": 96,
+    "sha256": "0755f78e5c562d2ccfd11e341a4abb3d3140e350d68813da9e69fbafe0cc544e"
   },
   "js/authRouteGuard.js": {
     "v": 1,
@@ -328,8 +328,8 @@
     "sha256": "687dffc6dab1a98df20960dc15252e68adcc1f77e4185b4cbcf7e44b5c3f7518"
   },
   "js/coachingPaywall.js": {
-    "v": 5,
-    "sha256": "6717741b2c6b154f5f367080dc6bb921e8cf825e89eb2d4c240b36eb4e9fa219"
+    "v": 6,
+    "sha256": "63bb7e3ed50c623808c73a8b3481e3966a146ec5dcbc78f7765928ff100880bb"
   },
   "js/planSetup.js": {
     "v": 71,
