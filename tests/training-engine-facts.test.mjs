@@ -1,5 +1,5 @@
 // Training Engine 1.1: reports count as running, breaks stay free, the coach's consultation is read, and the coach may swap or leave out a workout.
-import { applySwaps, draftTrainingPlan } from "../lib/server/trainingEngine.js";
+import { applySwaps, askMessage, draftTrainingPlan } from "../lib/server/trainingEngine.js";
 import { reportedRuns, reviewTrainingWeek } from "../lib/server/trainingReview.js";
 import { shapeLibraryRow, workoutInputFromTemplate } from "../lib/server/coachWorkoutLibrary.js";
 import { sanitizeCoachWorkoutInput } from "../lib/server/coachTraining.js";
@@ -64,4 +64,13 @@ check("every review offers words to start from, and none asks to make up trainin
 check("an empty week ahead is named, so the next one can be drafted", rev({}).next_empty === true);
 check("reports alone show no trend", !rev({ activities: told }).trends.length);
 check("reports alone are not compared with earlier weeks, which may not have been reported", !/three weeks before/.test(rev({ activities: told }).facts.join(" ")) && /three weeks before/.test(rev({ activities: told.map(a => ({ ...a, reported: undefined })) }).facts.join(" ")), rev({ activities: told }).facts);
+
+/* the questions */
+d = draftTrainingPlan({ profile: {}, today, activities: [], options: { startOn } });
+check("open questions become one message in the athlete's words, at most six", d.ask && /injury or pain now/.test(d.ask) && /6\. /.test(d.ask) && !/7\. |the draft|they|their|undefined/i.test(d.ask), d.ask);
+check("pain is asked about first", /1\. How is your pain/.test(make({ painReport: plus(-1) }).ask));
+check("nothing open, no message", askMessage([], []) === null);
+check("one question is not numbered", !/1\. /.test(askMessage([{ key: "goal" }], [])));
+d = draftTrainingPlan({ profile: { weekly_distance: 5 }, today, activities: [], ...consult({ weekly_km: "about 30 km", experience_years: "4 years" }), options: { startOn } });
+check("answers about distance and years reach the draft", d.level === "steady" && !["volume", "experience"].some(k => has(d.missing, k)) && /30 km a week/.test(d.reasons[0]), [d.level, d.reasons[0]]);
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -37,6 +37,15 @@
   function hours(min) { var H = Math.floor(min / 60), m = min % 60; return H ? H + " h" + (m ? " " + m + " min" : "") : m + " min"; }
   var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+  /* A starting point for a message. The coach edits it, and sends it in Messages. */
+  function messageBox(text, first, after) {
+    var area = h("textarea", { class: "cs-input", rows: String(Math.min(12, Math.max(4, text.split("\n").length + 3))), "aria-label": "Message to " + first }), state = h("span", { class: "cst-sub", role: "status" }, "Nothing is sent from here.");
+    area.value = text;
+    return h("section", { class: "cpd-sec" }, h("h3", null, "A message to start from"), area, h("div", { class: "cpd-act" }, state, h("button", { type: "button", class: "cs-btn", onclick: async function () {
+      try { await root.navigator.clipboard.writeText(area.value); state.textContent = "Copied. Paste it in Messages." + (after ? " " + after : ""); } catch (e) { area.focus(); area.select(); state.textContent = "Press copy on your keyboard."; }
+    } }, "Copy")));
+  }
+
   function open(o) {
     var first = String(o.athleteName || "this athlete").split(" ")[0];
     var monday = addDays(o.today, ((8 - new Date(o.today + "T00:00:00Z").getUTCDay()) % 7) || 7);
@@ -108,6 +117,7 @@
         h("div", { class: "cpd-field" }, h("span", null, "Running days"), days),
         list("Worth a look", other),
         list("Ask " + first, d.missing),
+        d.ask ? messageBox(d.ask, first, "Write their answers in the consultation, under Assessment. The next draft reads them.") : null,
         list("Why it looks like this", d.reasons),
         Object.keys(want.swaps).some(function (k) { return want.swaps[k] === "skip"; }) ? h("p", { class: "cs-sub" }, "Some workouts are left out. ", h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { Object.keys(want.swaps).forEach(function (k) { if (want.swaps[k] === "skip") delete want.swaps[k]; }); load(); } }, "Put them back")) : null,
         d.weeks.map(function (w, i) {
@@ -175,14 +185,6 @@
       return h("div", { class: "cpd-change" }, h("b", null, new Date(c.date + "T00:00:00Z").toLocaleDateString("en", { weekday: "short", timeZone: "UTC" }) + ", " + dayText(c.date)),
         h("div", { class: "cpd-from" }, c.before), h("div", { class: "cpd-to" }, "→ " + c.after), h("p", null, c.reason), h("div", { class: "cpd-act" }, state, open, go));
     }
-    /* A starting point for a message. The coach edits it, and sends it in Messages. */
-    function noteBox(text) {
-      var area = h("textarea", { class: "cs-input", rows: "4", "aria-label": "Message to " + first }), state = h("span", { class: "cst-sub", role: "status" }, "Nothing is sent from here.");
-      area.value = text;
-      return h("section", { class: "cpd-sec" }, h("h3", null, "A message to start from"), area, h("div", { class: "cpd-act" }, state, h("button", { type: "button", class: "cs-btn", onclick: async function () {
-        try { await root.navigator.clipboard.writeText(area.value); state.textContent = "Copied. Paste it in Messages."; } catch (e) { area.focus(); area.select(); state.textContent = "Press copy on your keyboard."; }
-      } }, "Copy")));
-    }
     (async function () {
       var r = await o.api("copy", { method: "POST", body: { athlete_id: o.athleteId, mode: "engine", review: true } });
       body.textContent = "";
@@ -192,7 +194,7 @@
         h("section", { class: "cpd-sec" }, h("h3", null, dayText(v.from) + " to " + dayText(v.to)), h("ul", null, v.facts.map(function (f) { return h("li", null, f); }))),
         v.trends && v.trends.length ? h("section", { class: "cpd-sec" }, h("h3", null, "Over four weeks"), h("ul", null, v.trends.map(function (f) { return h("li", null, f); }))) : null,
         v.next_empty && o.onDraft ? h("section", { class: "cpd-sec" }, h("h3", null, "Next 7 days"), h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { close(); o.onDraft(); } }, "Draft the next week")) : null,
-        v.note ? noteBox(v.note) : null,
+        v.note ? messageBox(v.note, first) : null,
         v.changes.length ? h("section", { class: "cpd-sec" }, h("h3", null, "Suggested changes"), v.changes.map(card)) : null,
         h("p", { class: "cs-sub" }, "These are suggestions from simple rules. You know " + first + " better. Nothing changes until you apply it.")]);
     })();
