@@ -156,8 +156,8 @@ import {
   withoutPublishColumns
 } from "../../lib/server/coachTraining.js";
 import { resolveAthletePaces } from "../../lib/server/coachPaces.js";
-import { draftTrainingPlan, trainingLevel } from "../../lib/server/trainingEngine.js";
-import { reviewTrainingWeek } from "../../lib/server/trainingReview.js";
+import { applySwaps, draftTrainingPlan, trainingLevel } from "../../lib/server/trainingEngine.js";
+import { reportedRuns, reviewTrainingWeek } from "../../lib/server/trainingReview.js";
 import { dedupeActivities } from "../../lib/server/assessmentReport.js";
 import { deploymentEnvironment } from "../../lib/server/environmentGuard.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
@@ -4089,20 +4089,27 @@ function mayDraftPlans(profile) {
  * misses a pain report or recent running would be wrong in the dangerous direction. */
 async function loadEngineInput(athleteId, today, options) {
   const who = enc(athleteId), since = addDateDays(today, -14);
-  const [profile, activities, readiness, reports, results] = await Promise.all([
+  const month = addDateDays(today, -35);
+  const [profile, activities, readiness, reports, results, planned, done, breaks, phases, consultations] = await Promise.all([
     sbCoachRead(`profiles?id=eq.${who}&select=goal,target_race,race_date,experience_years,weekly_distance,available_days,training_days,date_of_birth,age,injury_history,sleep_hours,stress_level&limit=1`),
     sbCoachRead(`activities?user_id=eq.${who}&start_date=gte.${enc(addDateDays(today, -125))}&select=source,external_activity_id,start_date,sport_type,activity_type,distance_meters,moving_time_seconds&order=start_date.desc&limit=400`),
     sbCoachRead(`daily_readiness?user_id=eq.${who}&readiness_date=gte.${enc(since)}&select=readiness_date,pain_present,pain_location,pain_severity,energy&order=readiness_date.desc&limit=20`),
     sbCoachRead(`workout_execution_records?user_id=eq.${who}&pain_present=is.true&updated_at=gte.${enc(since)}&select=completed_at,updated_at&order=updated_at.desc&limit=1`),
-    sbCoachRead(`race_results?user_id=eq.${who}&select=race_type,race_date,distance_meters,duration_seconds&order=race_date.desc&limit=30`)
+    sbCoachRead(`race_results?user_id=eq.${who}&select=race_type,race_date,distance_meters,duration_seconds&order=race_date.desc&limit=30`),
+    sbCoachRead(`training_sessions?user_id=eq.${who}&session_date=gte.${enc(month)}&session_date=lte.${enc(today)}&select=id,session_date,title,session_type,sport,target_rpe,duration_minutes,coach_draft&limit=200`),
+    sbCoachRead(`workout_execution_records?user_id=eq.${who}&status=in.(completed,modified)&updated_at=gte.${enc(month)}&select=training_session_id,status,as_prescribed,actual_duration_minutes,actual_distance_km&limit=200`),
+    sbCoachRead(`athlete_breaks?athlete_id=eq.${who}&cancelled_at=is.null&ends_on=gte.${enc(today)}&select=starts_on,ends_on,kind&limit=20`),
+    sbCoachRead(`coaching_phases?athlete_id=eq.${who}&kind=eq.break&ends_on=gte.${enc(today)}&select=starts_on,ends_on,kind&limit=20`),
+    sbCoachRead(`athlete_consultations?athlete_id=eq.${who}&select=answers,consulted_at&order=updated_at.desc&limit=1`)
   ]);
-  if (![profile, activities, readiness, reports, results].every(r => r.ok) || !profile.rows[0]) return null;
+  if (![profile, activities, readiness, reports, results, planned, done, breaks, phases, consultations].every(r => r.ok) || !profile.rows[0]) return null;
   // One run uploaded by a watch and by Strava counts once.
   const runs = dedupeActivities(activities.rows).filter(a => a.isRun)
     .map(a => ({ activity_type: "Run", start_date: new Date(a.t).toISOString(), moving_time_seconds: a.min * 60, distance_meters: a.km * 1000 }));
   const report = reports.rows[0];
   return {
-    profile: profile.rows[0], activities: runs, readiness: readiness.rows, today, options,
+    profile: profile.rows[0], activities: [...runs, ...reportedRuns({ sessions: planned.rows, executions: done.rows, activities: runs })],
+    breaks: [...breaks.rows, ...phases.rows], consultation: consultations.rows[0] || null, readiness: readiness.rows, today, options,
     painReport: report ? String(report.completed_at || report.updated_at).slice(0, 10) : null,
     paceSource: resolveAthletePaces({ raceResults: results.rows, activities: activities.rows }).source
   };
@@ -4220,10 +4227,15 @@ async function actionCoachingDashboardCopy(request, response) {
       if (!paid) return sendJson(response, 409, { code: "payment_required", error: PAYMENT_FIRST });
       const input = await loadEngineInput(sourceAthleteId, manilaToday, { weeks: 1, ...(body.options && typeof body.options === "object" ? body.options : {}) });
       if (!input) return sendJson(response, 503, { error: "Their record could not be read, so no plan was drafted. Please try again." });
-      const draft = draftTrainingPlan(input);
+      const draft = draftTrainingPlan(input), swaps = body.options && body.options.swaps;
+      const saved = await sbCoachRead(`coach_workout_library?coach_id=eq.${enc(user.id)}&select=*&order=updated_at.desc&limit=100`);
+      if (!saved.ok && swaps) return sendJson(response, 503, { error: "Your saved workouts could not be read, so nothing was changed. Please try again." });
+      const library = saved.ok ? saved.rows.map(shapeLibraryRow).filter(x => x && (x.strength || x.structure)) : [];
+      const { refused } = applySwaps(draft, swaps, library, workoutInputFromTemplate);
+      if (refused.length && body.preview !== true) return sendJson(response, 409, { error: `Your saved workout could not be used for ${refused[0]}. Open the draft again and check it.` });
       if (body.preview === true) {
         const { sessions, ...view } = draft;
-        return sendJson(response, 200, { draft: { ...view, weeks: draft.weeks.map(w => ({ ...w, sessions: w.sessions.map(({ date, day, kind, minutes, title, input: i }) => ({ date, day, kind, minutes, title, detail: i.description || (i.strength ? i.strength.exercises.map(e => e.name).join(", ") : ""), effort: i.target_rpe || null })) })) } });
+        return sendJson(response, 200, { draft: { ...view, library: library.map(x => ({ id: x.id, name: x.name, sport: x.sport })), weeks: draft.weeks.map(w => ({ ...w, sessions: w.sessions.map(({ date, day, kind, minutes, title, own, input: i }) => ({ date, day, kind, minutes, title, own: own === true, detail: i.description || (i.strength ? i.strength.exercises.map(e => e.name).join(", ") : ""), effort: i.target_rpe || null })) })) } });
       }
       // A plan is never saved past an open question about pain, injury or age. The coach says so for each one, and it is on record.
       const open = draft.flags.filter(f => f.level === "stop"), cleared = new Set((Array.isArray(body.cleared) ? body.cleared : []).map(String));
