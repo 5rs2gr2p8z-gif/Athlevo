@@ -113,7 +113,7 @@ await check("each kind of work has its own group, and every athlete appears once
   for (const [r, g] of [["assessment_due", "assessment"], ["assessment_review", "assessment"], ["drafts_waiting", "drafts"], ["plan_adjustment", "adjust"], ["unreviewed_reports", "review"], ["unanswered_message", "reply"]]) { assert.equal(groupOf(r), g); assert.ok(QUEUE_GROUPS.some(x => x.key === g)); }
   const act = k => ({ id: k, athlete_id: ATH, rule_key: k, priority: "medium", status: "open", detected_at: now.toISOString(), reason: k });
   const q = buildQueue({ today, athletes: [{ id: ATH, name: "T", facts: { coached: true }, can_write: true, is_mine: true }], actions: ["assessment_review", "drafts_waiting", "plan_adjustment"].map(act) });
-  assert.equal(q.now.length, 1); assert.deepEqual(q.now[0].groups.sort(), ["adjust", "assessment", "drafts"]); assert.equal(q.now[0].situation.key, "adjust");
+  assert.equal(q.now.length, 1); assert.deepEqual(q.now[0].groups.sort(), ["adjust", "assessment", "drafts", "onboarding"]); assert.equal(q.now[0].situation.key, "adjust");
 });
 await check("saving a draft plan asks for the coach's word on every open warning, and keeps it on record", () => {
   const src = readFileSync(new URL("../api/providers/index.js", import.meta.url), "utf8"), at = src.indexOf("needs_clearance: true"), save = src.indexOf("plan = { items: draft.sessions.map");
