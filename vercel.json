@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "claude/*": false } },
   "functions": { "api/providers/index.js": { "regions": ["hnd1"] } },
   "redirects": [
     { "source": "/:path(lib/.*|content/.*|package\\.json|package-lock\\.json|vercel\\.json)", "destination": "/404", "permanent": false },
