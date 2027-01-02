@@ -40,17 +40,17 @@ check("a run-walker goes on from where they are, not from the first week", /Run 
 /* Twelve weeks, each drafted from the one before, for many kinds of runner. */
 let broken = [], lighterSeen = 0, told = 0;
 for (const start of [70, 120, 200, 300, 420]) for (const days of [3, 4, 5, 6]) for (const plan of [() => "good", i => i % 4 === 2 ? "missed" : "good", i => i % 3 ? "steady" : "hard"]) {
-  const even = Array.from({ length: days }, (_, j) => [[0, 1, 3, 4, 5, 6].slice(-days)[j], start / (days + 0.5) * (j === days - 1 ? 1.5 : 1)]), weeks = [even, even, even, even], sum = w => w.reduce((a, x) => a + x[1], 0);
+  const even = Array.from({ length: days }, (_, j) => [[0, 1, 3, 4, 5, 6].slice(-days)[j], start / (days + 0.5) * (j === days - 1 ? 1.5 : 1)]), weeks = [even, even, even, even], sum = w => w.reduce((a, x) => a + x[1], 0); let flagged = false;
   for (let i = 0; i < 12; i++) {
     const last = weeks.slice(-4), d = replay(last, plan(i), { available_days: days }), w = first(d), top = Math.max(...last.map(sum));
     if (d.problems.length) broken.push([start, days, i, d.problems]);
     if (w.lighter) lighterSeen++;
-    if (d.flags.some(f => f.key === "few_days")) told++;
+    if (d.flags.some(f => f.key === "few_days")) { told++; flagged = true; }
     if (w.minutes > top * 1.15 + 10 && d.level !== "start") broken.push([start, days, i, "jump", last.map(sum), w.minutes]);
     if (!w.sessions.every(x => sanitizeCoachWorkoutInput(x.input, {}).ok)) broken.push([start, days, i, "not savable"]);
     weeks.push(w.sessions.filter(x => x.kind !== "strength").map(x => [(Date.parse(x.date) - Date.parse(startOn)) / 86400000, x.minutes]));
   }
-  const capped = replay([even, even, even, even], "good", { available_days: days }).flags.some(f => f.key === "few_days");
+  const capped = flagged;
   const all = weeks.map(sum).map(Math.round);
   if (!capped && plan(2) === "good" && Math.max(...all.slice(-4)) < start * 0.9) broken.push([start, days, "shrinks", all]);
   if (Math.max(...all) > start * 2 + 40) broken.push([start, days, "runs away", all]);

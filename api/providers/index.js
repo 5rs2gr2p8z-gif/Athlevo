@@ -49,6 +49,7 @@ import coachAnonymousHandler from "../../lib/server/coachAnonymousEndpoint.js";
 import anonymousHandoffHandler from "../../lib/server/anonymousHandoffEndpoint.js";
 import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
 import { makeBusinessHandler } from "../../lib/server/business/endpoint.js";
+import { linkWaiting } from "../../lib/server/whopInbox.js";
 import { makeCoachingBillingHandler, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
 import { coachingBillingConfig, makeWhopV1Client } from "../../lib/server/whopCoachingBilling.js";
 import { alertCheckout } from "../../lib/server/checkoutWatch.js";
@@ -4606,7 +4607,12 @@ async function actionAthleteCoachingMode(request, response) {
   const user = await getCoachingUser(tok);
   if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
 
-  const assignmentResult = await athleteCoach(user.id);
+  let assignmentResult = await athleteCoach(user.id);
+  // Someone who paid on a Whop link before registering: their payment is linked the first time they open the app.
+  if (assignmentResult.ok && assignmentResult.resolved.mode !== "human_coached" && Date.now() - Date.parse(user.created_at) < 14 * 86400000) {
+    const found = await linkWaiting({ db: coachStudioDb, sendEmail: sendTransactionalEmail, email: user.email }).catch(() => null);
+    if (found && found.linked) assignmentResult = await athleteCoach(user.id);
+  }
   if (!assignmentResult.ok) {
     return sendJson(response, 503, { error: "Could not verify your coaching setup. Please try again." });
   }
