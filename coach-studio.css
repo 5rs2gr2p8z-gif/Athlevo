@@ -1100,3 +1100,6 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 .cpd-clear input { width: 22px; height: 22px; flex: none; margin: 0; }
 .ca h2 { font-family: inherit; font-weight: 650; font-size: 18px; letter-spacing: -.01em; }
 .ca .ca-card { border-radius: var(--r); }
+.cpd-row { grid-template-columns: 42px minmax(0, 1fr) 104px; align-items: center; }
+.cpd-pick { width: 100%; min-width: 0; min-height: 44px; padding-left: 8px; padding-right: 4px; font-size: 14px; }
+.cpd-sec textarea { width: 100%; box-sizing: border-box; font-size: 16px; line-height: 1.45; }
