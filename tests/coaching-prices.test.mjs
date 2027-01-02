@@ -6,7 +6,7 @@
  */
 import { readFileSync } from "node:fs";
 import { makeCoachingBillingHandler, handleCoachingWebhook } from "../lib/server/whopCoachingEndpoint.js";
-import { coachingBillingConfig, offerForVariant, checkoutDisclosure, directDisclosure, trialReminderEmail } from "../lib/server/whopCoachingBilling.js";
+import { coachingBillingConfig, offerFor, offerForVariant, checkoutDisclosure, directDisclosure, trialReminderEmail } from "../lib/server/whopCoachingBilling.js";
 import { checkCheckout } from "../lib/server/checkoutWatch.js";
 
 let p = 0, f = 0;
@@ -30,6 +30,14 @@ await import("../js/offerCatalog.js"); const O = globalThis.AthlevoOffers;
 t("the three prices", periods.every(k => O.byTier.coaching.prices[k].cents === PRICE[k]));
 t("nothing is added to them", O.taxPercent === 0);
 t("every price is shown to the centavo", periods.every(k => O.peso(PRICE[k]) === SHOWN[k]));
+
+/* How /join shows a price: the base rate, the adjustment in it, and the total that is charged */
+for (const k of periods) {
+  const o = offerFor("coaching", k), c = O.byTier.coaching.prices[k];
+  t(`${k}: the base rate plus exactly 12% is the price charged`, c.baseCents === WAS[k] && Math.round(c.baseCents * 1.12) === PRICE[k] && o.priceCents === PRICE[k] && o.totalCents === PRICE[k]);
+  t(`${k}: the parts shown add up`, o.baseDisplay === O.peso(WAS[k]) && o.adjustmentPercent === 12 && o.adjustmentDisplay === O.pesoExact(PRICE[k] - WAS[k]) && o.totalDisplay === SHOWN[k], o);
+}
+t("a service without a base rate shows only its price", !("baseDisplay" in offerFor("plan", "monthly")));
 
 /* Which plan is sold */
 t("production sells the plans made for these prices", periods.every(k => cfg.planIds["coaching:" + k] === TRIAL[k] && cfg.directPlanIds[k] === DIRECT[k]));

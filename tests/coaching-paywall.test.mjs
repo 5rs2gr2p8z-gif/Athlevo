@@ -57,7 +57,7 @@ console.log("\n──── the offer the app shows ────");
   const o = (await run(h, { method: "GET", query: { op: "offer", kind: "direct" } })).body.offers;
   t("only Athlevo Coaching, weekly, monthly and 3 months", o.length === 3 && o.every(x => x.tier === "coaching") && o.map(x => x.period).join() === "weekly,monthly,quarterly");
   t("prices are ₱670.88, ₱2,238.88 and ₱5,150.88", o.map(x => x.priceCents).join() === "67088,223888,515088");
-  t("the private ₱999 and ₱4,998 options are never in it", !/999\b|4,998|4998/.test(JSON.stringify(o).replace(/2,238\.88|223888/g, "")));
+  t("the private ₱999 and ₱4,998 options are never in it", !/(?<!\d,)(?<!\d)999\b|99900(?!0)\b(?<!199900)|4,998|4998/.test(JSON.stringify(o).replace(/2,238\.88|223888/g, "")));
   const prod = makeCoachingBillingHandler({ env: PROD_OFF, db: mockDb({ users: {} }), now: () => NOW, whopFor });
   t("production with billing off: checkout is closed", (await run(prod, { method: "GET", query: { op: "offer", kind: "direct" } })).body.checkout_enabled === false);
 }

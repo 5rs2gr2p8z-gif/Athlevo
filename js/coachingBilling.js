@@ -336,23 +336,28 @@
     return box;
   }
 
-  // Every step says first that this is paid coaching and what is paid today.
   // With no tax quoted (d.tax_phrase is empty) the total is the price, and d.tax_note says taxes may be added.
   function taxIncluded(d, open, close) { return open + (d.tax_phrase ? "tax included" : "plus any applicable taxes") + (close || ""); }
   function taxRow(d, label, value) { return d.tax_display ? h(label ? "dt" : "dd", null, label || value) : null; }
   function priceText(d) { return d.tax_phrase ? d.price_display + " plus " + d.tax_phrase + ", " + d.total_display + " in total" : d.price_display + ", plus any applicable taxes"; }
   function formNote(d) { return d.tax_phrase ? " Whop's form may show the price before tax." : ""; }
-  function kindBanner(d) {
-    return h("div", { class: "cb-kind cb-kind-paid" }, [h("b", null, "Paid coaching: you pay today"), h("span", null, d.total_display + " today" + taxIncluded(d, ", ") + ". There is no free trial.")]);
+  // The base rate, the pricing adjustment already in the price, and what is really charged.
+  function adjustmentText(o) { return o.adjustmentPercent + "% pricing adjustment"; }
+  function priceParts(o) {
+    if (!o.baseDisplay) return null;
+    return h("div", { class: "cb-parts" }, [
+      h("p", { class: "cb-part" }, [h("span", null, adjustmentText(o)), h("span", null, o.adjustmentDisplay)]),
+      h("p", { class: "cb-part-why" }, "For payment processing and operational costs"),
+      h("p", { class: "cb-part cb-total" }, [h("span", null, "Total"), h("b", null, [o.totalDisplay, h("small", null, o.per)])])
+    ]);
   }
   // How the subscription renews and stops, before anyone creates an account.
   function howItWorks(d) {
     return h("div", { class: "cb-card" }, [
-      h("h2", null, "How your subscription works"),
+      h("h2", null, "Billing and cancellation"),
       h("ul", { class: "cb-list" }, [
-        h("li", null, "You pay " + d.total_display + " today" + taxIncluded(d, ", ") + "."),
-        h("li", null, "It renews by itself: the same amount is charged to your card " + d.period_phrase + ", next on " + d.next_billing_date_display + "."),
-        h("li", null, "Cancel any time in the Athlevo app: open Subscription and tap Cancel subscription. No more charges after that, and your coaching continues until the end of the period you paid for.")
+        h("li", null, d.total_display + " today, then the same amount " + d.period_phrase + ". Next charge: " + d.next_billing_date_display + "."),
+        h("li", null, "Cancel any time under Subscription in the Athlevo app. You keep your coaching until the end of the period you paid for.")
       ])
     ]);
   }
@@ -372,21 +377,17 @@
     clear(main);
     var d0 = (inv.offers[0] && inv.offers[0].disclosure) || {};
     main.appendChild(h("h1", null, "Start Athlevo Coaching"));
-    main.appendChild(h("p", { class: "cb-sub" }, "Train with an Athlevo coach. Your coaching starts as soon as you pay, and you can cancel any time."));
-    var banner = h("div", { "aria-live": "polite" });
-    var how = h("div");
+    main.appendChild(h("p", { class: "cb-sub" }, "Train with an Athlevo coach. Your coaching starts as soon as you pay."));
+    var how = h("div", { "aria-live": "polite" });
     var next = h("button", { class: "cb-btn", type: "button" });
     function showChoice() {
       var d = disclosureOf(state);
-      clear(banner).appendChild(kindBanner(d));
       rememberChoice(state);
       clear(how);
       how.appendChild(howItWorks(d));
       next.textContent = "Continue to pay " + d.total_display + " today";
     }
     showChoice();
-    // Card payment closed: nothing is paid on this page today, so it does not say so.
-    if (inv.checkout_enabled) main.appendChild(banner);
     if (d0.test_cycle) main.appendChild(h("p", { class: "cb-note" }, "Staging test: shortened billing period."));
     var service = inv.offers[0];
     var several = inv.offers.length > 1;
@@ -402,7 +403,8 @@
       if (o.period === state.period) input.checked = true;
       input.addEventListener("change", function () { state.period = o.period; showChoice(); });
       list.appendChild(h("label", { class: "cb-offer" }, [input, h("div", { class: "cb-card" }, [
-        h("div", { class: "cb-offer-head" }, [h("h3", { class: "cb-period" }, o.periodLabel), h("div", { class: "cb-price" }, [o.display, h("small", null, o.per)])]),
+        h("div", { class: "cb-offer-head" }, [h("h3", { class: "cb-period" }, o.periodLabel), h("div", { class: "cb-price" + (o.baseDisplay ? " cb-base" : "") }, [o.baseDisplay || o.display, h("small", null, o.per)])]),
+        priceParts(o),
         o.disclosure.tax_phrase ? h("p", { class: "cb-note", style: "margin:2px 0 0" }, "Plus " + o.disclosure.tax_phrase + ": " + o.disclosure.total_display + o.per + " in total") : null
       ])]));
     });
@@ -427,7 +429,6 @@
     clear(main);
     main.appendChild(h("h1", null, "Create your account"));
     main.appendChild(h("p", { class: "cb-sub" }, "This is your Athlevo app login. Your training plan and your coach live here."));
-    main.appendChild(kindBanner(disclosureOf(state)));
     accountForm(main, async function () {
       // Someone who already has coaching learns it here, not after reading the terms.
       try { var o = await call("offer", "GET", null, { kind: "direct" }); if (!o.eligible) return directBlocked(main, o.purchase_state); }
@@ -445,16 +446,15 @@
     clear(main);
     main.appendChild(h("h1", null, "Before you pay"));
     main.appendChild(h("p", { class: "cb-sub" }, "Please read how your subscription works."));
-    main.appendChild(kindBanner(d));
     main.appendChild(h("div", { class: "cb-card" }, [
       h("dl", { class: "cb-key" }, [
         h("dt", null, "Coaching"), h("dd", null, offer.name),
-        h("dt", null, "Price"), h("dd", null, d.price_display),
+        h("dt", null, offer.baseDisplay ? "Base rate" : "Price"), h("dd", null, offer.baseDisplay ? offer.baseDisplay + offer.per : d.price_display),
+        offer.baseDisplay ? h("dt", null, adjustmentText(offer)) : null, offer.baseDisplay ? h("dd", null, offer.adjustmentDisplay) : null,
         taxRow(d, "Tax"), taxRow(d, "", d.tax_display),
-        h("dt", null, "Total charge"), h("dd", null, h("b", null, d.total_display + d.per)),
         h("dt", null, "Due today"), h("dd", null, h("b", null, d.due_today_display)),
-        h("dt", null, "Next charge"), h("dd", null, d.next_billing_date_display),
-        h("dt", null, "Then"), h("dd", null, cap(d.period_phrase || "every 30 days") + ", until you cancel")
+        h("dt", null, "Renews"), h("dd", null, d.total_display + " " + (d.period_phrase || "every 30 days") + ", until you cancel"),
+        h("dt", null, "Next charge"), h("dd", null, d.next_billing_date_display)
       ]),
       h("ul", { class: "cb-terms" }, d.terms.map(function (t) { return h("li", null, t); }))
     ]));
@@ -507,9 +507,8 @@
     steps(4);
     clear(main);
     main.appendChild(h("h1", null, "Pay for your coaching"));
-    main.appendChild(kindBanner(start.disclosure));
     main.appendChild(h("p", { class: "cb-sub" }, 
-      start.disclosure.total_display + " today" + (start.disclosure.tax_phrase ? " (" + start.disclosure.price_display + " plus " + start.disclosure.tax_phrase + ")" : ", plus any applicable taxes") + ", then the same amount " + start.disclosure.period_phrase + " from " + start.disclosure.next_billing_date_display + "." + formNote(start.disclosure) + " Your card is entered on Whop's secure form below; Athlevo never sees it."));
+      start.disclosure.total_display + " today" + (start.disclosure.tax_phrase ? " (" + start.disclosure.price_display + " plus " + start.disclosure.tax_phrase + ")" : "") + ", then the same amount " + start.disclosure.period_phrase + " from " + start.disclosure.next_billing_date_display + "." + formNote(start.disclosure) + " Your card is entered on Whop's secure form below; Athlevo never sees it."));
     var box = h("div", { id: "cb-checkout", class: "cb-card" }, h("p", { class: "cb-note" }, "Loading the secure payment form…"));
     main.appendChild(box);
     var err = h("p", { class: "cb-error", role: "alert" });

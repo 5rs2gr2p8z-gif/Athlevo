@@ -11,9 +11,11 @@
  * Owner-confirmed structure, 2026-12-20. One public service, Athlevo Coaching (tier "coaching"),
  * the same coaching whichever way it is billed. Monthly is the default selection:
  *   ₱670.88/week · ₱2,238.88/month · ₱5,150.88/3 months   (owner decision, 2027-01-02)
- * These are final prices. They cover payment processing and running costs; no part of them is a tax, so
- * never describe a part of them as tax or VAT, and never show the earlier, lower price with something added.
- * ₱599, ₱1,999 and ₱4,599 (sold until then) are in LEGACY: whoever subscribed at one keeps paying it.
+ * These are final prices: `cents` is what is charged. /join also shows how each one is made up (owner decision,
+ * 2027-01-02 14:13): the base rate (`baseCents`: ₱599, ₱1,999, ₱4,599) plus a 12% pricing adjustment for payment
+ * processing and operational costs. The adjustment is part of Athlevo's own price: never call it tax, VAT or a card
+ * surcharge, never show the base rate without the total, and never charge the base rate to a new subscriber.
+ * The same three amounts were the full price until 2027-01-02 and are in LEGACY: whoever subscribed then keeps them.
  * A new price also needs new Whop plans: see COACHING_PLANS in lib/server/whopCoachingBilling.js.
  * Two private alternatives, offered by a coach and never shown on public pages or an ordinary checkout:
  *   Personalized Training Plan  ₱999/month    (tier "plan", for a price objection)
@@ -129,9 +131,9 @@
         "Full Athlevo app access"
       ],
       prices: {
-        weekly: { productId: "ATHLEVO_COACHING_V2_WEEKLY", cents: 67088 },
-        monthly: { productId: "ATHLEVO_COACHING_V2_MONTHLY", cents: 223888 },
-        quarterly: { productId: "ATHLEVO_COACHING_V2_QUARTERLY", cents: 515088 }
+        weekly: { productId: "ATHLEVO_COACHING_V2_WEEKLY", cents: 67088, baseCents: 59900 },
+        monthly: { productId: "ATHLEVO_COACHING_V2_MONTHLY", cents: 223888, baseCents: 199900 },
+        quarterly: { productId: "ATHLEVO_COACHING_V2_QUARTERLY", cents: 515088, baseCents: 459900 }
       }
     },
     {
