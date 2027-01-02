@@ -97,4 +97,19 @@ d = make(season("build", W(0), plus(60)), { race_date: plus(16), target_race: "1
 check("a plan that disagrees with the race date is followed and named", has(d.flags, "season_race") && d.weeks[1].phase === "development", d.flags);
 d = make({ ...season("peak", W(0), plus(60)), painReport: plus(-1) });
 check("pain still comes before the plan", !d.weeks.some(w => w.sessions.some(s => s.kind === "hard")) && has(d.flags, "pain"));
+
+/* a season plan offered from the draft */
+await import("../js/coachStudioRetention.js");
+const { buildSeason, guessTemplate } = globalThis.AthlevoStudioRetention;
+const race = plus(70), runner = { race_date: race, target_race: "10K" };
+d = make({}, runner);
+check("a race without a season plan is offered one", d.season_offer && d.season_offer.race_date === race && d.season_offer.weeks === 10, d.season_offer);
+check("no offer without a race, close to it, with a plan, or while something has to be cleared up", ![make(), make({}, { ...runner, race_date: plus(12) }), make(season("build", W(0), plus(60)), runner), make({ painReport: plus(-1) }, runner)].some(x => x.season_offer));
+let odd = [];
+for (const [words, days] of [["5K", 21], ["10K", 23], ["10K", 70], ["Half marathon", 26], ["Half marathon", 80], ["Marathon", 30], ["Marathon", 110]]) for (let shift = 0; shift < 7; shift++) {
+  const date = plus(days + shift), phases = buildSeason(guessTemplate({ race: words, race_date: date }, today), plus(-5), date, words).phases;
+  for (let at = 2; at < days + shift - 1; at += 7) { const x = make({ phases, options: { startOn: plus(at) } }, { race_date: date, target_race: words }); if (has(x.flags, "season_race") || x.problems.length || x.weeks.at(-1).start > date) odd.push([words, date, at, x.problems]);
+    const last = x.weeks.find(w => w.sessions.some(s => s.kind === "race")); if (last && last.phase !== "taper") odd.push([words, date, "race week is " + last.phase]); }
+}
+check("every template plan fits the draft up to race day, without a false warning", !odd.length, odd.slice(0, 4));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
