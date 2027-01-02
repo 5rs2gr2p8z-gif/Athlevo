@@ -159,6 +159,10 @@ async function page(address, { signedIn = false } = {}) {
 for (const k of PERIODS) {
   const first = await page("/join?period=" + k);
   t(`/join, ${k}: no trial to choose and no way to one`, first.text().includes(PRICE[k]) && !first.links().some(x => /trial/.test(x)) && !/₱0/.test(first.text()) && !/start.{0,12}free trial|continue with the free trial/i.test(first.text()), [first.links(), first.text().slice(0, 300)]);
+  const [base, added] = { weekly: ["₱599/week", "₱71.88"], monthly: ["₱1,999/month", "₱239.88"], quarterly: ["₱4,599/3 months", "₱551.88"] }[k], card = find(first.main, "cb-offer").filter(x => all(x, i => i.attrs.value === k).length)[0].textContent.replace(/\s+\//g, "/");
+  t(`/join, ${k}: the card shows the base rate, the adjustment and the total`, card.includes(base) && card.includes("12% pricing adjustment") && card.includes("For payment processing and operational costs") && card.includes(added) && /Total ?₱/.test(card) && card.includes(PRICE[k]), card);
+  t(`/join, ${k}: the button and the billing terms name the total, never the base rate`, all(first.main, x => x.tag === "button" && x.textContent === "Continue to pay " + PRICE[k] + " today").length === 1 && first.text().includes(PRICE[k] + " today, then the same amount every") && /Cancel any time/.test(first.text()));
+  t(`/join, ${k}: no banner, nothing about trials, and no part of the price called a tax or a surcharge`, !find(first.main, "cb-kind").length && !/trial|VAT|surcharge|you pay today/i.test(first.text()), first.text());
   const me = await page("/join?period=" + k, { signedIn: true });
   t(`/join, ${k}, back from sign-up: the amount due today and the next charge, before paying`, /Before you pay/.test(me.text()) && /Due today/.test(me.text()) && me.text().includes(PRICE[k]) && /Next charge/.test(me.text()) && !me.links().some(x => /trial/.test(x)) && !/₱0/.test(me.text()), me.text().slice(0, 300));
   me.agree(); await me.press(/Continue to pay/);
@@ -168,6 +172,11 @@ for (const k of PERIODS) {
     const old = await page(a, { signedIn: true });
     t(`${a.slice(0, 40)}: an old trial address opens paid coaching and starts nothing`, old.went.join() === "/join?period=" + k && !old.posts.length && !/free trial/i.test(old.text()), old.went);
   }
+}
+{
+  const p = await page("/join"), pay = () => all(p.main, x => x.tag === "button" && /^Continue to pay/.test(x.textContent))[0].textContent, pick = k => all(p.main, x => x.attrs.value === k)[0].on.change();
+  t("/join opens on monthly", pay() === "Continue to pay " + PRICE.monthly + " today");
+  for (const k of ["weekly", "quarterly", "monthly"]) { pick(k); t(`choosing ${k} changes the button and the terms`, pay() === "Continue to pay " + PRICE[k] + " today" && p.text().includes(PRICE[k] + " today, then the same amount every"), pay()); }
 }
 t("/trial alone, and an odd period, open /join", (await page("/trial")).went.join() === "/join" && (await page("/trial?period=//evil.test")).went.join() === "/join");
 
