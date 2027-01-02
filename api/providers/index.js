@@ -50,6 +50,9 @@ import anonymousHandoffHandler from "../../lib/server/anonymousHandoffEndpoint.j
 import whopClaimHandler from "../../lib/server/whopClaimEndpoint.js";
 import { makeBusinessHandler } from "../../lib/server/business/endpoint.js";
 import { makeCoachingBillingHandler, makeSupabaseService } from "../../lib/server/whopCoachingEndpoint.js";
+import { coachingBillingConfig, makeWhopV1Client } from "../../lib/server/whopCoachingBilling.js";
+import { alertCheckout } from "../../lib/server/checkoutWatch.js";
+import { stopCoachingCharges } from "../../lib/server/deletionBilling.js";
 import { makeAccountReader } from "../../lib/server/business/accounts.js";
 import { sendEmail as sendTransactionalEmail } from "../../lib/server/signupNotifications.js";
 import { fuelAnalyzeMealHandler, fuelMealsHandler } from "../../lib/server/fuelEndpoint.js";
@@ -4998,6 +5001,26 @@ async function actionDeleteAccount(request, response) {
       "Your account was deleted, but we couldn't verify your subscription " +
       "status. If you have an active Whop subscription, please cancel it " +
       "directly in Whop.";
+  }
+
+  // Card coaching (coaching_subscriptions): stop the card before the rows that name the subscription are gone.
+  try {
+    const stop = await stopCoachingCharges({ db: makeSupabaseService(), whop: makeWhopV1Client(coachingBillingConfig()), athleteId: userId });
+    if (stop.stopped.length || stop.failed.length) {
+      log("delete_account_coaching_billing", { stopped: stop.stopped.length, failed: stop.failed.length });
+      await alertCheckout({
+        kind: stop.failed.length ? "deleted_billed" : "deleted_stopped", ref: userId, sendEmail: sendTransactionalEmail,
+        who: { name: (user.user_metadata && user.user_metadata.full_name) || "", email: user.email },
+        detail: (stop.failed.length ? stop.failed : stop.stopped).join(", ")
+      });
+    }
+    if (stop.failed.length) {
+      billingWarning = "Your account was deleted, but we couldn't confirm that your card subscription stopped. " +
+        "Please cancel it at whop.com/orders, or message us and we will do it for you.";
+    }
+  } catch (e) {
+    log("delete_account_coaching_billing_failed", { reason: e && e.message });
+    billingWarning = billingWarning || "Your account was deleted, but we couldn't check your card subscription. Please check whop.com/orders, or message us.";
   }
 
   /* ── Stage 2: Delete relationship rows ───────────────────────────── */
