@@ -40,7 +40,7 @@
   function open(o) {
     var first = String(o.athleteName || "this athlete").split(" ")[0];
     var monday = addDays(o.today, ((8 - new Date(o.today + "T00:00:00Z").getUTCDay()) % 7) || 7);
-    var want = { weeks: 1, startOn: monday, strength: 2, days: null }, cleared = {}, draft = null, turn = 0, saving = false;
+    var want = { weeks: 1, startOn: monday, strength: 2, days: null, swaps: {} }, cleared = {}, draft = null, turn = 0, saving = false;
     var body = h("div", { class: "cpd-body" }), foot = h("div", { class: "cpd-foot" }), err = h("p", { class: "cs-error", role: "alert" });
     var dialog = h("div", { class: "cst-dialog cpd" }, h("div", { class: "cst-dialog-head" }, h("h2", null, "Draft a plan for " + first),
       h("button", { class: "cs-btn cs-btn-ghost cs-btn-sm", type: "button", "aria-label": "Close", onclick: close }, "✕")), body, err, foot);
@@ -63,11 +63,22 @@
         err.textContent = (r.body && r.body.error) || "The draft could not be made.";
         foot.textContent = ""; add(foot, h("button", { type: "button", class: "cs-btn", onclick: load }, "Try again")); return;
       }
-      draft = r.body.draft; show();
+      draft = r.body.draft;
+      // While something has to be cleared up, runs stay as drafted, so an earlier choice of an own workout is dropped.
+      if (stops().length) Object.keys(want.swaps).forEach(function (k) { if (want.swaps[k] !== "skip") delete want.swaps[k]; });
+      show();
     }
     function choice(label, value, options, set) {
       var s = h("select", { class: "cs-input", "aria-label": label, onchange: function (e) { set(e.target.value); load(); } }, options.map(function (x) { return h("option", { value: x[0], selected: String(x[0]) === String(value) }, x[1]); }));
       return h("label", { class: "cpd-field" }, h("span", null, label), s);
+    }
+    /* Each workout can be left out, or replaced by one the coach saved before. */
+    function pick(s) {
+      var held = stops().length > 0, own = (draft.library || []).filter(function (x) { return !held && s.kind !== "race" && (x.sport === "strength") === (s.kind === "strength"); });
+      var at = s.date + "|" + s.kind, now = want.swaps[at] || "";
+      return h("select", { class: "cs-input cpd-pick", "aria-label": "Change " + s.title + " on " + s.day, onchange: function (e) { if (e.target.value) want.swaps[at] = e.target.value; else delete want.swaps[at]; load(); } },
+        h("option", { value: "", selected: !now }, "Keep"), own.length ? h("optgroup", { label: "Use my workout" }, own.map(function (x) { return h("option", { value: x.id, selected: now === x.id }, x.name); })) : null,
+        h("option", { value: "skip" }, "Leave out"));
     }
     function list(title, items, cls) {
       return items.length ? h("section", { class: "cpd-sec " + (cls || "") }, h("h3", null, title), h("ul", null, items.map(function (x) {
@@ -98,10 +109,11 @@
         list("Worth a look", other),
         list("Ask " + first, d.missing),
         list("Why it looks like this", d.reasons),
+        Object.keys(want.swaps).some(function (k) { return want.swaps[k] === "skip"; }) ? h("p", { class: "cs-sub" }, "Some workouts are left out. ", h("button", { type: "button", class: "cs-btn cs-btn-sm", onclick: function () { Object.keys(want.swaps).forEach(function (k) { if (want.swaps[k] === "skip") delete want.swaps[k]; }); load(); } }, "Put them back")) : null,
         d.weeks.map(function (w, i) {
           return h("section", { class: "cpd-week" }, h("h3", null, "Week " + (i + 1) + " · from " + dayText(w.start), h("span", null, w.phase_label + (w.lighter ? ", lighter" : "") + (w.minutes ? " · " + hours(w.minutes) + " of running" : ""))),
             w.sessions.length ? w.sessions.map(function (s) {
-              return h("div", { class: "cpd-row is-" + s.kind }, h("b", null, s.day), h("div", null, h("span", { class: "cpd-title" }, s.title + (s.minutes ? " · " + s.minutes + " min" : "")), h("span", { class: "cst-sub" }, s.detail)));
+              return h("div", { class: "cpd-row is-" + s.kind }, h("b", null, s.day), h("div", null, h("span", { class: "cpd-title" }, s.title + (s.minutes ? " · " + s.minutes + " min" : "")), h("span", { class: "cst-sub" }, s.detail)), pick(s));
             }) : h("p", { class: "cs-sub" }, "Nothing this week."));
         })]);
       var count = d.weeks.reduce(function (n, w) { return n + w.sessions.length; }, 0);
@@ -163,6 +175,14 @@
       return h("div", { class: "cpd-change" }, h("b", null, new Date(c.date + "T00:00:00Z").toLocaleDateString("en", { weekday: "short", timeZone: "UTC" }) + ", " + dayText(c.date)),
         h("div", { class: "cpd-from" }, c.before), h("div", { class: "cpd-to" }, "→ " + c.after), h("p", null, c.reason), h("div", { class: "cpd-act" }, state, open, go));
     }
+    /* A starting point for a message. The coach edits it, and sends it in Messages. */
+    function noteBox(text) {
+      var area = h("textarea", { class: "cs-input", rows: "4", "aria-label": "Message to " + first }), state = h("span", { class: "cst-sub", role: "status" }, "Nothing is sent from here.");
+      area.value = text;
+      return h("section", { class: "cpd-sec" }, h("h3", null, "A message to start from"), area, h("div", { class: "cpd-act" }, state, h("button", { type: "button", class: "cs-btn", onclick: async function () {
+        try { await root.navigator.clipboard.writeText(area.value); state.textContent = "Copied. Paste it in Messages."; } catch (e) { area.focus(); area.select(); state.textContent = "Press copy on your keyboard."; }
+      } }, "Copy")));
+    }
     (async function () {
       var r = await o.api("copy", { method: "POST", body: { athlete_id: o.athleteId, mode: "engine", review: true } });
       body.textContent = "";
@@ -171,6 +191,8 @@
       add(body, [h("section", { class: "cpd-sec" + (v.verdict === "pain" ? " is-stop" : "") }, h("h3", null, v.headline)),
         h("section", { class: "cpd-sec" }, h("h3", null, dayText(v.from) + " to " + dayText(v.to)), h("ul", null, v.facts.map(function (f) { return h("li", null, f); }))),
         v.trends && v.trends.length ? h("section", { class: "cpd-sec" }, h("h3", null, "Over four weeks"), h("ul", null, v.trends.map(function (f) { return h("li", null, f); }))) : null,
+        v.next_empty && o.onDraft ? h("section", { class: "cpd-sec" }, h("h3", null, "Next 7 days"), h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { close(); o.onDraft(); } }, "Draft the next week")) : null,
+        v.note ? noteBox(v.note) : null,
         v.changes.length ? h("section", { class: "cpd-sec" }, h("h3", null, "Suggested changes"), v.changes.map(card)) : null,
         h("p", { class: "cs-sub" }, "These are suggestions from simple rules. You know " + first + " better. Nothing changes until you apply it.")]);
     })();

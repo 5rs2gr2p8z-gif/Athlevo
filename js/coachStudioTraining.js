@@ -485,7 +485,7 @@
     function reviewWeek() {
       root.AthlevoPlanDraft.review({ api: api, toast: toast, athleteId: st.athleteId, athleteName: st.name,
         onChanged: function (date) { forgetWeeks(); load(date); if (opts.onChanged) opts.onChanged(); },
-        onOpen: function (date, id) { want = { id: String(id), date: date }; load(date); } });
+        onDraft: draftPlan, onOpen: function (date, id) { want = { id: String(id), date: date }; load(date); } });
     }
     async function copyWeek() {
       var today = st.data.today_key || localToday(), others = await otherAthletes();
