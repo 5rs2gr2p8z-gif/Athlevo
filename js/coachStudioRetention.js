@@ -102,8 +102,8 @@
         ctx.toast("Phase saved"); reload();
       });
     }
-    function planModal(d, id, reload) {
-      var T = d.target || {}, last = d.roadmap.phases[d.roadmap.phases.length - 1], future = T.race_date && T.race_date > d.today;
+    function planModal(d, id, reload, offer) {
+      var T = offer ? { goal: (d.target || {}).goal, race: offer.race, race_date: offer.race_date } : d.target || {}, last = d.roadmap.phases[d.roadmap.phases.length - 1], future = T.race_date && T.race_date > d.today;
       var tpl, from, race, name, host, note, rows = [];
       function fill() {
         var t = TEMPLATES.filter(function (x) { return x.key === tpl.value; })[0], out = buildSeason(tpl.value, from.value, race.value, name.value.trim());
@@ -142,8 +142,17 @@
     function shift(day, n) { return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
     function days(n) { return n + (n === 1 ? " day" : " days"); }
 
+    var shown = null; // the phases on screen, so a plan made from the plan draft appears there too
+    /* The same template window, opened from the plan draft. Nothing is saved until the coach presses Save plan. */
+    async function season(id, offer, done) {
+      var d;
+      try { d = await ctx.api("athlete_engagement", { athlete_id: id }); } catch (e) { ctx.toast(e.message); return; }
+      if (!d.available || !d.can_write) { ctx.toast("You cannot change this athlete's season plan."); return; }
+      planModal(d, id, function () { if (shown && shown.id === id) shown.load(); if (done) done(); }, offer);
+    }
     function panel(id) {
       var host = h("div", { class: "cs-grid" });
+      shown = { id: id, load: load };
       async function load() {
         var d;
         try { d = await ctx.api("athlete_engagement", { athlete_id: id }); } catch (e) { append(clear(host), h("div", { class: "cs-card cs-card-pad cs-sub" }, "Phases could not be loaded. " + e.message)); return; }
@@ -212,7 +221,7 @@
             })))) : h("div", { class: "cs-empty" }, "No coached athletes yet.")),
         d.notifications.sent ? h("p", { class: "cs-def" }, "Reminders and review alerts in " + d.span + " days: " + d.notifications.sent + " delivered, " + d.notifications.opened + " opened.") : null]));
     }
-    return { acks: acks, panel: panel, page: page };
+    return { acks: acks, panel: panel, page: page, season: season };
   }
   global.AthlevoStudioRetention = { create: create, buildSeason: buildSeason, guessTemplate: guessTemplate, templates: TEMPLATES };
 })(typeof window !== "undefined" ? window : globalThis);
