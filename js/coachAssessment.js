@@ -185,7 +185,7 @@
     var stop = n.flags.filter(function (f) { return f.level === "stop"; }), look = n.flags.filter(function (f) { return f.level !== "stop"; });
     return '<section class="ca-card"><div><h2>Before you review</h2><p class="ca-sub">Only you see this part. The draft stands on their sign-up answers and recorded runs.</p></div>' +
       (stop.length ? '<div class="ca-warn ca-stop"><b>Clear this up first</b><ul class="ca-ul">' + stop.map(li).join("") + '</ul>No training is suggested until you have talked to them.</div>' : '') +
-      (n.missing.length ? '<div><b>Ask them</b><ul class="ca-ul">' + n.missing.map(li).join("") + '</ul></div>' : '<div class="ca-ok">Nothing important is missing.</div>') +
+      (n.missing.length ? '<div><b>Ask them</b><ul class="ca-ul">' + n.missing.map(li).join("") + '</ul></div>' + (n.ask ? '<div class="ca-field"><label>A message to start from<textarea data-ask style="min-height:190px">' + esc(n.ask) + '</textarea></label></div><div class="ca-row"><button class="ca-btn" data-act="copy-ask">Copy</button><span class="ca-note" data-msg="ask" role="status">Nothing is sent from here.</span></div>' : '') : '<div class="ca-ok">Nothing important is missing.</div>') +
       (look.length ? '<div><b>Worth a look</b><ul class="ca-ul">' + look.map(li).join("") + '</ul></div>' : '') +
       '<div class="ca-row">' + n.topics.filter(function (t) { return t.key !== "missing"; }).map(function (t) { return '<span class="ca-pill' + (t.known ? ' ca-pill--pub' : ' ca-pill--draft') + '">' + (t.known ? '✓ ' : '? ') + esc(t.label) + '</span>'; }).join("") + '</div></section>';
   }
@@ -309,6 +309,12 @@
   async function onAction(host, act, el) {
     var s = state.get(host);
     if (act === "reload") return load(host, s.athleteId);
+    if (act === "copy-ask") {
+      var area = host.querySelector("[data-ask]"), told = host.querySelector('[data-msg="ask"]');
+      try { await root.navigator.clipboard.writeText(area.value); told.textContent = "Copied. Paste it in Messages, then write their answers in the consultation."; }
+      catch (e) { area.focus(); area.select(); told.textContent = "Press copy on your keyboard."; }
+      return;
+    }
     if (act === "save-consult") {
       el.disabled = true; setErr(host, "consult", ""); setMsg(host, "consult", "");
       var body = collectConsult(host);
