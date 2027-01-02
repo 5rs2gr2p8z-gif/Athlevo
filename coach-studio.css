@@ -1090,6 +1090,7 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 .cpd-row .cpd-title { font-weight: 600; }
 .cpd-foot { position: sticky; bottom: 0; background: #fff; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(0,0,0,.1); }
 .cpd-foot > span { flex: 1 1 160px; }
+@media (max-width: 600px) { .cpd-foot > span:not(.cs-sub) { flex-basis: 100%; } }
 .cpd-change { border: 1px solid rgba(0,0,0,.12); border-radius: 12px; padding: 12px 14px; margin-top: 8px; display: grid; gap: 4px; font-size: 14px; }
 .cpd-change p { margin: 0; color: var(--ink2); }
 .cpd-from { color: var(--ink2); }

@@ -75,7 +75,7 @@
       }
       draft = r.body.draft;
       // While something has to be cleared up, runs stay as drafted, so an earlier choice of an own workout is dropped.
-      if (stops().length) Object.keys(want.swaps).forEach(function (k) { if (want.swaps[k] !== "skip") delete want.swaps[k]; });
+      if (stops().length) Object.keys(want.swaps).forEach(function (k) { if (want.swaps[k] !== "skip" && want.swaps[k] !== "easy") delete want.swaps[k]; });
       show();
     }
     function choice(label, value, options, set) {
@@ -157,7 +157,7 @@
         foot.textContent = "";
         var old = b.draft_count || 0, kept = Math.max(0, b.existing_count - old), many = function (n, w) { return n + " " + w + (n === 1 ? "" : "s"); };
         add(foot, [h("span", null, old ? "These weeks already have " + many(old, "unpublished draft") + (kept ? " and published workouts" : "") + ". Replacing removes the drafts and your changes to them. Published workouts stay."
-          : many(b.existing_count, "workout") + (b.existing_count === 1 ? " is" : " are") + " already on these days. The drafts would be added next to them."),
+          : many(b.existing_count, "workout") + (b.existing_count === 1 ? " is" : " are") + " already in these weeks. The drafts would be added next to them."),
           h("button", { type: "button", class: "cs-btn", onclick: show }, "Back"), h("button", { type: "button", class: "cs-btn" + (old ? "" : " cs-btn-primary"), onclick: function () { save({ confirm_append: true }); } }, old ? "Keep both" : "Add them anyway"),
           old ? h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { save({ replace_drafts: true }); } }, "Replace drafts") : null]);
         return;

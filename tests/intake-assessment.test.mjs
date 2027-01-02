@@ -26,6 +26,12 @@ await check("all eleven topics are covered, each in a section the coach can open
   assert.match(d.text("background"), /Half Marathon, Apr 18, 2027/); assert.match(d.text("lifestyle"), /about 7 hours/); assert.match(d.text("lifestyle"), /4 days a week/);
   assert.equal((d.text("background").match(/Half Marathon/g) || []).length, 1, "the goal is written once");
 });
+await check("the strength advice fits the equipment they told the coach about", () => {
+  const say = words => { const input = { profile: { ...person, experience_years: 0, weekly_distance: 0 }, activities: [], readiness: [], painReport: null, paceSource: null, today, consultation: { answers: { strength_history: words }, consulted_at: today } };
+    const evidence = buildEvidence({ profile: input.profile, activities: [], raceResults: [], scoreRows: [], consultation: null, now }), draft = buildDraft(evidence), engine = emptyEngine();
+    evidence.intake = intakeOf({ input, evidence }); applyIntake({ draft, engine, evidence, intake: evidence.intake, profile: input.profile }); return draft.sections.find(x => x.key === "strategy").items.map(i => i.text).join(" "); };
+  assert.match(say("Full gym"), /hips, in the gym,/); assert.match(say("none"), /hips, at home,/);
+});
 await check("a healthy athlete gets suggestions the coach can edit, none of them confirmed", () => {
   const d = make(person, { activities: runs });
   for (const k of ["strategy", "phase", "workload", "first_week"]) assert.ok(d.items(k).every(i => i.label === "suggested"), k);
