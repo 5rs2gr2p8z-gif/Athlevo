@@ -244,6 +244,7 @@ console.log("\n──── Executable athlete-facing messaging route ───�
           status, permission_level: "read_write", assigned_at: "2026-08-01T00:00:00Z"
         }] : []);
       }
+      if (url.includes("coach_assignment_backfill_20261216?")) return jsonResponse([]); // assigned by a person
       if (url.endsWith("/rest/v1/coach_messages") && requestMethod === "POST") {
         const saved = JSON.parse(init.body);
         writes.push(saved);
