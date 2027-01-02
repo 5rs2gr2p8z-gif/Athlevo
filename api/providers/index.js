@@ -158,6 +158,7 @@ import { reviewTrainingWeek } from "../../lib/server/trainingReview.js";
 import { dedupeActivities } from "../../lib/server/assessmentReport.js";
 import { deploymentEnvironment } from "../../lib/server/environmentGuard.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
+import { paidForCoaching, PAYMENT_FIRST } from "../../lib/server/coachingPaid.js";
 import { makeEngagement } from "../../lib/server/engagement/endpoint.js";
 import { isTestAccount } from "../../lib/server/engagement/engine.js";
 import { makeCoachStudioHandler } from "../../lib/server/coachStudio/endpoint.js";
@@ -4211,6 +4212,9 @@ async function actionCoachingDashboardCopy(request, response) {
         const review = await loadTrainingReview(sourceAthleteId, manilaToday);
         return review ? sendJson(response, 200, { review }) : sendJson(response, 503, { error: "Their week could not be read. Please try again." });
       }
+      const paid = String(sourceAthleteId) === String(user.id) ? true : await paidForCoaching(sbCoachRead, sourceAthleteId);
+      if (paid === null) return sendJson(response, 503, { error: "Their payment could not be checked, so no plan was drafted. Please try again." });
+      if (!paid) return sendJson(response, 409, { code: "payment_required", error: PAYMENT_FIRST });
       const input = await loadEngineInput(sourceAthleteId, manilaToday, { weeks: 1, ...(body.options && typeof body.options === "object" ? body.options : {}) });
       if (!input) return sendJson(response, 503, { error: "Their record could not be read, so no plan was drafted. Please try again." });
       const draft = draftTrainingPlan(input);

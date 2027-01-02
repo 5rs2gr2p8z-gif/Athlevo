@@ -23,7 +23,7 @@
   // for athletes and coaches. Set to true to show it once after sign-up again.
   root.ATHLEVO_PROGRAMS_OFFER = false;
   // The Athlevo Coaching paywall (js/coachingPaywall.js): shown once after the assessment, and from
-  // Settings > Upgrade to coaching, only to athletes the server says may start a free trial. Never a
+  // Settings > Upgrade to coaching, only to athletes the server says may start coaching. Never a
   // barrier: the free app stays open. Set to false to hide it.
   root.ATHLEVO_COACHING_PAYWALL = true;
   // No automatic daily check-in pop-up on Home. The Readiness card still lets an

@@ -1,7 +1,7 @@
 /*
- * Someone who wants to pay must never end up in a free trial.
- * Owner decision, 2027-01-02, after it happened twice: /join, the app and every public page sell paid coaching only,
- * the free trial has its own link (/trial) that Athlevo sends on purpose, and the server refuses anything in between.
+ * Free coaching trials ended on 2027-01-02 (owner decision): people who wanted to pay kept ending up in one.
+ * No page, old link, invitation or coach can start a new one, and new enrollments need a confirmed payment before
+ * an assessment or a plan is drafted. Trials that were already running keep their terms.
  *
  * Run: node tests/paid-never-trial.test.mjs
  */
@@ -10,6 +10,8 @@ import vm from "node:vm";
 import { makeCoachingBillingHandler, handleCoachingWebhook } from "../lib/server/whopCoachingEndpoint.js";
 import { coachingBillingConfig } from "../lib/server/whopCoachingBilling.js";
 import { paidPlanProblem, ALERTS } from "../lib/server/checkoutWatch.js";
+import { makeTrialOps } from "../lib/server/coachStudio/trials.js";
+import { mayPrepareCoaching, paidForCoaching } from "../lib/server/coachingPaid.js";
 let p = 0, f = 0;
 const t = (n, c, e) => { c ? (p++, console.log("PASS — " + n)) : (f++, console.log("FAIL — " + n + (e === undefined ? "" : "  [" + JSON.stringify(e) + "]"))); };
 const read = x => readFileSync(new URL("../" + x, import.meta.url), "utf8");
@@ -70,18 +72,41 @@ for (const k of PERIODS) {
   t("a free-trial page opened earlier is closed before paying", r.code === 200 && s.closed.join() === "ch_trial" && s.made[0].variant_id === DIRECT.monthly, [s.closed, r.code]);
 }
 
-console.log("\n──── the free trial needs its own link ────");
-for (const body of [{ tier: "coaching", period: "monthly" }, { period: "weekly" }, { kind: "", period: "quarterly" }, { kind: "paid", period: "monthly" }]) {
+console.log("\n──── no new free trial, whatever is sent ────");
+for (const body of [{ kind: "trial", tier: "coaching", period: "weekly" }, { kind: "trial", tier: "coaching", period: "monthly" }, { kind: "trial", period: "quarterly" }, { tier: "coaching", period: "monthly" }, { period: "weekly" },
+  { kind: "", period: "quarterly" }, { kind: "paid", period: "monthly" }, { code: "ABCDEFGHJKLMNPQRSTUVWX23", tier: "coaching", period: "monthly" }, { code: "ABCDEFGHJKLMNPQRSTUVWX23", tier: "performance", period: "weekly" }]) {
   const s = shop(), r = await s.start(body);
-  t(`a start that does not say it is a trial opens nothing (${JSON.stringify(body)})`, r.code === 409 && r.body.state === "paid_only" && !s.made.length && !s.rpcs.some(c => /^athlevo_start/.test(c[0])), [r.code, r.body]);
-}
-for (const k of PERIODS) {
-  const s = shop(), r = await s.start({ kind: "trial", tier: "coaching", period: k });
-  t(`${k}: the trial link still works, on the trial plan`, r.code === 200 && s.made[0].variant_id === TRIAL[k] && s.made[0].metadata.athlevo_kind === "trial", [r.code, r.body]);
+  t(`refused, and nothing opens (${JSON.stringify(body)})`, r.code === 410 && r.body.state === "trials_closed" && /athlevo\.org\/join/.test(r.body.error) && !s.made.length && !s.rpcs.some(c => /^athlevo_(start|redeem)/.test(c[0])), [r.code, r.body]);
 }
 {
-  const s = shop(), r = await s.start({ code: "ABCDEFGHJKLMNPQRSTUVWX23", tier: "coaching", period: "monthly" });
-  t("a personal invitation does not need the marker", !(r.body && r.body.state === "paid_only"), r.body);
+  const s = shop(), h = makeCoachingBillingHandler({ env: PROD, db: s.db, now: () => NOW, whopFor: () => s.whop });
+  const get = async q => { const r = {}; r.status = c => (r.code = c, r); r.json = b => (r.body = b, r); r.setHeader = () => {}; await h({ method: "GET", headers: { authorization: "Bearer tok" }, query: q }, r); return r; };
+  const i = await get({ op: "invite", code: "ABCDEFGHJKLMNPQRSTUVWX23" }), o = await get({ op: "offer" });
+  t("an old invitation says trials have ended", i.code === 410 && i.body.valid === false && i.body.state === "trials_closed");
+  t("an older app asking for the trial offer is told it may not start one", o.code === 200 && o.body.eligible === false && o.body.trial_state === "trials_closed" && !/trial_days|first_billing/.test(JSON.stringify(o.body.offers)));
+  const wrote = [], ops = makeTrialOps({ sbRead: async () => ({ ok: true, rows: [{ role: "coach" }] }), sbWrite: async (...a) => { wrote.push(a); return { ok: true, rows: [{ id: "x" }] }; }, rpc: async (...a) => { wrote.push(a); return { state: "ok" }; }, env: PROD, now: () => NOW });
+  const admin = { role: "admin", userId: "5a000000-0000-4000-8000-000000000001" };
+  const inv = await ops.opInviteCreate(admin, { recommended_tier: "coaching" }), man = await ops.opManualTrialStart(admin, { athlete_id: admin.userId, start_date: "2027-01-04", end_date: "2027-01-10" });
+  t("Coach Studio cannot create a trial invitation or start a manual trial, not even the owner", inv[0] === 410 && man[0] === 410 && !wrote.length, [inv, man]);
+  t("a running manual trial can still have its last day moved", (await ops.opManualTrialExtend(admin, { athlete_id: admin.userId, end_date: "2027-01-10" }))[0] === 200);
+  const cs = read("js/coachStudio.js");
+  t("Coach Studio has no button for a new trial", !/New trial invitation|Start manual trial|trial_invite_create|manual_trial_start/.test(cs));
+}
+
+console.log("\n──── payment before coaching work ────");
+{
+  const day = "2027-01-05", P = (o = {}) => ({ source: "whop", source_ref: "mem_1:pay_1", price_cents: 223888, period_start: day, is_trial: false, ...o });
+  const may = (periods, assignedAt = "2027-01-05T02:00:00Z") => mayPrepareCoaching({ periods, assignedAt });
+  t("a new athlete with no payment gets no assessment or plan", !may([]));
+  t("...nor with a free trial of any kind", !may([P({ source_ref: "mem_1:trial" })]) && !may([P({ source: "manual", is_trial: true, price_cents: 0 })]));
+  t("...nor with a period recorded without money", !may([P({ source: "manual", price_cents: 0 })]) && !may([P({ source: "manual", price_cents: null })]));
+  t("paid by card or by GCash: yes", may([P()]) && may([P({ source: "manual", source_ref: null })]));
+  t("a trial that was already running keeps its assessment and plan", may([P({ source_ref: "mem_1:trial", period_start: "2027-01-02" })], "2027-01-02T04:41:00Z"));
+  t("whoever was already with a coach is not blocked, even with no period recorded", may([], "2026-10-01T00:00:00Z") && may([], "2027-01-02T15:59:00Z") && !may([], "2027-01-02T16:01:00Z"));
+  t("records that cannot be read are not taken as paid", await paidForCoaching(async () => ({ ok: false, rows: [] }), "a") === null);
+  const api = read("api/providers/index.js"), engine = api.slice(api.indexOf('body.mode === "engine"'), api.indexOf("draftTrainingPlan(input)"));
+  t("drafting a plan checks the payment before it reads or drafts anything", engine.indexOf("paidForCoaching(") > 0 && engine.indexOf("paidForCoaching(") < engine.indexOf("loadEngineInput(") && /code: "payment_required"/.test(engine));
+  t("the Coach Studio list prepares a first assessment only after the same check", /filter\(a => a\.coach_id && mayPrepareCoaching\(/.test(read("lib/server/coachStudio/endpoint.js")));
 }
 
 console.log("\n──── what Whop reports ────");
@@ -139,16 +164,12 @@ for (const k of PERIODS) {
   me.agree(); await me.press(/Continue to pay/);
   const sent = me.posts.filter(x => x.op === "start");
   t(`/join, ${k}: asks the server for paid coaching for exactly that period`, sent.length === 1 && sent[0].kind === "direct" && sent[0].period === k, me.posts);
-  const old = await page("/trial?offer=coaching&period=" + k, { signedIn: true });
-  t(`the trial address public buttons used before, ${k}: goes to paid coaching and starts nothing`, old.went.join() === "/join?period=" + k && !old.posts.length && !/free trial/i.test(old.text()), old.went);
+  for (const a of ["/trial?period=" + k, "/trial?offer=coaching&period=" + k, "/trial?invite=ABCDEFGHJKLMNPQRSTUVWX23&period=" + k]) {
+    const old = await page(a, { signedIn: true });
+    t(`${a.slice(0, 40)}: an old trial address opens paid coaching and starts nothing`, old.went.join() === "/join?period=" + k && !old.posts.length && !/free trial/i.test(old.text()), old.went);
+  }
 }
-{
-  const tr = await page("/trial?period=monthly", { signedIn: true });
-  t("/trial, sent on purpose: says ₱0 today and when the first charge is", /₱0 today/.test(tr.text()) && /First charge/.test(tr.text()) && !tr.went.length, tr.text().slice(0, 200));
-  tr.agree(); await tr.press(/Start my free trial/);
-  const s = tr.posts.find(x => x.op === "start");
-  t("...and names itself as a trial to the server", s && s.kind === "trial" && s.period === "monthly", tr.posts);
-}
+t("/trial alone, and an odd period, open /join", (await page("/trial")).went.join() === "/join" && (await page("/trial?period=//evil.test")).went.join() === "/join");
 
 console.log("\n──── the app and the public pages ────");
 async function paywall(answer = {}) {
@@ -181,8 +202,8 @@ t("someone who may not buy gets the usual screen instead", (await paywall({ elig
   t("while card payment is closed the button opens Messenger", /m\.me/.test(shut.went[0]));
 }
 {
-  // Every button, page and script the public or an athlete can reach. Only the trial page itself may speak of the trial.
-  const pages = ["store.html", "join.html", ...readdirSync(new URL("../store-pages", import.meta.url)).filter(x => x.endsWith(".html")).map(x => "store-pages/" + x)];
+  // Every button, page and script the public or an athlete can reach.
+  const pages = ["store.html", ...readdirSync(new URL("../store-pages", import.meta.url)).filter(x => x.endsWith(".html")).map(x => "store-pages/" + x)];
   const offers = ["js/landingContent.js", "js/storeCatalog.js", "js/storefront.js", "js/trialLinks.js", "js/coachingPaywall.js"];
   const code = x => read(x).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   for (const x of pages) t(x + " offers no free trial", !/free trial|\/trial\b/i.test(read(x)));

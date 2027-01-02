@@ -59,10 +59,10 @@ await check("the athlete never reads the questions, warnings or sign-up notes ab
 
 /* ── written by itself, once ── */
 const ATH = "5a000000-0000-4000-8000-000000000005", COACH = "11111111-1111-4111-8111-111111111111";
-function endpoint({ profile = { ...person, onboarding_complete: true }, rows = [], engineInput } = {}) {
+function endpoint({ profile = { ...person, onboarding_complete: true }, rows = [], engineInput, periods = [{ source: "whop", source_ref: "mem:pay", price_cents: 223888, period_start: "2027-01-05" }] } = {}) {
   const saved = rows.slice();
   const h = makeAssessmentHandler({
-    sbRead: async p => p.startsWith("athlete_assessments") ? { ok: true, rows: saved.slice() } : p.startsWith("profiles") ? { ok: true, rows: [profile] } : { ok: true, rows: p.startsWith("activities") ? runs : [] },
+    sbRead: async p => p.startsWith("coaching_enrollments") ? { ok: true, rows: periods } : p.startsWith("coach_athlete_assignments") ? { ok: true, rows: [] } : p.startsWith("athlete_assessments") ? { ok: true, rows: saved.slice() } : p.startsWith("profiles") ? { ok: true, rows: [profile] } : { ok: true, rows: p.startsWith("activities") ? runs : [] },
     sbWrite: async (p, m, b) => { assert.equal(p, "athlete_assessments"); assert.equal(m, "POST"); if (saved.some(r => r.status === "draft")) return { ok: false, status: 409, rows: [] }; const r = { id: "d1", created_at: now.toISOString(), ...b }; saved.push(r); return { ok: true, rows: [r] }; },
     fetchImpl: async () => { throw new Error("the first draft never calls AI"); }, getAiKey: () => "key", requireAiConsent: async () => ({ allowed: true }), now: () => now,
     loadEngineInput: engineInput || (async () => ({ profile, activities: runs, readiness: [], painReport: null, paceSource: null, today }))
@@ -78,6 +78,12 @@ await check("no draft before onboarding is finished, over an older report, or wh
   assert.equal((await endpoint({ profile: { ...person, onboarding_complete: false } }).h.prepare({ athleteId: ATH })).reason, "onboarding");
   assert.equal((await endpoint({ rows: [{ status: "published" }] }).h.prepare({ athleteId: ATH })).created, false);
   const broken = endpoint({ engineInput: async () => null }); assert.equal((await broken.h.prepare({ athleteId: ATH })).created, false); assert.equal(broken.saved.length, 0);
+});
+
+await check("no draft for someone new before their payment is confirmed", async () => {
+  for (const periods of [[], [{ source: "whop", source_ref: "mem:trial", price_cents: 223888, period_start: "2027-01-05" }]]) {
+    const x = endpoint({ periods }); assert.equal((await x.h.prepare({ athleteId: ATH, coachId: COACH })).reason, "unpaid"); assert.equal(x.saved.length, 0);
+  }
 });
 
 /* ── the queue ── */
