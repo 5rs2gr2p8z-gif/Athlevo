@@ -126,6 +126,7 @@ section("Endpoints (mocked Supabase)");
       if (url.includes(`profiles?id=eq.${user}`)) return json([{ id: user, role, full_name: "Dean" }]);
       if (url.includes("coach_athlete_assignments?coach_id")) return json(assignment ? [{ coach_id: "coach-1", athlete_id: "athlete-1", status: "active", permission_level: assignment }] : []);
       if (url.includes("coach_athlete_assignments?athlete_id")) return json(athleteAssignments || [{ id: "as1", coach_id: "coach-1", athlete_id: user, status: "active", permission_level: "read_write", assigned_at: "2026-12-01T00:00:00Z" }]);
+      if (url.includes("coach_assignment_backfill_20261216?")) return json([]); // assigned by a person
       if (url.includes("training_sessions?id=")) return json(sessionRows.map(r => ({ ...r, user_id: "athlete-1" })));
       if (url.includes("workout_execution_records?user_id=in.")) return json([{ user_id: "athlete-1", ...execution({ updated_at: new Date().toISOString() }) }]);
       if (url.includes("profiles?id=in.")) return json([{ id: "athlete-1", full_name: "Adi Reyes" }]);

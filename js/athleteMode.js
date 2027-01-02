@@ -393,8 +393,8 @@
     mount.setAttribute("data-no-coach", "");
     // Athlevo is free: no upgrade offer here, just a plain note.
     mount.innerHTML =
-      '<h1 class="am-no-coach-title">Your coach</h1>' +
-      '<p class="am-no-coach-body">When an Athlevo coach is working with you, your messages with them will appear here.</p>';
+      '<h1 class="am-no-coach-title">Coaching</h1>' +
+      '<p class="am-no-coach-body">You don’t have a coach yet. Once you start coaching, your coach and your messages appear here.</p>';
     screen.appendChild(mount);
     markCoachSurfaceReady(mount);
   }
@@ -1250,10 +1250,10 @@
     var coached = _mode === "human_coached";
     if (document.body && document.body.classList) document.body.classList.toggle("athlete-coached", coached);
     // Home's first card shows the athlete's workouts. With none, its button goes
-    // to the coach: "Message coach", or "Connect with your coach" when they have none.
+    // to the coach: "Message coach", or "Get a coach" when they have none.
     var notConnected = _mode === "self_guided" || _mode === "anonymous";
     var action = document.getElementById("todayNoPlanAction");
-    if (action) action.textContent = notConnected ? "Connect with your coach" : "Message coach";
+    if (action) action.textContent = notConnected ? "Get a coach" : "Message coach";
     if (typeof window.updateTodayNoPlanCopy === "function") {
       try { window.updateTodayNoPlanCopy(); } catch (e) {}
     }

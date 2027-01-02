@@ -90,7 +90,7 @@ test("askCoach() does nothing under the flag", /async function askCoach\(questio
 const am = read("./js/athleteMode.js");
 test("Coach tab with no coach shows a plain 'Your coach' note (free app, no upgrade offer), not the AI chat",
   /function restoreSelfGuidedCoachTab\(\) \{\s*if \(coachLedApp\(\)\) \{ renderNoCoachTab\(\); return; \}/.test(am) &&
-  /am-no-coach-title">Your coach</.test(am) && !/data-am-upgrade-coaching/.test(am) && !/openProgramsSite\("coach-upgrade"\)/.test(am));
+  /am-no-coach-title">Coaching</.test(am) && !/data-am-upgrade-coaching/.test(am) && !/openProgramsSite\("coach-upgrade"\)/.test(am));
 test("logged-out /ai and root land on the welcome screen, not an AI preview",
   /function showAnonymousCoachPreview\(\) \{[\s\S]{0,400}ATHLEVO_COACH_LED === true\) \{\s*showScreen\('screen-welcome'\);/.test(html));
 test("AI chat history and 'New chat' are hidden from the side panel", /html\.coach-led \.coach-side-panel-chats,\s*html\.coach-led \.coach-side-panel-section:has\(\[onclick\*="new-chat"\]\)/.test(html));
@@ -243,10 +243,10 @@ section("Coached athlete's Home");
 test("Home's first card: with no workouts it says so and its button goes to the coach (not the AI plan builder)",
   /noPlanTitle\.textContent = "No workouts yet\."/.test(html) && /noPlanAction\.textContent = "Message coach"/.test(html) &&
   /setAttribute\("onclick", "openCoachFromHome\(\)"\)/.test(html));
-test("an athlete with no coach sees 'Connect with your coach' instead; everyone else 'Message coach'",
-  /action\.textContent = notConnected \? "Connect with your coach" : "Message coach"/.test(am) && /Connect with your coach and their workouts will show up here/.test(html) && /Your coach adds your workouts here/.test(html));
-test("the AI plan-builder note is hidden on Home; Calendar's builder button is hidden for coached athletes",
-  /html\.coach-led #todayNoPlanState \.today-state-note,\s*body\.athlete-coached \.train-empty \.primary-btn\{display:none!important\}/.test(html));
+test("an athlete with no coach sees 'Get a coach' instead; everyone else 'Message coach'",
+  /action\.textContent = notConnected \? "Get a coach" : "Message coach"/.test(am) && /Once you start coaching, your coach\\u2019s workouts show up here/.test(html) && /Your coach adds your workouts here/.test(html));
+test("the AI plan-builder note is hidden on Home; Calendar's builder button is hidden in the coach-led app",
+  /html\.coach-led #todayNoPlanState \.today-state-note,\s*html\.coach-led \.train-empty \.primary-btn\{display:none!important\}/.test(html));
 test("the desktop Home greeting clears the rail toggle", /body\.layout-desktop #screen-today \.today-header\{margin-top:72px\}/.test(html));
 
 section("Sending a message to the coach");

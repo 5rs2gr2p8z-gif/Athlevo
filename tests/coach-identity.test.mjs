@@ -6,6 +6,7 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { personalCoach } from "../lib/server/personalCoach.js";
 import providerHandler from "../api/providers/index.js";
 
 let passed = 0, failed = 0;
@@ -65,6 +66,60 @@ const sent = await call("athlete_messages", { method: "POST", body: { coach_id: 
 const posts = sent.calls.filter(c => c.m === "POST" && c.url.includes("/coach_messages"));
 test("a message goes to the assigned coach, whatever the app asks for", sent.status === 200 && posts.length === 1 && posts[0].body.coach_id === IAN && posts[0].body.athlete_id === ATHLETE);
 test("the conversation that is read is the one with the assigned coach", sent.calls.filter(c => c.m === "GET" && c.url.includes("/coach_messages?")).every(c => c.url.includes(IAN) && !c.url.includes(DEAN)));
+
+// ── The automatic sign-up list is not a coach ──
+// The database puts every new account on the founder's list. A free account must not see a coach, and someone who
+// paid must never see the founder while the payment is being linked (Joy's 2 h 40 min on 2027-01-02).
+const T = "2027-01-02T01:59:00.123Z", RULE = { coach_id: IAN, since: "2026-12-31T08:37:55Z" };
+const BLANK = { coaching_enrollments: [], coaching_subscriptions: [], biz_ledger: [], training_sessions: [], coach_messages: [] };
+function world({ coach = DEAN, made = T, by = DEAN, logged = T, rule = RULE, down = null, ...data } = {}) {
+  const db = { assignments: [{ ...row("auto", coach, "active", made), created_at: made, created_by: by }], writes: [], ...BLANK, ...data };
+  const none = { ok: true, status: 200, rows: [] }, answer = rows => ({ ok: true, status: 200, rows });
+  return {
+    db,
+    read: async path => {
+      const table = path.split("?")[0];
+      if (table === down) return { ok: false, status: 500, rows: [] };
+      if (table === "coach_athlete_assignments") return answer(db.assignments.filter(a => !/status=/.test(path) || a.status === "active").map(a => ({ ...a })));
+      if (table === "coach_assignment_backfill_20261216") return answer(logged ? [{ logged_at: logged }] : []);
+      if (table === "coach_studio_settings") return answer(rule ? [{ value: rule }] : []);
+      if (table === "profiles") return answer([{ id: IAN, role: "coach" }]);
+      if (table === "biz_ledger" && /occurred_on=lt/.test(path)) return none;
+      if (table === "coaching_subscriptions" && /or=\(first_paid_at/.test(path)) return answer(db.coaching_subscriptions.filter(x => x.first_paid_at || x.trial_started_at));
+      return db[table] ? answer(db[table]) : none;
+    },
+    write: async (path, method, body) => {
+      db.writes.push({ path, method, body });
+      if (path === "coach_athlete_assignments" && method === "POST") { const a = { id: "new", ...body }; db.assignments.push(a); return { ok: true, status: 201, rows: [a] }; }
+      const id = (/id=eq\.([^&]+)/.exec(path) || [])[1];
+      if (path.startsWith("coach_athlete_assignments?")) for (const a of db.assignments) if (a.id === id) Object.assign(a, body);
+      return { ok: true, status: 200, rows: [] };
+    },
+    rpc: async () => { const a = db.assignments.find(x => x.id === "auto"); return a && Math.abs(Date.parse(a.created_at) - Date.parse(logged)) < 60000 ? "auto" : null; }
+  };
+}
+const who = async opts => { const w = world(opts), r = await personalCoach({ ...w, athleteId: ATHLETE, env: {} }); return { ...r, coach: r.resolved.coachId, mode: r.resolved.mode, db: w.db }; };
+const period = { id: "e1", status: "active", created_at: "2027-01-02T04:38:00Z", period_start: "2027-01-02" };
+
+const free = await who();
+test("a free account on the automatic list has no personal coach, and nothing is changed", free.ok && free.mode === "self_guided" && free.coach === null && !free.db.writes.length);
+const open = await who({ coaching_subscriptions: [{ id: "s", status: "pending_checkout" }] });
+test("an open, unpaid card page is not coaching", open.coach === null);
+const late = await who({ coaching_enrollments: [period] });
+test("someone who paid and was not placed yet is placed first: the first coach they ever see is Coach Ian", late.coach === IAN && late.db.assignments.filter(a => a.status === "active").length === 1);
+const older = await who({ coaching_enrollments: [{ ...period, created_at: "2026-12-20T00:00:00Z", period_start: "2026-12-20" }] });
+test("a client from before the rule keeps Coach Dean", older.coach === DEAN && !older.db.writes.length);
+const chosen = await who({ made: "2027-01-02T05:00:00Z", coaching_enrollments: [period] });
+test("a coach chosen by hand is shown and kept, also when it is Coach Dean", chosen.coach === DEAN && !chosen.db.writes.length);
+test("a coach chosen by hand for a free account is shown", (await who({ made: "2027-01-02T05:00:00Z" })).coach === DEAN);
+test("an existing conversation or a published plan keeps the coach", (await who({ coach_messages: [{ id: "m" }] })).coach === DEAN && (await who({ training_sessions: [{ id: "t" }] })).coach === DEAN);
+for (const t of ["coach_athlete_assignments", "coach_assignment_backfill_20261216", "coaching_enrollments"]) {
+  const r = await who({ down: t });
+  test(`when ${t} cannot be read nobody is named`, r.ok === false && r.coach === null);
+}
+test("the welcome after the questions names no coach", !/Coach (Dean|Ian)/.test(readFileSync("js/onboarding.js", "utf8")));
+test("without a coach the coach-led app does not ask for the unseen AI brief", /async function loadDailyBrief[\s\S]{0,260}window\.ATHLEVO_COACH_LED === true \|\|/.test(readFileSync("js/dailyBrief.js", "utf8")));
+test("no endpoint decides the athlete's coach on its own", !/resolveCoachingMode\(/.test(readFileSync("api/providers/index.js", "utf8")));
 
 // No other read may ask for a profile column that does not exist. The engagement photo read has a second read behind it.
 const files = [];

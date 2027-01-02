@@ -160,6 +160,7 @@ import { deploymentEnvironment } from "../../lib/server/environmentGuard.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
 import { paidForCoaching, PAYMENT_FIRST } from "../../lib/server/coachingPaid.js";
 import { makeEngagement } from "../../lib/server/engagement/endpoint.js";
+import { personalCoach } from "../../lib/server/personalCoach.js";
 import { isTestAccount } from "../../lib/server/engagement/engine.js";
 import { makeCoachStudioHandler } from "../../lib/server/coachStudio/endpoint.js";
 import { requireAiConsent as requireAssessmentAiConsent } from "../../lib/server/aiConsent.js";
@@ -4565,6 +4566,11 @@ async function actionCoachingLibraryDelete(request, response) {
  * scoped to user.id; coach email/tokens/business fields are never returned.
  */
 
+/** The athlete's own coach: for the Coach tab, Home, messages and requests alike (lib/server/personalCoach.js). */
+function athleteCoach(athleteId) {
+  return personalCoach({ read: sbCoachRead, write: sbCoachWrite, rpc: (fn, args) => coachStudioDb.rpc(fn, args), athleteId });
+}
+
 async function actionAthleteCoachingMode(request, response) {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -4575,14 +4581,11 @@ async function actionAthleteCoachingMode(request, response) {
   const user = await getCoachingUser(tok);
   if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
 
-  const assignmentResult = await sbCoachRead(
-    `coach_athlete_assignments?athlete_id=eq.${enc(user.id)}` +
-      `&select=id,coach_id,athlete_id,status,assigned_at`
-  );
+  const assignmentResult = await athleteCoach(user.id);
   if (!assignmentResult.ok) {
     return sendJson(response, 503, { error: "Could not verify your coaching setup. Please try again." });
   }
-  const resolved = resolveCoachingMode(assignmentResult.rows, user.id);
+  const resolved = assignmentResult.resolved;
 
   try {
     let coach = null;
@@ -4653,12 +4656,9 @@ async function actionAthleteMessageUpload(request, response) {
   if (!tok) return sendJson(response, 401, { error: "Authentication is required." });
   const user = await getCoachingUser(tok);
   if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
-  const assignmentResult = await sbCoachRead(
-    `coach_athlete_assignments?athlete_id=eq.${enc(user.id)}` +
-      `&select=id,coach_id,athlete_id,status,permission_level,assigned_at`
-  );
+  const assignmentResult = await athleteCoach(user.id);
   if (!assignmentResult.ok) return sendJson(response, 503, { error: "Could not verify your coaching setup." });
-  const resolved = resolveCoachingMode(assignmentResult.rows, user.id);
+  const resolved = assignmentResult.resolved;
   if (resolved.mode !== "human_coached" || !resolved.coachId) {
     return sendJson(response, 403, { code: "HUMAN_COACH_REQUIRED", error: "Messaging is available when a coach is actively managing your training." });
   }
@@ -4684,14 +4684,11 @@ async function actionAthleteMessages(request, response) {
   try {
     // The authenticated athlete is the sole source of athlete identity. A
     // client-provided athlete_id or coach_id is deliberately never read.
-    const assignmentResult = await sbCoachRead(
-      `coach_athlete_assignments?athlete_id=eq.${enc(user.id)}` +
-        `&select=id,coach_id,athlete_id,status,permission_level,assigned_at`
-    );
+    const assignmentResult = await athleteCoach(user.id);
     if (!assignmentResult.ok) {
       return sendJson(response, 503, { error: "Could not verify your coaching setup. Please try again." });
     }
-    const resolved = resolveCoachingMode(assignmentResult.rows, user.id);
+    const resolved = assignmentResult.resolved;
     if (resolved.mode !== "human_coached" || !resolved.coachId) {
       return sendJson(response, 403, {
         code: "HUMAN_COACH_REQUIRED",
@@ -4753,14 +4750,11 @@ async function actionAthleteRequestAdjustment(request, response) {
   const user = await getCoachingUser(tok);
   if (!user || !user.id) return sendJson(response, 401, { error: "Your session is invalid or expired." });
 
-  const assignmentResult = await sbCoachRead(
-    `coach_athlete_assignments?athlete_id=eq.${enc(user.id)}` +
-      `&select=id,coach_id,athlete_id,status,assigned_at`
-  );
+  const assignmentResult = await athleteCoach(user.id);
   if (!assignmentResult.ok) {
     return sendJson(response, 503, { error: "Could not verify your coaching setup. Please try again." });
   }
-  const resolved = resolveCoachingMode(assignmentResult.rows, user.id);
+  const resolved = assignmentResult.resolved;
 
   try {
     if (resolved.mode !== "human_coached") {

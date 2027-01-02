@@ -9,14 +9,14 @@ test("the ending no longer says 'Build my training plan' or 'Your profile is rea
 test("the final button is 'Let's get to work' and keeps the existing hand-off (obPayoffContinue)",
   /id="obBuildPlan">Let\\u2019s get to work</.test(js) && /addEventListener\("click", obPayoffContinue\)/.test(js)
   && /async function obPayoffContinue\(\)[\s\S]{0,900}await obFinish\(\)/.test(js));
-test("the welcome from Coach Dean is the exact text Dean wrote", [
+test("the welcome is Dean's text without a named coach (Dean, 2027-01-02: athletes of another coach read it as theirs)", [
   "Welcome to Athlevo.",
   "You\\u2019ve taken the first step toward becoming a better athlete.",
   "Here, we\\u2019re not just chasing faster times. We\\u2019re building discipline, consistency, confidence and a healthier relationship with training.",
   "Whatever your starting point is, what matters is what we do moving forward.",
-  "I\\u2019m Coach Dean, and I\\u2019m looking forward to being part of your journey.",
+  "We\\u2019re looking forward to being part of your journey.",
   "Let\\u2019s get to work."
-].every(l => js.includes(l)) && /ob2-wl-sign">Coach Dean</.test(js));
+].every(l => js.includes(l)) && /ob2-wl-sign">The Athlevo team</.test(js) && !/Coach Dean|Coach Ian/.test(js));
 test("an athlete card with the athlete's own answers and a share button exists",
   /id="obAthCard"/.test(js) && /id="obShareCard"/.test(js) && /obCardStats\(model\)/.test(js) && /Officially started/.test(js));
 test("sharing uses the phone share sheet when it can and downloads a PNG otherwise (no uploads)",

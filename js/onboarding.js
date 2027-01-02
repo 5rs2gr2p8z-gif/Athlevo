@@ -1538,7 +1538,8 @@ function obShowPayoff() {
 }
 
 /*
- * Onboarding finale: an athlete card (shareable), a welcome from Coach Dean,
+ * Onboarding finale: an athlete card (shareable), a welcome from Athlevo
+ * (never a named coach: their own coach is introduced once one is assigned),
  * and the athlete's first milestones. Everything shown comes from the
  * athlete's own onboarding answers; nothing is invented. The only action is
  * the final button, which hands off exactly as before (obPayoffContinue).
@@ -1548,7 +1549,7 @@ const OB_WELCOME_LINES = [
   "You\u2019ve taken the first step toward becoming a better athlete.",
   "Here, we\u2019re not just chasing faster times. We\u2019re building discipline, consistency, confidence and a healthier relationship with training.",
   "Whatever your starting point is, what matters is what we do moving forward.",
-  "I\u2019m Coach Dean, and I\u2019m looking forward to being part of your journey.",
+  "We\u2019re looking forward to being part of your journey.",
   "Let\u2019s get to work."
 ];
 
@@ -1639,8 +1640,7 @@ function obFinaleHtml(model) {
       <span class="ob2-cue" aria-hidden="true">Keep scrolling</span>
     </section>
     <section class="ob2-welcome ob2-reveal">${welcome}
-      <span class="ob2-wl-sign">Coach Dean</span>
-      <span class="ob2-wl-role">Founder, Athlevo</span>
+      <span class="ob2-wl-sign">The Athlevo team</span>
     </section>
     <section class="ob2-ahead ob2-reveal">
       <span class="ob2-eyebrow">What\u2019s ahead</span>
