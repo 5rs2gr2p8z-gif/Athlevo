@@ -282,7 +282,7 @@
     }
 
     /* ───────────── one athlete ───────────── */
-    var TABS = [["overview", "Overview"], ["training", "Training"], ["progress", "Progress"], ["relationship", "Notes"], ["subscription", "Billing"]];
+    var TABS = [["overview", "Overview"], ["training", "Training"], ["assessment", "Assessment"], ["progress", "Progress"], ["relationship", "Notes"], ["subscription", "Billing"]];
     async function pageAthlete(main, route) {
       var known = ctx.peek("athletes");
       var row = known && known.athletes.filter(function (x) { return x.id === route.id; })[0];
@@ -307,7 +307,7 @@
       var tabs = h("div", { class: "csp-tabs", role: "tablist" }, TABS.map(function (t) {
         return h("button", { type: "button", role: "tab", "aria-selected": tab === t[0] ? "true" : "false", onclick: function () { ctx.replace("athlete/" + a.id + "/" + t[0]); } }, t[1]);
       }));
-      var body = tab === "training" ? training(a, route) : tab === "progress" ? progress(a) :
+      var body = tab === "training" ? training(a, route) : tab === "progress" ? progress(a) : tab === "assessment" ? P.assessment(a) :
         tab === "relationship" ? P.relationship(a, reload) : tab === "subscription" ? P.subscription(a, reload) : overview(a);
       append(clear(main), [tab === "overview" ? head : null, tabs, body]);
       // The row of tabs can be wider than the phone: keep the open one in view.

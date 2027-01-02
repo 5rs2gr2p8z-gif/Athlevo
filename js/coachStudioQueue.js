@@ -70,7 +70,10 @@
       else if (!x.is_mine && x.coach_id) acts.push(link("Open conversation", "#/messages/" + x.athlete_id + "/" + x.coach_id));
       if (x.can_write && x.review && (x.review.state === "due" || x.review.wanted)) acts.push(btn(x.review.state === "draft" ? "Finish progress review" : "Progress review", function () { review(x.athlete_id, reload); }, !acts.length));
       if (has("unreviewed_reports")) acts.push(link("Reports", "#/reports", !acts.length));
-      if ((has("no_upcoming_training") || has("first_plan_due")) && x.can_write) acts.push(link("Open training", "#/athlete/" + x.athlete_id + "/training", !acts.length));
+      if (has("plan_adjustment") && x.can_write) acts.push(link("Review the week", "#/athlete/" + x.athlete_id + "/training", !acts.length));
+      if (has("drafts_waiting") && x.can_write) acts.push(link("Check drafts", "#/athlete/" + x.athlete_id + "/training", !acts.length));
+      if ((has("assessment_due") || has("assessment_review")) && x.can_write) acts.push(link("Open assessment", "#/athlete/" + x.athlete_id + "/assessment", !acts.length));
+      if (!has("plan_adjustment") && !has("drafts_waiting") && (has("no_upcoming_training") || has("first_plan_due")) && x.can_write) acts.push(link("Open training", "#/athlete/" + x.athlete_id + "/training", !acts.length));
       if (x.can_write) {
         acts.push(btn("Record check-in", function () { ctx.checkin({ athlete_id: x.athlete_id, athlete_name: x.athlete_name, action_id: x.reasons[0].id, reason: ctx.suggestFromRule(x.reasons[0].rule_key) }, reload); }));
         acts.push(btn("Later", function () { later(x, reload); }));
