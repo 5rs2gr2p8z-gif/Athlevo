@@ -4813,7 +4813,7 @@ html.athlevo-native-android .skel-circle{background:var(--skeleton-base);animati
       </div>
       <p class="lp-offer-swipe" aria-hidden="true">Swipe to compare →</p>
       <div class="lp-offer-rail" id="landingTrainingOffers" aria-label="Athlevo training options"></div>
-      <p class="lp-offer-reassurance">Want a human from day one? Start your free coaching trial. Prefer to begin on your own? Start with the free Athlevo app.</p>
+      <p class="lp-offer-reassurance">Want a human from day one? Start coaching. Prefer to begin on your own? Start with the free Athlevo app.</p>
     </div>
   </section>
 
@@ -9785,7 +9785,7 @@ window.renderSettingsPlanStatus = renderSettingsPlanStatus;
 
 /* Coaching programs are picked on the programs site (the one hand-off out of the app). */
 function openProgramsSite(source) {
-  // Athletes who may start a free trial see the in-app Athlevo Coaching paywall instead.
+  // Athletes who may buy coaching see the in-app Athlevo Coaching paywall instead.
   if (window.AthlevoCoachingOffer && AthlevoCoachingOffer.isOn() && !openProgramsSite.viaPaywall) {
     return AthlevoCoachingOffer.open(null, function () {
       openProgramsSite.viaPaywall = true;
@@ -11369,7 +11369,7 @@ function openCoachFromHome(){
     if (tab && typeof go === "function") return go(tab);
     if (typeof showScreen === "function") showScreen("screen-coachai");
   };
-  // An athlete with no coach yet ("Connect with your coach") who may start a free trial sees the
+  // An athlete with no coach yet ("Connect with your coach") who may buy coaching sees the
   // Athlevo Coaching offer; everyone else (manual clients, coached athletes) goes to the Coach tab.
   var btn = document.getElementById("todayNoPlanAction");
   var notConnected = btn && /Connect with your coach/.test(btn.textContent || "");
@@ -13728,8 +13728,8 @@ setTimeout(function () {
      window.AthlevoEnv (embedded-browser + storage detection + notice),
      window.AthlevoAuthErrors (Supabase → user-facing mapping),
      window.AthlevoSession (bounded wait-for-session). No product features. -->
-<script src="js/landingContent.js?v=87"></script>
-<script src="js/trialLinks.js?v=2" defer></script>
+<script src="js/landingContent.js?v=88"></script>
+<script src="js/trialLinks.js?v=3" defer></script>
 <script src="js/authSupport.js?v=76"></script>
 <script src="js/recoveryScore.js?v=69"></script>
 <script src="js/sportClassification.js?v=74"></script>
@@ -13817,7 +13817,7 @@ setTimeout(function () {
 <script src="js/adaptivePlan.js?v=79"></script>
 <script src="js/accessGuard.js?v=82"></script>
 <script src="js/programsScreen.js?v=5"></script>
-<script src="js/coachingPaywall.js?v=7"></script>
+<script src="js/coachingPaywall.js?v=9"></script>
 <script src="js/planSetup.js?v=71"></script>
 <script src="js/feedback.js?v=79"></script>
 <script src="js/readiness.js?v=79"></script>

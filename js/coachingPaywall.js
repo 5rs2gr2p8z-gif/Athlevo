@@ -4,15 +4,13 @@
  * One service, Athlevo Coaching, billed weekly, monthly (selected) or every 3 months. Shown once,
  * right after the athlete finishes the assessment, and again from Settings > Upgrade to coaching.
  * It is never a barrier: "Continue with the free app" is always there, and it only appears for
- * accounts the server says may start a free trial. Manually managed clients, older accounts,
- * coached athletes, coaches and admins never see it (athlevo_self_serve_trial_state).
+ * accounts the server says may buy coaching. Manually managed clients, subscribers, coaches and
+ * admins never see it (athlevo_direct_purchase_state).
  *
- * The prices, tax, first billing date and terms come from the server (op=offer), the same
- * disclosure the checkout uses. Two separate buttons, each with what is paid today and when the next
- * charge is: "Start My 7-Day Free Trial" opens /trial?offer=coaching and "Start Paid Coaching Now"
- * opens /join, both for the billing period chosen here. Those pages confirm the terms and open Whop's
- * checkout. While automated billing is off it opens Athlevo's
- * Messenger instead, where the team starts the trial by hand.
+ * The prices, next billing date and terms come from the server (op=offer, kind=direct), the same
+ * disclosure the checkout uses. One button, "Start Coaching", says what is paid today and opens /join for
+ * the billing period chosen here. There is no free trial here (owner decision, 2027-01-02): people who meant
+ * to pay started one. While card payment is off it opens Athlevo's Messenger instead.
  *
  * The two private options (the training plan and 1-on-1 coaching) are never shown here.
  * Text is always written with textContent.
@@ -22,7 +20,7 @@
 
   var SCREEN_ID = "screen-coaching-offer";
   var SEEN_KEY = "athlevo_paywall_seen:";
-  var API = "/api/providers?action=coaching_billing&op=offer";
+  var API = "/api/providers?action=coaching_billing&op=offer&kind=direct";
   var MESSENGER = "https://m.me/61574957235305";
   var HERO = { src: "assets/store/pack-640.webp", alt: "Athlevo athletes running together on an open road" };
   var INCLUDES = [
@@ -37,7 +35,7 @@
   var CHOICE_KEY = "athlevo_offer_choice"; // written by js/coachingBilling.js: what someone picked on /join or /trial
   var CHOICE_DAYS = 14;
 
-  var state = null; // { offer, paid, wanted, period, userId, onDone, mode, returnScreen, tabbar }
+  var state = null; // { offer, period, userId, onDone, mode, returnScreen, tabbar }
 
   // Never in the Google Play / iOS app: store rules, and the listing promises no purchases inside the app.
   function on() {
@@ -68,31 +66,23 @@
     return root.supabaseClient || null;
   }
 
-  // What this person already chose on the checkout pages before signing up in the app: { kind, period } or null.
+  // The billing period this person already chose on the checkout pages before signing up in the app, or null.
   function earlierChoice() {
     try {
       var c = JSON.parse(localStorage.getItem(CHOICE_KEY) || "null");
-      if (c && (c.kind === "paid" || c.kind === "trial") && Date.now() - Number(c.at) < CHOICE_DAYS * 86400000) return c;
+      if (c && c.period && Date.now() - Number(c.at) < CHOICE_DAYS * 86400000) return c;
     } catch (e) {}
     return null;
   }
 
-  // The trial offer, and with it the paid one. Without the paid one the page still works: it then only shows the trial.
-  function fetchOffers() {
-    return Promise.all([fetchOffer(), fetchOffer("direct").catch(function () { return null; })]).then(function (r) {
-      var paid = r[1];
-      return { offer: r[0], paid: paid && paid.eligible === true && paid.checkout_enabled === true && paid.offers ? paid : null };
-    });
-  }
-
-  function fetchOffer(kind) {
+  function fetchOffer() {
     var c = client();
     var tokenP = c && c.auth ? c.auth.getSession().then(function (r) {
       return r && r.data && r.data.session ? r.data.session.access_token : null;
     }).catch(function () { return null; }) : Promise.resolve(null);
     return tokenP.then(function (token) {
       var headers = token ? { Authorization: "Bearer " + token } : {};
-      return fetch(API + (kind ? "&kind=" + kind : ""), { headers: headers, cache: "no-store" });
+      return fetch(API, { headers: headers, cache: "no-store" });
     }).then(function (res) {
       if (!res.ok) throw new Error("offer " + res.status);
       return res.json();
@@ -128,12 +118,6 @@
     return line.slice(0, 120);
   }
 
-  function paidFor(period) {
-    var list = (state && state.paid && state.paid.offers) || [];
-    for (var i = 0; i < list.length; i += 1) if (list[i].period === period && list[i].disclosure) return list[i];
-    return null;
-  }
-
   function offerFor(period) {
     var list = (state && state.offer && state.offer.offers) || [];
     for (var i = 0; i < list.length; i += 1) if (list[i].period === period) return list[i];
@@ -148,33 +132,17 @@
     return full > q.priceCents ? Math.round((1 - q.priceCents / full) * 100) : 0;
   }
 
+  // Inside the button: what is paid today, and the next charge.
+  function payLine(o) {
+    var d = o && o.disclosure;
+    return d ? d.due_today_display + " today. Next charge " + d.next_billing_date_display : "";
+  }
   function disclosureText(o) {
     var d = o && o.disclosure;
     if (!d) return "";
     var every = d.test_cycle ? d.period_phrase : ({ weekly: "every week", monthly: "every month", quarterly: "every 3 months" }[o.period] || d.period_phrase);
-    var tax = d.tax_display ? String(d.tax_display).replace(/\s*\(\d+%\)$/, "") : "";
-    var pct = (String(d.tax_display || "").match(/\((\d+%)\)/) || [])[1] || "12%";
-    return "₱0 today. Free for " + d.trial_label + ", then " + d.total_display + o.per + (tax ? " including " + pct + " tax (" + o.display +
-      " + " + tax + ")" : d.tax_note ? ", plus any applicable taxes" : "") + ", first charged on " + d.first_billing_date_display + ". Renews automatically " +
-      every + " until you cancel. Cancel any time in the app before " + d.first_billing_date_display + " and you pay nothing.";
-  }
-
-  function everyText(period, d) {
-    return d.test_cycle ? d.period_phrase : ({ weekly: "every week", monthly: "every month", quarterly: "every 3 months" }[period] || d.period_phrase);
-  }
-  // One line inside each button: what is paid today, and the next charge.
-  function trialLine(o) {
-    var d = o && o.disclosure;
-    return d ? "₱0 today. First charge " + d.total_display + " on " + d.first_billing_date_display : "";
-  }
-  function paidLine(o) {
-    var d = o && o.disclosure;
-    return d ? d.due_today_display + " today. Next charge " + d.next_billing_date_display : "";
-  }
-  function paidText(o) {
-    var d = o && o.disclosure;
-    return d ? "Paid coaching: " + d.due_today_display + (d.tax_display ? " including tax" : d.tax_note ? ", plus any applicable taxes," : "") + " is charged today, then the same amount " +
-      everyText(o.period, d) + " from " + d.next_billing_date_display + " until you cancel. There is no free trial with this option." : "";
+    return d.due_today_display + (d.tax_display ? " including tax" : d.tax_note ? ", plus any applicable taxes," : "") + " is charged today, then the same amount " +
+      every + " from " + d.next_billing_date_display + " until you cancel. Cancel any time in the app.";
   }
 
   /* ───────────── render ───────────── */
@@ -243,31 +211,19 @@
 
     var chosen = offerFor(state.period);
     var open = state.offer.checkout_enabled === true;
-    var paid = open && chosen ? paidFor(chosen.period) : null;
-    function button(label, line, go) {
-      var b = el("button", "pw-cta");
-      b.type = "button";
-      b.appendChild(el("span", "pw-cta-label", label));
-      if (line) b.appendChild(el("span", "pw-cta-line", line));
-      b.addEventListener("click", go);
-      return b;
-    }
-    var cta = button("Start My 7-Day Free Trial", open ? trialLine(chosen) : "", function () { start(chosen, open); });
-    if (paid) {
-      host.appendChild(el("h2", "pw-how", "How do you want to start?"));
-      var pay = button("Start Paid Coaching Now", paidLine(paid), function () { startPaid(paid); });
-      // Someone who already chose paid coaching finds it first.
-      if (state.wanted === "paid") { cta.className += " is-second"; host.appendChild(pay); host.appendChild(cta); }
-      else { pay.className += " is-second"; host.appendChild(cta); host.appendChild(pay); }
-    } else host.appendChild(cta);
+    var cta = el("button", "pw-cta");
+    cta.type = "button";
+    cta.appendChild(el("span", "pw-cta-label", "Start Coaching"));
+    if (open && payLine(chosen)) cta.appendChild(el("span", "pw-cta-line", payLine(chosen)));
+    cta.addEventListener("click", function () { start(chosen, open); });
+    host.appendChild(cta);
 
-    var fine = el("p", "pw-fine", open ? (paid ? "Free trial: " : "") + disclosureText(chosen)
-      : "Opens Athlevo's Messenger, where our team starts your 7-day free trial. Nothing is charged in the app.");
+    var fine = el("p", "pw-fine", open ? disclosureText(chosen)
+      : "Opens Athlevo's Messenger, where our team helps you start. Nothing is charged in the app.");
     fine.setAttribute("aria-live", "polite");
     host.appendChild(fine);
-    if (paid) host.appendChild(el("p", "pw-fine", paidText(paid)));
     if (open && chosen && chosen.disclosure && chosen.disclosure.test_cycle) {
-      host.appendChild(el("p", "pw-fine", "Staging test: shortened trial and billing period, Whop sandbox."));
+      host.appendChild(el("p", "pw-fine", "Staging test: shortened billing period, Whop sandbox."));
     }
 
     var free = el("button", "pw-free", "Continue with the free app");
@@ -276,18 +232,12 @@
     host.appendChild(free);
   }
 
-  function startPaid(paid) {
-    track("paywall_paid_started", { period: paid.period, mode: state.mode });
-    if (state.userId) markSeen(state.userId);
-    root.location.assign("/join?period=" + encodeURIComponent(paid.period));
-  }
-
   function start(chosen, open) {
     if (!chosen) return;
-    track("paywall_trial_started", { period: chosen.period, mode: state.mode, checkout: open ? "whop" : "messenger" });
+    track("paywall_paid_started", { period: chosen.period, mode: state.mode, checkout: open ? "whop" : "messenger" });
     if (state.userId) markSeen(state.userId);
     if (open) {
-      root.location.assign("/trial?offer=coaching&period=" + encodeURIComponent(chosen.period));
+      root.location.assign("/join?period=" + encodeURIComponent(chosen.period));
       return;
     }
     if (root.AthlevoRuntime && typeof root.AthlevoRuntime.openExternal === "function") {
@@ -326,7 +276,6 @@
   function useEarlierChoice() {
     var c = earlierChoice();
     if (!c) return;
-    state.wanted = c.kind;
     var o = offerFor(c.period);
     if (o && o.period === c.period) state.period = c.period;
   }
@@ -334,7 +283,7 @@
   function staff(profile) { return Boolean(profile && (profile.role === "coach" || profile.role === "admin")); }
 
   /**
-   * After the assessment: show once to an athlete who may start a trial, then call onDone.
+   * After the assessment: show once to an athlete who may buy coaching, then call onDone.
    * Any doubt (offline, server error, not eligible) goes straight to onDone.
    */
   function afterOnboarding(userId, profile, onDone) {
@@ -342,32 +291,30 @@
     if (!on() || !userId || staff(profile) || hasSeen(userId)) return done();
     var settled = false;
     var timer = setTimeout(function () { if (!settled) { settled = true; done(); } }, 6000);
-    fetchOffers().then(function (both) {
-      var offer = both.offer;
+    fetchOffer().then(function (offer) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       if (!offer || offer.eligible !== true || !offer.offers || !offer.offers.length) {
-        if (offer && offer.trial_state && offer.trial_state !== "unavailable") markSeen(userId);
+        if (offer && offer.purchase_state && offer.purchase_state !== "unavailable") markSeen(userId);
         return done();
       }
-      state = { offer: offer, paid: both.paid, period: offer.default_period || "monthly", userId: userId, profile: profile, onDone: onDone, mode: "welcome" };
+      state = { offer: offer, period: offer.default_period || "monthly", userId: userId, profile: profile, onDone: onDone, mode: "welcome" };
       useEarlierChoice();
       show();
     }).catch(function () { if (!settled) { settled = true; clearTimeout(timer); done(); } });
   }
 
-  /** From Settings: open when this athlete may start a trial; otherwise run fallback(). */
+  /** From Settings: open when this athlete may buy coaching; otherwise run fallback(). */
   function open(profile, fallback) {
     var fb = function () { if (typeof fallback === "function") fallback(); };
     if (!on() || staff(profile)) return fb();
-    fetchOffers().then(function (both) {
-      var offer = both.offer;
+    fetchOffer().then(function (offer) {
       if (!offer || offer.eligible !== true || !offer.offers || !offer.offers.length) return fb();
       var active = document.querySelector(".screen.active");
       var bar = document.getElementById("tabbar");
       state = {
-        offer: offer, paid: both.paid, period: offer.default_period || "monthly", profile: profile, mode: "browse",
+        offer: offer, period: offer.default_period || "monthly", profile: profile, mode: "browse",
         returnScreen: active && active.id !== SCREEN_ID ? active.id : "screen-today",
         tabbar: bar ? bar.style.display : ""
       };
@@ -382,7 +329,7 @@
     if (!row) return;
     row.hidden = true;
     if (rt && typeof rt.isNative === "function" && rt.isNative()) return;
-    fetchOffer().then(function (offer) { row.hidden = !(offer && offer.trial_state === "already_subscribed"); }).catch(function () {});
+    fetchOffer().then(function (offer) { row.hidden = !(offer && offer.purchase_state === "already_subscribed"); }).catch(function () {});
   }
 
   root.AthlevoCoachingOffer = {
@@ -395,9 +342,7 @@
     hasSeen: hasSeen,
     _quarterlySavings: quarterlySavings,
     _disclosureText: disclosureText,
-    _trialLine: trialLine,
-    _paidLine: paidLine,
-    _paidText: paidText,
+    _payLine: payLine,
     _goalSummary: goalSummary
   };
 })(typeof window !== "undefined" ? window : globalThis);

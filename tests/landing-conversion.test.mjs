@@ -39,8 +39,8 @@ console.log("\n──── 2. Human-tier CTAs enquire on Facebook; the free app
 const FACEBOOK_COACHING = "https://www.facebook.com/profile.php?id=61574957235305";
 test("no offer in landing content routes to the dead #coaching anchor",
   !/href:\s*"#coaching"/.test(content));
-test("Athlevo Coaching is the one paid card, and its button opens Messenger as 'Start Your Free Trial' (temporary, 2026-12-20)",
-  /cta: "Start Your Free Trial",\s*href: "https:\/\/m\.me\/61574957235305"/.test(content) &&
+test("Athlevo Coaching is the one paid card, and its button opens Messenger as 'Start Coaching' (temporary, 2026-12-20)",
+  /cta: "Start Coaching",\s*href: "https:\/\/m\.me\/61574957235305"/.test(content) &&
   (content.match(/cta: "/g) || []).length === 2 && !/Elite|VIP|Athlevo (Plan|Guided|Performance)/.test(content));
 test("the free app card still enters through /ai, not Facebook or checkout", (() => {
   const aiOffer = content.slice(
@@ -83,11 +83,11 @@ test("proof strip styling reuses existing brand tokens only",
 
 console.log("\n──── 6. Reassurance + support-level contrast copy ────");
 test("offer reassurance no longer points beginners past the true entry tier",
-  /Want a human from day one\? Start your free coaching trial\./.test(landing) &&
+  /Want a human from day one\? Start coaching\./.test(landing) &&
   !/Not sure which one fits\? Start with Plan and upgrade anytime\./.test(landing));
 test("each tier states its support level as a concise contrast line",
   /supportLevel: "Free training app\."/.test(content) &&
-  /supportLevel: "7-day free trial\."/.test(content));
+  /supportLevel: "Personal coaching\."/.test(content));
 test("the support-level line is rendered under the offer name",
   /article\.append\(node\("p", "lp-offer-name", offer\.name\)\);\s*if \(offer\.supportLevel\) article\.append\(node\("p", "lp-offer-support", offer\.supportLevel\)\)/.test(content));
 

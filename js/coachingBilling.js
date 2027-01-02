@@ -1,7 +1,9 @@
 /*
  * Athlevo coaching sign-up and subscription management (/subscription). Two separate links:
- *   /join    buy coaching now, no free trial (monthly; ?period=weekly or ?period=quarterly to preselect)
- *   /trial   the 7-day free trial for new athletes (?invite=… for a personal invitation)
+ *   /join    buy coaching now. Paid only: this page never offers, links to or starts a free trial
+ *            (monthly; ?period=weekly or ?period=quarterly to preselect)
+ *   /trial   the 7-day free trial. No public page links to it: Athlevo sends it to people on purpose
+ *            (?invite=… for a personal invitation)
  *
  * The athlete creates their account (or signs in), chooses Athlevo Plan or Athlevo Guided, reads
  * the price, first billing date, renewal terms and cancellation instructions, confirms them, then
@@ -226,7 +228,10 @@
     // A renewal link for a client who pays manually today (/trial?renew=…), made in Coach Studio.
     if (params.get("renew")) return renewalPage(main, params.get("renew"));
     var code = params.get("invite") || "";
-    // The public trial link (/trial) and the app paywall (/trial?offer=coaching&period=monthly): no invitation.
+    // Addresses that public buttons and the app used until 2027-01-02, before coaching was sold without a trial:
+    // whoever still opens one wants to buy, so they get the paid page.
+    if (!code && params.get("offer")) return global.location.replace("/join" + (params.get("period") ? "?period=" + encodeURIComponent(params.get("period")) : ""));
+    // The free trial link Athlevo sends to someone (/trial): no invitation.
     if (!code && !params.has("invite")) return selfServe(main, params);
     var invite;
     try { invite = await call("invite", "GET", null, { code: code }); }
@@ -400,20 +405,6 @@
   function disclosureOf(state) {
     return (state.invite.offers.filter(function (o) { return o.period === state.period; })[0] || state.invite.offers[0]).disclosure;
   }
-  // Free trial or paid coaching, side by side at the top of the page, for the billing period chosen here. Which one is
-  // open is always marked. A personal invitation has no other page.
-  function startSwitch(state) {
-    if (!state.selfServe) return null;
-    var total = disclosureOf(state).total_display, q = encodeURIComponent(state.period);
-    function side(on, label, line, href) {
-      var inner = [h("b", null, label), h("span", null, line)];
-      return on ? h("span", { class: "cb-side is-on", "aria-current": "page" }, inner) : h("a", { class: "cb-side", href: href }, inner);
-    }
-    return h("nav", { class: "cb-switch", "aria-label": "How do you want to start?" }, [
-      side(!state.direct, "Free trial", "₱0 today", "/trial?offer=coaching&period=" + q),
-      side(state.direct, "Paid coaching", total + " today", "/join?period=" + q)
-    ]);
-  }
   // Remembered on this device, so the app's offer page opens with the same choice if sign-up is interrupted
   // (js/coachingPaywall.js).
   function rememberChoice(state) {
@@ -435,15 +426,12 @@
     main.appendChild(h("h1", null, (inv.invitee_first_name ? inv.invitee_first_name + ", your" : "Your") + " " + trialLabel.replace(" days", "-day").replace(" day", "-day") + " free trial"));
     main.appendChild(h("p", { class: "cb-sub" }, (state.selfServe ? "Train with an Athlevo coach." : inv.coach_name + " invited you to train with Athlevo.") + " You pay nothing for " + trialLabel + " and can cancel any time."));
     }
-    var sides = h("div");
-    main.appendChild(sides);
     var banner = h("div", { "aria-live": "polite" });
     var how = h("div");
     var next = h("button", { class: "cb-btn", type: "button" });
     function showChoice() {
       var d = disclosureOf(state);
       clear(banner).appendChild(kindBanner(state, d));
-      clear(sides); var both = startSwitch(state); if (both) sides.appendChild(both);
       rememberChoice(state);
       clear(how);
       if (state.direct) how.appendChild(howItWorks(d));
@@ -513,7 +501,6 @@
     clear(main);
     main.appendChild(h("h1", null, state.direct ? "Before you pay" : "Before you start"));
     main.appendChild(h("p", { class: "cb-sub" }, "Please read how your subscription works."));
-    var both = startSwitch(state); if (both) main.appendChild(both);
     main.appendChild(kindBanner(state, d));
     main.appendChild(h("div", { class: "cb-card" }, [
       h("dl", { class: "cb-key" }, [
@@ -544,7 +531,7 @@
         var r = await call("start", "POST", state.direct
           ? { kind: "direct", period: state.period, accepted_terms: true }
           : state.selfServe
-          ? { tier: "coaching", period: state.period, accepted_terms: true }
+          ? { kind: "trial", tier: "coaching", period: state.period, accepted_terms: true }
           : { code: state.code, tier: state.tier, period: state.period, accepted_terms: true });
         checkout(main, state, r);
       } catch (e) {
@@ -893,10 +880,7 @@
     main.appendChild(h("h1", null, "Subscription"));
     if (r.billing_mode !== "whop_managed") {
       main.appendChild(h("div", { class: "cb-card" }, [h("h2", null, r.title || "Managed by the Athlevo team"), h("p", null, r.message), h("p", { class: "cb-note" }, "Your free app features and training history are always yours.")]));
-      if (r.trial_eligible) {
-        main.appendChild(h("a", { class: "cb-btn", href: "/trial?offer=coaching" }, "Start your free trial, ₱0 today"));
-        main.appendChild(h("a", { class: "cb-btn cb-btn-ghost", style: "margin-top:8px", href: "/join" }, "Start paid coaching, pay today"));
-      }
+      if (r.can_start) main.appendChild(h("a", { class: "cb-btn", href: "/join" }, "Start coaching"));
       // A card saved for later, not charged yet: it can be stopped here.
       if (r.cancel_before_first_charge) main.appendChild(h("button", { class: "cb-btn cb-btn-danger", type: "button", onclick: function () { confirmCancel({ before_first_charge: r.cancel_before_first_charge }); } }, "Cancel automatic payment"));
       main.appendChild(h("a", { class: "cb-btn cb-btn-ghost", href: "/" }, "Back to the app"));
