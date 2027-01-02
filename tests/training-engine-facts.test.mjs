@@ -63,4 +63,5 @@ const rev = o => reviewTrainingWeek({ today, sessions: [], executions: [], activ
 check("every review offers words to start from, and none asks to make up training", [rev({}), rev({ readiness: [{ readiness_date: plus(-1), pain_present: true, pain_location: "Calf" }] })].every(x => x.note && !/make up (?!\S*\?)/.test(x.note.replace("nothing to make up", ""))) && /calf/.test(rev({ readiness: [{ readiness_date: plus(-1), pain_present: true, pain_location: "Calf" }] }).note));
 check("an empty week ahead is named, so the next one can be drafted", rev({}).next_empty === true);
 check("reports alone show no trend", !rev({ activities: told }).trends.length);
+check("reports alone are not compared with earlier weeks, which may not have been reported", !/three weeks before/.test(rev({ activities: told }).facts.join(" ")) && /three weeks before/.test(rev({ activities: told.map(a => ({ ...a, reported: undefined })) }).facts.join(" ")), rev({ activities: told }).facts);
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
