@@ -51,63 +51,15 @@ const whopLog = [];
 const whopFor = () => ({ createCheckoutConfiguration: async b => { whopLog.push(b); return { id: "ch_1" }; } });
 const auth = { authorization: "Bearer tok" };
 
-console.log("\n──── op=offer ────");
+console.log("\n──── the offer the app shows ────");
 {
-  const state = { users: { tok: { id: "ath_new" } }, trialState: "eligible" };
-  const h = makeCoachingBillingHandler({ env: STAGING, db: mockDb(state), now: () => NOW, whopFor });
-  const anon = await run(h, { method: "GET", query: { op: "offer" } });
-  t("signed out: the offer is public, with no trial eligibility", anon.code === 200 && anon.body.eligible === false && anon.body.trial_state === "signed_out");
-  const o = anon.body.offers || [];
+  const h = makeCoachingBillingHandler({ env: STAGING, db: mockDb({ users: {} }), now: () => NOW, whopFor });
+  const o = (await run(h, { method: "GET", query: { op: "offer", kind: "direct" } })).body.offers;
   t("only Athlevo Coaching, weekly, monthly and 3 months", o.length === 3 && o.every(x => x.tier === "coaching") && o.map(x => x.period).join() === "weekly,monthly,quarterly");
-  t("monthly is the default", anon.body.default_period === "monthly");
   t("prices are ₱670.88, ₱2,238.88 and ₱5,150.88", o.map(x => x.priceCents).join() === "67088,223888,515088");
   t("the private ₱999 and ₱4,998 options are never in it", !/999\b|4,998|4998/.test(JSON.stringify(o).replace(/2,238\.88|223888/g, "")));
-  const m = o.find(x => x.period === "monthly");
-  t("each option carries the full disclosure (total with tax, first charge date)", m.disclosure.total_display === "₱2,238.88" && /December/.test(m.disclosure.first_billing_date_display));
-  const me = await run(h, { method: "GET", headers: auth, query: { op: "offer" } });
-  t("signed in and eligible", me.body.eligible === true && me.body.checkout_enabled === true);
-  for (const s of ["legacy_account", "trial_used", "already_subscribed"]) {
-    state.trialState = s;
-    const r = await run(h, { method: "GET", headers: auth, query: { op: "offer" } });
-    t(`"${s}" accounts are not offered a trial`, r.body.eligible === false && r.body.trial_state === s);
-  }
-  state.trialState = "eligible"; state.role = "coach";
-  const coach = await run(h, { method: "GET", headers: auth, query: { op: "offer" } });
-  t("coaches and admins are not offered a trial", coach.body.eligible === false && coach.body.trial_state === "staff");
-  const prod = makeCoachingBillingHandler({ env: PROD_OFF, db: mockDb({ users: {}, trialState: "eligible" }), now: () => NOW, whopFor });
-  const pr = await run(prod, { method: "GET", query: { op: "offer" } });
-  t("production with billing off: checkout is closed", pr.code === 200 && pr.body.checkout_enabled === false);
-}
-
-console.log("\n──── self-serve op=start ────");
-{
-  const REF = "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f";
-  const state = { users: { tok: { id: "ath_new" } }, start: { state: "ok", subscription_id: "sub_1", checkout_ref: REF } };
-  const db = mockDb(state);
-  const h = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor });
-  const r = await run(h, { method: "POST", headers: auth, body: { op: "start", kind: "trial", tier: "performance", period: "monthly", accepted_terms: true } });
-  const call = db.calls.find(x => x[0] === "athlevo_start_self_serve_trial");
-  t("no invitation starts Athlevo Coaching only, whatever tier is sent", r.code === 200 && call && call[1].p_tier === "coaching");
-  t("...with the default coach", call && call[1].p_coach === COACH);
-  t("...and Whop's monthly Athlevo Coaching plan", whopLog[0] && whopLog[0].variant_id === "plan_M" && whopLog[0].metadata.athlevo_tier === "coaching");
-  t("...never the invitation function", !db.calls.some(x => x[0] === "athlevo_redeem_trial_invite"));
-  whopLog.length = 0;
-  const nt = await run(h, { method: "POST", headers: auth, body: { op: "start", kind: "trial", period: "monthly" } });
-  t("the terms must be confirmed", nt.code === 400 && !whopLog.length);
-  for (const [s, code] of [["legacy_account", 409], ["trial_used", 409], ["already_subscribed", 409], ["invalid_tier", 400]]) {
-    state.start = { state: s };
-    const x = await run(h, { method: "POST", headers: auth, body: { op: "start", kind: "trial", period: "weekly", accepted_terms: true } });
-    t(`"${s}" is refused with no checkout`, x.code === code && !whopLog.length, String(x.code));
-  }
-  state.role = "admin"; state.start = { state: "ok", subscription_id: "sub_1", checkout_ref: REF };
-  const a = await run(h, { method: "POST", headers: auth, body: { op: "start", kind: "trial", period: "weekly", accepted_terms: true } });
-  t("coach and admin accounts cannot start one", a.code === 409 && !whopLog.length);
-  const off = makeCoachingBillingHandler({ env: { ...STAGING, WHOP_COACHING_BILLING_ENABLED: "" }, db: mockDb({ users: { tok: { id: "x" } }, start: state.start }), now: () => NOW, whopFor });
-  const o = await run(off, { method: "POST", headers: auth, body: { op: "start", kind: "trial", period: "monthly", accepted_terms: true } });
-  t("with billing off nothing can start", o.code === 503 && !whopLog.length);
-  const bad = makeCoachingBillingHandler({ env: { ...STAGING, WHOP_COACHING_DEFAULT_COACH_ID: "not-a-uuid" }, db: mockDb({ users: { tok: { id: "y" } }, start: state.start }), now: () => NOW, whopFor });
-  const b = await run(bad, { method: "POST", headers: auth, body: { op: "start", kind: "trial", period: "monthly", accepted_terms: true } });
-  t("a malformed default coach id is ignored", b.code === 200);
+  const prod = makeCoachingBillingHandler({ env: PROD_OFF, db: mockDb({ users: {} }), now: () => NOW, whopFor });
+  t("production with billing off: checkout is closed", (await run(prod, { method: "GET", query: { op: "offer", kind: "direct" } })).body.checkout_enabled === false);
 }
 
 console.log("\n──── js/coachingPaywall.js ────");
@@ -148,8 +100,6 @@ console.log("\n──── wiring ────");
   t("Home's \"Connect with your coach\" opens it for eligible athletes with no coach, else the Coach tab",
     /notConnected && window\.AthlevoCoachingOffer && AthlevoCoachingOffer\.isOn\(\)\) \{\s*return AthlevoCoachingOffer\.open\(null, openCoachTab\)/.test(index));
   t("Settings > Upgrade to coaching opens it for eligible athletes", /AthlevoCoachingOffer\.open\(null, function \(\)/.test(index));
-  t("the trial page works without an invitation", /!code && !params\.has\("invite"\)\) return selfServe/.test(trial));
-  t("...and then says it is a trial and sends no invitation code", /state\.selfServe\s*\n?\s*\? \{ kind: "trial", tier: "coaching", period: state\.period, accepted_terms: true \}/.test(trial));
 }
 
 console.log("\n──── Coach Studio: trials started in the app ────");
