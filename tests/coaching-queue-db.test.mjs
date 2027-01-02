@@ -85,6 +85,22 @@ await assert.rejects(db.query("insert into public.coaching_progress_reviews (ath
 await assert.rejects(db.query("insert into public.coaching_progress_reviews (athlete_id, status) values ($1,'shared')", [ana]), /shared/);
 for (const role of ["anon", "authenticated"]) assert.equal((await one("select has_table_privilege($1, 'public.coaching_progress_reviews', 'select') p", [role])).p, false);
 
+// ── a new athlete's first assessment draft, for their own coach only ──
+await db.exec(read("security/004-athlete-assessments.sql"));
+await db.exec("create table if not exists public.athlevo_score_history (user_id uuid, score_date date, overall_score numeric, component_scores jsonb, component_statuses jsonb, data_coverage text, model_version text, change_from_previous numeric)");
+const { makeAssessmentHandler } = await import("../lib/server/assessmentEndpoint.js");
+const assess = makeAssessmentHandler({ ...svc, now: () => new Date(now), loadEngineInput: async who => ({ profile: (await one("select * from public.profiles where id=$1", [who])), activities: [], readiness: [], painReport: null, paceSource: null, today: "2026-12-16" }) });
+const nia = await person("Nia"); await db.query("update public.profiles set onboarding_complete = true where id = $1", [nia]);
+await db.query("insert into public.coach_athlete_assignments (coach_id, athlete_id, status, permission_level, assigned_at) values ($1,$2,'active','read_write','2026-12-15')", [coach, nia]); await period(nia, "2026-12-15", "2027-01-14");
+const withDraft = () => makeCoachStudioHandler({ ...svc, getUser, now: () => now, env: { ATHLEVO_ENV: "staging" }, engagement: eng, prepareAssessment: assess.prepare });
+assert.equal((await call(withDraft(), "GET", other, { op: "queue" }))[1].now.length, 0, "another coach sees and starts nothing");
+assert.equal((await one("select count(*)::int n from public.athlete_assessments")).n, 0);
+r = await call(withDraft(), "GET", coach, { op: "queue" });
+assert.ok(entry(nia).reasons.some(x => x.rule_key === "assessment_review"), JSON.stringify(entry(nia) || r[1].data_warnings)); assert.ok(entry(nia).groups.includes("assessment"));
+await call(withDraft(), "GET", coach, { op: "queue" });
+{ const a = (await db.query("select athlete_id, coach_id, status, gen_count from public.athlete_assessments")).rows; assert.equal(a.length, 1, "once, however often the page opens"); assert.equal(a[0].athlete_id, nia); assert.equal(a[0].coach_id, coach); assert.equal(a[0].status, "draft"); }
+await db.query("delete from public.athlete_assessments"); await db.query("delete from public.coach_athlete_assignments where athlete_id = $1", [nia]);
+
 // ── without the update, everything else works ──────────────────────
 await db.exec(read(REVIEWS + ".rollback.sql")); studio = studioAt();
 r = await call(studio, "GET", coach, { op: "queue" }); assert.equal(r[0], 200); assert.equal(r[1].reviews_ready, false); assert.ok(entry(ben)); assert.ok(r[1].now.every(x => !x.review));

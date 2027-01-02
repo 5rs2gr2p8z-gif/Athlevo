@@ -85,7 +85,7 @@
     checkin_overdue: "Check-in due", followup_overdue: "Follow-up overdue", race_upcoming: "Upcoming race",
     post_race: "Post-race", milestone: "Milestone",
     trial_started: "New trial", trial_canceled: "Trial cancelled", trial_converted: "Now paying", subscription_started: "New paying athlete",
-    training_gap: "Not training", feedback_gap: "No recent feedback", first_plan_due: "Needs first program", trial_ending: "Trial ending", app_away: "Not using the app", sync_problem: "Sync problem", progress_review_due: "Progress review",
+    training_gap: "Not training", feedback_gap: "No recent feedback", first_plan_due: "Needs first program", assessment_due: "Needs assessment", assessment_review: "Assessment to review", drafts_waiting: "Drafts to approve", plan_adjustment: "Adjust training", trial_ending: "Trial ending", app_away: "Not using the app", sync_problem: "Sync problem", progress_review_due: "Progress review",
     payment_failed: "Payment failed", payment_refunded: "Refund", duplicate_subscription: "Billed twice?",
     checkout_start_failed: "Checkout failed", checkout_offer_failed: "Checkout failed", checkout_form_failed: "Checkout failed", checkout_not_activated: "Paid, not started",
     checkout_charge_unclear: "Check card charge", checkout_help_requested: "Needs help paying", checkout_gcash_requested: "Wants GCash", checkout_gcash_claimed: "Paid by GCash?"
@@ -894,12 +894,13 @@
           a.email ? h("span", null, a.email) : null,
           !a.can_write ? h("span", { class: "cs-tag" }, "Read-only") : null)));
     var tabs = h("div", { class: "cs-tabs", role: "tablist" });
-    [["overview", "Overview"], ["training", "Training"], ["relationship", "Relationship"], ["progress", "Progress"], ["subscription", "Subscription"]].forEach(function (t) {
+    [["overview", "Overview"], ["training", "Training"], ["assessment", "Assessment"], ["relationship", "Relationship"], ["progress", "Progress"], ["subscription", "Subscription"]].forEach(function (t) {
       tabs.appendChild(h("button", { type: "button", role: "tab", "aria-selected": tab === t[0] ? "true" : "false", onclick: function () { go("athlete/" + a.id + "/" + t[0]); } }, t[1]));
     });
     var body = h("div");
     if (tab === "overview") body = profileOverview(a, reload);
     else if (tab === "training") body = profileTraining(a, reload, route.extra);
+    else if (tab === "assessment") body = profileAssessment(a);
     else if (tab === "relationship") body = profileRelationship(a, reload);
     else if (tab === "progress") body = profileProgress(a);
     else body = profileSubscription(a, reload);
@@ -1052,6 +1053,15 @@
       h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Training plan"), programme),
       retentionUi() ? retentionUi().panel(a.id) : null,
       profileTrainingHistory(a));
+  }
+  function profileAssessment(a) {
+    var host = h("div");
+    if (!a.can_write || a.coach_id !== state.boot.me.id) return h("div", { class: "cs-card cs-empty" }, h("b", null, "For their coach"), "The assessment is written by the coach assigned to this athlete.");
+    if (!global.AthlevoCoachAssessment) return h("p", { class: "cs-sub" }, "The assessment could not be loaded. Refresh the page.");
+    global.AthlevoCoachAssessment.mount(host, a.id, { call: function (action, o) {
+      return gateway(action, o.method, o.body, o.query).then(function (b) { return { ok: true, status: 200, body: b }; }, function (e) { return { ok: false, status: e.status || 0, body: e.body || { error: e.message } }; });
+    } });
+    return host;
   }
   function profileTrainingHistory(a) {
     var maxKm = Math.max.apply(null, a.weeks.map(function (w) { return w.km; }).concat([1]));
@@ -1824,7 +1834,7 @@
       fmt: { fmtDate: fmtDate, fmtDateTime: fmtDateTime, ago: ago, initials: initials, todayKey: todayKey, levelPill: levelPill, priPill: priPill, TIER_LABEL: TIER_LABEL, RULE_LABEL: RULE_LABEL },
       modals: { show: openModal, form: formModal, checkin: checkinModal, resolve: resolveModal, followUp: followUpModal, actionNote: actionNoteModal, assign: assignModal, invite: inviteModal, findAthlete: findAthleteModal,
         note: noteModal, commitment: commitmentModal, profile: profileModal, coachAssign: coachAssignModal, completeScheduled: completeScheduled },
-      parts: { select: select, field: field, dl: dl, updateAction: updateAction, suggestFromRule: suggestFromRule, relationship: profileRelationship, progress: profileProgress, subscription: profileSubscription }
+      parts: { select: select, field: field, dl: dl, updateAction: updateAction, suggestFromRule: suggestFromRule, relationship: profileRelationship, assessment: profileAssessment, progress: profileProgress, subscription: profileSubscription }
     };
   }
   function startPhone() {

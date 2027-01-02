@@ -16,7 +16,7 @@
   "use strict";
 
   var STYLE_ID = "athlevo-assessment-view-css";
-  var LABEL_NAMES = { measured: "Measured", estimated: "Estimated", coach: "Coach observation", ai: "AI-assisted", unavailable: "Unavailable" };
+  var LABEL_NAMES = { measured: "Measured", reported: "Athlete's answer", estimated: "Estimated", coach: "Coach observation", ai: "AI-assisted", suggested: "Suggested", unavailable: "Unavailable" };
   var PHASE_COPY = {
     base: "Build the aerobic foundation.", build: "Raise the training load step by step.", specific: "Train for the demands of the target race.",
     peak: "Sharpen and hold fitness.", taper: "Reduce load and arrive fresh.", recovery: "Absorb the work and restore energy.",
@@ -39,8 +39,8 @@
     ".asr-p{margin:0 0 12px;font-size:16px;line-height:1.5}.asr-p:last-child{margin-bottom:0}",
     ".asr-p--na{color:var(--asr-sub);font-style:italic}",
     ".asr-tag{display:inline-block;vertical-align:1px;margin-right:8px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;border:1px solid transparent}",
-    ".asr-tag--measured{background:#eceef2;color:#2d3340}.asr-tag--estimated{background:#e5eefc;color:#1f4f9e}.asr-tag--coach{background:#e3f4e9;color:#1c6a3a}",
-    ".asr-tag--ai{background:#efe7fb;color:#5b34a3}.asr-tag--unavailable{background:transparent;color:#7a7f87;border:1px dashed #b9bdc4}",
+    ".asr-tag--measured{background:#eceef2;color:#2d3340}.asr-tag--reported{background:#eceef2;color:#2d3340}.asr-tag--estimated{background:#e5eefc;color:#1f4f9e}.asr-tag--coach{background:#e3f4e9;color:#1c6a3a}",
+    ".asr-tag--ai{background:#efe7fb;color:#5b34a3}.asr-tag--suggested{background:#fbf0dc;color:#7a4f00}.asr-tag--unavailable{background:transparent;color:#7a7f87;border:1px dashed #b9bdc4}",
     ".asr-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}",
     ".asr-stat{background:var(--asr-bg);border-radius:16px;padding:14px 14px 12px}",
     ".asr-stat-v{font-family:var(--serif,Georgia,serif);font-size:30px;line-height:1.05;font-weight:500;letter-spacing:-.01em}",

@@ -117,9 +117,10 @@ check("without AI, missing information is marked Unavailable and nothing is inve
   ["phase", "strategy", "workload", "milestones", "message"].forEach(k => assert.equal(d.sections.find(s => s.key === k).items[0].label, "unavailable"));
   assert.ok(d.sections.find(s => s.key === "fitness").items.some(i => i.label === "unavailable" && /Training paces/.test(i.text)));
 });
-check("every item carries one of the five labels", () => {
+check("every item carries a known label, and sign-up answers are never called measured", () => {
   const d = buildDraft(ev);
-  const ok = new Set(["measured", "estimated", "coach", "ai", "unavailable"]);
+  const ok = new Set(["measured", "reported", "estimated", "coach", "ai", "unavailable"]);
+  d.sections.forEach(s => s.items.filter(i => (i.evidence || []).length && i.evidence.every(e => e.startsWith("ev.profile."))).forEach(i => assert.notEqual(i.label, "measured", i.id)));
   d.sections.forEach(s => s.items.forEach(i => assert.ok(ok.has(i.label), `${s.key}:${i.id}`)));
 });
 check("a Building score is described as Building, never as a low number", () => {

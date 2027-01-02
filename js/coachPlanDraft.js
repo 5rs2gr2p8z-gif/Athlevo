@@ -40,7 +40,7 @@
   function open(o) {
     var first = String(o.athleteName || "this athlete").split(" ")[0];
     var monday = addDays(o.today, ((8 - new Date(o.today + "T00:00:00Z").getUTCDay()) % 7) || 7);
-    var want = { weeks: 4, startOn: monday, strength: 2, days: null }, draft = null, turn = 0, saving = false;
+    var want = { weeks: 1, startOn: monday, strength: 2, days: null }, cleared = {}, draft = null, turn = 0, saving = false;
     var body = h("div", { class: "cpd-body" }), foot = h("div", { class: "cpd-foot" }), err = h("p", { class: "cs-error", role: "alert" });
     var dialog = h("div", { class: "cst-dialog cpd" }, h("div", { class: "cst-dialog-head" }, h("h2", null, "Draft a plan for " + first),
       h("button", { class: "cs-btn cs-btn-ghost cs-btn-sm", type: "button", "aria-label": "Close", onclick: close }, "✕")), body, err, foot);
@@ -88,7 +88,9 @@
       body.textContent = "";
       add(body, [
         h("p", { class: "cs-sub" }, "A first draft from " + first + "'s answers and recent runs. Nothing is sent: you check it, change it, and publish."),
-        list("Clear this up first", stop, "is-stop"),
+        stop.length ? h("section", { class: "cpd-sec is-stop" }, h("h3", null, "Clear this up first"), h("ul", null, stop.map(function (x) { return h("li", null, h("b", null, readable(x.text)), x.effect ? " " + readable(x.effect) : null); })),
+          stop.some(function (x) { return x.key === "limits"; }) ? null : h("label", { class: "cpd-clear" }, h("input", { type: "checkbox", checked: isClear(stop), onchange: function (e) { stop.forEach(function (x) { cleared[x.key + "|" + x.text] = e.target.checked; }); paintSave(); } }),
+            h("span", null, "I have talked to " + first + " about this, and they can start this plan."))) : null,
         h("div", { class: "cpd-opts" }, choice("Weeks", want.weeks, [[1, "1 week"], [2, "2 weeks"], [3, "3 weeks"], [4, "4 weeks"]], function (v) { want.weeks = Number(v); }),
           choice("Starts", want.startOn, starts, function (v) { want.startOn = v; }),
           choice("Strength", want.strength, [[0, "None"], [1, "1 a week"], [2, "2 a week"]], function (v) { want.strength = Number(v); })),
@@ -104,15 +106,25 @@
         })]);
       var count = d.weeks.reduce(function (n, w) { return n + w.sessions.length; }, 0);
       foot.textContent = "";
-      add(foot, [h("span", { class: "cs-sub" }, first + " cannot see drafts."), h("button", { type: "button", class: "cs-btn cs-btn-primary", disabled: !count, onclick: function () { save(false); } }, "Save " + count + " drafts")]);
+      add(foot, [h("span", { class: "cs-sub" }, first + " cannot see drafts."), h("button", { type: "button", class: "cs-btn cs-btn-primary", disabled: !count, onclick: function () { save(false); } }, "Save " + count + (count === 1 ? " draft" : " drafts"))]);
+      paintSave();
+    }
+    /* Each answer belongs to the exact warning that was on screen: a new pain report asks again. */
+    function isClear(stop) { return stop.every(function (x) { return x.key !== "limits" && cleared[x.key + "|" + x.text]; }); }
+    function stops() { return draft.flags.filter(function (x) { return x.level === "stop"; }); }
+    function paintSave() {
+      var b = foot.querySelector(".cs-btn-primary"), n = foot.querySelector(".cs-sub"), ok = isClear(stops());
+      if (b) b.disabled = !ok || !draft.weeks.some(function (w) { return w.sessions.length; });
+      if (n) n.textContent = ok ? first + " cannot see drafts." : "Clear up the warning first, then save.";
     }
     async function save(append) {
       if (saving) return;
       saving = true; err.textContent = "";
       var button = foot.querySelector(".cs-btn-primary");
       if (button) { button.disabled = true; button.textContent = "Saving…"; }
-      var r = await send(append ? { confirm_append: true } : {}), b = r.body || {};
+      var r = await send(Object.assign({ cleared: stops().map(function (x) { return x.key; }) }, append ? { confirm_append: true } : {})), b = r.body || {};
       saving = false;
+      if (b.needs_clearance) { cleared = {}; await load(); err.textContent = b.error; return; } // something new was reported meanwhile
       if (b.needs_confirm) {
         foot.textContent = "";
         add(foot, [h("span", null, h("b", null, b.existing_count + (b.existing_count === 1 ? " workout is" : " workouts are") + " already on these days."), " The drafts would be added next to them."),
@@ -158,6 +170,7 @@
       var v = r.body.review;
       add(body, [h("section", { class: "cpd-sec" + (v.verdict === "pain" ? " is-stop" : "") }, h("h3", null, v.headline)),
         h("section", { class: "cpd-sec" }, h("h3", null, dayText(v.from) + " to " + dayText(v.to)), h("ul", null, v.facts.map(function (f) { return h("li", null, f); }))),
+        v.trends && v.trends.length ? h("section", { class: "cpd-sec" }, h("h3", null, "Over four weeks"), h("ul", null, v.trends.map(function (f) { return h("li", null, f); }))) : null,
         v.changes.length ? h("section", { class: "cpd-sec" }, h("h3", null, "Suggested changes"), v.changes.map(card)) : null,
         h("p", { class: "cs-sub" }, "These are suggestions from simple rules. You know " + first + " better. Nothing changes until you apply it.")]);
     })();
