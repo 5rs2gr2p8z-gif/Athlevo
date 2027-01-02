@@ -1096,3 +1096,7 @@ body.cs-busy::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z
 .cpd-to { font-weight: 600; }
 .cpd-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 4px; }
 .cpd-act > span { flex: 1 1 150px; }
+.cpd-clear { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.cpd-clear input { width: 22px; height: 22px; flex: none; margin: 0; }
+.ca h2 { font-family: inherit; font-weight: 650; font-size: 18px; letter-spacing: -.01em; }
+.ca .ca-card { border-radius: var(--r); }

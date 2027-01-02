@@ -4088,7 +4088,7 @@ async function loadEngineInput(athleteId, today, options) {
   const [profile, activities, readiness, reports, results] = await Promise.all([
     sbCoachRead(`profiles?id=eq.${who}&select=goal,target_race,race_date,experience_years,weekly_distance,available_days,training_days,date_of_birth,age,injury_history,sleep_hours,stress_level&limit=1`),
     sbCoachRead(`activities?user_id=eq.${who}&start_date=gte.${enc(addDateDays(today, -125))}&select=source,external_activity_id,start_date,sport_type,activity_type,distance_meters,moving_time_seconds&order=start_date.desc&limit=400`),
-    sbCoachRead(`daily_readiness?user_id=eq.${who}&readiness_date=gte.${enc(since)}&select=readiness_date,pain_present,pain_location,pain_severity&order=readiness_date.desc&limit=20`),
+    sbCoachRead(`daily_readiness?user_id=eq.${who}&readiness_date=gte.${enc(since)}&select=readiness_date,pain_present,pain_location,pain_severity,energy&order=readiness_date.desc&limit=20`),
     sbCoachRead(`workout_execution_records?user_id=eq.${who}&pain_present=is.true&updated_at=gte.${enc(since)}&select=completed_at,updated_at&order=updated_at.desc&limit=1`),
     sbCoachRead(`race_results?user_id=eq.${who}&select=race_type,race_date,distance_meters,duration_seconds&order=race_date.desc&limit=30`)
   ]);
@@ -4112,7 +4112,7 @@ async function loadTrainingReview(athleteId, today) {
   const sessions = await sbCoachRead(`training_sessions?user_id=eq.${who}&session_date=gte.${enc(addDateDays(today, -7))}&session_date=lte.${enc(addDateDays(today, 7))}&select=*&order=session_date.asc&limit=100`);
   if (!sessions.ok) return null;
   const ids = sessions.rows.map(s => s.id);
-  const executions = ids.length ? await sbCoachRead(`workout_execution_records?user_id=eq.${who}&training_session_id=in.(${ids.map(enc).join(",")})&select=training_session_id,status,actual_rpe,actual_duration_minutes,overall_feeling,pain_present,pain_location,pain_severity,completed_at,updated_at&limit=100`) : { ok: true, rows: [] };
+  const executions = ids.length ? await sbCoachRead(`workout_execution_records?user_id=eq.${who}&training_session_id=in.(${ids.map(enc).join(",")})&select=training_session_id,status,skip_reason,actual_rpe,actual_duration_minutes,overall_feeling,pain_present,pain_location,pain_severity,completed_at,updated_at&limit=100`) : { ok: true, rows: [] };
   if (!executions.ok) return null;
   return reviewTrainingWeek({ today, sessions: sessions.rows, executions: executions.rows, activities: input.activities, readiness: input.readiness, level: trainingLevel(input), raceDate: input.profile.race_date });
 }
@@ -4211,12 +4211,24 @@ async function actionCoachingDashboardCopy(request, response) {
         const review = await loadTrainingReview(sourceAthleteId, manilaToday);
         return review ? sendJson(response, 200, { review }) : sendJson(response, 503, { error: "Their week could not be read. Please try again." });
       }
-      const input = await loadEngineInput(sourceAthleteId, manilaToday, body.options && typeof body.options === "object" ? body.options : {});
+      const input = await loadEngineInput(sourceAthleteId, manilaToday, { weeks: 1, ...(body.options && typeof body.options === "object" ? body.options : {}) });
       if (!input) return sendJson(response, 503, { error: "Their record could not be read, so no plan was drafted. Please try again." });
       const draft = draftTrainingPlan(input);
       if (body.preview === true) {
         const { sessions, ...view } = draft;
         return sendJson(response, 200, { draft: { ...view, weeks: draft.weeks.map(w => ({ ...w, sessions: w.sessions.map(({ date, day, kind, minutes, title, input: i }) => ({ date, day, kind, minutes, title, detail: i.description || (i.strength ? i.strength.exercises.map(e => e.name).join(", ") : ""), effort: i.target_rpe || null })) })) } });
+      }
+      // A plan is never saved past an open question about pain, injury or age. The coach says so for each one, and it is on record.
+      const open = draft.flags.filter(f => f.level === "stop"), cleared = new Set((Array.isArray(body.cleared) ? body.cleared : []).map(String));
+      const unresolved = open.filter(f => !cleared.has(f.key) || f.key === "limits");
+      if (unresolved.length) {
+        return sendJson(response, 409, { needs_clearance: true, flags: unresolved, error: unresolved[0].key === "limits" ? unresolved[0].text : "Clear this up first: " + unresolved.map(f => f.text).join(" ") });
+      }
+      if (open.length) {
+        const noted = await sbCoachWrite("coach_studio_audit_log", "POST", {
+          actor_id: user.id, actor_role: resolveRole(profile), action: "plan_draft_cleared", entity: "athlete", entity_id: String(sourceAthleteId), athlete_id: sourceAthleteId, details: { flags: open.map(f => f.key) }
+        });
+        if (!noted.ok) return sendJson(response, 503, { error: "Your confirmation could not be recorded, so nothing was saved. Please try again." });
       }
       plan = { items: draft.sessions.map(s => ({ date: s.date, input: s.input })), skipped_past: 0 };
     } else {
@@ -4406,7 +4418,8 @@ const handleAssessmentAction = makeAssessmentHandler({
   canManage: canCoachManageAthlete,
   isAdminProfile: profile => resolveRole(profile) === "admin",
   canUseCoachWorkspace: canAccessCoachDashboard,
-  requireAiConsent: requireAssessmentAiConsent
+  requireAiConsent: requireAssessmentAiConsent,
+  loadEngineInput
 });
 
 /* Athlevo Coach Studio (lib/server/coachStudio/endpoint.js): /athlevo-coach-studio's API.
@@ -4437,6 +4450,7 @@ const engagement = makeEngagement({
 });
 const handleCoachStudio = makeCoachStudioHandler({
   engagement,
+  prepareAssessment: handleAssessmentAction.prepare,
   sbRead: sbCoachRead,
   sbWrite: sbCoachWrite,
   getUser: getStudioUser,

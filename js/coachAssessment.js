@@ -28,6 +28,8 @@
     ".ca-err{font-size:14px;color:#a0342a;min-height:18px}",
     ".ca-ok{font-size:14px;color:#1c6a3a}",
     ".ca-warn{padding:10px 12px;border-radius:12px;background:#fff6dd;color:#6b4d00;font-size:13px;line-height:1.4}",
+    ".ca-gaps summary{min-height:44px;padding:10px 0;font-size:14px;line-height:1.45;color:var(--ink2,#5b6068);cursor:pointer}.ca-gaps .ca-item{margin-bottom:10px}",
+    ".ca-ul{margin:6px 0 0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.45}.ca-stop{background:#faeeee;color:#8a1c20}",
     ".ca-pill{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--card2,#f2f2f0);font-size:12px;font-weight:700}",
     ".ca-pill--draft{background:#fff6dd;color:#6b4d00}.ca-pill--pub{background:#e3f4e9;color:#1c6a3a}",
     ".ca details{border:1px solid var(--border,rgba(20,22,26,.1));border-radius:14px;padding:0 14px}",
@@ -66,8 +68,11 @@
   }
   function client() { return typeof supabaseClient !== "undefined" ? supabaseClient : null; }
 
-  async function call(action, opts) {
+  /* In Coach Studio the page brings its own signed-in request; in the app the app's client is used. */
+  async function call(host, action, opts) {
     opts = opts || {};
+    var own = state.get(host) && state.get(host).call;
+    if (own) return own(action, opts);
     var c = client();
     var session = null;
     try { var r = await c.auth.getSession(); session = r && r.data && r.data.session; } catch (e) { session = null; }
@@ -102,7 +107,7 @@
     var groups = [], seen = {};
     (o.fields || []).forEach(function (f) { if (!seen[f.group]) { seen[f.group] = []; groups.push(f.group); } seen[f.group].push(f); });
     var filledCount = (o.fields || []).filter(function (f) { return answers[f.key]; }).length;
-    return '<section class="ca-card"><div class="ca-step">Step 1</div><div><h2>Consultation</h2><p class="ca-sub">Record what you learned. Anything you leave blank stays <b>Unavailable</b> in the report. Nothing is guessed.</p></div>' +
+    return '<section class="ca-card"><div><h2>Consultation</h2><p class="ca-sub">Record what you learned. Anything you leave blank stays <b>Unavailable</b> in the report. Nothing is guessed.</p></div>' +
       '<div class="ca-note">' + filledCount + ' of ' + (o.fields || []).length + ' fields answered.</div>' +
       groups.map(function (g) {
         var fs = seen[g], n = fs.filter(function (f) { return answers[f.key]; }).length;
@@ -124,22 +129,29 @@
     var aiLine = !ai.configured ? 'AI is not set up on this server, so the draft will have measured and estimated facts only.'
       : !ai.athlete_consent ? 'This athlete has not turned on AI features, so no AI text will be drafted.' : 'AI will draft interpretation text that you review. Unsupported numbers and claims are removed automatically.';
     var missing = (o.missing || []).length;
-    return '<section class="ca-card"><div class="ca-step">Step 2</div><div><h2>Generate assessment</h2><p class="ca-sub">' + score + '</p></div>' +
+    return '<section class="ca-card"><div><h2>Generate assessment</h2><p class="ca-sub">' + score + '</p></div>' +
       '<div class="ca-note">' + esc(aiLine) + '</div>' +
       (missing ? '<div class="ca-note">' + missing + ' consultation field' + (missing === 1 ? "" : "s") + ' still blank. They will show as Unavailable.</div>' : '') +
-      '<div class="ca-row"><button class="ca-btn ca-btn--primary" data-act="generate"' + (o.consultation ? '' : ' disabled') + '>' + (o.draft ? 'Generate again' : 'Generate Assessment') + '</button>' +
+      '<div class="ca-row"><button class="ca-btn ca-btn--primary" data-act="generate"' + (o.consultation || o.onboarding_complete ? '' : ' disabled') + '>' + (o.draft ? 'Generate again' : 'Generate Assessment') + '</button>' +
       '<span class="ca-note">' + esc(o.generations_today) + ' of ' + esc(o.generations_max) + ' generations used today</span></div>' +
-      (o.consultation ? '' : '<div class="ca-note">Save the consultation first.</div>') + '<div class="ca-err" data-err="generate"></div></section>';
+      (o.consultation || o.onboarding_complete ? '' : '<div class="ca-note">Save the consultation first.</div>') + '<div class="ca-err" data-err="generate"></div></section>';
   }
 
   function itemEditHtml(sec, it) {
     if (it.kind === "stat") return '<div class="ca-ro">' + tag(it.label) + esc(it.name) + ': <b>' + esc(it.value) + '</b>' + (it.unit ? ' ' + esc(it.unit) : '') + (it.sub ? ' <span class="ca-hint">' + esc(it.sub) + '</span>' : '') + '</div>';
     if (it.kind === "series") return '<div class="ca-ro">' + tag(it.label) + esc(it.name) + ' (chart, read only)</div>';
-    var editable = it.label === "ai" || it.label === "coach" || it.label === "unavailable";
+    var editable = it.label === "ai" || it.label === "coach" || it.label === "suggested" || it.label === "unavailable";
     if (!editable) return '<div class="ca-ro">' + tag(it.label) + esc(it.text) + '</div>';
     return '<div class="ca-item"><div class="ca-item-top">' + tag(it.label) + '<button class="ca-btn ca-btn--quiet" data-act="remove" data-sec="' + esc(sec.key) + '" data-item="' + esc(it.id) + '">Remove</button></div>' +
       '<textarea data-item-text data-sec="' + esc(sec.key) + '" data-item="' + esc(it.id) + '" data-orig="' + esc(it.text) + '">' + esc(it.text) + '</textarea>' +
       (it.hint ? '<div class="ca-hint">' + esc(it.hint) + '</div>' : '') + '</div>';
+  }
+
+  /* What is not known takes one line until the coach opens it: a new athlete can have twenty of these. */
+  function itemsHtml(sec) {
+    var all = sec.items || [], gaps = all.filter(function (i) { return i.label === "unavailable"; }), edit = function (it) { return itemEditHtml(sec, it); };
+    return all.filter(function (i) { return i.label !== "unavailable"; }).map(edit).join("") + (gaps.length ? '<details class="ca-gaps"><summary>Not known yet: ' +
+      esc(gaps.map(function (i) { return String(i.text || "").split(":")[0]; }).join(", ")) + '</summary>' + gaps.map(edit).join("") + '</details>' : '');
   }
 
   function engineEditHtml(d) {
@@ -164,6 +176,20 @@
       '<div class="ca-row"><input type="date" data-ms-date style="max-width:190px" value="' + esc(m.target_date || "") + '"><span>' + (m.label ? tag(m.label) : "") + '</span><button class="ca-btn ca-btn--quiet" data-act="del-ms">Remove</button></div></div>';
   }
 
+  /* What the draft could not know, and what to clear up before any training. For the coach only. */
+  function readable(t) { return String(t || "").replace(/\d{4}-\d{2}-\d{2}/g, function (d) { return fmtDate(d); }); }
+  function intakeHtml(s) {
+    var n = s.data.draft && s.data.draft.intake;
+    if (!n) return "";
+    var li = function (x) { return '<li><b>' + esc(readable(x.text)) + '</b>' + (x.effect ? ' ' + esc(readable(x.effect)) : '') + '</li>'; };
+    var stop = n.flags.filter(function (f) { return f.level === "stop"; }), look = n.flags.filter(function (f) { return f.level !== "stop"; });
+    return '<section class="ca-card"><div><h2>Before you review</h2><p class="ca-sub">Only you see this part. The draft stands on their sign-up answers and recorded runs.</p></div>' +
+      (stop.length ? '<div class="ca-warn ca-stop"><b>Clear this up first</b><ul class="ca-ul">' + stop.map(li).join("") + '</ul>No training is suggested until you have talked to them.</div>' : '') +
+      (n.missing.length ? '<div><b>Ask them</b><ul class="ca-ul">' + n.missing.map(li).join("") + '</ul></div>' : '<div class="ca-ok">Nothing important is missing.</div>') +
+      (look.length ? '<div><b>Worth a look</b><ul class="ca-ul">' + look.map(li).join("") + '</ul></div>' : '') +
+      '<div class="ca-row">' + n.topics.filter(function (t) { return t.key !== "missing"; }).map(function (t) { return '<span class="ca-pill' + (t.known ? ' ca-pill--pub' : ' ca-pill--draft') + '">' + (t.known ? '✓ ' : '? ') + esc(t.label) + '</span>'; }).join("") + '</div></section>';
+  }
+
   function draftHtml(s) {
     var d = s.data.draft;
     if (!d) return "";
@@ -178,16 +204,16 @@
       var body = isMsg
         ? '<div class="ca-item"><textarea data-msg-text style="min-height:130px" placeholder="Write your personal message to the athlete">' + esc(((sec.items || []).filter(function (i) { return i.label !== "unavailable"; })[0] || {}).text || "") + '</textarea>' +
           (((sec.items || [])[0] || {}).label === "ai" ? '<div class="ca-hint">' + tag("ai") + 'AI offered this first draft. Rewrite it in your own words, then it becomes your observation.</div>' : '') + '</div>'
-        : (sec.items || []).map(function (it) { return itemEditHtml(sec, it); }).join("");
+        : itemsHtml(sec);
       var engine = (sec.key === "phase" || sec.key === "workload") ? "" : "";
       var addBox = isMsg || sec.key === "score" ? "" : '<div class="ca-row"><input type="text" data-add-text="' + esc(sec.key) + '" maxlength="900" placeholder="Add your own note to this section" style="flex:1;min-width:200px"><button class="ca-btn ca-btn--quiet" data-act="add-note" data-sec="' + esc(sec.key) + '">Add</button></div>';
       return '<div class="ca-sec"><div class="ca-sec-h"><b>' + esc(sec.title) + '</b><label class="ca-rev"><input type="checkbox" data-rev="' + esc(sec.key) + '"' + (sec.reviewed ? " checked" : "") + '> Reviewed</label></div>' + engine + body + addBox + '</div>';
     }).join("");
     var pub = d.score_stale ? '<div class="ca-warn">The Athlevo Score in this draft is more than 7 days old. Ask the athlete to open the app, then generate again, or publish knowing the report states the date.</div>' : '';
-    return '<section class="ca-card"><div class="ca-step">Step 3 · <span class="ca-pill ca-pill--draft">Draft</span></div><div><h2>Edit draft</h2><p class="ca-sub">Review every section. Tick <b>Reviewed</b> when you are happy. Editing text turns it into your own observation.</p></div>' +
+    return '<section class="ca-card"><div class="ca-step"><span class="ca-pill ca-pill--draft">Draft</span></div><div><h2>Review the draft</h2><p class="ca-sub">Review every section. Tick <b>Reviewed</b> when you are happy. Editing text turns it into your own observation.</p></div>' +
       notices + pub + secs + engineEditHtml(d) +
       '<div class="ca-row"><button class="ca-btn" data-act="save-draft">Save draft</button><button class="ca-btn" data-act="preview">Preview as athlete</button><span class="ca-ok" data-msg="draft"></span></div><div class="ca-err" data-err="draft"></div></section>' +
-      '<section class="ca-card"><div class="ca-step">Step 4</div><div><h2>Publish</h2><p class="ca-sub">Publishing puts the report on the athlete\'s Home screen. It is then frozen as a numbered version. You can publish a newer version later.</p></div>' +
+      '<section class="ca-card"><div><h2>Publish</h2><p class="ca-sub">Publishing puts the report on the athlete\'s Home screen. It is then frozen as a numbered version. You can publish a newer version later.</p></div>' +
       '<div class="ca-row"><button class="ca-btn ca-btn--primary" data-act="publish">Publish to athlete</button></div><div class="ca-err" data-err="publish"></div></section>';
   }
 
@@ -208,7 +234,7 @@
     if (o.setup_needed) { host.innerHTML = '<div class="ca"><div class="ca-card"><h2>Assessment</h2><p class="ca-sub">' + esc(o.message) + '</p></div></div>'; return; }
     var status = o.draft ? '<span class="ca-pill ca-pill--draft">Draft in progress</span>' : (o.published && o.published.length ? '<span class="ca-pill ca-pill--pub">Published v' + esc(o.published[0].version_no) + '</span>' : '<span class="ca-pill">Not started</span>');
     host.innerHTML = '<div class="ca"><div class="ca-row" style="justify-content:space-between"><div><h2>Athlete Assessment</h2><p class="ca-sub">' + esc(o.athlete_name) + (o.self ? ' (you)' : '') + '. Private between the athlete and their coaching team.</p></div>' + status + '</div>' +
-      consultationHtml(s) + generateHtml(s) + draftHtml(s) + versionsHtml(s) + '</div>';
+      intakeHtml(s) + (o.draft && !o.consultation ? draftHtml(s) + consultationHtml(s) + generateHtml(s) : consultationHtml(s) + generateHtml(s) + draftHtml(s)) + versionsHtml(s) + '</div>';
     bind(host);
   }
 
@@ -252,7 +278,7 @@
   async function load(host, athleteId) {
     var s = state.get(host);
     s.loading = true; s.error = null; render(host);
-    var r = await call("coaching_assessment", { query: { athlete_id: athleteId } });
+    var r = await call(host, "coaching_assessment", { query: { athlete_id: athleteId } });
     s.loading = false;
     if (!r.ok) s.error = (r.body && r.body.error) || "The assessment could not be loaded.";
     else { s.data = r.body; s.removed = {}; s.added = {}; }
@@ -263,7 +289,7 @@
   function setMsg(host, key, msg) { var el = host.querySelector('[data-msg="' + key + '"]'); if (el) el.textContent = msg || ""; }
 
   async function saveDraft(host, s) {
-    var r = await call("coaching_assessment_draft", { method: "PATCH", body: Object.assign({ athlete_id: s.athleteId }, collectDraft(host, s)) });
+    var r = await call(host, "coaching_assessment_draft", { method: "PATCH", body: Object.assign({ athlete_id: s.athleteId }, collectDraft(host, s)) });
     if (!r.ok) return r;
     s.data.draft = r.body.draft; s.removed = {}; s.added = {};
     return r;
@@ -286,7 +312,7 @@
     if (act === "save-consult") {
       el.disabled = true; setErr(host, "consult", ""); setMsg(host, "consult", "");
       var body = collectConsult(host);
-      var r = await call("coaching_assessment_consultation", { method: "POST", body: { athlete_id: s.athleteId, answers: body.answers, free_notes: body.free_notes } });
+      var r = await call(host, "coaching_assessment_consultation", { method: "POST", body: { athlete_id: s.athleteId, answers: body.answers, free_notes: body.free_notes } });
       el.disabled = false;
       if (!r.ok) return setErr(host, "consult", r.body.error || "The consultation could not be saved.");
       s.data.consultation = r.body.consultation; s.data.missing = r.body.missing;
@@ -301,7 +327,7 @@
         replace = true;
       }
       el.disabled = true; setErr(host, "generate", ""); el.textContent = "Generating…";
-      var g = await call("coaching_assessment_generate", { method: "POST", body: { athlete_id: s.athleteId, confirm_replace: replace } });
+      var g = await call(host, "coaching_assessment_generate", { method: "POST", body: { athlete_id: s.athleteId, confirm_replace: replace } });
       if (!g.ok) { el.disabled = false; el.textContent = s.data.draft ? "Generate again" : "Generate Assessment"; return setErr(host, "generate", g.body.error || "The assessment could not be generated."); }
       s.data.draft = g.body.draft; s.data.generations_today = g.body.generations_today; s.removed = {}; s.added = {};
       render(host);
@@ -354,11 +380,11 @@
       var ps = await saveDraft(host, s);
       if (!ps.ok) return setErr(host, "publish", ps.body.error || "The draft could not be saved.");
       render(host);
-      var first = await call("coaching_assessment_publish", { method: "POST", body: { athlete_id: s.athleteId } });
+      var first = await call(host, "coaching_assessment_publish", { method: "POST", body: { athlete_id: s.athleteId } });
       if (first.status === 409 && first.body.blockers) { return setErr(host, "publish", first.body.blockers.slice(0, 4).join(" ") + (first.body.blockers.length > 4 ? " (+" + (first.body.blockers.length - 4) + " more)" : "")); }
       if (first.status === 409 && first.body.needs_confirm) {
         if (!root.confirm("Publish this assessment to the athlete? It appears on their Home screen and cannot be edited afterwards.")) return;
-        var done = await call("coaching_assessment_publish", { method: "POST", body: { athlete_id: s.athleteId, confirm_publish: true } });
+        var done = await call(host, "coaching_assessment_publish", { method: "POST", body: { athlete_id: s.athleteId, confirm_publish: true } });
         if (!done.ok) return setErr(host, "publish", done.body.error || "It could not be published.");
         return load(host, s.athleteId);
       }
@@ -366,7 +392,7 @@
       return load(host, s.athleteId);
     }
     if (act === "view") {
-      var v = await call("coaching_assessment_version", { query: { athlete_id: s.athleteId, id: el.getAttribute("data-id") } });
+      var v = await call(host, "coaching_assessment_version", { query: { athlete_id: s.athleteId, id: el.getAttribute("data-id") } });
       if (!v.ok) return;
       var a = v.body.assessment;
       openPreview({ sections: a.content.sections, score: a.content.score, engine: a.engine, progress: a.progress, coach_name: null, version_no: a.version_no, is_baseline: a.is_baseline, published_at: a.published_at }, { athleteName: s.data.athlete_name });
@@ -384,13 +410,13 @@
     });
   }
 
-  function mount(host, athleteId) {
+  function mount(host, athleteId, opts) {
     if (!host || !athleteId) return;
     ensureStyle();
     if (root.AthlevoAssessmentView) root.AthlevoAssessmentView.ensureStyle();
     if (host.getAttribute("data-assessment-mounted") === String(athleteId)) return;
     host.setAttribute("data-assessment-mounted", String(athleteId));
-    state.set(host, { athleteId: String(athleteId), loading: true, data: null, error: null, removed: {}, added: {} });
+    state.set(host, { athleteId: String(athleteId), loading: true, data: null, error: null, removed: {}, added: {}, call: (opts && opts.call) || null });
     bind(host);
     load(host, String(athleteId));
   }
