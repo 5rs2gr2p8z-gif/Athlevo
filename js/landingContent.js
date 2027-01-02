@@ -33,7 +33,7 @@
       // single source of truth for offers (tests/offer-catalog.test.mjs checks this file against it).
       {
         name: "Athlevo Coaching",
-        supportLevel: "7-day free trial.",
+        supportLevel: "Personal coaching.",
         headline: "A coach with you throughout your training.",
         price: "₱2,238.88/month",
         otherPrices: "or ₱670.88/week · ₱5,150.88/3 months. Applicable taxes may be added at checkout.",
@@ -50,7 +50,7 @@
           "Full Athlevo app access"
         ],
         // TEMPORARY: opens Messenger until automated billing is approved (owner decision, 2026-12-20).
-        cta: "Start Your Free Trial",
+        cta: "Start Coaching",
         href: "https://m.me/61574957235305"
       }
     ],

@@ -308,8 +308,8 @@ section("4c. Shared storefront copy");
   t("FAQs make no intake, coach-review, delivery, support, or pricing commitments",
     !/\b(intake|coach\w*|reviews?|reviewed|personaliz\w*|block|check-?ins?|messag\w*|support|respon\w*|within|business days?|refunds?|price|cost|free)\b|\b\d+[- ]?(hours?|days?|weeks?)\b|\b(same|next)[- ]day\b|24\/7/i.test(
       catalog.faqs.map(f => f.answer).join(" ")));
-  t("the first FAQ states the three prices and the trial",
-    /₱670\.88 a week, ₱2,238\.88 a month, or ₱5,150\.88 for 3 months\./.test(catalog.getFaqs()[0].answer) && /7-day free trial/.test(catalog.getFaqs()[0].answer));
+  t("the first FAQ states the three prices and promises no free trial",
+    /₱670\.88 a week, ₱2,238\.88 a month, or ₱5,150\.88 for 3 months\./.test(catalog.getFaqs()[0].answer) && !/trial/i.test(catalog.getFaqs()[0].answer));
 }
 
 section("4e. Search copy for /programs (\"online running coach in the Philippines\")");
@@ -346,10 +346,10 @@ section("4e. Search copy for /programs (\"online running coach in the Philippine
   t("the hub-only answers make no guarantee, refund or price promise",
     !/\b(guarantee\w*|refunds?|price|cost)\b/i.test(hubFaqs.slice(2).map(f => f.answer).join(" ")) &&
     /don't promise a number or a race time/.test(hubFaqs.find(f => f.question === "How fast will I improve?").answer));
-  t("the intro has two calls to action: See what is included (in page) and Start Your Free Trial (Messenger, new tab, noopener)",
+  t("the intro has two calls to action: See what is included (in page) and Start Coaching (Messenger, new tab, noopener)",
     (() => {
       const a = storeHtml.match(/<a[^>]*>See what is included<\/a>/);
-      const b = storeHtml.match(/<a[^>]*>Start Your Free Trial<\/a>/);
+      const b = storeHtml.match(/<a[^>]*>Start Coaching<\/a>/);
       return !!a && /href="\/programs#programs"/.test(a[0]) && !!b && b[0].includes('href="' + catalog.hub.messageUrl + '"') &&
         /target="_blank"/.test(b[0]) && /rel="noopener noreferrer"/.test(b[0]);
     })());
@@ -397,9 +397,9 @@ section("4d. The offer page");
   const landingSrc = readFileSync("./js/landingContent.js", "utf8");
   const jsonOf = (o) => JSON.stringify({ ...o.page, athleteFeedback: undefined });
 
-  t("the button says Start Your Free Trial and opens Athlevo's Messenger in a new tab (temporary, owner 2026-12-20); no page says Sign Up or takes a payment",
-    offers.every(o => o.page.trialCta.label === "Start Your Free Trial" && o.page.trialCta.url === "https://m.me/61574957235305" && !o.page.signUp) &&
-    (offerHtml("athlevo-coaching").match(/<a class="btn btn-red btn-lg" href="https:\/\/m\.me\/61574957235305" target="_blank" rel="noopener noreferrer">Start Your Free Trial<\/a>/g) || []).length === 2 &&
+  t("the button says Start Coaching and opens Athlevo's Messenger in a new tab (temporary, owner 2026-12-20); no page says Sign Up or takes a payment",
+    offers.every(o => o.page.startCta.label === "Start Coaching" && o.page.startCta.url === "https://m.me/61574957235305" && !o.page.signUp) &&
+    (offerHtml("athlevo-coaching").match(/<a class="btn btn-red btn-lg" href="https:\/\/m\.me\/61574957235305" target="_blank" rel="noopener noreferrer">Start Coaching<\/a>/g) || []).length === 2 &&
     !/Sign Up|PayMongo|discount/i.test(mainOf(offerHtml("athlevo-coaching")) + mainOf(storeHtml)));
   t("Sign Up scrolls, moves focus, and keeps the header clear",
     /scrollIntoView\(\{ behavior: "auto", block: "start" \}\)/.test(storefrontSrc) &&
@@ -437,7 +437,7 @@ section("4d. The offer page");
   t("page data has no discounts, fees, or promotions on any offer",
     offers.every(o => !/\b(discounts?|fees?|coupons?|promos?|refunds?)\b|% off/i.test(jsonOf(o))));
   t("no invented delivery timelines, response times or guarantees on the offer (Messenger is named only on the button's note)",
-    offers.every(o => { const j = JSON.stringify({ ...o.page, athleteFeedback: undefined, trialCta: undefined, prices: undefined, price: undefined });
+    offers.every(o => { const j = JSON.stringify({ ...o.page, athleteFeedback: undefined, startCta: undefined, prices: undefined, price: undefined });
       return !/\b(messenger|whatsapp|facebook|email|viber|telegram|within|hours?|business days?|24\/7|reply|replies|respond|guarantee\w*)\b|\bresponse times?\b/i.test(j) &&
         !/\d+\s*(minutes?|hours?|weeks?)/i.test(j); }));
   t("weekly check-ins are promised in the owner's words from js/offerCatalog.js; nobody is promised a daily schedule",
@@ -695,8 +695,8 @@ section("8. Crawler-readable pages");
     pages.every(p => {
       const srcs = [...p.html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]);
       const inputs = p.html.match(/<input\b[^>]*>/g) || [];
-      // js/trialLinks.js (owner decision, 2026-12-22): switches the temporary Messenger trial button to the
-      // app's trial page once automated billing is on. It reads one public endpoint and handles no payment data.
+      // js/trialLinks.js (owner decision, 2026-12-22): sends the Messenger button to the
+      // paid checkout once card payment is open. It reads one public endpoint and handles no payment data.
       return srcs.join(",") === "/js/storeCatalog.js,/js/storefront.js,/js/trialLinks.js" && (p.html.match(/<script(?![^>]*application\/ld\+json)/g) || []).length === 3 &&
         !/<(form|textarea|select)\b/i.test(p.html) && inputs.every(i => /name="discount-code"/.test(i));
     }));

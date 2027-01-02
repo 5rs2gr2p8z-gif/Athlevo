@@ -31,7 +31,7 @@
       append(main, rangeBar([h("button", { type: "button", class: "cs-btn cs-btn-sm cs-btn-primary", onclick: function () { edit(null); } }, "Add lead")]));
       var waiting = data.leads.filter(function (l) { return l.stage === "pending_onboarding"; });
       if (waiting.length) append(main, h("div", { class: "cs-card cs-card-pad bz-alert" }, h("b", null, t.many(waiting.length, "paid client is", "paid clients are") + " waiting to be linked to an account."),
-        h("p", { class: "cs-small" }, "Until you link them, the app cannot know they paid and may offer them the free trial."), waiting.map(function (l) {
+        h("p", { class: "cs-small" }, "Until you link them, the app cannot know they paid and may offer them coaching again."), waiting.map(function (l) {
           return h("div", { class: "bz-wait" }, h("div", null, h("b", null, l.name), h("div", { class: "cs-small" }, paidText(l)), l.match ? h("div", { class: "cs-small" }, "Registered with the same verified email: " + l.match.name) : null), btn(l.match ? "Check and link" : "Link account", function () { link(l); }, l.match ? "cs-btn-primary" : ""));
         })));
       var due = data.leads.filter(function (l) { return l.follow_up_on && l.follow_up_on <= data.today; }).sort(function (a, b) { return a.follow_up_on < b.follow_up_on ? -1 : 1; });
@@ -107,7 +107,7 @@
         var terms = h("div", null, h("p", { class: "cs-small" }, paidText(l)), h("div", { class: "cs-row" }, field("Plan", tier), field("Paid for", period)), h("div", { class: "cs-row" }, field("Coaching starts", start), field("Last paid day", end)));
         record.addEventListener("change", function () { terms.hidden = !record.checked; });
         return [h("p", { class: "cs-small" }, l.match ? "This account signs in with the same email, and the email is verified." : "No account has verified this person's email. Ask them which account is theirs: a matching name is not proof."),
-          field("Account", who), due ? h("label", { class: "cs-check" }, record, "Record what they paid in Coach Studio, so they are not offered the free trial") : null, due ? terms : null, h("p", { class: "cs-small" }, "A link cannot be moved to another account later. Nothing is charged.")];
+          field("Account", who), due ? h("label", { class: "cs-check" }, record, "Record what they paid in Coach Studio, so they are not asked to pay again") : null, due ? terms : null, h("p", { class: "cs-small" }, "A link cannot be moved to another account later. Nothing is charged.")];
       }, "Link account", async function () {
         if (!who.value) throw new Error("Choose the account.");
         var due = l.stage === "pending_onboarding" && record.checked;

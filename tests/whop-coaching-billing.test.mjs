@@ -262,10 +262,6 @@ section("When Whop is slow or down");
   const unread = dbWith(async () => ({ ok: false, rows: [] }));
   t("if that cannot be checked, Whop is told to send it again", await handleCoachingWebhook({ event: renewal, webhookId: "m3", env: STAGING, db: unread, whop: down }).then(() => false, () => true));
 
-  const res = resObj();
-  await makeCoachingBillingHandler({ env: STAGING, now: () => NOW, db: mockDb({ users: { tok: { id: "ath_new" } }, mode: "whop_managed", redeem: { state: "ok", subscription_id: "sub_1", checkout_ref: REF }, sub: { id: "sub_1", status: "pending_checkout" } }),
-    whopFor: () => ({ createCheckoutConfiguration: async () => { throw new Error("timeout"); } }) })({ method: "POST", headers: { authorization: "Bearer tok" }, query: {}, body: { op: "start", code: newInviteCode(), tier: "coaching", accepted_terms: true } }, res);
-  t("a trial whose payment page cannot be made says nothing was charged", res.code === 502 && /Nothing was charged/.test(res.body.error), JSON.stringify(res.body));
 }
 
 section("Webhook handler without a database");
@@ -311,39 +307,13 @@ function mockWhop(log, over = {}) {
 async function run(handler, req) { const r = resObj(); await handler(Object.assign({ headers: {}, query: {} }, req), r); return r; }
 const CODE = newInviteCode();
 
-section("Athlete endpoint: starting a trial");
+section("Athlete endpoint: a trial can no longer be started");
 {
-  const state = { users: { tok: { id: "ath_new" } }, mode: "whop_managed", redeem: { state: "ok", subscription_id: "sub_1", checkout_ref: REF }, sub: { id: "sub_1", status: "pending_checkout" } };
-  const whopLog = [];
-  const db = mockDb(state);
-  const off = makeCoachingBillingHandler({ env: { ...STAGING, WHOP_COACHING_BILLING_ENABLED: "" }, db, now: () => NOW, whopFor: mockWhop(whopLog) });
-  const r0 = await run(off, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching", accepted_terms: true } });
-  t("with the switch off, no checkout can start (503)", r0.code === 503 && whopLog.length === 0);
-
+  const db = mockDb({ users: { tok: { id: "ath_new" } }, mode: "whop_managed", redeem: { state: "ok", subscription_id: "sub_1", checkout_ref: REF }, sub: null }), whopLog = [];
   const on = makeCoachingBillingHandler({ env: STAGING, db, now: () => NOW, whopFor: mockWhop(whopLog) });
-  const anon = await run(on, { method: "POST", body: { op: "start", code: CODE, tier: "coaching", accepted_terms: true } });
-  t("starting requires sign-in", anon.code === 401);
-  const noTerms = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching" } });
-  t("starting requires the terms to be confirmed", noTerms.code === 400 && whopLog.length === 0);
-  const r1 = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching", period: "quarterly", accepted_terms: true } });
-  const ck = whopLog.find(x => x[0] === "checkout");
-  t("a valid start creates one Whop checkout configuration", r1.code === 200 && r1.body.checkout_configuration_id === "ch_test_1" && Boolean(ck), JSON.stringify(r1.body));
-  t("...for the chosen billing option's sandbox plan", ck && ck[1].variant_id === "plan_sbx_QUARTER" && ck[1].metadata.athlevo_period === "quarterly");
-  t("...and the database is told the billing period", db.calls.some(x => x[0] === "athlevo_redeem_trial_invite" && x[1].p_tier === "coaching" && x[1].p_period === "quarterly"));
-  t("...tagged with the Athlevo checkout reference", ck && ck[1].metadata.athlevo_checkout_ref === REF);
-  t("...returning to /trial/complete", ck && ck[1].redirect_url === `https://staging.athlevo.test/trial/complete?ref=${REF}`);
-  t("the response carries the disclosure", r1.body.disclosure && r1.body.disclosure.first_billing_date === new Date(NOW + 7 * DAY).toISOString());
-
-  state.sub.whop_checkout_config_id = "ch_test_1";
-  whopLog.length = 0;
-  const again = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching", period: "quarterly", accepted_terms: true } });
-  t("a double-click reuses the same checkout", again.code === 200 && again.body.checkout_configuration_id === "ch_test_1" && whopLog.length === 0);
-
-  for (const [st, code] of [["legacy_account", 409], ["used", 409], ["expired", 410], ["revoked", 410], ["trial_used", 409], ["already_subscribed", 409]]) {
-    state.redeem = { state: st };
-    const r = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching", accepted_terms: true } });
-    t(`redeem state "${st}" is refused with ${code} and no checkout`, r.code === code && !whopLog.length, `${r.code}`);
-  }
+  t("starting requires sign-in", (await run(on, { method: "POST", body: { op: "start", code: CODE, tier: "coaching", accepted_terms: true } })).code === 401);
+  const r = await run(on, { method: "POST", headers: { authorization: "Bearer tok" }, body: { op: "start", code: CODE, tier: "coaching", period: "quarterly", accepted_terms: true } });
+  t("an invitation is refused with no checkout and is not used up (tests/paid-never-trial.test.mjs)", r.code === 410 && !whopLog.length && !db.calls.some(x => x[0] === "athlevo_redeem_trial_invite"), JSON.stringify(r.body));
 }
 
 section("Athlete endpoint: legacy athletes see nothing to pay");

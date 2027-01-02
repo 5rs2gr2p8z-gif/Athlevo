@@ -12,7 +12,8 @@ const ATHLETE2 = "5a000000-0000-4000-8000-000000000006";
 const NOW = Date.parse("2026-12-12T10:00:00Z");
 
 function makeDb() {
-  const t = { athlete_assessments: [], athlete_consultations: [], activities: [], race_results: [], athlevo_score_history: [], profiles: [] };
+  const t = { athlete_assessments: [], athlete_consultations: [], activities: [], race_results: [], athlevo_score_history: [], profiles: [],
+    coaching_enrollments: [], coach_athlete_assignments: [ATHLETE, ATHLETE2].map(a => ({ athlete_id: a, assigned_at: "2026-12-01T00:00:00Z" })) };
   let n = 0;
   const parse = path => {
     const [table, qs = ""] = path.split("?");

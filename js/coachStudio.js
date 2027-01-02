@@ -1147,12 +1147,10 @@
       admin && r ? ["Whop link", (r.authorized ? "Authorised · first charge " + fmtDate(r.first_charge_at, true) : "Sent, not yet authorised · first charge would be " + fmtDate(r.first_charge_at, true)) + " · " + (r.athlete_chooses && !r.authorized ? "athlete chooses weekly, monthly or 3 months" : peso(r.price_cents) + " " + r.billing_period)] : null];
     // Renewal links are for clients with a recorded manual period (running or ended).
     var canRenew = admin && (b.state === "manual" || (b.method === "manual" && !b.whop_mode)) && (b.state === "manual" || b.state === "expired" || (b.state === "trial" && mtrial)) && !sub && !(r && r.authorized);
-    var canStartTrial = admin && !sub && !mtrial && (b.state === "unpaid" || b.state === "manual_pending");
     var canExtendTrial = admin && mtrial && mtrial.running && !(r && r.authorized);
     return h("div", { class: "cs-card cs-card-pad" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "Billing"),
       dl(rows),
       admin ? h("div", { class: "cs-action-tools" },
-        canStartTrial ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { manualTrialModal(a, null, reload); } }, "Start manual trial") : null,
         canExtendTrial ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { manualTrialModal(a, mtrial, reload); } }, "Change trial end") : null,
         canRenew ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { renewalLinkModal(a, reload); } }, r ? "Change Whop link" : mtrial && b.state === "trial" ? "Create Whop link for after the trial" : "Create Whop renewal link") : null,
         r && !r.authorized ? h("button", { class: "cs-btn cs-btn-sm", type: "button", onclick: function () { copyText(location.origin + "/trial?renew=" + r.checkout_ref); } }, "Copy link") : null,
@@ -1161,22 +1159,15 @@
         } }, "Withdraw link") : null) : null,
       h("p", { class: "cs-def" }, "Being on a coach's roster does not make an athlete paid. Paid coaching comes from a recorded manual period or a Whop subscription."));
   }
+  // Free trials ended on 2027-01-02. One that is still running can have its last day moved.
   function manualTrialModal(a, existing, reload) {
-    var start, end;
-    formModal((existing ? "Change trial end · " : "Start manual trial · ") + a.name, function () {
-      var s0 = existing ? existing.period_start : todayKey(0);
-      start = h("input", { type: "date", value: s0, disabled: Boolean(existing) });
-      var e0 = existing ? existing.period_end : new Date(Date.parse(s0 + "T00:00:00Z") + 6 * 86400000).toISOString().slice(0, 10);
-      end = h("input", { type: "date", value: e0, min: existing ? todayKey(0) : s0 });
-      if (!existing) start.addEventListener("change", function () { end.min = start.value; end.value = new Date(Date.parse(start.value + "T00:00:00Z") + 6 * 86400000).toISOString().slice(0, 10); });
-      return [h("div", { class: "cs-row" }, field("Trial starts", start), field("Trial ends (last day)", end)),
-        h("p", { class: "cs-muted cs-small" }, existing
-          ? "Moves the last day of the trial. A Whop link the athlete has not authorised yet moves with it."
-          : "Free coaching, recorded at ₱0, for athletes whose plan started before they could use the public 7-day trial. They will not be offered the public trial afterwards. Nothing is charged; to continue after the trial, create a Whop link.")];
-    }, existing ? "Save" : "Start trial", async function () {
-      if (existing) await post("manual_trial_extend", { athlete_id: a.id, end_date: end.value });
-      else await post("manual_trial_start", { athlete_id: a.id, start_date: start.value, end_date: end.value });
-      toast(existing ? "Trial updated" : "Manual trial started"); reload();
+    var end;
+    formModal("Change trial end · " + a.name, function () {
+      end = h("input", { type: "date", value: existing.period_end, min: todayKey(0) });
+      return [field("Trial ends (last day)", end), h("p", { class: "cs-muted cs-small" }, "Moves the last day of the trial. A Whop link the athlete has not authorised yet moves with it.")];
+    }, "Save", async function () {
+      await post("manual_trial_extend", { athlete_id: a.id, end_date: end.value });
+      toast("Trial updated"); reload();
     });
   }
   function renewalLinkModal(a, reload) {
@@ -1546,42 +1537,11 @@
     if (global.navigator && global.navigator.clipboard) return global.navigator.clipboard.writeText(text).then(function () { toast("Link copied"); }, function () { toast("Copy failed: select the link and copy it"); });
     toast("Select the link and copy it");
   }
-  function trialInviteModal(d, onDone) {
-    var admin = state.boot.me.role === "admin";
-    var err = h("p", { class: "cs-error", role: "alert" });
-    var name = h("input", { maxlength: 120, placeholder: "e.g. Ana Reyes" });
-    var contact = h("input", { maxlength: 200, placeholder: "Messenger name, email or phone" });
-    var note = h("textarea", { maxlength: 1000, placeholder: "Context from the Messenger conversation (coaches only)" });
-    var tier = select((d.offers || []).map(function (o) { return { key: o.tier, label: (o.private ? "Private: " : "") + o.name + " · " + o.prices.join(", ") }; }), "coaching");
-    var days = select([{ key: "7", label: "7 days" }, { key: "14", label: "14 days" }, { key: "30", label: "30 days" }], "14");
-    var staff = (state.boot.staff || []).map(function (p) { return { key: p.id, label: p.name + (p.role === "admin" ? " (admin)" : "") }; });
-    var coach = admin ? select([{ key: "", label: "Me" }].concat(staff), "") : null;
-    var btn = h("button", { class: "cs-btn cs-btn-primary", type: "submit" }, "Create invitation link");
-    var form = h("form", { class: "cs-form", novalidate: true },
-      field("Coaching", tier), h("p", { class: "cs-muted cs-small" }, "Athlevo Coaching lets the athlete choose how to pay. Private options are not on the website: use them only when the athlete raises price or asks for 1-on-1."), field("Invitee name", name), field("Contact (optional)", contact),
-      admin ? field("Coach for this athlete", coach) : null, field("Link expires after", days), field("Note (optional)", note),
-      h("p", { class: "cs-muted cs-small" }, "Each link is single-use and can only be redeemed by a new athlete. Existing athletes are never charged through it."),
-      err, h("div", { class: "cs-row" }, btn, h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: closeModal }, "Cancel")));
-    form.addEventListener("submit", async function (e) {
-      e.preventDefault(); err.textContent = ""; btn.disabled = true;
-      try {
-        var r = await post("trial_invite_create", { recommended_tier: tier.value, invitee_name: name.value.trim(), invitee_contact: contact.value.trim(), note: note.value.trim(), coach_id: coach && coach.value ? coach.value : undefined, expires_in_days: Number(days.value) });
-        var linkInput = h("input", { readonly: true, value: r.link, onclick: function (ev) { ev.target.select(); } });
-        openModal("Invitation ready", h("div", { class: "cs-form" },
-          h("p", null, "Send this link to " + (name.value.trim() || "the athlete") + " on Messenger. It expires " + fmtDate(r.expires_at, true) + "."),
-          field("Invitation link", linkInput),
-          h("div", { class: "cs-row" }, h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: function () { copyText(r.link); } }, "Copy link"), h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: closeModal }, "Done"))));
-        onDone();
-      } catch (ex) { err.textContent = ex.message; }
-      finally { btn.disabled = false; }
-    });
-    openModal("New trial invitation", form);
-  }
   async function pageTrials(main) {
     var d = await api("trials");
     var admin = state.boot.me.role === "admin";
     function reload() { router(); }
-    setTitle("Trials & Billing", h("button", { class: "cs-btn cs-btn-primary", type: "button", onclick: function () { trialInviteModal(d, reload); } }, "New trial invitation"));
+    setTitle("Trials & Billing");
     banner(null);
     var c = d.counts, s = d.stats;
     var tiles = h("div", { class: "cs-grid cs-kpis" },
@@ -1625,8 +1585,9 @@
                 catch (ex) { toast(ex.message); e.target.disabled = false; }
               } }, "Revoke")) : (i.athlete_id ? h("button", { class: "cs-btn cs-btn-ghost", type: "button", onclick: function () { go("athlete/" + i.athlete_id); } }, "Open athlete") : null)));
         })))))
-      : h("div", { class: "cs-card cs-empty" }, h("b", null, "No trials yet"), "Create a link for a qualified Messenger lead. They choose weekly, monthly or 3-month billing, start a 7-day free trial, and Whop bills from day 8 unless they cancel.");
-    append(clear(main), [tiles, billing, table]);
+      : h("div", { class: "cs-card cs-empty" }, h("b", null, "No trials yet"), "Free trials ended on January 2, 2027. New athletes pay first, at athlevo.org/join or by GCash.");
+    var ended = h("div", { class: "cs-card cs-card-pad", style: "margin-bottom:16px" }, h("b", null, "Free trials have ended"), h("p", { class: "cs-sub", style: "margin:4px 0 0" }, "New athletes pay first, at athlevo.org/join or by GCash. Trials that were already running keep their terms and are listed here."));
+    append(clear(main), [ended, tiles, billing, table]);
   }
 
   function newCoachCard(boot) {
@@ -1640,7 +1601,7 @@
       try { await post("new_coach_save", { coach_id: pick.value }); toast("New athletes go to " + pick.options[pick.selectedIndex].text); router(); } catch (ex) { err.textContent = ex.message; save.disabled = false; }
     } }, "Save");
     return h("div", { class: "cs-card cs-card-pad", style: "margin-bottom:16px" }, h("h3", { class: "cs-section-title", style: "margin-top:0" }, "New athletes"),
-      field("New athletes go to", pick), h("p", { class: "cs-sub" }, "Used when someone enrolls for the first time, by card or GCash, for any plan length or a free trial. Athletes already enrolled, renewals and coaches you chose by hand stay as they are." + (rule ? " In force since " + fmtDateTime(rule.since) + "." : "")), err, save);
+      field("New athletes go to", pick), h("p", { class: "cs-sub" }, "Used when someone enrolls for the first time, by card or GCash, for any plan length. Athletes already enrolled, renewals and coaches you chose by hand stay as they are." + (rule ? " In force since " + fmtDateTime(rule.since) + "." : "")), err, save);
   }
 
   async function pageSettings(main) {

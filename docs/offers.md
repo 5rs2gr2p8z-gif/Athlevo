@@ -13,9 +13,9 @@ All offer names, taglines, inclusions and prices live in **`js/offerCatalog.js`*
 | Dedicated 1-on-1 Coaching (tier `performance`) | ₱4,998/month | ₱5,597.76 | Private invitation only, on request |
 
 * All three Athlevo Coaching options are the same service. There is no tier comparison anywhere public.
-* The private alternatives are never in `js/storeCatalog.js`, the landing page, or the trial and subscription pages. A coach offers one by choosing it when creating a trial invitation in Coach Studio; that invitation shows only that service.
-* Every trial is 7 days. Tax is added on top, and the total is shown before payment.
-* Until the Whop checkout is switched on, the public buttons say "Start Your Free Trial" and open Athlevo's Messenger (`trialCta` in `js/storeCatalog.js`, `href` in `js/landingContent.js`).
+* The private alternatives are never in `js/storeCatalog.js`, the landing page or the subscription pages. A private client pays by hand and is recorded in Coach Studio.
+* No free coaching trials (owner, 2027-01-02). Public pages, the app and `/join` sell paid coaching only; old trial links and invitations open `/join`, and the server refuses a trial start. Trials already running keep their terms. Someone new needs a confirmed payment before an assessment or plan is drafted (`lib/server/coachingPaid.js`, `tests/paid-never-trial.test.mjs`).
+* Until the Whop checkout is switched on, the public buttons say "Start Coaching" and open Athlevo's Messenger (`startCta` in `js/storeCatalog.js`, `href` in `js/landingContent.js`).
 
 ## Kept for existing athletes, never applied automatically
 
