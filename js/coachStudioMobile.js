@@ -335,7 +335,7 @@
       if (global.AthlevoStudioTraining) {
         if (!state.trainingView || state.trainingView.athleteId !== a.id) state.trainingView = { athleteId: a.id };
         if (/^\d{4}-\d{2}-\d{2}$/.test(route.extra || "") && state.trainingView.from !== route.extra) state.trainingView = { athleteId: a.id, from: route.extra, day: route.extra };
-        global.AthlevoStudioTraining.mount(host, { athleteId: a.id, athleteName: a.name, gateway: ctx.gateway, toast: toast, athletes: function () { return api("athletes").then(function (d) { return d.athletes; }); }, phone: true, sheet: sheet, view: state.trainingView, weekCache: ctx.weekCache });
+        global.AthlevoStudioTraining.mount(host, { athleteId: a.id, athleteName: a.name, gateway: ctx.gateway, toast: toast, athletes: function () { return api("athletes").then(function (d) { return d.athletes; }); }, phone: true, sheet: sheet, view: state.trainingView, weekCache: ctx.weekCache, season: ctx.retention && ctx.retention() ? ctx.retention().season : null });
       } else append(host, empty(null, "The training editor could not be loaded. Refresh the page."));
       return h("div", null, host, ctx.retention && ctx.retention() ? h("div", { class: "csp-section" }, ctx.retention().panel(a.id)) : null,
         section("Recent feedback", null, a.reports.length ? h("div", { class: "csp-stack" }, a.reports.slice(0, 10).map(function (r) {

@@ -1045,7 +1045,7 @@
   function profileTraining(a, reload, from) {
     var programme = h("div", { class: "cst-host" });
     if (global.AthlevoStudioTraining) {
-      global.AthlevoStudioTraining.mount(programme, { from: /^\d{4}-\d{2}-\d{2}$/.test(from || "") ? from : null, athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, athletes: function () { return api("athletes").then(function (d) { return d.athletes; }); }, weekCache: function () { return pageCache.map; } });
+      global.AthlevoStudioTraining.mount(programme, { from: /^\d{4}-\d{2}-\d{2}$/.test(from || "") ? from : null, athleteId: a.id, athleteName: a.name, gateway: gateway, toast: toast, athletes: function () { return api("athletes").then(function (d) { return d.athletes; }); }, weekCache: function () { return pageCache.map; }, season: retentionUi() ? retentionUi().season : null });
     } else {
       programme.appendChild(h("p", { class: "cs-sub" }, "The training editor could not be loaded. Refresh the page."));
     }

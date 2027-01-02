@@ -479,6 +479,7 @@
     function canDraft() { return Boolean(st.data && st.data.plan_draft_enabled && root.AthlevoPlanDraft); }
     function draftPlan() {
       root.AthlevoPlanDraft.open({ api: api, toast: toast, athleteId: st.athleteId, athleteName: st.name, today: localToday(),
+        onSeason: opts.season ? function (offer, done) { opts.season(st.athleteId, offer, done); } : null,
         onSaved: function (start) { forgetWeeks(); load(start); if (opts.onChanged) opts.onChanged(); } });
     }
     function forgetWeeks() { Object.keys(weeks()).forEach(function (k) { if (k.indexOf("week " + st.athleteId + " ") === 0) delete weeks()[k]; }); }

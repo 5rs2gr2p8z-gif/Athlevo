@@ -9,6 +9,7 @@
  * The coach applies each change, or not; a change goes through the same save as an edit by hand.
  *
  *   AthlevoPlanDraft.review({ api, toast, athleteId, athleteName, onChanged(date), onOpen(date, sessionId) })
+ *   onSeason(offer, done), when given, opens the season templates and calls done after the coach saves one.
  *   AthlevoPlanDraft.open({ api(action, { method, body }) → { ok, status, body }, toast, athleteId, athleteName, today, onSaved(weekStart) })
  */
 (function (root) {
@@ -115,6 +116,9 @@
           choice("Starts", want.startOn, starts, function (v) { want.startOn = v; }),
           choice("Strength", want.strength, [[0, "None"], [1, "1 a week"], [2, "2 a week"]], function (v) { want.strength = Number(v); })),
         h("div", { class: "cpd-field" }, h("span", null, "Running days"), days),
+        d.season_offer && o.onSeason ? h("section", { class: "cpd-sec" }, h("h3", null, "No season plan yet"),
+          h("p", { class: "cs-sub" }, first + " races on " + dayText(d.season_offer.race_date) + ", " + d.season_offer.weeks + " weeks away. Set the phases up to race day, and each draft follows them. " + first + " sees the phases once you save them."),
+          h("button", { type: "button", class: "cs-btn", onclick: function () { var offer = d.season_offer; close(); o.onSeason(offer, function () { open(o); }); } }, "Plan the season")) : null,
         list("Worth a look", other),
         list("Ask " + first, d.missing),
         d.ask ? messageBox(d.ask, first, "Write their answers in the consultation, under Assessment. The next draft reads them.") : null,
