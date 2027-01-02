@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import vm from "node:vm";
 import { makeCoachingBillingHandler, handleCoachingWebhook } from "../lib/server/whopCoachingEndpoint.js";
 import { coachingBillingConfig } from "../lib/server/whopCoachingBilling.js";
-import { paidPlanProblem, ALERTS } from "../lib/server/checkoutWatch.js";
+import { paidPlanProblem, planIsClosed, ALERTS } from "../lib/server/checkoutWatch.js";
 import { makeTrialOps } from "../lib/server/coachStudio/trials.js";
 import { mayPrepareCoaching, paidForCoaching } from "../lib/server/coachingPaid.js";
 let p = 0, f = 0;
@@ -217,5 +217,7 @@ t("someone who may not buy gets the usual screen instead", (await paywall({ elig
   const routes = JSON.parse(read("vercel.json")).rewrites, to = s => (routes.find(r => r.source === s) || {}).destination;
   t("/join and /trial stay two pages, and search engines are kept off the trial page", to("/join") === "/join.html" && to("/trial") === "/trial.html" && /noindex/.test(read("trial.html")));
 }
+t("the daily check sees when Whop still sells a free trial plan", planIsClosed({ visibility: "archived" }) && planIsClosed({ visibility: "hidden", unlimited_stock: false, stock: 0 })
+  && !planIsClosed({ visibility: "hidden", unlimited_stock: true, stock: null }) && !planIsClosed({ visibility: "hidden", unlimited_stock: false, stock: 3 }) && !planIsClosed(null));
 console.log(`\n${p} passed, ${f} failed`);
 if (f) process.exit(1);
