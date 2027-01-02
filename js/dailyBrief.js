@@ -260,7 +260,9 @@ function renderDailyBriefAiDisabled() {
 async function loadDailyBrief({
   force = false
 } = {}) {
+  // Coach-led app (js/appMode.js): this AI brief is not shown anywhere, so it is not asked for either.
   if (
+    window.ATHLEVO_COACH_LED === true ||
     dailyBriefManaged ||
     (window.AthlevoAthleteMode && window.AthlevoAthleteMode.isManaged())
   ) {
