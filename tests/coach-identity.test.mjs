@@ -118,6 +118,7 @@ for (const t of ["coach_athlete_assignments", "coach_assignment_backfill_2026121
   test(`when ${t} cannot be read nobody is named`, r.ok === false && r.coach === null);
 }
 test("the welcome after the questions names no coach", !/Coach (Dean|Ian)/.test(readFileSync("js/onboarding.js", "utf8")));
+test("without a coach the coach-led app does not ask for the unseen AI brief", /async function loadDailyBrief[\s\S]{0,260}window\.ATHLEVO_COACH_LED === true \|\|/.test(readFileSync("js/dailyBrief.js", "utf8")));
 test("no endpoint decides the athlete's coach on its own", !/resolveCoachingMode\(/.test(readFileSync("api/providers/index.js", "utf8")));
 
 // No other read may ask for a profile column that does not exist. The engagement photo read has a second read behind it.
