@@ -1,6 +1,7 @@
 // Training Engine 1.1: reports count as running, breaks stay free, the coach's consultation is read, and the coach may swap or leave out a workout.
 import { applySwaps, askMessage, draftTrainingPlan } from "../lib/server/trainingEngine.js";
 import { reportedRuns, reviewTrainingWeek } from "../lib/server/trainingReview.js";
+import { coachView } from "../lib/server/assessmentReport.js";
 import { shapeLibraryRow, workoutInputFromTemplate } from "../lib/server/coachWorkoutLibrary.js";
 import { sanitizeCoachWorkoutInput } from "../lib/server/coachTraining.js";
 let pass = 0, fail = 0;
@@ -73,4 +74,6 @@ check("nothing open, no message", askMessage([], []) === null);
 check("one question is not numbered", !/1\. /.test(askMessage([{ key: "goal" }], [])));
 d = draftTrainingPlan({ profile: { weekly_distance: 5 }, today, activities: [], ...consult({ weekly_km: "about 30 km", experience_years: "4 years" }), options: { startOn } });
 check("answers about distance and years reach the draft", d.level === "steady" && !["volume", "experience"].some(k => has(d.missing, k)) && /30 km a week/.test(d.reasons[0]), [d.level, d.reasons[0]]);
+const view = coachView({ id: 1, evidence: { intake: { missing: [{ key: "goal" }], flags: [] } } });
+check("an older assessment draft gets the message as well", /main goal/.test(view.intake.ask) && coachView({ id: 1, evidence: {} }).intake === null);
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
