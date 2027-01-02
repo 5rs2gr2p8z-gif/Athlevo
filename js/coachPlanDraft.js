@@ -85,9 +85,10 @@
     /* Each workout can be left out, or replaced by one the coach saved before. */
     function pick(s) {
       var held = stops().length > 0, own = (draft.library || []).filter(function (x) { return !held && s.kind !== "race" && (x.sport === "strength") === (s.kind === "strength"); });
-      var at = s.date + "|" + s.kind, now = want.swaps[at] || "";
+      var at = s.date + "|" + (s.from || s.kind), hard = (s.from || s.kind) === "hard", now = want.swaps[at] || "";
       return h("select", { class: "cs-input cpd-pick", "aria-label": "Change " + s.title + " on " + s.day, onchange: function (e) { if (e.target.value) want.swaps[at] = e.target.value; else delete want.swaps[at]; load(); } },
-        h("option", { value: "", selected: !now }, "Keep"), own.length ? h("optgroup", { label: "Use my workout" }, own.map(function (x) { return h("option", { value: x.id, selected: now === x.id }, x.name); })) : null,
+        h("option", { value: "", selected: !now }, "Keep"), hard ? h("optgroup", { label: "Another workout" }, [["easy", "Easy run instead"], ["control", "Stability Blocks (steady)"], ["threshold", "Pressure Waves (threshold)"]].filter(function (x) { return now === x[0] || x[0] === "easy" || (x[0] === "control") !== /^Stability/.test(s.title); }).map(function (x) { return h("option", { value: x[0], selected: now === x[0] }, x[1]); })) : null,
+        own.length ? h("optgroup", { label: "Use my workout" }, own.map(function (x) { return h("option", { value: x.id, selected: now === x.id }, x.name); })) : null,
         h("option", { value: "skip" }, "Leave out"));
     }
     function list(title, items, cls) {
@@ -108,13 +109,14 @@
       var starts = [[o.today, "Today"], [addDays(o.today, 1), "Tomorrow"], [monday, "Mon, " + dayText(monday)]].filter(function (x, i, all) { return i < 2 ? x[0] !== monday : true; });
       body.textContent = "";
       add(body, [
-        h("p", { class: "cs-sub" }, "A first draft from " + first + "'s answers and recent runs. Nothing is sent: you check it, change it, and publish."),
+        h("p", { class: "cs-sub" }, (d.continues ? "The next weeks, built on " + first + "'s last ones. Nothing" : "A first draft from " + first + "'s answers and recent runs. Nothing") + " is sent: you check it, change it, and publish."),
         stop.length ? h("section", { class: "cpd-sec is-stop" }, h("h3", null, "Clear this up first"), h("ul", null, stop.map(function (x) { return h("li", null, h("b", null, readable(x.text)), x.effect ? " " + readable(x.effect) : null); })),
           stop.some(function (x) { return x.key === "limits"; }) ? null : h("label", { class: "cpd-clear" }, h("input", { type: "checkbox", checked: isClear(stop), onchange: function (e) { stop.forEach(function (x) { cleared[x.key + "|" + x.text] = e.target.checked; }); paintSave(); } }),
             h("span", null, "I have talked to " + first + " about this, and they can start this plan."))) : null,
         h("div", { class: "cpd-opts" }, choice("Weeks", want.weeks, [[1, "1 week"], [2, "2 weeks"], [3, "3 weeks"], [4, "4 weeks"]], function (v) { want.weeks = Number(v); }),
           choice("Starts", want.startOn, starts, function (v) { want.startOn = v; }),
-          choice("Strength", want.strength, [[0, "None"], [1, "1 a week"], [2, "2 a week"]], function (v) { want.strength = Number(v); })),
+          choice("Strength", want.strength, [[0, "None"], [1, "1 a week"], [2, "2 a week"]], function (v) { want.strength = Number(v); }),
+          choice("Equipment", d.options.equipment, [["none", "None, at home"], ["dumbbells", "Dumbbells"], ["gym", "Gym"]], function (v) { want.equipment = v; })),
         h("div", { class: "cpd-field" }, h("span", null, "Running days"), days),
         d.season_offer && o.onSeason ? h("section", { class: "cpd-sec" }, h("h3", null, "No season plan yet"),
           h("p", { class: "cs-sub" }, first + " races on " + dayText(d.season_offer.race_date) + ", " + d.season_offer.weeks + " weeks away. Set the phases up to race day, and each draft follows them. " + first + " sees the phases once you save them."),
@@ -132,7 +134,7 @@
         })]);
       var count = d.weeks.reduce(function (n, w) { return n + w.sessions.length; }, 0);
       foot.textContent = "";
-      add(foot, [h("span", { class: "cs-sub" }, first + " cannot see drafts."), h("button", { type: "button", class: "cs-btn cs-btn-primary", disabled: !count, onclick: function () { save(false); } }, "Save " + count + (count === 1 ? " draft" : " drafts"))]);
+      add(foot, [h("span", { class: "cs-sub" }, first + " cannot see drafts."), h("button", { type: "button", class: "cs-btn cs-btn-primary", disabled: !count, onclick: function () { save(); } }, "Save " + count + (count === 1 ? " draft" : " drafts"))]);
       paintSave();
     }
     /* Each answer belongs to the exact warning that was on screen: a new pain report asks again. */
@@ -143,18 +145,21 @@
       if (b) b.disabled = !ok || !draft.weeks.some(function (w) { return w.sessions.length; });
       if (n) n.textContent = ok ? first + " cannot see drafts." : "Clear up the warning first, then save.";
     }
-    async function save(append) {
+    async function save(how) {
       if (saving) return;
       saving = true; err.textContent = "";
       var button = foot.querySelector(".cs-btn-primary");
       if (button) { button.disabled = true; button.textContent = "Saving…"; }
-      var r = await send(Object.assign({ cleared: stops().map(function (x) { return x.key; }) }, append ? { confirm_append: true } : {})), b = r.body || {};
+      var r = await send(Object.assign({ cleared: stops().map(function (x) { return x.key; }) }, how || {})), b = r.body || {};
       saving = false;
       if (b.needs_clearance) { cleared = {}; await load(); err.textContent = b.error; return; } // something new was reported meanwhile
       if (b.needs_confirm) {
         foot.textContent = "";
-        add(foot, [h("span", null, h("b", null, b.existing_count + (b.existing_count === 1 ? " workout is" : " workouts are") + " already on these days."), " The drafts would be added next to them."),
-          h("button", { type: "button", class: "cs-btn", onclick: show }, "Back"), h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { save(true); } }, "Add them anyway")]);
+        var old = b.draft_count || 0, kept = Math.max(0, b.existing_count - old), many = function (n, w) { return n + " " + w + (n === 1 ? "" : "s"); };
+        add(foot, [h("span", null, old ? "These weeks already have " + many(old, "unpublished draft") + (kept ? " and published workouts" : "") + ". Replacing removes the drafts and your changes to them. Published workouts stay."
+          : many(b.existing_count, "workout") + (b.existing_count === 1 ? " is" : " are") + " already on these days. The drafts would be added next to them."),
+          h("button", { type: "button", class: "cs-btn", onclick: show }, "Back"), h("button", { type: "button", class: "cs-btn" + (old ? "" : " cs-btn-primary"), onclick: function () { save({ confirm_append: true }); } }, old ? "Keep both" : "Add them anyway"),
+          old ? h("button", { type: "button", class: "cs-btn cs-btn-primary", onclick: function () { save({ replace_drafts: true }); } }, "Replace drafts") : null]);
         return;
       }
       if (!r.ok) { show(); err.textContent = b.error || "The drafts could not be saved. Look at the calendar before you try again."; return; }

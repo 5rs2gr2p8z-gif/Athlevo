@@ -157,7 +157,8 @@ import {
 } from "../../lib/server/coachTraining.js";
 import { resolveAthletePaces } from "../../lib/server/coachPaces.js";
 import { applySwaps, draftTrainingPlan, trainingLevel } from "../../lib/server/trainingEngine.js";
-import { reportedRuns, reviewTrainingWeek } from "../../lib/server/trainingReview.js";
+import { replyThen } from "../../lib/server/afterReply.js";
+import { coachedRunDays, reportedRuns, reviewTrainingWeek } from "../../lib/server/trainingReview.js";
 import { dedupeActivities } from "../../lib/server/assessmentReport.js";
 import { deploymentEnvironment } from "../../lib/server/environmentGuard.js";
 import { makeAssessmentHandler, ASSESSMENT_ACTIONS } from "../../lib/server/assessmentEndpoint.js";
@@ -4109,7 +4110,7 @@ async function loadEngineInput(athleteId, today, options) {
     .map(a => ({ activity_type: "Run", start_date: new Date(a.t).toISOString(), moving_time_seconds: a.min * 60, distance_meters: a.km * 1000 }));
   const report = reports.rows[0];
   return {
-    profile: profile.rows[0], activities: [...runs, ...reportedRuns({ sessions: planned.rows, executions: done.rows, activities: runs })],
+    profile: profile.rows[0], activities: [...runs, ...reportedRuns({ sessions: planned.rows, executions: done.rows, activities: runs })], coachedDays: coachedRunDays(planned.rows),
     breaks: [...breaks.rows, ...phases.rows.filter(p => p.kind === "break")], phases: phases.rows.filter(p => p.kind !== "break"), consultation: consultations.rows[0] || null, readiness: readiness.rows, today, options,
     painReport: report ? String(report.completed_at || report.updated_at).slice(0, 10) : null,
     paceSource: resolveAthletePaces({ raceResults: results.rows, activities: activities.rows }).source
@@ -4118,8 +4119,8 @@ async function loadEngineInput(athleteId, today, options) {
 
 /* The last seven days and suggested changes (lib/server/trainingReview.js). Reads only: the coach applies a change
  * through the normal workout edit, with its own checks. */
-async function loadTrainingReview(athleteId, today) {
-  const who = enc(athleteId), input = await loadEngineInput(athleteId, today, {});
+async function loadTrainingReview(athleteId, today, known = null) {
+  const who = enc(athleteId), input = known || await loadEngineInput(athleteId, today, {});
   if (!input) return null;
   const sessions = await sbCoachRead(`training_sessions?user_id=eq.${who}&session_date=gte.${enc(addDateDays(today, -7))}&session_date=lte.${enc(addDateDays(today, 7))}&select=*&order=session_date.asc&limit=100`);
   if (!sessions.ok) return null;
@@ -4228,6 +4229,11 @@ async function actionCoachingDashboardCopy(request, response) {
       if (!paid) return sendJson(response, 409, { code: "payment_required", error: PAYMENT_FIRST });
       const input = await loadEngineInput(sourceAthleteId, manilaToday, { weeks: 1, ...(body.options && typeof body.options === "object" ? body.options : {}) });
       if (!input) return sendJson(response, 503, { error: "Their record could not be read, so no plan was drafted. Please try again." });
+      // Someone already in coaching continues from how the last week went; for a new athlete this is left out.
+      if (input.coachedDays.length) {
+        input.week = await loadTrainingReview(sourceAthleteId, manilaToday, input);
+        if (!input.week) return sendJson(response, 503, { error: "Their last week could not be read, so no plan was drafted. Please try again." });
+      }
       const draft = draftTrainingPlan(input), swaps = body.options && body.options.swaps;
       const saved = await sbCoachRead(`coach_workout_library?coach_id=eq.${enc(user.id)}&select=*&order=updated_at.desc&limit=100`);
       if (!saved.ok && swaps) return sendJson(response, 503, { error: "Your saved workouts could not be read, so nothing was changed. Please try again." });
@@ -4236,7 +4242,7 @@ async function actionCoachingDashboardCopy(request, response) {
       if (refused.length && body.preview !== true) return sendJson(response, 409, { error: `Your saved workout could not be used for ${refused[0]}. Open the draft again and check it.` });
       if (body.preview === true) {
         const { sessions, ...view } = draft;
-        return sendJson(response, 200, { draft: { ...view, library: library.map(x => ({ id: x.id, name: x.name, sport: x.sport })), weeks: draft.weeks.map(w => ({ ...w, sessions: w.sessions.map(({ date, day, kind, minutes, title, own, input: i }) => ({ date, day, kind, minutes, title, own: own === true, detail: i.description || (i.strength ? i.strength.exercises.map(e => e.name).join(", ") : ""), effort: i.target_rpe || null })) })) } });
+        return sendJson(response, 200, { draft: { ...view, library: library.map(x => ({ id: x.id, name: x.name, sport: x.sport })), weeks: draft.weeks.map(w => ({ ...w, sessions: w.sessions.map(({ date, day, kind, from, minutes, title, own, input: i }) => ({ date, day, kind, from, minutes, title, own: own === true, detail: i.description || (i.strength ? i.strength.exercises.map(e => e.name).join(", ") : ""), effort: i.target_rpe || null })) })) } });
       }
       // A plan is never saved past an open question about pain, injury or age. The coach says so for each one, and it is on record.
       const open = draft.flags.filter(f => f.level === "stop"), cleared = new Set((Array.isArray(body.cleared) ? body.cleared : []).map(String));
@@ -4250,7 +4256,7 @@ async function actionCoachingDashboardCopy(request, response) {
         });
         if (!noted.ok) return sendJson(response, 503, { error: "Your confirmation could not be recorded, so nothing was saved. Please try again." });
       }
-      plan = { items: draft.sessions.map(s => ({ date: s.date, input: s.input })), skipped_past: 0 };
+      plan = { items: draft.sessions.map(s => ({ date: s.date, input: s.input })), skipped_past: 0, span: draft.weeks.length ? [draft.options.start_on, addDateDays(draft.weeks[draft.weeks.length - 1].start, 6)] : null };
     } else {
       return sendJson(response, 400, { error: "mode must be workout, week, template or engine." });
     }
@@ -4264,27 +4270,38 @@ async function actionCoachingDashboardCopy(request, response) {
 
     // 2. Existing workouts on the target dates (so we append into free slots and can warn first).
     const allDates = plan.items.map(i => i.date).sort();
-    const from = allDates[0], to = allDates[allDates.length - 1];
+    const [from, to] = plan.span || [allDates[0], allDates[allDates.length - 1]];
+    const replace = Boolean(plan.span) && body.replace_drafts === true;
     const taken = new Map();   // athleteId|date -> [slots]
-    let existingCount = 0;
+    let existingCount = 0, draftCount = 0;
     for (const id of targetIds) {
       const existing = await sbCoachRead(
-        `training_sessions?user_id=eq.${enc(id)}&session_date=gte.${enc(from)}&session_date=lte.${enc(to)}&select=session_date${multi ? ",slot" : ""}&limit=500`
+        `training_sessions?user_id=eq.${enc(id)}&session_date=gte.${enc(from)}&session_date=lte.${enc(to)}&select=session_date${multi ? ",slot" : ""}${plan.span ? ",coach_draft" : ""}&limit=500`
       );
       if (!existing.ok) return sendJson(response, 503, { error: "The target plan could not be checked. Please try again." });
       existing.rows.forEach(r => {
+        if (r.coach_draft === true) { draftCount += 1; if (replace) return; }
         const k = id + "|" + dateKey(r.session_date);
         if (!taken.has(k)) taken.set(k, []);
         taken.get(k).push(multi ? r.slot : 0);
         if (plan.items.some(i => i.date === dateKey(r.session_date))) existingCount += 1;
       });
     }
-    if (existingCount && body.confirm_append !== true) {
+    if ((existingCount || draftCount) && body.confirm_append !== true && !replace) {
       return sendJson(response, 409, {
         needs_confirm: true,
         existing_count: existingCount,
+        draft_count: draftCount,
         error: "The target days already have " + existingCount + " workout" + (existingCount === 1 ? "" : "s") + ". The copies would be added alongside them."
       });
+    }
+
+    // 2b. A new draft in place of the old ones. Only workouts the athlete has never seen are taken away.
+    let replaced = [];
+    if (replace && draftCount) {
+      const gone = await sbCoachWrite(`training_sessions?user_id=eq.${enc(sourceAthleteId)}&session_date=gte.${enc(from)}&session_date=lte.${enc(to)}&coach_draft=is.true`, "DELETE");
+      if (!gone.ok) return sendJson(response, 503, { error: "The earlier drafts could not be removed, so nothing was changed. Please try again." });
+      replaced = gone.rows;
     }
 
     // 3. Create the drafts.
@@ -4332,7 +4349,12 @@ async function actionCoachingDashboardCopy(request, response) {
         byAthlete[id] += 1;
       }
     }
-    return sendJson(response, 200, { created, skipped_past: plan.skipped_past, skipped_full: skippedFull, failed, published: publishNow, by_athlete: byAthlete });
+    if (!created && replaced.length) {
+      // Nothing took their place, so the coach gets the earlier drafts back.
+      const back = await sbCoachWrite("training_sessions", "POST", replaced);
+      return sendJson(response, 503, { error: back.ok ? "The new drafts could not be saved. Your earlier drafts are still there." : "The new drafts could not be saved, and the earlier ones are gone. Look at the calendar and draft the week again." });
+    }
+    return sendJson(response, 200, { created, skipped_past: plan.skipped_past, skipped_full: skippedFull, failed, published: publishNow, replaced: replaced.length, by_athlete: byAthlete });
   } catch {
     return sendJson(response, 500, { error: "The copy could not be completed." });
   }
@@ -4615,7 +4637,7 @@ async function actionAthleteCoachingMode(request, response) {
       );
       reviewedWorkouts = reviewedWorkoutsForAthlete(reviewRows);
     }
-    return sendJson(response, 200, {
+    const answer = () => sendJson(response, 200, {
       coaching_mode: resolved.mode,
       assignment_status: resolved.assignment ? resolved.assignment.status : "none",
       ambiguous: resolved.ambiguous,
@@ -4625,6 +4647,11 @@ async function actionAthleteCoachingMode(request, response) {
       // Optional private screenshots on workout reports (Package E), for coached athletes only.
       screenshots_enabled: resolved.mode === "human_coached" && screenshotsEnabled()
     });
+    // The first time someone new to coaching opens the app after onboarding, their coach's first assessment draft is
+    // written, after the answer. It is made once, only after a payment, and the athlete never sees a draft.
+    const since = resolved.mode === "human_coached" && resolved.assignment ? Date.parse(resolved.assignment.assigned_at) : NaN;
+    if (!(Date.now() - since < 14 * 86400000)) return answer();
+    return replyThen(answer, () => handleAssessmentAction.prepare({ athleteId: user.id, coachId: resolved.coachId }));
   } catch (err) {
     return sendJson(response, 500, { error: "Could not load your coaching status." });
   }
