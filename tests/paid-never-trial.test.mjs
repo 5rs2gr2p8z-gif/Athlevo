@@ -1,0 +1,200 @@
+/*
+ * Someone who wants to pay must never end up in a free trial.
+ * Owner decision, 2027-01-02, after it happened twice: /join, the app and every public page sell paid coaching only,
+ * the free trial has its own link (/trial) that Athlevo sends on purpose, and the server refuses anything in between.
+ *
+ * Run: node tests/paid-never-trial.test.mjs
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import vm from "node:vm";
+import { makeCoachingBillingHandler, handleCoachingWebhook } from "../lib/server/whopCoachingEndpoint.js";
+import { coachingBillingConfig } from "../lib/server/whopCoachingBilling.js";
+import { paidPlanProblem, ALERTS } from "../lib/server/checkoutWatch.js";
+let p = 0, f = 0;
+const t = (n, c, e) => { c ? (p++, console.log("PASS — " + n)) : (f++, console.log("FAIL — " + n + (e === undefined ? "" : "  [" + JSON.stringify(e) + "]"))); };
+const read = x => readFileSync(new URL("../" + x, import.meta.url), "utf8");
+const PERIODS = ["weekly", "monthly", "quarterly"];
+const PRICE = { weekly: "₱670.88", monthly: "₱2,238.88", quarterly: "₱5,150.88" }, CENTS = { weekly: 67088, monthly: 223888, quarterly: 515088 };
+const DIRECT = { weekly: "plan_vBukrYXPwK1Ie", monthly: "plan_hDJUZKlOh47fW", quarterly: "plan_yqpGaomVihZNl" };
+const TRIAL = { weekly: "plan_PF6s7heN71fZs", monthly: "plan_4SCUei2zPhpzT", quarterly: "plan_juBNwQ8eBbTcu" };
+const REF = "aaaaaaaa-1111-4111-8111-111111111111", NOW = Date.parse("2027-01-04T02:00:00Z");
+const PROD = { ATHLEVO_ENV: "production", SUPABASE_URL: "x", SUPABASE_SERVICE_ROLE_KEY: "x", WHOP_COACHING_API_KEY: "k", WHOP_COACHING_BILLING_ENABLED: "true",
+  WHOP_COACHING_VARIANT_WEEKLY: "plan_TW", WHOP_COACHING_VARIANT_MONTHLY: "plan_TM", WHOP_COACHING_VARIANT_QUARTERLY: "plan_TQ" };
+
+/* ── the server ── */
+// `plans` changes what Whop answers about a plan; `open` is a free-trial page this athlete opened earlier.
+function shop({ plans = {}, planError = null, open = null } = {}) {
+  const made = [], closed = [], rpcs = [], mails = [];
+  const whop = {
+    getPlan: async id => {
+      if (planError) throw planError;
+      const k = PERIODS.find(x => DIRECT[x] === id || TRIAL[x] === id);
+      return { id, renewal_price: CENTS[k] / 100, initial_price: 0, currency: "php", trial_period_days: TRIAL[k] === id ? 7 : 0, ...(plans[id] || {}) };
+    },
+    createCheckoutConfiguration: async b => { made.push(b); return { id: "ch_new" }; },
+    getCheckoutConfiguration: async id => ({ id, metadata: { athlevo_checkout_ref: REF } }),
+    deleteCheckoutConfiguration: async id => { closed.push(id); return {}; },
+    listPayments: async () => ({ data: [] })
+  };
+  const db = { configured: true,
+    user: async tok => tok === "tok" ? { id: "ath", email: "new@test" } : null,
+    rpc: async (fn, a) => { rpcs.push([fn, a]); return /state$/.test(fn) ? "eligible" : /^athlevo_start/.test(fn) ? { state: "ok", checkout_ref: REF, subscription_id: "s1" } : {}; },
+    read: async q => ({ ok: true, rows: q.startsWith("profiles") ? [{ role: "athlete" }]
+      : open && /status=eq\.pending_checkout/.test(q) && /kind=in\.\([^)]*trial/.test(q) ? [{ id: "s1", checkout_ref: REF, whop_checkout_config_id: open }] : [] }),
+    write: async () => ({ ok: true, rows: [] }) };
+  const h = makeCoachingBillingHandler({ env: { ...PROD, CHECKOUT_ALERT_EMAIL: "o@test.ph", RESEND_API_KEY: "k" }, db, now: () => NOW, whopFor: () => whop, sendEmail: async m => { mails.push(m); return "sent"; } });
+  return { made, closed, rpcs, mails, whop, db, async start(body) {
+    const r = {}; r.status = c => (r.code = c, r); r.json = b => (r.body = b, r); r.setHeader = () => {};
+    const e = console.error; console.error = () => {};
+    await h({ method: "POST", headers: { authorization: "Bearer tok" }, query: {}, body: { op: "start", accepted_terms: true, ...body } }, r); console.error = e;
+    return r; } };
+}
+
+console.log("\n──── paid checkout ────");
+for (const k of PERIODS) {
+  const s = shop(), r = await s.start({ kind: "direct", period: k });
+  t(`${k}: opens the paid plan, charged today, with no free days`, r.code === 200 && s.made.length === 1 && s.made[0].variant_id === DIRECT[k] && s.made[0].metadata.athlevo_kind === "direct" &&
+    r.body.disclosure.due_today_display === PRICE[k] && !/trial/i.test(JSON.stringify(r.body)), [r.code, r.body, s.made]);
+  for (const [what, opts] of [
+    ["the plan got free days in Whop", { plans: { [DIRECT[k]]: { trial_period_days: 7 } } }],
+    ["the plan charges another price", { plans: { [DIRECT[k]]: { renewal_price: 1 } } }],
+    ["Whop does not show the plan", { planError: Object.assign(new Error("no"), { status: 500 }) }]]) {
+    const x = shop(opts), b = await x.start({ kind: "direct", period: k });
+    t(`${k}: refused when ${what}: no page, no record, and the owner is told`, b.code === 502 && /Nothing was charged|not available/i.test(b.body.error) && !x.made.length && !x.rpcs.some(c => /^athlevo_start/.test(c[0])) && x.mails.length === 1, [b.code, b.body, x.made.length, x.mails.length]);
+  }
+}
+{
+  const cfg = coachingBillingConfig(PROD), swapped = { ...cfg, directPlanIds: { ...cfg.directPlanIds, monthly: TRIAL.monthly } };
+  t("a trial plan can never stand in for a paid one, even if Whop says nothing about it", /free trial plan/.test(await paidPlanProblem({ cfg: swapped, whop: { getPlan: async () => ({ renewal_price: 2238.88, trial_period_days: 0 }) }, period: "monthly" })));
+  const s = shop({ open: "ch_trial" }), r = await s.start({ kind: "direct", period: "monthly" });
+  t("a free-trial page opened earlier is closed before paying", r.code === 200 && s.closed.join() === "ch_trial" && s.made[0].variant_id === DIRECT.monthly, [s.closed, r.code]);
+}
+
+console.log("\n──── the free trial needs its own link ────");
+for (const body of [{ tier: "coaching", period: "monthly" }, { period: "weekly" }, { kind: "", period: "quarterly" }, { kind: "paid", period: "monthly" }]) {
+  const s = shop(), r = await s.start(body);
+  t(`a start that does not say it is a trial opens nothing (${JSON.stringify(body)})`, r.code === 409 && r.body.state === "paid_only" && !s.made.length && !s.rpcs.some(c => /^athlevo_start/.test(c[0])), [r.code, r.body]);
+}
+for (const k of PERIODS) {
+  const s = shop(), r = await s.start({ kind: "trial", tier: "coaching", period: k });
+  t(`${k}: the trial link still works, on the trial plan`, r.code === 200 && s.made[0].variant_id === TRIAL[k] && s.made[0].metadata.athlevo_kind === "trial", [r.code, r.body]);
+}
+{
+  const s = shop(), r = await s.start({ code: "ABCDEFGHJKLMNPQRSTUVWX23", tier: "coaching", period: "monthly" });
+  t("a personal invitation does not need the marker", !(r.body && r.body.state === "paid_only"), r.body);
+}
+
+console.log("\n──── what Whop reports ────");
+for (const [kind, status, told] of [["direct", "trialing", true], ["direct", "active", false], ["trial", "trialing", false]]) {
+  const s = shop(), e = console.error; console.error = () => {};
+  await handleCoachingWebhook({ event: { type: "membership.activated", data: { id: "mem_1", status, plan: { id: kind === "trial" ? TRIAL.monthly : DIRECT.monthly }, metadata: { athlevo_checkout_ref: REF, athlevo_kind: kind, athlevo_period: "monthly", athlevo_price_cents: "223888" } } },
+    webhookId: "w1", env: { ...PROD, CHECKOUT_ALERT_EMAIL: "o@test.ph", RESEND_API_KEY: "k" }, db: s.db, whop: { getMembership: async () => { throw new Error("offline"); } }, now: () => NOW, sendEmail: async m => { s.mails.push(m); return "sent"; } });
+  console.error = e;
+  t(`${kind} checkout, ${status}: the owner ${told ? "hears at once that a paid checkout started a trial" : "gets no such alert"}`, s.mails.some(m => JSON.stringify(m).includes(ALERTS.paid_started_trial.title)) === told, s.mails.length);
+}
+
+/* ── the pages ── */
+console.log("\n──── /join and /trial ────");
+function node(tag) {
+  const n = { tag, children: [], attrs: {}, on: {}, className: "", style: {}, _t: "",
+    get firstChild() { return this.children[0] || null; }, removeChild(c) { this.children = this.children.filter(x => x !== c); return c; },
+    appendChild(c) { this.children.push(c); return c; }, setAttribute(k, v) { this.attrs[k] = v; if (k === "class") this.className = v; }, insertBefore(c) { this.children.unshift(c); return c; },
+    addEventListener(k, fn) { this.on[k] = fn; }, remove() {},
+    get textContent() { return this._t + this.children.map(c => c.textContent).join(" "); },
+    set textContent(v) { this._t = v; this.children = []; } };
+  return n;
+}
+const all = (n, ok) => [...(ok(n) ? [n] : []), ...n.children.flatMap(c => all(c, ok))];
+const find = (n, cls) => all(n, x => String(x.className).split(" ").includes(cls));
+const SHOP_OFFERS = (await (async () => { const o = {}; for (const kind of ["direct", ""]) {
+  const s = shop(), h = makeCoachingBillingHandler({ env: PROD, db: s.db, now: () => NOW, whopFor: () => s.whop }), r = {}; r.status = () => r; r.json = b => (r.body = b, r); r.setHeader = () => {};
+  await h({ method: "GET", headers: {}, query: { op: "offer", kind } }, r); o[kind || "trial"] = r.body; } return o; })());
+
+async function page(address, { signedIn = false } = {}) {
+  const u = new URL("https://athlevo.org" + address), main = node("main"), steps = node("div"), went = [], posts = [], store = {};
+  const location = { href: u.href, pathname: u.pathname, search: u.search, hash: "", replace: x => went.push(x), reload() {} };
+  const document = { createElement: node, createTextNode: s => Object.assign(node("#text"), { _t: s }), getElementById: id => id === "cb-main" ? main : id === "cb-steps" ? steps : null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {},
+    body: Object.assign(node("body"), { getAttribute: () => u.pathname.startsWith("/join") ? "join" : "trial", dataset: { page: u.pathname.startsWith("/join") ? "join" : "trial" } }), readyState: "complete", hidden: false };
+  const box = { console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, Date, JSON, Promise, URL, URLSearchParams, Intl, encodeURIComponent, location, document, navigator: { userAgent: "x" },
+    localStorage: { setItem: (k, v) => { store[k] = v; }, removeItem() {} },
+    AthlevoDeploy: { ok: true, isProduction: true, supabaseUrl: "x", supabaseAnonKey: "x" },
+    supabase: { createClient: () => ({ auth: { getSession: async () => ({ data: { session: signedIn ? { access_token: "tok", user: { email: "a@test" } } : null } }) } }) },
+    fetch: async (url, o) => {
+      if (o && o.method === "POST") { posts.push(JSON.parse(o.body)); return { ok: false, status: 400, json: async () => ({ error: "stop here" }) }; }
+      const direct = /kind=direct/.test(url), b = JSON.parse(JSON.stringify(SHOP_OFFERS[direct ? "direct" : "trial"]));
+      return { ok: true, status: 200, json: async () => ({ ...b, eligible: true, trial_state: "eligible", purchase_state: "eligible" }) };
+    } };
+  box.window = box; box.globalThis = box;
+  vm.runInNewContext(read("js/coachingBilling.js"), box);
+  await new Promise(r => setTimeout(r, 30));
+  return { main, went, posts, text: () => main.textContent, links: () => all(main, x => x.attrs.href).map(x => x.attrs.href),
+    async press(label) { const b = all(main, x => x.tag === "button" && label.test(x.textContent))[0]; await b.on.click({ target: b }); await new Promise(r => setTimeout(r, 30)); },
+    agree() { const a = all(main, x => x.attrs.id === "cb-agree")[0]; a.checked = true; a.on.change(); } };
+}
+for (const k of PERIODS) {
+  const first = await page("/join?period=" + k);
+  t(`/join, ${k}: no trial to choose and no way to one`, first.text().includes(PRICE[k]) && !first.links().some(x => /trial/.test(x)) && !/₱0/.test(first.text()) && !/start.{0,12}free trial|continue with the free trial/i.test(first.text()), [first.links(), first.text().slice(0, 300)]);
+  const me = await page("/join?period=" + k, { signedIn: true });
+  t(`/join, ${k}, back from sign-up: the amount due today and the next charge, before paying`, /Before you pay/.test(me.text()) && /Due today/.test(me.text()) && me.text().includes(PRICE[k]) && /Next charge/.test(me.text()) && !me.links().some(x => /trial/.test(x)) && !/₱0/.test(me.text()), me.text().slice(0, 300));
+  me.agree(); await me.press(/Continue to pay/);
+  const sent = me.posts.filter(x => x.op === "start");
+  t(`/join, ${k}: asks the server for paid coaching for exactly that period`, sent.length === 1 && sent[0].kind === "direct" && sent[0].period === k, me.posts);
+  const old = await page("/trial?offer=coaching&period=" + k, { signedIn: true });
+  t(`the trial address public buttons used before, ${k}: goes to paid coaching and starts nothing`, old.went.join() === "/join?period=" + k && !old.posts.length && !/free trial/i.test(old.text()), old.went);
+}
+{
+  const tr = await page("/trial?period=monthly", { signedIn: true });
+  t("/trial, sent on purpose: says ₱0 today and when the first charge is", /₱0 today/.test(tr.text()) && /First charge/.test(tr.text()) && !tr.went.length, tr.text().slice(0, 200));
+  tr.agree(); await tr.press(/Start my free trial/);
+  const s = tr.posts.find(x => x.op === "start");
+  t("...and names itself as a trial to the server", s && s.kind === "trial" && s.period === "monthly", tr.posts);
+}
+
+console.log("\n──── the app and the public pages ────");
+async function paywall(answer = {}) {
+  const root = node("div"), went = [], urls = [];
+  const box = { console, setTimeout, clearTimeout, Date, JSON, Promise, encodeURIComponent, Intl,
+    localStorage: { getItem: k => answer.choice && k === "athlevo_offer_choice" ? answer.choice : null, setItem() {} },
+    location: { assign: u => went.push(u) }, scrollTo() {}, showScreen() {}, open: u => went.push(u), ATHLEVO_COACHING_PAYWALL: true,
+    document: { createElement: node, getElementById: id => id === "coachingOfferRoot" ? root : null, querySelector: () => null },
+    fetch: async url => { urls.push(url); return { ok: true, json: async () => ({ ...JSON.parse(JSON.stringify(SHOP_OFFERS.direct)), eligible: true, ...answer }) }; } };
+  box.window = box; box.globalThis = box;
+  vm.runInNewContext(read("js/coachingPaywall.js"), box);
+  box.AthlevoCoachingOffer.open({ role: "athlete" }, () => went.push("fallback"));
+  await new Promise(r => setTimeout(r, 30));
+  return { root, went, urls, buttons: () => find(root, "pw-cta"), pick: per => find(root, "pw-option").find(o => o.attrs["data-period"] === per).on.click() };
+}
+for (const k of PERIODS) {
+  const a = await paywall(); a.pick(k);
+  const b = a.buttons();
+  t(`the app's offer page, ${k}: one button, with what is paid today`, b.length === 1 && b[0].textContent.includes(PRICE[k] + " today. Next charge") && !/trial|₱0/i.test(a.root.textContent), a.root.textContent);
+  b[0].on.click();
+  t(`...and it opens paid coaching for ${k}`, a.went.join() === "/join?period=" + k, a.went);
+}
+t("the app asks only for the paid offer", (await paywall()).urls.every(u => /kind=direct/.test(u)));
+t("someone who may not buy gets the usual screen instead", (await paywall({ eligible: false })).went.join() === "fallback");
+{
+  const back = await paywall({ choice: JSON.stringify({ kind: "paid", period: "quarterly", at: Date.now() }) });
+  t("a period chosen before signing up is kept", back.buttons()[0].textContent.includes(PRICE.quarterly));
+  t("a damaged saved choice breaks nothing", (await paywall({ choice: "{broken" })).buttons().length === 1);
+  const shut = await paywall({ checkout_enabled: false }); shut.buttons()[0].on.click();
+  t("while card payment is closed the button opens Messenger", /m\.me/.test(shut.went[0]));
+}
+{
+  // Every button, page and script the public or an athlete can reach. Only the trial page itself may speak of the trial.
+  const pages = ["store.html", "join.html", ...readdirSync(new URL("../store-pages", import.meta.url)).filter(x => x.endsWith(".html")).map(x => "store-pages/" + x)];
+  const offers = ["js/landingContent.js", "js/storeCatalog.js", "js/storefront.js", "js/trialLinks.js", "js/coachingPaywall.js"];
+  const code = x => read(x).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  for (const x of pages) t(x + " offers no free trial", !/free trial|\/trial\b/i.test(read(x)));
+  for (const x of offers) t(x + " offers no free trial and never links to it", !/free (coaching )?trial|["'`]\/trial/i.test(code(x)));
+  const home = read("index.html");
+  t("the home page and the app never link to the trial", !/["'`]\/trial\b/.test(home) && !/free coaching trial|7-day free trial/i.test(home));
+  const b = code("js/coachingBilling.js");
+  t("the checkout script has no link to the trial either", !/href: *"\/trial|"\/trial\?/.test(b));
+  t("the real subscription decides the confirmation page, and a trial never reads as a payment", /if \(sub\.in_trial\) \{/.test(b) && (b.match(/started\(card, sub\);/g) || []).length === 2 && b.includes('"You paid ₱0 today"') && b.includes('"Paid today: " + sub.total_display'));
+  t("no price is written into the public button script", !/599|1,999|4,599|2,238|670|5,150/.test(read("js/trialLinks.js")));
+  const routes = JSON.parse(read("vercel.json")).rewrites, to = s => (routes.find(r => r.source === s) || {}).destination;
+  t("/join and /trial stay two pages, and search engines are kept off the trial page", to("/join") === "/join.html" && to("/trial") === "/trial.html" && /noindex/.test(read("trial.html")));
+}
+console.log(`\n${p} passed, ${f} failed`);
+if (f) process.exit(1);

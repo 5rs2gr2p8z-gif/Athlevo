@@ -21,7 +21,7 @@
  * through the generated OFFERS block below; the two private alternatives are left out of that block on
  * purpose. Plan, Guided and Performance are no longer sold here: their old addresses lead to Athlevo
  * Coaching, and `pastOffers` keeps the payment confirmation links of earlier buyers working.
- * `trialCta` opens Messenger until the Whop checkout is switched on.
+ * `startCta` opens Messenger until the Whop checkout is switched on.
  */
 (function storeCatalogModule(global) {
   "use strict";
@@ -202,7 +202,7 @@
     },
     {
       question: "How do I start?",
-      answer: "Choose weekly, monthly, or every 3 months, then tap Start Your Free Trial. You create your Athlevo account and see the first charge and its date before you save a card. If you would rather start paying today, choose Start Paid Coaching."
+      answer: "Choose weekly, monthly, or every 3 months, then tap Start Coaching. You create your Athlevo account and see what you pay today and your next billing date before you pay."
     }
   ];
 
@@ -249,7 +249,7 @@
   // END GENERATED OFFERS
 
   // Athlevo's Facebook page in Messenger. TEMPORARY (owner decision, 2026-12-20): the public buttons
-  // open Messenger until automated billing is approved; then `trialCta` points at the trial checkout.
+  // open Messenger until automated billing is approved; then `startCta` points at the trial checkout.
   var MESSENGER_URL = "https://m.me/61574957235305";
 
   var COACHING = OFFERS.coaching;
@@ -270,13 +270,13 @@
         defaultPeriod: "monthly",
         taxPercent: COACHING.taxPercent,
         taxNote: COACHING.taxNote,
-        cta: { label: "Start Your Free Trial", target: "how-to-get-started" },
-        trialCta: {
-          label: "Start Your Free Trial",
+        cta: { label: "Start Coaching", target: "how-to-get-started" },
+        startCta: {
+          label: "Start Coaching",
           url: MESSENGER_URL,
-          note: "Opens Messenger. The Athlevo team sets up your free trial with you."
+          note: "Opens Messenger. The Athlevo team helps you start."
         },
-        supporting: "The same coaching whichever way you pay. 7-day free trial.",
+        supporting: "The same coaching whichever way you pay.",
         overview: {
           intro: COACHING.tagline,
           includesTitle: "What is included",
@@ -286,17 +286,17 @@
         athleteFeedback: ATHLETE_FEEDBACK,
         pricing: {
           includes: COACHING.includes,
-          terms: "7-day free trial. Pay weekly, monthly, or every 3 months."
+          terms: "Pay weekly, monthly, or every 3 months."
         },
         // No coach profile on purpose: the page does not name or imply a coach.
         getStarted: {
           steps: [
-            "Choose how often you pay, then start your 7-day free trial or paid coaching.",
+            "Choose how often you pay, then start your coaching.",
             "Create your Athlevo account and tell us about your fitness, goals, and schedule.",
             "Your coach builds your personalized running and strength training.",
             "Train, report your sessions, and get weekly check-ins and adjustments."
           ],
-          notice: "Start with a 7-day free trial"
+          notice: "Coaching starts as soon as you pay"
         }
       },
       related: []
@@ -417,14 +417,14 @@
   // The banner at the top of every store page. scripts/build-store-pages.mjs writes
   // it into the static HTML, so a change here needs one rebuild, not a hand edit.
   function notice() {
-    return "Start with a 7-day free trial";
+    return "Personalized running and strength coaching";
   }
 
   function getFaqs() {
     return [{
       question: "How much is Athlevo Coaching?",
       answer: COACHING.prices.weekly.amount + " a week, " + COACHING.prices.monthly.amount + " a month, or " +
-        COACHING.prices.quarterly.amount + " for 3 months" + (COACHING.taxPercent ? ", plus " + COACHING.taxPercent + "% tax" : "") + ". " + (COACHING.taxNote ? COACHING.taxNote + " " : "") + "The coaching is the same whichever you choose, and you start with a 7-day free trial."
+        COACHING.prices.quarterly.amount + " for 3 months" + (COACHING.taxPercent ? ", plus " + COACHING.taxPercent + "% tax" : "") + ". " + (COACHING.taxNote ? COACHING.taxNote + " " : "") + "The coaching is the same whichever you choose."
     }].concat(sharedFaqs);
   }
 
@@ -488,7 +488,7 @@
     intro: "Athlevo Coaching is an online running coach service based in Pampanga and open to runners anywhere in the Philippines. Coach Dean Castro is a USATF Level 1 and STRYD certified coach. Your plan follows your schedule, your recovery and your race goal, from first 5K to marathon. You also learn why each workout is there, so you can train smarter on your own.",
     hub: {
       primaryLabel: "See what is included",
-      messageLabel: "Start Your Free Trial",
+      messageLabel: "Start Coaching",
       messageUrl: MESSENGER_URL
     },
     coaches: [DEAN, CHRISTIAN, LOUIE],

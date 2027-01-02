@@ -440,10 +440,10 @@
 
   function offerSignUp(data) {
     if (signUpOpen(data)) return signUpControl(data);
-    if (data.trialCta) {
+    if (data.startCta) {
       var cta = $("div", "offer-cta");
-      cta.appendChild(externalLink(data.trialCta.url, data.trialCta.label, "btn btn-red btn-lg"));
-      cta.appendChild($("p", "offer-after", data.trialCta.note));
+      cta.appendChild(externalLink(data.startCta.url, data.startCta.label, "btn btn-red btn-lg"));
+      cta.appendChild($("p", "offer-after", data.startCta.note));
       return cta;
     }
     var a = $("a", "btn btn-red btn-lg", data.cta.label);
@@ -552,7 +552,7 @@
     // 6. How to get started
     var start = offerSection("how-to-get-started", "How to Get Started");
     start.appendChild(offerList(data.getStarted.steps, "offer-steps", "ol"));
-    if (!signUpOpen(data) && !data.trialCta) {
+    if (!signUpOpen(data) && !data.startCta) {
       var soon = $("div", "offer-soon");
       soon.appendChild($("strong", "", data.getStarted.notice));
       start.appendChild(soon);
@@ -629,7 +629,7 @@
     var el = $("p", "offer-tax", "");
     function sync() {
       var p = priceFor(data, billing.period);
-      el.textContent = data.taxPercent ? "Plus " + data.taxPercent + "% tax: " + p.total + p.period + " in total, after your 7-day free trial." : "After your 7-day free trial." + (data.taxNote ? " " + data.taxNote : "");
+      el.textContent = data.taxPercent ? "Plus " + data.taxPercent + "% tax: " + p.total + p.period + " in total." : (data.taxNote || "");
     }
     billing.views.push(sync);
     sync();

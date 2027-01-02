@@ -84,7 +84,7 @@ test("Athlevo AI Start Training renders as a same-tab /ai anchor",
 test("Athlevo AI Start Training still uses the shared analytics handler",
   /global\.landingStartFree\(cta\) === false/.test(content));
 test("the coaching CTA opens Messenger in a new tab",
-  /cta: "Start Your Free Trial",\s*href: "https:\/\/m\.me\/61574957235305"/.test(content) &&
+  /cta: "Start Coaching",\s*href: "https:\/\/m\.me\/61574957235305"/.test(content) &&
   /m\\\.me\)\\\/\/\.test\(offer\.href\)/.test(content) &&
   /cta\.target = "_blank"/.test(content) &&
   /cta\.rel = "noopener noreferrer"/.test(content));

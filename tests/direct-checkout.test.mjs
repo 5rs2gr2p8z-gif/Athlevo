@@ -37,7 +37,7 @@ function setup({ env = PROD, state = "eligible", role = "athlete", start, email 
     async read(path) { return { ok: true, rows: path.startsWith("profiles") ? [{ role }] : [] }; },
     async write(...a) { log.push(["write", ...a]); return { ok: true, rows: [] }; }
   };
-  const h = makeCoachingBillingHandler({ env, db, now: () => NOW, whopFor: () => ({ createCheckoutConfiguration: async b => { whop.push(b); if (whopError) throw whopError; return { id: "ch_1", plan: { id: "plan_new" } }; } }) });
+  const h = makeCoachingBillingHandler({ env, db, now: () => NOW, whopFor: () => ({ getPlan: async id => ({ id, trial_period_days: 0, renewal_price: EXPECT[Object.keys(LIVE).find(k => LIVE[k] === id)][0] }), createCheckoutConfiguration: async b => { whop.push(b); if (whopError) throw whopError; return { id: "ch_1", plan: { id: "plan_new" } }; } }) });
   return { log, whop, run: async (method, data, signedIn = true) => {
     const r = {}; r.status = c => (r.code = c, r); r.json = b => (r.body = b, r); r.setHeader = () => {};
     await h({ method, headers: signedIn ? { authorization: "Bearer tok" } : {}, query: method === "GET" ? data : {}, body: method === "POST" ? data : undefined }, r);
@@ -65,7 +65,7 @@ for (const [period, [price, days, total, label]] of Object.entries(EXPECT)) {
 
 { // the trial link still uses the trial plans
   const s = setup();
-  await s.run("POST", { op: "start", tier: "coaching", period: "monthly", accepted_terms: true });
+  await s.run("POST", { op: "start", kind: "trial", tier: "coaching", period: "monthly", accepted_terms: true });
   t("the free trial still opens the trial plan", s.whop[0].variant_id === LIVE_TRIAL.monthly && !s.whop[0].variant && s.whop[0].metadata.athlevo_kind === "trial");
 }
 {

@@ -69,7 +69,7 @@ function shop({ sub, payments = [] }) {
   const read = async q => ({ ok: true, rows: q.startsWith("profiles") ? [{ role: "athlete" }] : q.startsWith("coaching_subscriptions") && sub && !(/whop_checkout_config_id=not\.is\.null/.test(q) && !sub.whop_checkout_config_id) ? [{ ...sub }] : [] });
   const write = async (q, m, body) => { wrote.push(body); if (sub && q.startsWith("coaching_subscriptions")) Object.assign(sub, body); return { ok: true, rows: [] }; };
   const db = { configured: true, user: async () => ({ id: "ath", email: "a@test" }), read, write, rpc: async fn => /start/.test(fn) ? { state: "ok", checkout_ref: REF, subscription_id: "s1" } : "eligible" };
-  const whop = {
+  const whop = { getPlan: async id => ({ id, trial_period_days: 0, renewal_price: PRICE[periods.find(k => DIRECT[k] === id)] / 100 }),
     createCheckoutConfiguration: async b => { made.push(b.variant_id); return { id: "ch_new" }; }, deleteCheckoutConfiguration: async id => { closed.push(id); },
     getCheckoutConfiguration: async id => ({ id, metadata: { athlevo_checkout_ref: REF } }), listPayments: async () => ({ data: payments, page_info: { has_next_page: false } })
   };
@@ -81,18 +81,18 @@ function shop({ sub, payments = [] }) {
 }
 const row = more => ({ id: "s1", athlete_id: "ath", kind: "trial", status: "pending_checkout", checkout_ref: REF, whop_checkout_config_id: null, whop_membership_id: null, whop_plan_id: null, price_cents: WAS.monthly, created_at: new Date(NOW).toISOString(), ...more });
 for (const k of periods) {
-  const a = shop({ sub: row() }), ra = await a.start({ tier: "coaching", period: k });
+  const a = shop({ sub: row() }), ra = await a.start({ kind: "trial", tier: "coaching", period: k });
   t(`${k} trial: the new plan, and the record says the new price even while the database still starts rows at the old one`, ra.code === 200 && a.made.join() === TRIAL[k] && a.sub.price_cents === PRICE[k], [ra.body, a.made, a.sub]);
   const b = shop({ sub: row({ kind: "direct" }) }), rb = await b.start({ kind: "direct", period: k });
   t(`${k} paid now: the new plan and the new price`, rb.code === 200 && b.made.join() === DIRECT[k] && b.sub.price_cents === PRICE[k], [rb.body, b.made, b.sub]);
 }
 {
-  const s = shop({ sub: row({ whop_checkout_config_id: "ch_old", whop_plan_id: OLD_TRIAL.monthly }) }), r = await s.start({ tier: "coaching", period: "monthly" });
+  const s = shop({ sub: row({ whop_checkout_config_id: "ch_old", whop_plan_id: OLD_TRIAL.monthly }) }), r = await s.start({ kind: "trial", tier: "coaching", period: "monthly" });
   t("an unfinished trial page at the earlier price is closed and replaced, so the page never says one price and charges another", r.code === 200 && s.closed.join() === "ch_old" && s.made.join() === TRIAL.monthly && r.body.checkout_configuration_id === "ch_new" && s.sub.price_cents === PRICE.monthly, [r.body, s.closed, s.made]);
-  const same = shop({ sub: row({ whop_checkout_config_id: "ch_1", whop_plan_id: TRIAL.monthly, price_cents: PRICE.monthly }) }), rs = await same.start({ tier: "coaching", period: "monthly" });
+  const same = shop({ sub: row({ whop_checkout_config_id: "ch_1", whop_plan_id: TRIAL.monthly, price_cents: PRICE.monthly }) }), rs = await same.start({ kind: "trial", tier: "coaching", period: "monthly" });
   t("a page already at today's price is used again", rs.code === 200 && !same.made.length && !same.closed.length && rs.body.checkout_configuration_id === "ch_1");
   const paid = shop({ sub: row({ whop_checkout_config_id: "ch_old", whop_plan_id: OLD_TRIAL.monthly }), payments: [{ id: "pay_1", created_at: new Date(NOW).toISOString(), paid_at: new Date(NOW).toISOString(), checkout_configuration_id: "ch_old", status: "paid", substatus: "succeeded" }] });
-  const rp = await paid.start({ tier: "coaching", period: "monthly" });
+  const rp = await paid.start({ kind: "trial", tier: "coaching", period: "monthly" });
   t("if that page was already paid, it is left alone and no second one opens", rp.code === 502 && !paid.closed.length && !paid.made.length, [rp.body, paid.closed]);
 }
 
