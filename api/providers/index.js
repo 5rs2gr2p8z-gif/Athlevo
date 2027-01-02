@@ -4583,6 +4583,13 @@ async function actionCoachingLibraryDelete(request, response) {
   return sendJson(response, 200, { removed: true });
 }
 
+/** Someone who paid on a Whop link before registering: their payment is linked the first time they open the app. */
+async function foundEarlierPayment(user) {
+  if (!(Date.now() - Date.parse(user.created_at) < 14 * 86400000)) return false;
+  const found = await linkWaiting({ db: coachStudioDb, sendEmail: sendTransactionalEmail, email: user.email }).catch(() => null);
+  return Boolean(found && found.linked);
+}
+
 /* ═══════════════════ ATHLETE MODE actions ══════════════════════════ */
 
 /*
@@ -4597,12 +4604,6 @@ function athleteCoach(athleteId) {
   return personalCoach({ read: sbCoachRead, write: sbCoachWrite, rpc: (fn, args) => coachStudioDb.rpc(fn, args), athleteId });
 }
 
-/** Someone who paid on a Whop link before registering: their payment is linked the first time they open the app. */
-async function foundEarlierPayment(user) {
-  if (!(Date.now() - Date.parse(user.created_at) < 14 * 86400000)) return false;
-  const found = await linkWaiting({ db: coachStudioDb, sendEmail: sendTransactionalEmail, email: user.email }).catch(() => null);
-  return Boolean(found && found.linked);
-}
 async function actionAthleteCoachingMode(request, response) {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
