@@ -356,8 +356,8 @@
     "sha256": "913805b98165685ddd0eb6d2b12e0cd4093609553839bf6ee7af35d46500e331"
   },
   "js/onboarding.js": {
-    "v": 84,
-    "sha256": "11906f13a66e8774389b58075a4620406bfe3a059f6375b618a54b6aeb90db80"
+    "v": 85,
+    "sha256": "ce26ffcd45a791ee50fdb1ae79cb9dd8e1de2ef346fdb9e81a964819a5731642"
   },
   "js/diagnostic.js": {
     "v": 12,
