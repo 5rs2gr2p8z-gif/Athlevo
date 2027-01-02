@@ -329,7 +329,7 @@
     if (!row) return;
     row.hidden = true;
     if (rt && typeof rt.isNative === "function" && rt.isNative()) return;
-    fetchOffer().then(function (offer) { row.hidden = !(offer && offer.trial_state === "already_subscribed"); }).catch(function () {});
+    fetchOffer().then(function (offer) { row.hidden = !(offer && offer.purchase_state === "already_subscribed"); }).catch(function () {});
   }
 
   root.AthlevoCoachingOffer = {

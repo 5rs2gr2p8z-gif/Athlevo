@@ -328,8 +328,8 @@
     "sha256": "2bebf4a95102a358ae13c5868c2929be93d9c96980c4a98d57d549bf228c429b"
   },
   "js/coachingPaywall.js": {
-    "v": 8,
-    "sha256": "47ed6c9b70e1415bb5a58fa309295bdf3c6ca74ab5aed8f5f49f3f316a59f625"
+    "v": 9,
+    "sha256": "ee67013270cadf95ef4b26cb546a85d91faf4ae83bdf3c93f070100f550d2163"
   },
   "js/planSetup.js": {
     "v": 71,
