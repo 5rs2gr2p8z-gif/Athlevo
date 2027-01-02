@@ -76,4 +76,25 @@ d = draftTrainingPlan({ profile: { weekly_distance: 5 }, today, activities: [], 
 check("answers about distance and years reach the draft", d.level === "steady" && !["volume", "experience"].some(k => has(d.missing, k)) && /30 km a week/.test(d.reasons[0]), [d.level, d.reasons[0]]);
 const view = coachView({ id: 1, evidence: { intake: { missing: [{ key: "goal" }], flags: [] } } });
 check("an older assessment draft gets the message as well", /main goal/.test(view.intake.ask) && coachView({ id: 1, evidence: {} }).intake === null);
+
+/* the coach's season plan */
+const season = (kind, from, to, more) => ({ phases: [{ kind, name: kind, starts_on: from, ends_on: to, ...more }] });
+const plain = make(), W = i => plain.weeks[i].start;
+d = make(season("build", plus(-20), plus(60)));
+check("the coach's phase decides without a race date", d.weeks.every(w => w.phase === "development") && d.reasons.some(r => /season plan: build/.test(r)) && !d.reasons.some(r => /No race date/.test(r)), d.reasons);
+check("a plan never brings hard work into the first week", !d.weeks[0].sessions.some(s => s.kind === "hard") && !d.problems.length, d.problems);
+d = make(season("recovery", W(0), plus(60)));
+check("a recovery phase is easy and short", d.weeks.every(w => w.phase === "recovery" && w.minutes < plain.weeks[0].minutes * 0.8 && !w.sessions.some(s => s.kind === "hard" || s.edge)) && !d.problems.length, d.weeks.map(w => w.minutes));
+d = make(season("build", W(0), plus(60), { low_minutes: 120, high_minutes: 20 }));
+const runMin = w => w.sessions.filter(s => s.kind !== "strength").reduce((a, s) => a + s.minutes, 0);
+check("the coach's weekly minutes are a ceiling", d.weeks.every(w => runMin(w) <= 165), d.weeks.map(runMin));
+d = make(season("build", W(0), plus(60), { low_minutes: 900 }));
+check("a high target does not make the draft jump", d.weeks.every((w, i) => runMin(w) <= Math.max(...make(season("build", W(0), plus(60))).weeks.map(runMin))) && !d.problems.length);
+d = make({ phases: [{ kind: "base", name: "Base", starts_on: W(0), ends_on: plus(9) }, { kind: "build", name: "Build", starts_on: plus(10), ends_on: plus(60) }] });
+check("each week takes the phase that holds most of it", d.weeks.map(w => w.phase).join() === "foundation,development,development,development", d.weeks.map(w => w.phase));
+check("other says nothing, and a finished phase is not read", make(season("other", W(0), plus(60))).weeks[0].phase === "foundation" && make(season("build", plus(-60), plus(-1))).weeks[0].phase === "foundation");
+d = make(season("build", W(0), plus(60)), { race_date: plus(16), target_race: "10K" });
+check("a plan that disagrees with the race date is followed and named", has(d.flags, "season_race") && d.weeks[1].phase === "development", d.flags);
+d = make({ ...season("peak", W(0), plus(60)), painReport: plus(-1) });
+check("pain still comes before the plan", !d.weeks.some(w => w.sessions.some(s => s.kind === "hard")) && has(d.flags, "pain"));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

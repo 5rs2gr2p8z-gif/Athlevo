@@ -4096,7 +4096,7 @@ async function loadEngineInput(athleteId, today, options) {
     sbCoachRead(`training_sessions?user_id=eq.${who}&session_date=gte.${enc(month)}&session_date=lte.${enc(today)}&select=id,session_date,title,session_type,sport,target_rpe,duration_minutes,coach_draft&limit=200`),
     sbCoachRead(`workout_execution_records?user_id=eq.${who}&status=in.(completed,modified)&updated_at=gte.${enc(month)}&select=training_session_id,status,as_prescribed,actual_duration_minutes,actual_distance_km&limit=200`),
     sbCoachRead(`athlete_breaks?athlete_id=eq.${who}&cancelled_at=is.null&ends_on=gte.${enc(today)}&select=starts_on,ends_on,kind&limit=20`),
-    sbCoachRead(`coaching_phases?athlete_id=eq.${who}&kind=eq.break&ends_on=gte.${enc(today)}&select=starts_on,ends_on,kind&limit=20`),
+    sbCoachRead(`coaching_phases?athlete_id=eq.${who}&ends_on=gte.${enc(today)}&select=starts_on,ends_on,kind,name,focus,low_minutes,high_minutes,anaerobic_minutes&order=starts_on.asc&limit=40`),
     sbCoachRead(`athlete_consultations?athlete_id=eq.${who}&select=answers,consulted_at&order=updated_at.desc&limit=1`)
   ]);
   if (![profile, activities, readiness, reports, results, planned, done, breaks, phases, consultations].every(r => r.ok) || !profile.rows[0]) return null;
@@ -4106,7 +4106,7 @@ async function loadEngineInput(athleteId, today, options) {
   const report = reports.rows[0];
   return {
     profile: profile.rows[0], activities: [...runs, ...reportedRuns({ sessions: planned.rows, executions: done.rows, activities: runs })],
-    breaks: [...breaks.rows, ...phases.rows], consultation: consultations.rows[0] || null, readiness: readiness.rows, today, options,
+    breaks: [...breaks.rows, ...phases.rows.filter(p => p.kind === "break")], phases: phases.rows.filter(p => p.kind !== "break"), consultation: consultations.rows[0] || null, readiness: readiness.rows, today, options,
     painReport: report ? String(report.completed_at || report.updated_at).slice(0, 10) : null,
     paceSource: resolveAthletePaces({ raceResults: results.rows, activities: activities.rows }).source
   };
